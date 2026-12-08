@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {spawnBug,advanceBug,hitBug,BugScene,palettes,makeSquash,impactCoverage,applyLocalImpact,shockBug} from '../src/bugs.ts';
+import {spawnBug,advanceBug,hitBug,BugScene,palettes,makeSquash,impactCoverage,applyLocalImpact,shockBug,panicLevel,crawlCapacity,crawlDrive,frightenBug} from '../src/bugs.ts';
 
 test('bug spawns inside mobile viewport and stays inside while crawling',()=>{
  for(let i=0;i<20;i++){
@@ -143,4 +143,29 @@ test('airborne insects rebound at viewport bounds and land safely',()=>{
  assert(shockBug(b,340,400,13,()=>.5));
  for(let j=0;j<200;j++){advanceBug(b,.01,390,844);assert(b.x>=0&&b.x<=390&&b.y>=0&&b.y<=844);}
  assert(!b.air);
+});
+
+test('fear raises desired speed but anatomical damage limits actual movement',()=>{
+ const healthy=spawnBug(390,844,4,0,{x:195,y:420}),light={...healthy,damage:[0,0,0,1,0,0,0,0,0]},heavy={...healthy,damage:[0,.75,.65,1,1,0,1,0,0]};
+ const baseline=crawlDrive(healthy);
+ for(const b of [healthy,light,heavy])frightenBug(b,150,420,13,true,()=>.5);
+ assert(panicLevel(healthy)===1&&panicLevel(light)===1&&panicLevel(heavy)===1);
+ assert(crawlDrive(healthy)>baseline*2.8);
+ assert(crawlDrive(light)>baseline&&crawlDrive(light)<crawlDrive(healthy));
+ assert(crawlDrive(heavy)<baseline&&crawlCapacity(heavy)<crawlCapacity(light));
+});
+test('misses can frighten beyond shock range and fear fades without damage',()=>{
+ const scene=new BugScene(),b=scene.place(210,420,390,844);
+ assert.equal(scene.strike(65,420,()=>.5),false);assert(!b.air);assert(panicLevel(b)>0);assert(crawlDrive(b)>b.speed);
+ assert.equal(b.damage,undefined);
+ for(let j=0;j<180;j++)scene.advance(.05,390,844);
+ assert.equal(panicLevel(b),0);assert.equal(crawlDrive(b),b.speed);
+});
+test('after landing, frightened insects keep running; repeated strikes refresh panic',()=>{
+ const b=spawnBug(390,844,4,0,{x:200,y:400});
+ assert(shockBug(b,155,400,13,()=>.5));
+ for(let j=0;j<200&&b.air;j++)advanceBug(b,.01,390,844);
+ assert(!b.air);assert(panicLevel(b)>.3);assert(crawlDrive(b)>b.speed);
+ b.flee=.12;const before=panicLevel(b);frightenBug(b,b.x-45,b.y,13,false,()=>.5);
+ assert(panicLevel(b)>before);
 });

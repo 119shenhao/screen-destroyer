@@ -7,7 +7,7 @@ export const palettes=[
  {name:'reddish',light:'#b26a41',mid:'#803c24',dark:'#4b2318',edge:'#2b170e',shield:'#c78b56',leg:'#a76039'}
 ] as const;
 type Flight={z:number;vz:number;vx:number;vy:number;spin:number;roll:number;bounces:number};
-export type Bug={x:number;y:number;angle:number;turn:number;speed:number;size:number;phase:number;flee:number;palette:number;pause:number;untilPause:number;shape:number;antenna:number;air?:Flight;damage?:number[];injury?:{remaining:number;total:number;headless:boolean;steer:number;nextTurn:number}};
+export type Bug={x:number;y:number;angle:number;turn:number;speed:number;size:number;phase:number;flee:number;fear?:number;escapeAngle?:number;palette:number;pause:number;untilPause:number;shape:number;antenna:number;air?:Flight;damage?:number[];injury?:{remaining:number;total:number;headless:boolean;steer:number;nextTurn:number}};
 type Spray={angle:number;distance:number;radius:number;stretch:number;duration:number;spin:number;rotation:number;kind:'drop'|'shell'|'leg';tone:number};
 type Mark={x:number;y:number;angle:number;size:number;age:number;palette:number;pattern:number;spray:Spray[];rim:number[];flatten:number;shift:number;body:'full'|'head'|'stain'|'collapse';headless:boolean;lostLegs:number[]};
 const TAU=Math.PI*2;
@@ -29,6 +29,27 @@ export const PARTS=['head','thorax','abdomen','leftFront','leftMiddle','leftRear
 const anatomy=[[14,0,4.4,3.8],[7,0,7,6.5],[-6,0,12,7],[11,-9,6,5],[0,-10,6,5],[-11,-10,7,5],[11,9,6,5],[0,10,6,5],[-11,10,7,5]] as const;
 const damageOf=(b:Bug,k:number)=>b.damage?.[k]??0;
 const lost=(b:Bug,k:number)=>damageOf(b,k)>=.82;
+// Fear determines desired speed; anatomical capacity independently limits actual speed.
+export function panicLevel(b:Bug){return clamp((b.fear??1)*Math.min(1,b.flee/1.6),0,1);}
+export function crawlCapacity(b:Bug){
+ const legs=[3,4,5,6,7,8].reduce((n,k)=>n+(lost(b,k)?1:damageOf(b,k)*.8),0)/6;
+ const left=[3,4,5].filter(k=>lost(b,k)).length,right=[6,7,8].filter(k=>lost(b,k)).length;
+ return clamp((1-legs*.82)*(1-damageOf(b,1)*.70)*(1-damageOf(b,2)*.42)*(1-Math.abs(left-right)*.10),.035,1);
+}
+export function crawlDrive(b:Bug){
+ const panic=panicLevel(b),stop=b.injury?clamp(b.injury.remaining/.85,0,1):1;
+ return b.speed*(1+2.1*panic)*crawlCapacity(b)*stop;
+}
+export function frightenBug(b:Bug,x:number,y:number,radius=13,direct=false,random:()=>number=Math.random){
+ const distance=Math.hypot(b.x-x,b.y-y),range=radius*15;
+ if(!direct&&distance>=range)return false;
+ const alarm=direct?1:Math.max(.16,Math.pow(1-distance/range,.65));
+ const duration=direct?4.4+random()*1.8:2.3+alarm*2.4+random()*.7;
+ b.fear=Math.max(panicLevel(b),alarm);b.flee=Math.max(b.flee,duration);b.pause=0;
+ if(distance>.01)b.escapeAngle=Math.atan2(b.y-y,b.x-x);
+ else b.escapeAngle=b.angle+(random()-.5)*1.5;
+ return true;
+}
 const visualY=(b:Bug)=>b.y-(b.air?.z??0)*.78;
 const liftScale=(b:Bug)=>1+Math.min(.24,(b.air?.z??0)*.005);
 export function impactCoverage(b:Bug,x:number,y:number,radius=13){
@@ -63,7 +84,7 @@ export function applyLocalImpact(b:Bug,x:number,y:number,radius=13,random:()=>nu
  const prev=b.injury?.remaining??Infinity;
  const remaining=Math.min(prev,total);
  b.injury={remaining,total:remaining,headless:after[0]>=.82,steer:rand(-4,4),nextTurn:.12};
- b.pause=0;b.flee=.8;
+ frightenBug(b,x,y,radius,true,random);
  return {dead,detachedHead,detachedLegs,delta,coverage,intensity:clamp(delta.reduce((a,n,k)=>a+n*(k<3?1:.24),0)/1.8,.12,1),weighted};
 }
 // Radial impulse in screen space; virtual height is integrated separately from the crawling plane.
@@ -83,7 +104,7 @@ export function shockBug(b:Bug,x:number,y:number,radius=13,random:()=>number=Mat
  air.vy=clamp(air.vy*.65+Math.sin(angle)*360*impulse,-470,470);
  air.vz=Math.min(350,Math.max(0,air.vz*.45)+345*lift);
  air.spin=(random()-.5)*15*impulse;air.roll=(random()-.5)*9*impulse;air.bounces=0;
- b.air=air;b.flee=Math.max(b.flee,.8);b.pause=0;return true;
+ b.air=air;frightenBug(b,x,y,radius,false,random);return true;
 }
 function advanceFlight(b:Bug,dt:number,w:number,h:number){
  const a=b.air!;const gravity=680;
@@ -97,11 +118,11 @@ function advanceFlight(b:Bug,dt:number,w:number,h:number){
  if(a.z<=0){
   a.z=0;
   if(a.vz< -55&&a.bounces<1){a.vz*=-.26;a.vx*=.63;a.vy*=.63;a.bounces++;}
-  else{a.vz=0;a.spin*=.25;if(Math.hypot(a.vx,a.vy)<12){b.angle=Math.atan2(a.vy,a.vx);b.air=undefined;b.flee=Math.max(b.flee,.25);}}
+  else{a.vz=0;a.spin*=.25;if(Math.hypot(a.vx,a.vy)<12){b.angle=Math.atan2(a.vy,a.vx);b.air=undefined;if(panicLevel(b)>0)b.flee=Math.max(b.flee,1.8);}}
  }
 }
 export function advanceBug(b:Bug,dt:number,w:number,h:number){
- dt=clamp(dt,0,.05);b.flee=Math.max(0,b.flee-dt);
+ dt=clamp(dt,0,.05);b.flee=Math.max(0,b.flee-dt*(b.air?.z? .28:1));
  if(b.air){if(b.injury)b.injury.remaining=Math.max(0,b.injury.remaining-dt);advanceFlight(b,dt,w,h);return;}
  if(b.injury){
   const j=b.injury;j.remaining=Math.max(0,j.remaining-dt);
@@ -109,25 +130,29 @@ export function advanceBug(b:Bug,dt:number,w:number,h:number){
   if(j.nextTurn<=0){j.steer=rand(-5,5);j.nextTurn=rand(.12,.42);}
   const energy=Number.isFinite(j.total)?clamp(j.remaining/Math.max(.001,j.total),0,1):1,stop=clamp(j.remaining/.65,0,1);
   const left=[3,4,5].reduce((n,k)=>n+damageOf(b,k),0)/3,right=[6,7,8].reduce((n,k)=>n+damageOf(b,k),0)/3;
-  const mobility=clamp(1-(left+right)*.34-damageOf(b,1)*.48-damageOf(b,2)*.19,.07,1);
+  const mobility=crawlCapacity(b),panic=panicLevel(b);
   const erratic=j.headless?1.8:damageOf(b,1)*.8+.28;
   b.angle+=(j.steer*erratic+Math.sin(b.phase*.74)*erratic+(right-left)*4.8)*dt;
+  if(!j.headless&&panic>.15&&b.escapeAngle!==undefined){const diff=Math.atan2(Math.sin(b.escapeAngle-b.angle),Math.cos(b.escapeAngle-b.angle));b.angle+=clamp(diff,-2.4*dt,2.4*dt)*panic;}
   const m=b.size*.46,mx=Math.min(m,w/2),my=Math.min(m,h/2);
-  const speed=b.speed*(j.headless?1.4+energy*1.9:b.flee>0?2:1)*mobility*stop*(.68+.32*Math.abs(Math.sin(b.phase*.4)));
+  const speed=crawlDrive(b)*(.74+.26*Math.abs(Math.sin(b.phase*.4)));
   const x=b.x+Math.cos(b.angle)*speed*dt,y=b.y+Math.sin(b.angle)*speed*dt;
   if(x<mx||x>w-mx)b.angle=Math.PI-b.angle+rand(-.22,.22);
   if(y<my||y>h-my)b.angle=-b.angle+rand(-.22,.22);
-  b.x=clamp(x,mx,w-mx);b.y=clamp(y,my,h-my);b.phase+=dt*(18+24*energy)*stop*mobility;
+  b.x=clamp(x,mx,w-mx);b.y=clamp(y,my,h-my);b.phase+=dt*(18+28*panic)*stop*Math.max(.28,mobility)*(.75+.25*energy);
   return;
  }
- if(b.flee>0){b.pause=0;b.untilPause=rand(1,3);}else{if(b.pause>0){b.pause=Math.max(0,b.pause-dt);return;}b.untilPause-=dt;if(b.untilPause<=0){b.pause=rand(.12,.55);b.untilPause=rand(1.1,4.8);return;}}
+ if(b.flee>0){b.pause=0;b.untilPause=Math.max(b.untilPause,1);}else{if(b.pause>0){b.pause=Math.max(0,b.pause-dt);return;}b.untilPause-=dt;if(b.untilPause<=0){b.pause=rand(.12,.55);b.untilPause=rand(1.1,4.8);return;}}
  b.turn=clamp(b.turn+rand(-1,1)*dt*4,-1.7,1.7);
  const m=b.size*.62,cx=w/2,cy=h/2;
  if(b.x<m||b.x>w-m||b.y<m||b.y>h-m){
   const target=Math.atan2(cy-b.y,cx-b.x),diff=Math.atan2(Math.sin(target-b.angle),Math.cos(target-b.angle));b.angle+=clamp(diff,-4*dt,4*dt);
- }else b.angle+=b.turn*dt;
- const speed=b.speed*(b.flee>0?2.15:1)*(.83+.17*Math.sin(b.phase*.31));
- b.x=clamp(b.x+Math.cos(b.angle)*speed*dt,Math.min(m,cx),Math.max(w-m,cx));b.y=clamp(b.y+Math.sin(b.angle)*speed*dt,Math.min(m,cy),Math.max(h-m,cy));b.phase+=dt*(b.flee>0?30:19);
+ }else{
+  b.angle+=b.turn*dt;
+  if(panicLevel(b)>.1&&b.escapeAngle!==undefined){const diff=Math.atan2(Math.sin(b.escapeAngle-b.angle),Math.cos(b.escapeAngle-b.angle));b.angle+=clamp(diff,-4*dt,4*dt)*panicLevel(b);}
+ }
+ const speed=crawlDrive(b)*(.83+.17*Math.sin(b.phase*.31));
+ b.x=clamp(b.x+Math.cos(b.angle)*speed*dt,Math.min(m,cx),Math.max(w-m,cx));b.y=clamp(b.y+Math.sin(b.angle)*speed*dt,Math.min(m,cy),Math.max(h-m,cy));b.phase+=dt*(19+27*panicLevel(b));
 }
 function ellipse(c:CanvasRenderingContext2D,x:number,y:number,rx:number,ry:number,fill:string|CanvasGradient){
  c.beginPath();c.ellipse(x,y,rx,ry,0,0,TAU);c.fillStyle=fill;c.fill();
@@ -250,7 +275,7 @@ export class BugScene{
   }
   const direct=hit>=0?this.bugs[hit]:undefined;
   // Every hammer contact, including a hit on another insect, transfers a radial impulse.
-  for(const b of this.bugs)if(b!==direct&&shockBug(b,x,y,radius,random))this.shocks++;
+  for(const b of this.bugs)if(b!==direct){if(shockBug(b,x,y,radius,random))this.shocks++;else frightenBug(b,x,y,radius,false,random);}
   if(hit>=0){
    const b=this.bugs[hit],result=applyLocalImpact(b,x,y,radius,random);
    this.lastImpact=result.intensity;this.strikes++;
@@ -270,7 +295,6 @@ export class BugScene{
     this.lastImpact=.45;this.strikes++;return true;
    }
   }
-  for(const b of this.bugs)if(Math.hypot(b.x-x,b.y-y)<95){if(!b.injury)b.angle=Math.atan2(b.y-y,b.x-x);b.flee=.8;b.pause=0;}
   return hit>=0;
  }
  advance(dt:number,w:number,h:number){
@@ -298,7 +322,7 @@ export function createBugMode(game:HTMLElement,nav:HTMLElement){
   if(overlay.width!==pw||overlay.height!==ph){overlay.width=pw;overlay.height=ph;}
   c?.setTransform(ratio,0,0,ratio,0,0);
  }
- function report(){overlay.dataset.active=String(scene.bugs.length);overlay.dataset.squashed=String(scene.squashed);overlay.dataset.strikes=String(scene.strikes);overlay.dataset.shocks=String(scene.shocks);overlay.dataset.airborne=String(scene.bugs.filter(b=>b.air&&b.air.z>.5).length);overlay.dataset.injured=String(scene.bugs.filter(b=>b.injury).length);overlay.dataset.headless=String(scene.bugs.filter(b=>b.injury?.headless).length);overlay.dataset.spray=String(scene.marks.reduce((n,m)=>n+m.spray.filter(f=>f.kind==='drop').length,0));overlay.dataset.fragments=String(scene.marks.reduce((n,m)=>n+m.spray.filter(f=>f.kind!=='drop').length,0));overlay.dataset.bursts=JSON.stringify(scene.marks.map(m=>({pattern:m.pattern,age:m.age,drops:m.spray.filter(f=>f.kind==='drop').length,fragments:m.spray.filter(f=>f.kind!=='drop').length})));overlay.dataset.targets=JSON.stringify(scene.bugs.map(b=>[Math.round(b.x),Math.round(visualY(b))]));overlay.dataset.variants=JSON.stringify(scene.bugs.map(b=>({size:b.size,color:palettes[b.palette].name,injured:!!b.injury,headless:!!b.injury?.headless,angle:b.angle,shape:b.shape,height:b.air?.z??0,ground:[b.x,b.y],damage:b.damage??Array(9).fill(0)})));game.dataset.mode=selected?'bugs':'hammer';}
+ function report(){overlay.dataset.active=String(scene.bugs.length);overlay.dataset.squashed=String(scene.squashed);overlay.dataset.strikes=String(scene.strikes);overlay.dataset.shocks=String(scene.shocks);overlay.dataset.airborne=String(scene.bugs.filter(b=>b.air&&b.air.z>.5).length);overlay.dataset.injured=String(scene.bugs.filter(b=>b.injury).length);overlay.dataset.headless=String(scene.bugs.filter(b=>b.injury?.headless).length);overlay.dataset.spray=String(scene.marks.reduce((n,m)=>n+m.spray.filter(f=>f.kind==='drop').length,0));overlay.dataset.fragments=String(scene.marks.reduce((n,m)=>n+m.spray.filter(f=>f.kind!=='drop').length,0));overlay.dataset.bursts=JSON.stringify(scene.marks.map(m=>({pattern:m.pattern,age:m.age,drops:m.spray.filter(f=>f.kind==='drop').length,fragments:m.spray.filter(f=>f.kind!=='drop').length})));overlay.dataset.targets=JSON.stringify(scene.bugs.map(b=>[Math.round(b.x),Math.round(visualY(b))]));overlay.dataset.variants=JSON.stringify(scene.bugs.map(b=>({size:b.size,color:palettes[b.palette].name,injured:!!b.injury,headless:!!b.injury?.headless,angle:b.angle,shape:b.shape,height:b.air?.z??0,panic:panicLevel(b),capacity:crawlCapacity(b),drive:crawlDrive(b),baseSpeed:b.speed,ground:[b.x,b.y],damage:b.damage??Array(9).fill(0)})));game.dataset.mode=selected?'bugs':'hammer';}
  function visibility(on:boolean){overlay.hidden=!on;overlay.style.display=on?'block':'none';}
  function wake(){if(!frame&&c){visibility(true);last=0;frame=requestAnimationFrame(tick);}}
  function reset(){cancelAnimationFrame(frame);frame=0;last=0;scene.reset();c?.clearRect(0,0,w,h);visibility(false);report();}
