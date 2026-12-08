@@ -1,5 +1,6 @@
 export class Damage {
   readonly data = new Float32Array(16*4);
+  readonly bursts:{x:number;y:number;strength:number;time:number;revision:number}[]=[];
   revision=0; swingTime=-10; swingAt:[number,number]=[0,0]; strength=1;
   count=0; hits=0; stage=0; last:[number,number]=[0,0]; time=-10;
   strike(x:number,y:number,w:number,h:number,t:number){
@@ -9,7 +10,10 @@ export class Damage {
     if(i<0){if(this.count===16){this.data.copyWithin(0,4);i=15;}else i=this.count++;this.data.set([x,y,0,Math.random()*31+1],i*4);}
     this.data[i*4+2]=Math.min(8,this.data[i*4+2]+1);
     this.revision++;this.hits++;this.stage=0;for(let n=0;n<this.count;n++)this.stage=Math.max(this.stage,Math.min(4,this.data[n*4+2]));
-    this.last=[x,y];this.time=t;this.strength=this.data[i*4+2];return this.strength;
+    this.last=[x,y];this.time=t;this.strength=this.data[i*4+2];
+    this.bursts.push({x,y,strength:this.strength,time:t,revision:this.revision});
+    if(this.bursts.length>32)this.bursts.shift();
+    return this.strength;
   }
-  reset(){this.revision++;this.swingTime=-10;this.strength=1;this.data.fill(0);this.count=0;this.hits=0;this.stage=0;this.time=-10;}
+  reset(){this.bursts.length=0;this.revision++;this.swingTime=-10;this.strength=1;this.data.fill(0);this.count=0;this.hits=0;this.stage=0;this.time=-10;}
 }

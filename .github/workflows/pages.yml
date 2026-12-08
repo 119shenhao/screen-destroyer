@@ -86,12 +86,12 @@ jobs:
               page.on('response', r => {if(r.status() >= 400) errors.push(r.status()+' '+r.url());});
               const response = await page.goto('https://119shenhao.github.io/screen-destroyer/',{waitUntil:'networkidle',timeout:45000});
               assert.equal(response.status(),200);
-              await page.waitForSelector('#game[data-ready="true"][data-version="0.6.0"]',{timeout:20000});
+              await page.waitForSelector('#game[data-ready="true"][data-version="0.7.0"]',{timeout:20000});
               const game=page.locator('#game');
               assert(await page.locator('#simulation-mark').isVisible());
               assert.match(await page.locator('#simulation-mark').innerText(),/SIMULATION/);
               async function capture(name,log=false){
-                await page.waitForTimeout(800);
+                await page.waitForTimeout(1200);
                 const png=await page.screenshot({path:'preview/'+name+'.png'});
                 if(log){const encoded=png.toString('base64');console.log('PREVIEW_PNG_BEGIN '+name);for(let i=0;i<encoded.length;i+=2400)console.log('PREVIEW_PNG_CHUNK:'+encoded.slice(i,i+2400));console.log('PREVIEW_PNG_END '+name);}
                 return png;
@@ -101,6 +101,12 @@ jobs:
               for(let i=1;i<=4;i++){
                 await page.touchscreen.tap(195,420);
                 await page.waitForFunction(i=>document.querySelector('#game').dataset.stage===String(i),i);
+                if(i===1){
+                  await page.waitForFunction(()=>Number(document.querySelector('#glass-shards')?.dataset.active)>0);
+                  const painted=await page.locator('#glass-shards').evaluate(c=>{const a=c.getContext('2d').getImageData(0,0,c.width,c.height).data;let n=0;for(let i=3;i<a.length;i+=4)if(a[i]>30)n++;return n;});
+                  assert(painted>100,'Visible glass fragments must contain painted pixels');
+                  await page.screenshot({path:'preview/glass-flight.png'});
+                }
                 if(i===2){
                   await page.waitForFunction(()=>document.querySelector('#game').style.transform.includes('translate'));
                   assert.equal(await page.locator('#fracture-overlay').count(),1);
@@ -108,6 +114,7 @@ jobs:
                   await page.screenshot({path:'preview/hammer-impact.png'});
                 }
                 const png=await capture('stage-'+i,i===1||i===4);
+                assert.equal(await page.locator('#glass-shards').getAttribute('data-active'),'0');
                 assert(!png.equals(intact));hashes.push(require('node:crypto').createHash('sha256').update(png).digest('hex'));
               }
               assert.equal(new Set(hashes).size,4);
@@ -118,7 +125,7 @@ jobs:
               assert.equal(await game.getAttribute('data-stage'),'0');
               assert.equal(await game.getAttribute('data-hits'),'0');
               await capture('repaired');
-              const report={url:page.url(),http:response.status(),stages:[1,2,3,4],reset:true,errors,viewport:page.viewportSize()};
+              const report={url:page.url(),http:response.status(),stages:[1,2,3,4],reset:true,glassParticles:true,errors,viewport:page.viewportSize()};
               fs.writeFileSync('preview/report.json',JSON.stringify(report,null,2));
               console.log('PREVIEW_REPORT:'+JSON.stringify(report));
               assert.deepEqual(errors,[]);

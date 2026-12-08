@@ -38,7 +38,7 @@ function shake(t:number){
 }
 try{
  const draw=renderer(canvas);
- const tick=(ms:number)=>{const t=ms/1000;draw(d,t);shake(t);if(t-Math.max(d.time,d.swingTime)<.75||pending.size)frame=requestAnimationFrame(tick);else frame=0;};
+ const tick=(ms:number)=>{const t=ms/1000;draw(d,t);shake(t);if(t-Math.max(d.time,d.swingTime)<1.12||pending.size)frame=requestAnimationFrame(tick);else frame=0;};
  const render=()=>{if(!frame)frame=requestAnimationFrame(tick);};
  render();game.dataset.ready='true';
  canvas.addEventListener('pointerdown',e=>{
