@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {spawnBug,advanceBug,hitBug,BugScene,palettes,makeSquash,impactCoverage,applyLocalImpact,shockBug,panicLevel,crawlCapacity,crawlDrive,frightenBug} from '../src/bugs.ts';
+import {spawnBug,advanceBug,hitBug,BugScene,palettes,makeSquash,impactCoverage,applyLocalImpact,shockBug,panicLevel,crawlCapacity,crawlDrive,frightenBug,limbMotion,fragmentPose,killBug} from '../src/bugs.ts';
 
 test('bug spawns inside mobile viewport and stays inside while crawling',()=>{
  for(let i=0;i<20;i++){
@@ -183,4 +183,42 @@ test('bomb hits multiple insects, launches close and distant targets, leaves rem
  for(let i=0;i<240;i++)scene.advance(.016,390,844);
  assert(!scene.bugs.includes(near));assert(scene.bugs.includes(mid));assert(scene.squashed>=1);
  scene.reset();assert.equal(scene.bugs.length,0);assert.equal(scene.marks.length,0);
+});
+
+test('lethal blast immediately stops life animation, keeps passive flight, counts death once',()=>{
+ const scene=new BugScene(),b=scene.place(195,400,390,844);
+ b.size=20;b.angle=.2;b.shape=1;
+ scene.blast(195,400,1,()=>.55);
+ assert.equal(b.dead,true);assert.equal(scene.squashed,1);assert.equal(limbMotion(b),0);assert.equal(crawlDrive(b),0);assert.equal(panicLevel(b),0);
+ const phase=b.phase,x=b.x,angle=b.angle;
+ for(let i=0;i<12;i++)scene.advance(.016,390,844);
+ assert(b.air&&b.air.z>0);assert.equal(b.phase,phase);assert.notEqual(b.x,x);assert.notEqual(b.angle,angle);
+ scene.blast(b.x,b.y-(b.air?.z??0)*.78,1,()=>.55);
+ assert.equal(scene.squashed,1);assert.equal(b.dead,true);assert.equal(b.phase,phase);
+ for(let i=0;i<300;i++)scene.advance(.016,390,844);
+ assert.equal(scene.bugs.length,0);assert.equal(scene.squashed,1);assert.equal(b.phase,phase);
+});
+test('blast survivors have limited limb activity while airborne and resume ground animation',()=>{
+ const scene=new BugScene(),b=scene.place(255,400,390,844);b.size=48;b.angle=0;b.shape=1;
+ scene.blast(195,400,1,()=>.5);
+ assert(b.air&&b.injury&&!b.dead);assert.equal(limbMotion(b),.18);
+ const phase=b.phase;scene.advance(.05,390,844);assert(b.phase-phase<.4);
+ for(let i=0;i<200&&b.air;i++)scene.advance(.016,390,844);
+ assert(!b.air&&!b.dead);assert.equal(limbMotion(b),1);assert(crawlDrive(b)>0);
+});
+test('fatal timer expiring midair freezes limbs without stopping the physical trajectory',()=>{
+ const b=spawnBug(390,844,2,0,{x:195,y:400});
+ shockBug(b,160,400,13,()=>.5);b.injury={remaining:.02,total:.02,headless:false,steer:0,nextTurn:1};
+ const phase=b.phase;advanceBug(b,.03,390,844);assert(b.dead&&b.air);assert.equal(b.phase,phase);assert.equal(limbMotion(b),0);
+ assert.equal(killBug(b),false);
+});
+test('blast debris follows independent gravity arcs and freezes after landing',()=>{
+ const scene=new BugScene(),b=scene.place(195,400,390,844);b.size=20;b.angle=0;b.shape=1;
+ scene.blast(195,400,1,()=>.5);
+ const fragments=scene.marks.flatMap(m=>m.spray.filter(p=>p.kind!=='drop'));
+ assert(fragments.length>=6);assert(fragments.every(f=>f.ballistic));
+ const f=fragments[0],start=fragmentPose(f,0,1),end=fragmentPose(f,f.duration,1),mid=fragmentPose(f,f.duration*.5,1);
+ assert.equal(start.x,0);assert(Math.abs(start.y)<1e-8);assert(mid.y<(start.y+end.y)/2);
+ assert.deepEqual(fragmentPose(f,f.duration+2,1),end);
+ assert(new Set(fragments.map(f=>f.duration)).size>1);
 });
