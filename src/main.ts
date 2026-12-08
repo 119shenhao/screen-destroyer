@@ -1,3 +1,4 @@
+import {initDockNeon} from './dock-neon';
 import {Damage} from './damage';
 import {initLocale,t,formatNumber,type Key} from './i18n';
 import {renderer} from './render';
@@ -15,6 +16,7 @@ import {createTesla,teslaSamples} from './tesla';
 import {createExtras,EXTRA_MODES,type ExtraMode} from './extra-weapons';
 const game=document.querySelector<HTMLElement>('#game')!,canvas=document.querySelector<HTMLCanvasElement>('#screen')!,status=document.querySelector<HTMLElement>('#status')!,sound=document.querySelector<HTMLButtonElement>('#sound')!;
 const tools=document.querySelector<HTMLButtonElement>('#tools')!,nav=document.querySelector<HTMLElement>('nav')!;
+initDockNeon(document.querySelector<HTMLElement>('#tool-dock')!,tools,nav);
 const settings=document.querySelector<HTMLButtonElement>('#settings')!,settingsPanel=document.querySelector<HTMLElement>('#settings-panel')!;
 function showSettings(open:boolean){settingsPanel.hidden=!open;settings.setAttribute('aria-pressed',String(open));}
 function menu(open:boolean){nav.hidden=!open;tools.setAttribute('aria-expanded',String(open));if(!open)showSettings(false);}

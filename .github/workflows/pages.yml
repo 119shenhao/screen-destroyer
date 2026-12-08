@@ -86,8 +86,32 @@ jobs:
               page.on('response', r => {if(r.status() >= 400) errors.push(r.status()+' '+r.url());});
               const response = await page.goto('https://119shenhao.github.io/screen-destroyer/',{waitUntil:'networkidle',timeout:45000});
               assert.equal(response.status(),200);
-              await page.waitForSelector('#game[data-ready="true"][data-version="0.27.2"]',{timeout:20000});
+              await page.waitForSelector('#game[data-ready="true"][data-version="0.27.3"]',{timeout:20000});
               const game=page.locator('#game');
+              // One responsive animated outline, independent of weapon input and layout.
+              const neon=page.locator('.dock-neon');
+              const runner=neon.locator('.neon-runner').first();
+              await page.waitForFunction(()=>document.querySelector('.neon-base')?.getAttribute('d')?.endsWith('Z'));
+              assert.equal(await neon.locator('.neon-runner').count(),4);
+              assert.equal(await neon.evaluate(e=>getComputedStyle(e).pointerEvents),'none');
+              const pathBefore=await runner.getAttribute('d');
+              const phaseBefore=await runner.evaluate(e=>getComputedStyle(e).strokeDashoffset);
+              await page.waitForFunction(p=>getComputedStyle(document.querySelector('.neon-runner')).strokeDashoffset!==p,phaseBefore);
+              await page.screenshot({path:'preview/dock-aurora-phase1.png'});
+              await page.waitForTimeout(1000);
+              await page.screenshot({path:'preview/dock-aurora-phase2.png'});
+              await page.setViewportSize({width:428,height:926});
+              await page.waitForFunction(p=>document.querySelector('.neon-runner').getAttribute('d')!==p,pathBefore);
+              await page.setViewportSize({width:390,height:844});
+              await page.waitForFunction(p=>document.querySelector('.neon-runner').getAttribute('d')===p,pathBefore);
+              await page.emulateMedia({reducedMotion:'reduce'});
+              assert.equal(await runner.evaluate(e=>getComputedStyle(e).animationName),'none');
+              await page.emulateMedia({reducedMotion:'no-preference'});
+              await page.locator('#tools').click();
+              assert(!(await neon.isVisible()));
+              await page.locator('#tools').click();
+              assert(await neon.isVisible());
+              console.log('DOCK_AURORA: animated outline, resize, reduced motion and collapse verified');
               assert(!(await page.locator('#simulation-mark').isVisible()),'No game banner on virtual desktop');
               await page.locator('#settings').click();
               assert(await page.locator('#simulation-mark').isVisible());
@@ -104,7 +128,7 @@ jobs:
               const homeErrors=[];homePage.on('pageerror',e=>homeErrors.push(e.message));
               try {
                 await homePage.goto(page.url(),{waitUntil:'networkidle',timeout:45000});
-                await homePage.waitForSelector('#game[data-ready="true"][data-version="0.27.2"]');
+                await homePage.waitForSelector('#game[data-ready="true"][data-version="0.27.3"]');
                 await homePage.locator('#repair').click();
                 if(await homePage.locator('#tool-menu').isVisible())await homePage.locator('#tools').click();
                 for(const [width,height] of [[320,568],[390,844],[428,926],[768,1024],[926,428],[1024,768]]){
@@ -123,7 +147,7 @@ jobs:
               let languages=[];
               try {
                 await localePage.goto(page.url(),{waitUntil:'networkidle',timeout:45000});
-                await localePage.waitForSelector('#game[data-ready="true"][data-version="0.27.2"]');
+                await localePage.waitForSelector('#game[data-ready="true"][data-version="0.27.3"]');
                 const localeGame=localePage.locator('#game');
                 assert.equal(await localePage.locator('html').getAttribute('lang'),'ja');
                 assert.equal(await localePage.title(),'画面クラッシャー');
@@ -152,7 +176,7 @@ jobs:
                 await lang.selectOption('zh-Hans');
                 assert.equal(await localePage.title(),'屏幕破坏者');
                 await localePage.reload({waitUntil:'networkidle'});
-                await localePage.waitForSelector('#game[data-ready="true"][data-version="0.27.2"]');
+                await localePage.waitForSelector('#game[data-ready="true"][data-version="0.27.3"]');
                 assert.equal(await localePage.title(),'屏幕破坏者');
                 await localePage.locator('#settings').click();
                 await lang.selectOption('system');
@@ -359,7 +383,7 @@ jobs:
               assert.equal(await game.getAttribute('data-hits'),'0');
               // Reload to get a known large/small pair; test visible lift specifically on the large insect.
               await page.reload({waitUntil:'networkidle'});
-              await page.waitForSelector('#game[data-ready="true"][data-version="0.27.2"]');
+              await page.waitForSelector('#game[data-ready="true"][data-version="0.27.3"]');
               await page.locator('#tools').click();
               await page.waitForFunction(()=>document.querySelector('#bug-overlay').dataset.active==='2');
               const target=await page.waitForFunction(()=>{
