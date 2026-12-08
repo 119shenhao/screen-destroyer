@@ -1,5 +1,6 @@
 import {Damage} from './damage';
 import {renderer} from './render';
+import {createBugMode} from './bugs';
 const game=document.querySelector<HTMLElement>('#game')!,canvas=document.querySelector<HTMLCanvasElement>('#screen')!,status=document.querySelector<HTMLElement>('#status')!,sound=document.querySelector<HTMLButtonElement>('#sound')!;
 const tools=document.querySelector<HTMLButtonElement>('#tools')!,nav=document.querySelector<HTMLElement>('nav')!;
 function menu(open:boolean){nav.hidden=!open;tools.setAttribute('aria-expanded',String(open));}
@@ -38,12 +39,22 @@ function shake(t:number){
 }
 try{
  const draw=renderer(canvas);
+ const bugs=createBugMode(game,nav);
+ bugs.button.addEventListener('click',()=>{bugs.setActive(true);menu(false);});
+ bugs.hammer.addEventListener('click',()=>{bugs.setActive(false);menu(false);});
  const tick=(ms:number)=>{const t=ms/1000;draw(d,t);shake(t);if(t-Math.max(d.time,d.swingTime)<2.12||pending.size)frame=requestAnimationFrame(tick);else frame=0;};
  const render=()=>{if(!frame)frame=requestAnimationFrame(tick);};
  render();game.dataset.ready='true';
  canvas.addEventListener('pointerdown',e=>{
   e.preventDefault();if(!nav.hidden){menu(false);return;}
   const r=canvas.getBoundingClientRect(),x=Math.max(0,Math.min(1,(e.clientX-r.left)/r.width)),y=Math.max(0,Math.min(1,(e.clientY-r.top)/r.height));
+  if(bugs.active){
+   if(bugs.tap(x*canvas.clientWidth,y*canvas.clientHeight)){
+    navigator.vibrate?.(15);
+    if(enabled)try{audio??=new AudioContext();void audio.resume().catch(()=>{});const ctx=audio,t=ctx.currentTime,o=ctx.createOscillator(),g=ctx.createGain();o.type='triangle';o.frequency.setValueAtTime(155,t);o.frequency.exponentialRampToValueAtTime(45,t+.065);g.gain.setValueAtTime(.17,t);g.gain.exponentialRampToValueAtTime(.001,t+.09);o.connect(g).connect(ctx.destination);o.start(t);o.stop(t+.095);}catch{}
+   }
+   return;
+  }
   d.swingAt=[x,y];d.swingTime=performance.now()/1000;
   // Resume audio during the trusted touch event; sound starts when the hammer makes contact.
   if(enabled){try{audio??=new AudioContext();void audio.resume().catch(()=>{});}catch{}}
@@ -54,7 +65,7 @@ try{
   },70);
   pending.add(timer);render();
  });
- document.querySelector('#repair')!.addEventListener('click',()=>{for(const timer of pending)clearTimeout(timer);pending.clear();d.reset();game.style.transform='';update();render();menu(false);});
+ document.querySelector('#repair')!.addEventListener('click',()=>{for(const timer of pending)clearTimeout(timer);pending.clear();d.reset();if(bugs.active)bugs.reset();game.style.transform='';update();render();menu(false);});
  sound.addEventListener('click',()=>{enabled=!enabled;sound.setAttribute('aria-pressed',String(enabled));});
  window.addEventListener('resize',render);
  canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();game.dataset.ready='false';status.classList.remove('sr-only');status.textContent='Graphics interrupted. Reload to continue.';});
