@@ -20,6 +20,7 @@ export class SoundBank{
  constructor(samples:Samples,rate:number,report:(state:string)=>void=()=>{}){this.samples=samples;this.rate=rate;this.report=report;}
  get state(){return this.ctx?.state??'locked';}
  get played(){return this.started;}
+ isLooping(slot:string){return this.loops.has(slot)&&this.enabled&&this.ctx?.state==='running';}
  get cached(){return Array.from(this.buffers.values()).reduce((n,b)=>n+b.length,0);}
  private ensure(){
   if(this.ctx&&this.ctx.state!=='closed')return this.ctx;

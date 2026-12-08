@@ -86,7 +86,7 @@ jobs:
               page.on('response', r => {if(r.status() >= 400) errors.push(r.status()+' '+r.url());});
               const response = await page.goto('https://119shenhao.github.io/screen-destroyer/',{waitUntil:'networkidle',timeout:45000});
               assert.equal(response.status(),200);
-              await page.waitForSelector('#game[data-ready="true"][data-version="0.22.4"]',{timeout:20000});
+              await page.waitForSelector('#game[data-ready="true"][data-version="0.22.5"]',{timeout:20000});
               const game=page.locator('#game');
               assert(await page.locator('#simulation-mark').isVisible());
               assert.match(await page.locator('#simulation-mark').innerText(),/SIMULATION/);
@@ -292,7 +292,7 @@ jobs:
               assert.equal(await game.getAttribute('data-hits'),'0');
               // Reload to get a known large/small pair; test visible lift specifically on the large insect.
               await page.reload({waitUntil:'networkidle'});
-              await page.waitForSelector('#game[data-ready="true"][data-version="0.22.4"]');
+              await page.waitForSelector('#game[data-ready="true"][data-version="0.22.5"]');
               await page.locator('#tools').click();
               await page.waitForFunction(()=>document.querySelector('#bug-overlay').dataset.active==='2');
               const target=await page.waitForFunction(()=>{
@@ -344,7 +344,7 @@ jobs:
               await page.screenshot({path:'preview/smg-firing.png'});await page.mouse.up();
               const fired=Number(await gun.getAttribute('data-shots'));assert(fired>=5);
               assert.equal(await game.getAttribute('data-audio-state'),'running');
-              assert.equal(await game.getAttribute('data-audio-cached'),'34');
+              assert.equal(await game.getAttribute('data-audio-cached'),'38');
               assert(Number(await game.getAttribute('data-audio-played'))>=5);
               await page.waitForTimeout(400);assert.equal(Number(await gun.getAttribute('data-shots')),fired);
               assert(Number(await shots.getAttribute('data-holes'))>=6);
@@ -380,15 +380,19 @@ jobs:
               await page.locator('#tools').click();await page.locator('#settings').click();await page.locator('#default-screen').click();assert.equal(await game.getAttribute('data-background'),'default');
               await page.locator('#tools').click();await page.locator('#drill').click();
               await page.waitForFunction(()=>document.querySelector('#drill-overlay').dataset.active==='true');
+              const glassBefore=Number(await game.getAttribute('data-drill-glass-played'));
               await page.mouse.move(150,390);await page.mouse.down();
               await page.waitForFunction(()=>Number(document.querySelector('#drill-damage').dataset.stage)>=2);
               assert.equal(await game.getAttribute('data-drill-shake'),'true');
+              assert(Number(await game.getAttribute('data-drill-glass-played'))>glassBefore,'Glass debris must trigger an audible crack');
               await page.waitForFunction(()=>Number(document.querySelector('#drill-overlay').dataset.smoke)>0);
               assert.equal(await page.locator('#drill-overlay').getAttribute('data-flames'),'0');
+              assert.equal(await game.getAttribute('data-drill-fire-audio'),'false','Smoke alone must not play fire');
               await page.screenshot({path:'preview/drill-smoking.png'});
               await page.waitForFunction(()=>Number(document.querySelector('#drill-overlay').dataset.flames)>0);
               assert.equal(await page.locator('#drill-damage').getAttribute('data-stage'),'4');
               await page.waitForFunction(()=>Number(document.querySelector('#drill-overlay').dataset.fireParticles)>=12);
+              assert.equal(await game.getAttribute('data-drill-fire-audio'),'true');
               await page.waitForTimeout(250);
               const firePixels=await page.locator('#drill-overlay').evaluate(c=>{const p=c.getContext('2d').getImageData(122,320,56,62).data;let n=0;for(let i=0;i<p.length;i+=4)if(p[i]>150&&p[i]>p[i+1]*1.15&&p[i+1]>p[i+2]*1.3&&p[i+3]>35)n++;return n;});
               assert(firePixels>25,'Combustion field must render visible warm pixels above the bore');
@@ -396,13 +400,15 @@ jobs:
               await page.mouse.move(285,480,{steps:15});await page.waitForTimeout(300);await page.mouse.up();
               await page.waitForFunction(()=>document.querySelector('#drill-overlay').dataset.spin==='0.000');
               assert.equal(await game.getAttribute('data-drill-shake'),'false');
+              assert.equal(await game.getAttribute('data-drill-fire-audio'),'true','Fire must keep sounding after release');
               assert(Number(await page.locator('#drill-overlay').getAttribute('data-flames'))>0);
               assert(Number(await page.locator('#drill-damage').getAttribute('data-holes'))>1);
               await page.screenshot({path:'preview/drill-track.png'});
               await page.locator('#tools').click();await page.locator('#hammer').click();assert(Number(await page.locator('#drill-damage').getAttribute('data-holes'))>1);
               await page.locator('#tools').click();await page.locator('#repair').click();await page.waitForFunction(()=>document.querySelector('#drill-damage').dataset.holes==='0');
               assert.equal(await page.locator('#drill-overlay').getAttribute('data-flames'),'0');assert.equal(await page.locator('#drill-overlay').getAttribute('data-smoke-particles'),'0');assert.equal(await page.locator('#drill-overlay').getAttribute('data-fire-particles'),'0');
-              const report={continuousFireField:true,fireParticles:true,drillHeat:true,drillShake:true,drill:true,menuAudio:true,idleWeapons:true,bugsMenuPersistent:true,bottomMenu:true,localPhoto:true,brightShotCracks:true,cachedAudio:true,referenceShotCracks:true,shotCrosshair:true,smgOppositeSide:true,smg:true,panicAndMobility:true,roachShockwave:true,localRoachDamage:true,startupRoachPair:true,injuredRoach:true,squashSpray:true,persistentBugScene:true,manualPlacement:true,hammerSquash:true,noRespawn:true,bugVariants:variants,url:page.url(),http:response.status(),stages:[1,2,3,4],reset:true,glassParticles:true,blackDisplay:true,internalBoard:true,independentBursts:true,progressiveFaultLines:true,glassFreeBlackCore:true,persistentFaultEvents:true,errors,viewport:page.viewportSize()};
+              assert.equal(await game.getAttribute('data-drill-fire-audio'),'false','NEW must silence burning');
+              const report={drillMaterialAudio:true,continuousFireField:true,fireParticles:true,drillHeat:true,drillShake:true,drill:true,menuAudio:true,idleWeapons:true,bugsMenuPersistent:true,bottomMenu:true,localPhoto:true,brightShotCracks:true,cachedAudio:true,referenceShotCracks:true,shotCrosshair:true,smgOppositeSide:true,smg:true,panicAndMobility:true,roachShockwave:true,localRoachDamage:true,startupRoachPair:true,injuredRoach:true,squashSpray:true,persistentBugScene:true,manualPlacement:true,hammerSquash:true,noRespawn:true,bugVariants:variants,url:page.url(),http:response.status(),stages:[1,2,3,4],reset:true,glassParticles:true,blackDisplay:true,internalBoard:true,independentBursts:true,progressiveFaultLines:true,glassFreeBlackCore:true,persistentFaultEvents:true,errors,viewport:page.viewportSize()};
               fs.writeFileSync('preview/report.json',JSON.stringify(report,null,2));
               console.log('PREVIEW_REPORT:'+JSON.stringify(report));
               assert.deepEqual(errors,[]);

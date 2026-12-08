@@ -46,7 +46,9 @@ const audio=new SoundBank({
  'drill-motor':variants(1,()=>drillSamples(PCM_RATE,'drill-motor')),
  'drill-glass':variants(1,()=>drillSamples(PCM_RATE,'drill-glass')),
  'drill-board':variants(1,()=>drillSamples(PCM_RATE,'drill-board')),
- 'drill-bug':variants(1,()=>drillSamples(PCM_RATE,'drill-bug'))
+ 'drill-bug':variants(1,()=>drillSamples(PCM_RATE,'drill-bug')),
+ 'drill-shards':variants(3,()=>drillSamples(PCM_RATE,'drill-shards')),
+ 'drill-fire':variants(1,()=>drillSamples(PCM_RATE,'drill-fire'))
 },PCM_RATE,state=>{game.dataset.audioState=state;});
 game.dataset.audioState='locked';
 function play(n:number){audio.play(n>=2?'hammer-glass':'hammer',.55);}
@@ -79,7 +81,8 @@ try{
  let customPhoto:HTMLCanvasElement|undefined;
  const draw=renderer(canvas,()=>customPhoto);game.dataset.background='default';
  const bugs=createBugMode(game,nav),gun=createSMG(game,nav),drill=createDrill(game,nav);
- let nextDrillBug=0,drillOnBug=false,nextDrillVibration=0;
+ let nextDrillBug=0,drillOnBug=false,nextDrillVibration=0,glassPlayed=0;
+ game.dataset.drillGlassPlayed='0';game.dataset.drillFireAudio='false';
  let held:number|undefined,aimX=.5,aimY=.35,nextShot=0;
  function stopFire(){drill.stop();audio.stopLoop('drill-contact');if(held!==undefined){const id=held;held=undefined;if(canvas.hasPointerCapture(id))canvas.releasePointerCapture(id);}}
  function select(mode:'hammer'|'bugs'|'smg'|'drill'){
@@ -109,8 +112,9 @@ try{
   if(drill.active||drill.animating){
    drill.step(t,(x,y)=>{if(t>=nextDrillBug){nextDrillBug=t+.13;drillOnBug=bugs.strike(x,y,'drill');}return drillOnBug;});
    if(drillHits!==drill.state.holes.length||drillStage!==drill.state.stage){drillHits=drill.state.holes.length;drillStage=drill.state.stage;update();}
-   if(drill.spin>.01){audio.loop('drill-motor','drill-motor',.36*drill.spin,.45+.55*drill.spin);}else audio.stopLoop('drill-motor');
-   if(drill.held&&drill.material>0)audio.loop('drill-contact',drill.material===5?'drill-bug':drill.material===4?'drill-board':'drill-glass',.31,.9+.1*drill.spin);else audio.stopLoop('drill-contact');
+   if(drill.spin>.01&&!document.hidden){audio.loop('drill-motor','drill-motor',.36*drill.spin,.45+.55*drill.spin);}else audio.stopLoop('drill-motor');
+   if(drill.held&&drill.material>0&&!document.hidden)audio.loop('drill-contact',drill.material===5?'drill-bug':drill.material===4?'drill-board':'drill-glass',.31,.9+.1*drill.spin);else audio.stopLoop('drill-contact');
+   if(drill.glassBurst&&audio.state==='running'&&!document.hidden){const before=audio.played;audio.play('drill-shards',.82);glassPlayed+=audio.played-before;game.dataset.drillGlassPlayed=String(glassPlayed);}
   }
   // SMG damage has its own cached overlay; don't redraw the static WebGL desktop for every bullet/frame.
   const hammerAnimated=t-Math.max(d.time,d.swingTime)<2.12,w=canvas.clientWidth,h=canvas.clientHeight,ratio=devicePixelRatio||1;
@@ -123,6 +127,8 @@ try{
    if(t>=nextDrillVibration){nextDrillVibration=t+.12;vibrate(32);}
   }else{game.dataset.drillShake='false';shake(t);}
   gun.draw(t);drill.draw(t);
+  if(drill.fireVolume>0&&!document.hidden)audio.loop('drill-fire','drill-fire',drill.fireVolume);else audio.stopLoop('drill-fire');
+  game.dataset.drillFireAudio=String(audio.isLooping('drill-fire'));
   if(t-Math.max(d.time,d.swingTime,shotTime)<2.12||pending.size||held!==undefined||gun.animating||drill.animating)frame=requestAnimationFrame(tick);else frame=0;
  };
  const render=()=>{if(!frame)frame=requestAnimationFrame(tick);};
@@ -155,8 +161,8 @@ try{
  });
  canvas.addEventListener('pointermove',e=>{if(held!==e.pointerId)return;[aimX,aimY]=coords(e);if(drill.active)drill.aim(aimX,aimY);else gun.aim(aimX,aimY);});
  for(const name of ['pointerup','pointercancel','lostpointercapture'] as const)canvas.addEventListener(name,e=>{if(e.pointerId===held)stopFire();});
- window.addEventListener('blur',stopFire);document.addEventListener('visibilitychange',()=>{if(document.hidden)stopFire();else resumeAudio();});
- function resetRound(){stopFire();for(const timer of pending)clearTimeout(timer);pending.clear();d.reset();bugs.reset();gun.reset();drill.reset();audio.stopLoop('drill-motor');drillStage=drillHits=shotStage=shotHits=0;shotTime=-10;game.style.transform='';update();render();menu(false);}
+ window.addEventListener('blur',stopFire);document.addEventListener('visibilitychange',()=>{if(document.hidden){stopFire();audio.stopLoop('drill-motor');audio.stopLoop('drill-fire');game.dataset.drillFireAudio='false';}else{resumeAudio();render();}});
+ function resetRound(){stopFire();for(const timer of pending)clearTimeout(timer);pending.clear();d.reset();bugs.reset();gun.reset();drill.reset();audio.stopLoop('drill-motor');audio.stopLoop('drill-fire');game.dataset.drillFireAudio='false';drillStage=drillHits=shotStage=shotHits=0;shotTime=-10;game.style.transform='';update();render();menu(false);}
  document.querySelector('#repair')!.addEventListener('click',resetRound);
  settings.addEventListener('click',()=>{stopFire();showSettings(settingsPanel.hidden);});
  document.querySelector('#settings-close')!.addEventListener('click',()=>showSettings(false));
@@ -175,7 +181,7 @@ try{
    customPhoto=cv;game.dataset.background='photo';resetRound();
   }catch{if(request===photoRequest){photoStatus.textContent='Unable to open this image. Try JPG or PNG.';photoStatus.hidden=false;menu(true);}}finally{URL.revokeObjectURL(url);}
  });
- sound.addEventListener('click',()=>{enabled=!enabled;audio.mute(!enabled);sound.setAttribute('aria-pressed',String(enabled));sound.textContent='SOUND · '+(enabled?'ON':'OFF');if(enabled)resumeAudio(true);});
+ sound.addEventListener('click',()=>{enabled=!enabled;audio.mute(!enabled);if(!enabled)game.dataset.drillFireAudio='false';sound.setAttribute('aria-pressed',String(enabled));sound.textContent='SOUND · '+(enabled?'ON':'OFF');if(enabled)resumeAudio(true);});
  window.addEventListener('resize',render);
  canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();stopFire();game.dataset.ready='false';status.classList.remove('sr-only');status.textContent='Graphics interrupted. Reload to continue.';});
 }catch(e){status.classList.remove('sr-only');status.textContent='WebGL 2 unavailable. Try another browser.';console.error(e);}

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {DrillDamage,drillStage,drillHeat,drillShake} from '../src/drill.ts';
 import {fireParticle,advanceFire,fireEnvelope,fireColor} from '../src/fire-particles.ts';
-import {drillSamples} from '../src/drill-audio.ts';
+import {drillSamples,drillGlassBurst,drillFireVolume} from '../src/drill-audio.ts';
 test('drill accumulates four stages, revisiting retains depth and reset clears',()=>{
  const d=new DrillDamage();for(let j=0;j<6;j++)d.contact(.3,.4,390,844,.05);assert.equal(d.stage,2);
  for(let j=0;j<12;j++)d.contact(.3,.4,390,844,.05);assert.equal(d.stage,3);
@@ -28,3 +28,22 @@ test('fire particles rise, cool and expire with smooth opacity',()=>{
 });
 
 test('combustion color cools continuously from pale hot core to dark red edge',()=>{const cold=fireColor(0),hot=fireColor(1),mid=fireColor(.5);assert(hot[1]>mid[1]&&mid[1]>cold[1]);assert(hot[2]>mid[2]&&mid[2]>cold[2]);assert(fireColor(.501).every((v,i)=>Math.abs(v-mid[i])<=2));});
+
+test('glass cues follow actual emission only in glass stages, with cooldown',()=>{
+ assert(drillGlassBurst(1,3,.1,.1));assert(drillGlassBurst(2,1,.2,.1));
+ for(const stage of [0,3,4,5])assert(!drillGlassBurst(stage,3,.2,.1));
+ assert(!drillGlassBurst(1,0,.2,.1));assert(!drillGlassBurst(2,3,.05,.1));
+});
+test('fire volume follows visible particles, not smoke, motor or held state',()=>{
+ assert.equal(drillFireVolume(0,0),0);assert.equal(drillFireVolume(1,0),0);
+ assert(drillFireVolume(1,30)>drillFireVolume(1,5));
+ assert(drillFireVolume(0,5)>0,'Residual visible flame still has sound');
+ assert(drillFireVolume(12,260)<=.62);
+});
+test('glass transient and long irregular fire PCM are bounded, distinct and audible',()=>{
+ let seed=123;const rand=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
+ const glass=drillSamples(24000,'drill-shards',rand),fire=drillSamples(24000,'drill-fire',rand);
+ assert.equal(glass.length,3000);assert.equal(fire.length,76800);
+ for(const pcm of [glass,fire]){assert.equal(pcm[0],0);assert.equal(pcm.at(-1),0);assert(pcm.every(v=>Number.isFinite(v)&&Math.abs(v)<=1));assert(pcm.some(v=>Math.abs(v)>.2));}
+ assert.notDeepEqual(glass,drillSamples(24000,'drill-shards',rand));
+});
