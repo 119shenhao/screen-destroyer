@@ -2,7 +2,7 @@ import test from 'node:test';
 import {glassFleck,glassAlpha} from '../src/glass-spray.ts';
 import assert from 'node:assert/strict';
 import {DrillDamage,drillStage,drillHeat,drillShake} from '../src/drill.ts';
-import {fireParticle,advanceFire,fireEnvelope,fireColor} from '../src/fire-particles.ts';
+import {fireParticle,advanceFire,fireEnvelope,fireColor,FireSimulation,FireField} from '../src/fire-particles.ts';
 import {drillSamples,drillGlassBurst,drillFireVolume} from '../src/drill-audio.ts';
 test('drill accumulates four stages, revisiting retains depth and reset clears',()=>{
  const d=new DrillDamage();for(let j=0;j<6;j++)d.contact(.3,.4,390,844,.05);assert.equal(d.stage,2);
@@ -78,4 +78,58 @@ test('reference-matched fire has a dark low-frequency body and short irregular b
   assert(peaks.filter(v=>v>.2).length<peaks.length*.25,'Crackles must not form a continuous wash');
   assert(Math.sqrt(energy/pcm.length)>.025);
  }
+});
+
+function fireRandom(seed=123){return()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);}
+const source=(i,fade=1)=>({id:String(i),x:64+i*18,y:360,scale:1,rate:160,fade});
+test('sixteen fires retain live particles independently without global FIFO eviction',()=>{
+ const sim=new FireSimulation(fireRandom()),sources=Array.from({length:16},(_,i)=>source(i));
+ let previous=new Set();
+ for(let frame=0;frame<150;frame++){
+  sim.step(sources,1/60);
+  const current=new Set(sim.particles);
+  for(const p of previous)if(p.age<p.life)assert(current.has(p),'Live particles cannot be evicted');
+  previous=current;
+  if(frame>60){
+   for(const s of sources)assert(sim.particles.filter(p=>p.ox===s.x&&!p.ember).length>=23,'Each origin retains particles');
+   assert(sim.particles.length<900,'Steady budget must stay bounded');
+  }
+ }
+ assert(sim.particles.length>260);
+ for(let j=0;j<60;j++)sim.step([],1/60);
+ assert.equal(sim.particles.length,0);
+ sim.reset();assert.equal(sim.particles.length,0);
+});
+test('source-count and frame-rate changes do not cause abrupt emission discontinuities',()=>{
+ const sim=new FireSimulation(fireRandom()),seven=Array.from({length:7},(_,i)=>source(i));
+ for(let j=0;j<90;j++)sim.step(seven,1/60);
+ const old=new Set(sim.particles);
+ sim.step([...seven,source(7)],1/60);
+ assert(sim.particles.filter(p=>!old.has(p)&&p.ox===seven[0].x).length>=2);
+ const counts=[];
+ for(const fps of [30,60,120]){
+  const s=new FireSimulation(fireRandom());let births=0;
+  for(let i=0;i<fps*3;i++){const old=new Set(s.particles);s.step([source(0)],1/fps);births+=s.particles.filter(p=>!old.has(p)).length;}
+  counts.push(births);
+ }
+ assert(Math.max(...counts)-Math.min(...counts)<=1);
+});
+test('adjacent sources share a combustion field and neighboring halo samples match',()=>{
+ const tiles=[];let image;const original=globalThis.document;
+ globalThis.document={createElement:()=>({getContext:()=>({createImageData:(w,h)=>({data:new Uint8ClampedArray(w*h*4)}),putImageData:i=>{image=i.data.slice();}})})};
+ const canvas={save(){},restore(){},beginPath(){},moveTo(){},lineTo(){},stroke(){},drawImage(_r,_sx,_sy,_sw,_sh,x,y){tiles.push({x,y,data:image});}};
+ try{
+  const field=new FireField();
+  for(const x of [59,69])for(let j=0;j<8;j++){const p=fireParticle(x,360,1,()=>.5);p.age=.2;p.y=350;field.particles.push(p);}
+  field.draw(canvas,0,[],1);
+  const left=tiles.find(t=>t.x===0&&t.y===320),right=tiles.find(t=>t.x===64&&t.y===320);
+  assert(left&&right);let visible=0;
+  for(let row=0;row<66;row++){
+   const a=(row*66+65)*4,b=(row*66+1)*4;
+   assert.equal(left.data[a+3],right.data[b+3]);
+   if(left.data[a+3])assert.deepEqual(left.data.slice(a,a+4),right.data.slice(b,b+4));
+   if(left.data[a+3]>35)visible++;
+  }
+  assert(visible>5,'Overlapping plumes form a visible continuous seam');
+ }finally{if(original===undefined)delete globalThis.document;else globalThis.document=original;}
 });

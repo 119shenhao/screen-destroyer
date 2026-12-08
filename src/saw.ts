@@ -1,10 +1,10 @@
-import {FireField} from './fire-particles.ts';
+import {FireField,type FireSource} from './fire-particles.ts';
 import {drillFireVolume} from './drill-audio.ts';
 import {paintGlassFleck,glassAlpha} from './glass-spray.ts';
 const TAU=2*Math.PI,clamp=(v:number,a:number,b:number)=>Math.max(a,Math.min(b,v));
 const CELL=5,MAX_CELLS=6500;
 export const SAW_SLOW=70,SAW_FAST=120;
-const MAX_HOT=16,HOT_CELL=18;
+const HOT_CELL=18;
 export function sawStage(depth:number){return depth>=1.8?4:depth>=1?3:depth>=.4?2:depth>0?1:0;}
 export type Cut={ix:number;iy:number;x:number;y:number;depth:number;stage:number;angle:number;seed:number};
 type Line={vertical:boolean;at:number;color:string;width:number};
@@ -93,7 +93,7 @@ function paintCuts(g:CanvasRenderingContext2D,cells:Cut[]){
 }
 type Fleck=ReturnType<typeof sawFleck>&{x:number;y:number;ox:number;oy:number;age:number;kind:'glass'|'spark'|'dust'|'bug'};
 type Smoke={x:number;y:number;age:number;life:number;vx:number;vy:number;size:number};
-type Hot={x:number;y:number;smoke:number;fire:number;nextSmoke:number;nextFire:number};
+type Hot={x:number;y:number;smoke:number;fire:number;nextSmoke:number};
 export function createSaw(game:HTMLElement,nav:HTMLElement){
  const state=new SawDamage(),damage=document.createElement('canvas'),tool=document.createElement('canvas');
  damage.id='saw-damage';tool.id='saw-overlay';for(const cv of [damage,tool]){cv.style.pointerEvents='none';cv.setAttribute('aria-hidden','true');}
@@ -115,8 +115,8 @@ export function createSaw(game:HTMLElement,nav:HTMLElement){
  function heat(cut:Cut,t:number){
   if(cut.stage<3)return;
   const key=Math.round(cut.x/HOT_CELL)+','+Math.round(cut.y/HOT_CELL);
-  let a=hot.get(key);if(!a){if(hot.size>=MAX_HOT){let oldest:string|undefined,expiry=Infinity;for(const [k,p] of hot){if(k!==tipHot&&Math.max(p.fire,p.smoke)<expiry){oldest=k;expiry=Math.max(p.fire,p.smoke);}}if(oldest!==undefined)hot.delete(oldest);}a={x:cut.x/390,y:cut.y/state.H,smoke:0,fire:0,nextSmoke:t,nextFire:t};hot.set(key,a);}
-  a.smoke=t+(cut.stage===4?5:2.4);if(cut.stage===4)a.fire=t+3.5;
+  let a=hot.get(key);if(!a){a={x:cut.x/390,y:cut.y/state.H,smoke:0,fire:0,nextSmoke:t};hot.set(key,a);}
+  a.smoke=Math.max(a.smoke,t+(cut.stage===4?5:2.4));if(cut.stage===4)a.fire=t+3.5;
   return key;
  }
  function step(t:number,hitBug:(x:number,y:number)=>boolean){
@@ -197,7 +197,7 @@ export function createSaw(game:HTMLElement,nav:HTMLElement){
   drawDamage(w,h,ratio);damage.dataset.cells=String(state.count);damage.dataset.stage=String(state.stage);damage.dataset.lines=String(state.lines.length);
   if(!g)return;const pw=Math.round(w*ratio),ph=Math.round(h*ratio);if(tool.width!==pw||tool.height!==ph){tool.width=pw;tool.height=ph;}
   g.setTransform(ratio,0,0,ratio,0,0);g.clearRect(0,0,w,h);
-  const dt=lastDraw?clamp(t-lastDraw,0,.05):0;lastDraw=t;const s=Math.min(w/390,h/350);
+  const fireDt=lastDraw?clamp(t-lastDraw,0,.12):0,dt=Math.min(.05,fireDt);lastDraw=t;const s=Math.min(w/390,h/350);
   let far=0;flecks=flecks.filter(p=>p.age<p.life);
   for(const p of flecks){p.age+=dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=260*s*dt;g.globalAlpha=glassAlpha(p.age,p.life);
    if(p.kind==='glass'){if(g.globalAlpha>.4&&Math.hypot(p.x-p.ox,p.y-p.oy)>45*s&&p.x>=0&&p.x<=w&&p.y>=0&&p.y<=h)far++;
@@ -205,13 +205,13 @@ export function createSaw(game:HTMLElement,nav:HTMLElement){
    else if(p.kind==='spark'){g.strokeStyle=p.age<.12?'#fff0a5':'#ef8c2b';g.lineWidth=p.size*.56;g.beginPath();g.moveTo(p.x,p.y);g.lineTo(p.x-p.vx*.021,p.y-p.vy*.021);g.stroke();}
    else{g.fillStyle=p.kind==='bug'?'#ad8754':'#9da69b';g.fillRect(p.x,p.y,p.size,p.size);}
   }g.globalAlpha=1;
-  let fires=0,smokers=0;
+  let fires=0,smokers=0;const sources:FireSource[]=[];
   for(const [key,a] of hot){if(t>=a.smoke&&t>=a.fire){hot.delete(key);continue;}
    const X=a.x*w,Y=a.y*h;
    if(t<a.smoke){smokers++;if(t>=a.nextSmoke){a.nextSmoke=t+.095;smoke.push({x:X,y:Y,age:0,life:1.5+Math.random()*.6,vx:(Math.random()-.5)*18*s,vy:-(25+Math.random()*22)*s,size:(14+Math.random()*9)*s});}}
-   if(t<a.fire){fires++;if(t>=a.nextFire){const tip=held&&key===tipHot,fade=clamp((a.fire-t)/.85,0,1);a.nextFire=t+(tip?.025:hot.size>7?.075:.045);fire.emit(X,Y,s,Math.max(1,Math.round((tip?5:hot.size>7?2:3)*fade)));}}
+   if(t<a.fire){fires++;const tip=held&&key===tipHot;const fade=clamp((a.fire-t)/.85,0,1);sources.push({id:key,x:X,y:Y,scale:s,rate:tip?160:120,fade});}
   }
-  fire.draw(g,dt);fireVolume=drillFireVolume(fires,fire.particles.length);
+  fire.draw(g,fireDt,sources,s);fireVolume=drillFireVolume(fires,fire.particles.length);
   if(smoke.length>85)smoke.splice(0,smoke.length-85);smoke=smoke.filter(p=>p.age<p.life);
   for(const p of smoke){p.age+=dt;p.x+=p.vx*dt+Math.sin(p.age*4)*dt*5*s;p.y+=p.vy*dt;const u=p.age/p.life,size=p.size*(1+u*2.4);g.globalAlpha=Math.min(1,u*8)*(1-u)*.54;g.drawImage(sprite,p.x-size/2,p.y-size/2,size,size);}g.globalAlpha=1;
   if(active)model(g,w,h,t);

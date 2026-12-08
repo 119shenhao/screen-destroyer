@@ -1,5 +1,5 @@
 import {glassFleck,glassAlpha,paintGlassFleck} from './glass-spray.ts';
-import {FireField} from './fire-particles.ts';
+import {FireField,type FireSource} from './fire-particles.ts';
 import {drillGlassBurst,drillFireVolume} from './drill-audio.ts';
 // Virtual screen drill, independent of hammer and SMG damage.
 const TAU=Math.PI*2,clamp=(v:number,a:number,b:number)=>Math.max(a,Math.min(b,v));
@@ -49,7 +49,7 @@ function paintBore(c:CanvasRenderingContext2D,b:Bore,H:number){
  }else{shape(.65);c.fillStyle=stage===1?'rgba(238,250,255,.52)':'rgba(184,207,220,.8)';c.fill();c.strokeStyle='#f3fbff';c.lineWidth=.75;c.stroke();}
  c.restore();
 }
-type HotSpot={b:Bore;smokeUntil:number;fireUntil:number;nextSmoke:number;nextFire:number};
+type HotSpot={b:Bore;smokeUntil:number;fireUntil:number;nextSmoke:number};
 type Smoke={x:number;y:number;vx:number;vy:number;age:number;life:number;size:number;dark:boolean};
 type Dust={x:number;y:number;vx:number;vy:number;age:number;life:number;size:number;color:string;spark:boolean;glass?:boolean;ox?:number;oy?:number;angle?:number;spin?:number};
 export function createDrill(game:HTMLElement,nav:HTMLElement){
@@ -65,7 +65,7 @@ export function createDrill(game:HTMLElement,nav:HTMLElement){
  const sprites=[smokeSprite(false),smokeSprite(true)];
  function heat(b:Bore,t:number){
   const kind=drillHeat(b.depth);if(kind==='none')return;
-  let h=hot.get(b);if(!h){if(hot.size>=12){const first=hot.keys().next().value;if(first)hot.delete(first);}h={b,smokeUntil:0,fireUntil:0,nextSmoke:t,nextFire:t};hot.set(b,h);}
+  let h=hot.get(b);if(!h){h={b,smokeUntil:0,fireUntil:0,nextSmoke:t};hot.set(b,h);}
   h.smokeUntil=t+(kind==='fire'?5.3:2.5);if(kind==='fire')h.fireUntil=t+3.6;
  }
  function aim(nx:number,ny:number){x=nx;y=ny;side=x>.5?'left':'right';}
@@ -104,13 +104,13 @@ export function createDrill(game:HTMLElement,nav:HTMLElement){
   damage.dataset.holes=String(state.holes.length);damage.dataset.stage=String(state.stage);damage.dataset.depth=String(Math.max(0,...state.holes.map(b=>b.depth)));
   if(!g)return;if(tool.width!==pw||tool.height!==ph){tool.width=pw;tool.height=ph;}
   g.setTransform(ratio,0,0,ratio,0,0);g.clearRect(0,0,w,h);
-  const dt=previousDraw?Math.min(.05,Math.max(0,t-previousDraw)):0;previousDraw=t;
+  const fireDt=previousDraw?clamp(t-previousDraw,0,.12):0,dt=Math.min(.05,fireDt);previousDraw=t;
   let farGlass=0;particles=particles.filter(p=>p.age<p.life);for(const p of particles){p.age+=dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=220*dt;
    if(p.glass){g.globalAlpha=glassAlpha(p.age,p.life);if(g.globalAlpha>.4&&Math.hypot(p.x-p.ox!,p.y-p.oy!)>45*Math.min(w/390,h/350)&&p.x>=0&&p.x<=w&&p.y>=0&&p.y<=h)farGlass++;g.save();g.translate(p.x,p.y);g.rotate((p.angle??0)+(p.spin??0)*p.age);paintGlassFleck(g,p.size);g.restore();}
    else{g.globalAlpha=Math.max(0,1-p.age/p.life);g.fillStyle=p.color;g.fillRect(p.x,p.y,p.spark?p.size*2:p.size,p.size);}
   }g.globalAlpha=1;tool.dataset.farGlass=String(farGlass);
   // Smoke is anchored to the drilled hole, not to the moving drill.
-  let fires=0,smokers=0;const fxScale=Math.min(w/390,h/350);
+  let fires=0,smokers=0;const sources:FireSource[]=[];const fxScale=Math.min(w/390,h/350);
   for(const [b,hp] of hot){
    if(t>=hp.smokeUntil&&t>=hp.fireUntil){hot.delete(b);continue;}
    const burning=t<hp.fireUntil,X=b.x*w,Y=b.y*h;
@@ -120,10 +120,10 @@ export function createDrill(game:HTMLElement,nav:HTMLElement){
    if(burning){
     fires++;
     // Time-based emission and irregular turbulence; each particle cools as it rises.
-    if(t>=hp.nextFire){const fade=clamp((hp.fireUntil-t)/.7,0,1);hp.nextFire=t+.025;fire.emit(X,Y-2*fxScale,fxScale,Math.max(1,Math.round((4+Math.random()*2)*fade)));}
+    sources.push({id:b,x:X,y:Y-2*fxScale,scale:fxScale,rate:160,fade:clamp((hp.fireUntil-t)/.7,0,1)});
    }
   }
-  fire.draw(g,dt);
+  fire.draw(g,fireDt,sources,fxScale);
   fireVolume=drillFireVolume(fires,fire.particles.length);
   tool.dataset.fireParticles=String(fire.particles.length);
   if(smoke.length>100)smoke.splice(0,smoke.length-100);

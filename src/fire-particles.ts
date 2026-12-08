@@ -1,8 +1,9 @@
 // Particle-driven scalar combustion field: no flame-shaped sprites or solid vector silhouettes.
-// Each localized plume accumulates density and heat in a reusable small raster.
+// Stable world-space tiles combine adjacent plumes before coloring.
 const TAU=Math.PI*2,clamp=(n:number,a:number,b:number)=>Math.max(a,Math.min(b,n));
 const smooth=(n:number)=>{n=clamp(n,0,1);return n*n*(3-2*n);};
-const W=64,H=96,LEFT=32,TOP=82;
+const TILE=64,PAD=1,W=TILE+PAD*2,H=W;
+export const FIRE_RATE_BUDGET=1100;
 export type FireParticle={x:number;y:number;vx:number;vy:number;age:number;life:number;size:number;seed:number;angle:number;ember:boolean;ox:number;oy:number;scale:number};
 export function fireParticle(x:number,y:number,scale:number,random:()=>number=Math.random):FireParticle{
  const ember=random()<.045;
@@ -27,66 +28,108 @@ const texture=noiseMap();
 function sample(x:number,y:number){const xx=Math.floor(x),yy=Math.floor(y),fx=x-xx,fy=y-yy;const at=(a:number,b:number)=>texture[(b&127)*N+(a&127)];return (at(xx,yy)*(1-fx)+at(xx+1,yy)*fx)*(1-fy)+(at(xx,yy+1)*(1-fx)+at(xx+1,yy+1)*fx)*fy;}
 const ramp=[[105,13,3],[206,43,5],[255,100,12],[255,174,52],[255,226,141],[255,248,216]];
 export function fireColor(heat:number){const p=clamp(heat,0,1)*(ramp.length-1),a=Math.floor(p),b=Math.min(a+1,ramp.length-1),u=p-a;return ramp[a].map((n,j)=>Math.round(n+(ramp[b][j]-n)*u));}
-export class FireField{
+// Source identity is independent of the tool tip and particle position.
+export type FireSource={id:string|object;x:number;y:number;scale:number;rate:number;fade:number};
+type Emission={rate:number;credit:number};
+export class FireSimulation{
  particles:FireParticle[]=[];
+ private emissions=new Map<FireSource['id'],Emission>();
+ constructor(private random:()=>number=Math.random){}
+ step(sources:FireSource[],dt:number){
+  dt=clamp(dt,0,.12);
+  this.particles=this.particles.filter(p=>advanceFire(p,dt));
+  const demand=sources.reduce((sum,s)=>sum+clamp(s.rate,0,200),0),factor=Math.min(1,FIRE_RATE_BUDGET/Math.max(1,demand));
+  const next=new Map<FireSource['id'],Emission>();
+  for(const s of sources){
+   if(s.scale<=0||s.fade<=0)continue;
+   const target=clamp(s.rate,0,200)*factor;
+   const e=this.emissions.get(s.id)??{rate:target,credit:this.random()};
+   // No source-count threshold: ease existing emitters into their new budgets.
+   e.rate+=(target-e.rate)*(1-Math.exp(-dt/.22));
+   e.credit+=e.rate*clamp(s.fade,0,1)*dt;
+   const count=Math.floor(e.credit);e.credit-=count;next.set(s.id,e);
+   for(let j=0;j<count;j++){
+    const p=fireParticle(s.x,s.y,s.scale,this.random);
+    advanceFire(p,dt*(j+.5)/count);this.particles.push(p);
+   }
+  }
+  this.emissions=next;
+ }
+ reset(){this.particles=[];this.emissions.clear();}
+}
+type Blob={x:number;y:number;radius:number;ry:number;opacity:number;temp:number;originY:number};
+type Tile={x:number;y:number;blobs:Blob[]};
+// Bin by actual support, not emitter: neighboring flames add density in the same field.
+function fireTiles(particles:FireParticle[],scale:number){
+ const tiles=new Map<string,Tile>();
+ for(const p of particles){
+  if(p.ember)continue;
+  const u=p.age/p.life,radius=p.size/scale*(.75+u*.65)*(1-.46*smooth((u-.62)/.38)),ry=radius*(1.55+u*.45);
+  const b={x:p.x/scale,y:p.y/scale,radius,ry,opacity:fireEnvelope(u),temp:1-u*.82,originY:p.oy/scale};
+  if(b.opacity<=0)continue;
+  for(let ty=Math.floor((b.y-ry-PAD)/TILE);ty<=Math.floor((b.y+ry+PAD)/TILE);ty++){
+   for(let tx=Math.floor((b.x-radius-PAD)/TILE);tx<=Math.floor((b.x+radius+PAD)/TILE);tx++){
+    const key=tx+','+ty;let tile=tiles.get(key);if(!tile){tile={x:tx*TILE,y:ty*TILE,blobs:[]};tiles.set(key,tile);}tile.blobs.push(b);
+   }
+  }
+ }
+ return tiles;
+}
+export class FireField extends FireSimulation{
  private raster:HTMLCanvasElement;
  private ctx:CanvasRenderingContext2D|null;
  private image?:ImageData;
  private density=new Float32Array(W*H);
  private heat=new Float32Array(W*H);
+ private origin=new Float32Array(W*H);
  private clock=0;
- constructor(){this.raster=document.createElement('canvas');this.raster.width=W;this.raster.height=H;this.ctx=this.raster.getContext('2d');this.image=this.ctx?.createImageData(W,H);}
- emit(x:number,y:number,scale:number,count:number){
-  for(let j=0;j<count;j++)this.particles.push(fireParticle(x,y,scale));
-  if(this.particles.length>260)this.particles.splice(0,this.particles.length-260);
- }
- draw(c:CanvasRenderingContext2D,dt:number){
-  this.clock+=dt;this.particles=this.particles.filter(p=>advanceFire(p,dt));
-  if(!this.particles.length)return;
-  const groups=new Map<string,FireParticle[]>();
-  for(const p of this.particles){if(p.ember)continue;const key=Math.round(p.ox)+','+Math.round(p.oy);let group=groups.get(key);if(!group){group=[];groups.set(key,group);}group.push(p);}
+ constructor(){super();this.raster=document.createElement('canvas');this.raster.width=W;this.raster.height=H;this.ctx=this.raster.getContext('2d');this.image=this.ctx?.createImageData(W,H);}
+ draw(c:CanvasRenderingContext2D,dt:number,sources:FireSource[],scale:number){
+  this.clock+=clamp(dt,0,.12);this.step(sources,dt);
+  if(!this.particles.length||scale<=0)return;
   c.save();c.imageSmoothingEnabled=true;
   if(this.ctx&&this.image){
-   const pixels=this.image.data;
-   for(const group of groups.values()){
-    const {ox,oy,scale}=group[0];if(scale<=0)continue;
-    this.density.fill(0);this.heat.fill(0);
-    for(const p of group){
-     const u=p.age/p.life,opacity=fireEnvelope(u),temp=1-u*.82;
-     const x=LEFT+(p.x-ox)/scale,y=TOP+(p.y-oy)/scale;
-     const radius=p.size/scale*(.75+u*.65)*(1-.46*smooth((u-.62)/.38)),ry=radius*(1.55+u*.45);
-     for(let yy=Math.max(0,Math.floor(y-ry));yy<=Math.min(H-1,Math.ceil(y+ry));yy++){
-      for(let xx=Math.max(0,Math.floor(x-radius));xx<=Math.min(W-1,Math.ceil(x+radius));xx++){
-       const dx=(xx-x)/radius,dy=(yy-y)/ry,z=1-dx*dx-dy*dy;if(z<=0)continue;
-       const k=yy*W+xx,m=z*z*opacity*.91;this.density[k]+=m;this.heat[k]+=m*temp;
+   const pixels=this.image.data,time=this.clock;
+   for(const tile of fireTiles(this.particles,scale).values()){
+    const ox=tile.x-PAD,oy=tile.y-PAD;
+    this.density.fill(0);this.heat.fill(0);this.origin.fill(0);
+    for(const b of tile.blobs){
+     const x=b.x-ox,y=b.y-oy;
+     for(let yy=Math.max(0,Math.floor(y-b.ry));yy<=Math.min(H-1,Math.ceil(y+b.ry));yy++){
+      const dy=(yy-y)/b.ry;
+      for(let xx=Math.max(0,Math.floor(x-b.radius));xx<=Math.min(W-1,Math.ceil(x+b.radius));xx++){
+       const dx=(xx-x)/b.radius,z=1-dx*dx-dy*dy;if(z<=0)continue;
+       const k=yy*W+xx,m=z*z*b.opacity*.91;this.density[k]+=m;this.heat[k]+=m*b.temp;this.origin[k]+=m*b.originY;
       }
      }
     }
-    const time=this.clock,seed=ox*.19+oy*.13;
-    for(let yy=0;yy<H;yy++)for(let xx=0;xx<W;xx++){
-     const k=yy*W+xx,j=k*4,m=this.density[k];
-     if(m<.012){pixels[j+3]=0;continue;}
-     // Advected multi-scale turbulence erodes the density field, opening gaps and wispy edges.
-     const n=sample(xx*.92+seed+Math.sin(yy*.17+time*6)*5,yy*1.1+time*47);
-     const fine=sample(xx*1.8+seed*2,yy*1.9+time*76);
-     const height=clamp((TOP-yy)/68,0,1);
-     const threshold=.12+height*.07+(n-.48)*.44+(fine-.5)*.14;
-     const field=Math.max(0,m-threshold);
-     const opacity=smooth(field/.62)*(.93-height*.31);
-     if(opacity<.004){pixels[j+3]=0;continue;}
-     const temp=clamp(this.heat[k]/Math.max(.001,m)*.83+Math.min(.16,field*.06)+(n-.5)*.23-height*.10,0,1);
-     const p=temp*(ramp.length-1),a=Math.floor(p),b=Math.min(a+1,ramp.length-1),u=p-a;
-     pixels[j]=ramp[a][0]+(ramp[b][0]-ramp[a][0])*u;
-     pixels[j+1]=ramp[a][1]+(ramp[b][1]-ramp[a][1])*u;
-     pixels[j+2]=ramp[a][2]+(ramp[b][2]-ramp[a][2])*u;
-     pixels[j+3]=Math.round(opacity*255);
+    for(let yy=0;yy<H;yy++){
+     const wy=oy+yy,swirl=Math.sin(wy*.17+time*6)*5;
+     for(let xx=0;xx<W;xx++){
+      const k=yy*W+xx,j=k*4,m=this.density[k];
+      if(m<.012){pixels[j+3]=0;continue;}
+      const wx=ox+xx;
+      // World-space turbulence stays continuous across tile boundaries and source changes.
+      const n=sample(wx*.92+swirl,wy*1.1+time*47),fine=sample(wx*1.8,wy*1.9+time*76);
+      const height=clamp((this.origin[k]/m-wy)/68,0,1);
+      const threshold=.12+height*.07+(n-.48)*.44+(fine-.5)*.14;
+      const field=Math.max(0,m-threshold),opacity=smooth(field/.62)*(.93-height*.31);
+      if(opacity<.004){pixels[j+3]=0;continue;}
+      const temp=clamp(this.heat[k]/Math.max(.001,m)*.83+Math.min(.16,field*.06)+(n-.5)*.23-height*.10,0,1);
+      const p=temp*(ramp.length-1),a=Math.floor(p),b=Math.min(a+1,ramp.length-1),u=p-a;
+      pixels[j]=ramp[a][0]+(ramp[b][0]-ramp[a][0])*u;
+      pixels[j+1]=ramp[a][1]+(ramp[b][1]-ramp[a][1])*u;
+      pixels[j+2]=ramp[a][2]+(ramp[b][2]-ramp[a][2])*u;
+      pixels[j+3]=Math.round(opacity*255);
+     }
     }
-    this.ctx.putImageData(this.image,0,0);c.drawImage(this.raster,ox-LEFT*scale,oy-TOP*scale,W*scale,H*scale);
+    this.ctx.putImageData(this.image,0,0);
+    // Halo samples match the neighbor; composite only the core.
+    c.drawImage(this.raster,PAD,PAD,TILE,TILE,tile.x*scale,tile.y*scale,TILE*scale,TILE*scale);
    }
   }
-  // Very small incandescent debris; avoid the previous uniform outer glow.
   for(const p of this.particles){if(!p.ember)continue;const u=p.age/p.life;c.globalAlpha=fireEnvelope(u)*.82;c.strokeStyle=u<.4?'#ffdb91':'#b74d15';c.lineWidth=p.size;c.beginPath();c.moveTo(p.x,p.y);c.lineTo(p.x-p.vx*.015,p.y-p.vy*.015);c.stroke();}
   c.restore();
  }
- reset(){this.particles=[];this.clock=0;}
+ reset(){super.reset();this.clock=0;}
 }
