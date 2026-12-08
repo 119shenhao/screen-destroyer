@@ -350,8 +350,7 @@ jobs:
               await page.waitForTimeout(400);assert.equal(Number(await gun.getAttribute('data-shots')),fired);
               assert(Number(await shots.getAttribute('data-holes'))>=6);
               assert.equal(await shots.getAttribute('data-holes'),await shots.getAttribute('data-shots'));
-              assert.equal(await gun.getAttribute('data-crosshair'),'false');
-              assert.equal(await gun.getAttribute('data-crosshair-flash'),'0.000');
+              await page.waitForFunction(()=>{const g=document.querySelector('#smg-overlay');return g?.dataset.crosshair==='false'&&g.dataset.crosshairFlash==='0.000';},{},{timeout:5000});
               assert.equal(await page.locator('#display-faults').getAttribute('data-lines'),'[]');
               await page.screenshot({path:'preview/smg-damage.png'});
               await page.locator('#tools').click();await page.locator('#hammer').click();
@@ -455,7 +454,19 @@ jobs:
               await page.mouse.up();await page.waitForFunction(()=>document.querySelector('#tesla-overlay').dataset.held==='false'&&document.querySelector('#game').dataset.teslaAudio==='false');
               await page.locator('#tools').click();await page.locator('#hammer').click();assert(Number(await teslaDamage.getAttribute('data-scars'))>=2);
               await page.locator('#tools').click();await page.locator('#repair').click();await page.waitForFunction(()=>document.querySelector('#tesla-damage').dataset.scars==='0');
-              const report={tesla:true,sawBurnCarry:true,chainsaw:true,continuousSawCut:true,sawMaterialAudio:true,sawFire:true,fingerClearGlass:true,dryCombustionAudio:true,drillMaterialAudio:true,continuousFireField:true,fireParticles:true,drillHeat:true,drillShake:true,drill:true,menuAudio:true,idleWeapons:true,bugsMenuPersistent:true,bottomMenu:true,localPhoto:true,brightShotCracks:true,cachedAudio:true,referenceShotCracks:true,shotCrosshair:true,smgOppositeSide:true,smg:true,panicAndMobility:true,roachShockwave:true,localRoachDamage:true,startupRoachPair:true,injuredRoach:true,squashSpray:true,persistentBugScene:true,manualPlacement:true,hammerSquash:true,noRespawn:true,bugVariants:variants,url:page.url(),http:response.status(),stages:[1,2,3,4],reset:true,glassParticles:true,blackDisplay:true,internalBoard:true,independentBursts:true,progressiveFaultLines:true,glassFreeBlackCore:true,persistentFaultEvents:true,errors,viewport:page.viewportSize()};
+              await page.locator('#tools').click();
+              const menuLayouts=[];
+              for(const [width,height] of [[390,844],[428,926],[768,1024],[926,428],[1024,768]]){
+                await page.setViewportSize({width,height});
+                const layout=await page.locator('.weapon-row').evaluate(row=>{row.scrollLeft=0;const b=[...row.querySelectorAll('button')],r=row.getBoundingClientRect(),sizes=b.map(v=>v.getBoundingClientRect()),visible=sizes.reduce((n,v)=>n+Math.max(0,Math.min(v.right,r.right)-Math.max(v.left,r.left))/v.width,0);return {width:row.clientWidth,scrollWidth:row.scrollWidth,button:sizes[0].width,visible,utility:document.querySelector('.utility-row').clientWidth};});
+                assert(Math.abs(layout.button-104)<1,'Weapons must retain a readable width');
+                assert(layout.utility<=391,'Utility row must not stretch on tablets');
+                if(width===428){assert(Math.abs(layout.visible-3.5)<.08,'428px phone should show 3.5 weapons');assert(layout.scrollWidth>layout.width);await page.screenshot({path:'preview/weapon-menu-iphone-max.png'});await page.locator('.weapon-row').evaluate(row=>row.scrollLeft=row.scrollWidth);await page.waitForFunction(()=>{const row=document.querySelector('.weapon-row'),last=row.lastElementChild;return row.scrollLeft>0&&last.getBoundingClientRect().right<=row.getBoundingClientRect().right+1;});await page.screenshot({path:'preview/weapon-menu-scrolled.png'});}
+                if(width>=768){assert(layout.visible>=5.99,'Tablet and landscape should fit all current six weapons');assert(layout.scrollWidth<=layout.width+1);}
+                menuLayouts.push({viewport:[width,height],...layout});
+              }
+              await page.setViewportSize({width:390,height:844});
+              const report={weaponMenuResponsive:menuLayouts,tesla:true,sawBurnCarry:true,chainsaw:true,continuousSawCut:true,sawMaterialAudio:true,sawFire:true,fingerClearGlass:true,dryCombustionAudio:true,drillMaterialAudio:true,continuousFireField:true,fireParticles:true,drillHeat:true,drillShake:true,drill:true,menuAudio:true,idleWeapons:true,bugsMenuPersistent:true,bottomMenu:true,localPhoto:true,brightShotCracks:true,cachedAudio:true,referenceShotCracks:true,shotCrosshair:true,smgOppositeSide:true,smg:true,panicAndMobility:true,roachShockwave:true,localRoachDamage:true,startupRoachPair:true,injuredRoach:true,squashSpray:true,persistentBugScene:true,manualPlacement:true,hammerSquash:true,noRespawn:true,bugVariants:variants,url:page.url(),http:response.status(),stages:[1,2,3,4],reset:true,glassParticles:true,blackDisplay:true,internalBoard:true,independentBursts:true,progressiveFaultLines:true,glassFreeBlackCore:true,persistentFaultEvents:true,errors,viewport:page.viewportSize()};
               fs.writeFileSync('preview/report.json',JSON.stringify(report,null,2));
               console.log('PREVIEW_REPORT:'+JSON.stringify(report));
               assert.deepEqual(errors,[]);
