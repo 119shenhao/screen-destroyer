@@ -86,7 +86,7 @@ jobs:
               page.on('response', r => {if(r.status() >= 400) errors.push(r.status()+' '+r.url());});
               const response = await page.goto('https://119shenhao.github.io/screen-destroyer/',{waitUntil:'networkidle',timeout:45000});
               assert.equal(response.status(),200);
-              await page.waitForSelector('#game[data-ready="true"][data-version="0.2.0"]',{timeout:20000});
+              await page.waitForSelector('#game[data-ready="true"][data-version="0.2.1"]',{timeout:20000});
               const game=page.locator('#game');
               async function capture(name,log=false){
                 await page.waitForTimeout(800);

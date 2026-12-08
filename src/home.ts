@@ -4,12 +4,12 @@ const apps:App[]=[['FaceTime','#31c64d','video'],['Calendar','#fff','calendar'],
 const dock:App[]=[['Phone','#30c653','phone'],['Safari','#fff','compass'],['Messages','#31ce52','chat'],['Music','#f63357','music']];
 export function homeTexture(w:number,h:number){
  const cv=document.createElement('canvas');cv.width=w;cv.height=h;const c=cv.getContext('2d')!;const s=w/390,H=h/s;c.scale(s,s);const W=390;
- const bg=c.createLinearGradient(0,0,W,H);bg.addColorStop(0,'#28395f');bg.addColorStop(.42,'#7788bc');bg.addColorStop(.72,'#283d7b');bg.addColorStop(1,'#1c2554');c.fillStyle=bg;c.fillRect(0,0,W,H);
+ const bg=c.createLinearGradient(0,0,W,H);bg.addColorStop(0,'#557bb7');bg.addColorStop(.42,'#9dcdeb');bg.addColorStop(.72,'#55a9ce');bg.addColorStop(1,'#4972ae');c.fillStyle=bg;c.fillRect(0,0,W,H);
  function glow(x:number,y:number,r:number,col:string){const g=c.createRadialGradient(x,y,0,x,y,r);g.addColorStop(0,col);g.addColorStop(1,'transparent');c.fillStyle=g;c.fillRect(0,0,W,H);}
- glow(350,H*.22,310,'#f5c7bd');glow(30,H*.55,270,'#6ab5e4');glow(365,H*.8,260,'#8b6dc3');
- c.strokeStyle='#ffffff1a';c.lineWidth=58;c.beginPath();c.moveTo(-90,H*.72);c.bezierCurveTo(85,H*.04,250,H*.86,480,H*.17);c.stroke();
+ glow(350,H*.22,310,'#f9e0cc');glow(30,H*.55,270,'#a6eee3');glow(365,H*.8,260,'#b4b7f0');
+ c.strokeStyle='#ffffff32';c.lineWidth=58;c.beginPath();c.moveTo(-90,H*.72);c.bezierCurveTo(85,H*.04,250,H*.86,480,H*.17);c.stroke();
  function rounded(x:number,y:number,a:number,b:number,r:number,fill:string){c.fillStyle=fill;c.beginPath();c.roundRect(x,y,a,b,r);c.fill();}
- function text(t:string,x:number,y:number,size:number,color='#fff',weight=500){c.fillStyle=color;c.font=weight+' '+size+'px -apple-system,BlinkMacSystemFont,Arial,sans-serif';c.textAlign='center';c.textBaseline='middle';c.fillText(t,x,y);}
+ function text(t:string,x:number,y:number,size:number,color='#fff',weight=500){c.fillStyle=color;c.font=weight+' '+size+'px -apple-system,BlinkMacSystemFont,Arial,sans-serif';c.textAlign='center';c.textBaseline='middle';if(color==='#fff'){c.shadowColor='#193350aa';c.shadowBlur=2;c.shadowOffsetY=1;}c.fillText(t,x,y);c.shadowBlur=0;c.shadowOffsetY=0;}
  function path(d:string,col:string,stroke=false,width=3){const p=new Path2D(d);if(stroke){c.strokeStyle=col;c.lineWidth=width;c.lineJoin='round';c.lineCap='round';c.stroke(p);}else{c.fillStyle=col;c.fill(p);}}
  function circle(x:number,y:number,r:number,col:string){c.fillStyle=col;c.beginPath();c.arc(x,y,r,0,Math.PI*2);c.fill();}
  function icon(app:App,x:number,y:number,z:number,label=true){const [name,bg,k]=app;c.save();c.translate(x,y);c.scale(z/60,z/60);c.shadowColor='#10193244';c.shadowBlur=3;rounded(0,0,60,60,13.5,bg);c.shadowBlur=0;

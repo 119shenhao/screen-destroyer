@@ -41,9 +41,9 @@ void main(){
  if(n>=4.){float exposed=r-(13.+n*3.+sin(a*8.+seed)*4.);float cut=1.-smoothstep(-1.,1.,exposed);
  vec2 grid=mod(q+50.,vec2(11.,13.));float trace=max(line(grid.x-4.,.45)*step(2.,grid.y),line(grid.y-8.,.5)*step(2.,grid.x));vec3 pcb=mix(vec3(.025,.18,.13),vec3(.56,.44,.20),trace);
  float chip=step(5.,grid.x)*step(6.,grid.y);pcb=mix(pcb,vec3(.045,.06,.065),chip*.75);c=mix(c,pcb,cut);cracks=max(cracks,line(exposed,.85));}
- cracks=max(cracks,max(max(spoke,rings*.8),tiny));shadow=max(shadow,line(ray*r-.9,.28)*localFade);
+ cracks=max(cracks,max(max(spoke,rings*.8),tiny));shadow=max(shadow,line(ray*r-.7,.26)*localFade);
  }
- c=mix(c,c*.35,shadow*.4);c=mix(c,vec3(.85,.94,.98),cracks*.72);
+ c=mix(c,c*.23,shadow*.57);c=mix(c,vec3(.91,.97,1.),cracks*.75);
  if(elapsed<.7){vec2 q=p-last*size;float t=elapsed;for(int k=0;k<18;k++){float f=float(k);float a=hash(f+last.x*121.)*6.283;vec2 v=vec2(cos(a),sin(a));vec2 d=q-v*(15.+hash(f+8.)*170.)*t-vec2(0.,85.*t*t);float shard=1.-smoothstep(1.,3.+hash(f+2.)*3.,abs(d.x)+abs(d.y)*1.4);c=mix(c,vec3(.82,.95,1.),shard*(1.-t/.7));}c+=vec3(.2)*exp(-length(q)*.07)*max(0.,1.-t*8.);}
  color=vec4(clamp(c,0.,1.),1.);
 }`;
