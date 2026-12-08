@@ -1,0 +1,14 @@
+export class Damage {
+  readonly data = new Float32Array(16*4);
+  count=0; hits=0; stage=0; last:[number,number]=[0,0]; time=-10;
+  strike(x:number,y:number,w:number,h:number,t:number){
+    x=Math.max(0,Math.min(1,x));y=Math.max(0,Math.min(1,y));
+    let i=-1,best=48;
+    for(let n=0;n<this.count;n++){const d=Math.hypot((this.data[n*4]-x)*w,(this.data[n*4+1]-y)*h);if(d<best){i=n;best=d;}}
+    if(i<0){if(this.count===16){this.data.copyWithin(0,4);i=15;}else i=this.count++;this.data.set([x,y,0,Math.random()*31+1],i*4);}
+    this.data[i*4+2]=Math.min(8,this.data[i*4+2]+1);
+    this.hits++;this.stage=0;for(let n=0;n<this.count;n++)this.stage=Math.max(this.stage,Math.min(4,this.data[n*4+2]));
+    this.last=[x,y];this.time=t;return this.data[i*4+2];
+  }
+  reset(){this.data.fill(0);this.count=0;this.hits=0;this.stage=0;this.time=-10;}
+}

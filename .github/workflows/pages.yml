@@ -86,27 +86,32 @@ jobs:
               page.on('response', r => {if(r.status() >= 400) errors.push(r.status()+' '+r.url());});
               const response = await page.goto('https://119shenhao.github.io/screen-destroyer/',{waitUntil:'networkidle',timeout:45000});
               assert.equal(response.status(),200);
-              await page.locator('#status').waitFor();
-              await page.waitForFunction(() => document.querySelector('#status')?.textContent.includes('Deployment ready'));
-              const status = await page.locator('#status').innerText();
-              const image = await page.screenshot({path:'preview/mobile.png',animations:'disabled'});
-              const encoded = image.toString('base64');
-              console.log('PREVIEW_PNG_BEGIN');
-              for(let i=0;i<encoded.length;i+=2400) console.log('PREVIEW_PNG_CHUNK:'+encoded.slice(i,i+2400));
-              console.log('PREVIEW_PNG_END');
-              const pixel = await page.evaluate(() => {
-                const c = document.createElement('canvas'); c.width=1; c.height=1;
-                const gl = c.getContext('webgl2');
-                if (!gl) return null;
-                gl.clearColor(1,0,0,1); gl.clear(gl.COLOR_BUFFER_BIT);
-                const p = new Uint8Array(4); gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,p);
-                return Array.from(p);
-              });
-              const report = {url:page.url(),http:response.status(),status,viewport:page.viewportSize(),pixel,errors};
+              await page.waitForSelector('#game[data-ready="true"][data-version="0.1.0"]',{timeout:20000});
+              const game=page.locator('#game');
+              async function capture(name,log=false){
+                await page.waitForTimeout(800);
+                const png=await page.screenshot({path:'preview/'+name+'.png'});
+                if(log){const encoded=png.toString('base64');console.log('PREVIEW_PNG_BEGIN '+name);for(let i=0;i<encoded.length;i+=2400)console.log('PREVIEW_PNG_CHUNK:'+encoded.slice(i,i+2400));console.log('PREVIEW_PNG_END '+name);}
+                return png;
+              }
+              const intact=await capture('intact');
+              const hashes=[];
+              for(let i=1;i<=4;i++){
+                await page.touchscreen.tap(195,420);
+                assert.equal(await game.getAttribute('data-stage'),String(i));
+                const png=await capture('stage-'+i,i===4);
+                assert(!png.equals(intact));hashes.push(require('node:crypto').createHash('sha256').update(png).digest('hex'));
+              }
+              assert.equal(new Set(hashes).size,4);
+              await page.touchscreen.tap(55,230);
+              assert.equal(await game.getAttribute('data-hits'),'5');
+              await page.locator('#repair').click();
+              assert.equal(await game.getAttribute('data-stage'),'0');
+              assert.equal(await game.getAttribute('data-hits'),'0');
+              await capture('repaired');
+              const report={url:page.url(),http:response.status(),stages:[1,2,3,4],reset:true,errors,viewport:page.viewportSize()};
               fs.writeFileSync('preview/report.json',JSON.stringify(report,null,2));
               console.log('PREVIEW_REPORT:'+JSON.stringify(report));
-              assert.match(status,/WebGL 2 available$/);
-              assert.deepEqual(pixel,[255,0,0,255]);
               assert.deepEqual(errors,[]);
             } finally {await browser.close();}
           })().catch(e=>{console.error(e);process.exitCode=1;});
