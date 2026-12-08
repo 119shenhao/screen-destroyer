@@ -45,12 +45,15 @@ game.dataset.audioState='locked';
 function play(n:number){audio.play(n>=2?'hammer-glass':'hammer',.55);}
 function resumeAudio(force=false){if(enabled)audio.unlock(force);}
 for(const event of ['pointerup','touchend','click'] as const)document.addEventListener(event,()=>resumeAudio(true),{capture:true,passive:true});
+function playMenuCue(id:string){
+ if(!enabled)return;
+ const kind=menuCue(id);resumeAudio(true);audio.play(kind,kind==='ui-new'?.48:.45);
+ game.dataset.menuCue=kind;game.dataset.menuPlayed=String(audio.played);game.dataset.audioCached=String(audio.cached);
+}
 // Bubble after individual handlers so the SOUND toggle honors its new state.
 document.querySelector('#tool-dock')!.addEventListener('click',e=>{
  const button=e.target instanceof Element?e.target.closest('button'):null;
- if(!button||button.disabled||!enabled)return;
- const kind=menuCue(button.id);resumeAudio(true);audio.play(kind,kind==='ui-new'?.48:.45);
- game.dataset.menuCue=kind;game.dataset.menuPlayed=String(audio.played);game.dataset.audioCached=String(audio.cached);
+ if(button&&!button.disabled)playMenuCue(button.id);
 });
 function update(){game.dataset.stage=String(Math.max(d.stage,shotStage));game.dataset.hits=String(d.hits+shotHits);document.querySelector('#layer')!.textContent=['INTACT','GLASS CRACKED','GLASS SHATTERED','DISPLAY DAMAGED','INTERNAL EXPOSED'][Math.max(d.stage,shotStage)];document.querySelector('#hits')!.textContent=(d.hits+shotHits)+' HITS';}
 function shake(t:number){
@@ -105,7 +108,7 @@ try{
  canvas.addEventListener('pointerdown',e=>{
   e.preventDefault();
   const [x,y]=coords(e);
-  if(bugs.active){bugs.place(x*canvas.clientWidth,y*canvas.clientHeight);return;}
+  if(bugs.active){bugs.place(x*canvas.clientWidth,y*canvas.clientHeight);playMenuCue('bugs');return;}
   if(!nav.hidden){menu(false);return;}
   if(gun.active){
    if(held!==undefined)return;
