@@ -65,20 +65,31 @@ export function initDockNeon(dock:HTMLElement,toggle:HTMLButtonElement,menu:HTML
       <path stroke-width="1.6" opacity=".98"/>
     </g>
   `;
-  const paths=Array.from(svg.querySelectorAll('path'));
   const runner=svg.querySelector<SVGRadialGradientElement>('#dock-sweep')!;
   const rim=svg.querySelector<SVGPathElement>('.neon-base')!;
   const motion=svg.querySelector<SVGGElement>('.neon-motion')!;
+  // Identical light profiles, locked half a perimeter apart on one clock.
+  const opposite=runner.cloneNode(true) as SVGRadialGradientElement;
+  opposite.id='dock-sweep-opposite';
+  runner.parentNode!.appendChild(opposite);
+  const oppositeMotion=motion.cloneNode(true) as SVGGElement;
+  oppositeMotion.setAttribute('stroke','url(#dock-sweep-opposite)');
+  svg.append(oppositeMotion);
+  const runners=[runner,opposite];
+  const motions=[motion,oppositeMotion];
+  const paths=Array.from(svg.querySelectorAll('path'));
   const reduced=window.matchMedia('(prefers-reduced-motion: reduce)');
   const PERIOD=6000, SAMPLES=360;
   let points:DOMPoint[]=[];
   let phase=0, raf=0, start=0, lastPaint=-Infinity;
   function paint(){
     if(!points.length)return;
-    const q=phase*SAMPLES,i=Math.floor(q)%SAMPLES,f=q-Math.floor(q);
-    const a=points[i],b=points[(i+1)%SAMPLES];
-    runner.setAttribute('cx',(a.x+(b.x-a.x)*f).toFixed(2));
-    runner.setAttribute('cy',(a.y+(b.y-a.y)*f).toFixed(2));
+    for(let j=0;j<runners.length;j++){
+      const q=((phase+j*.5)%1)*SAMPLES,i=Math.floor(q)%SAMPLES,f=q-Math.floor(q);
+      const a=points[i],b=points[(i+1)%SAMPLES];
+      runners[j].setAttribute('cx',(a.x+(b.x-a.x)*f).toFixed(2));
+      runners[j].setAttribute('cy',(a.y+(b.y-a.y)*f).toFixed(2));
+    }
     svg.dataset.flowPhase=phase.toFixed(5);
   }
   function tick(now:number){
@@ -92,7 +103,7 @@ export function initDockNeon(dock:HTMLElement,toggle:HTMLButtonElement,menu:HTML
   function sync(){
     const active=canRun();
     svg.dataset.flowState=active?'running':'paused';
-    motion.style.visibility=reduced.matches?'hidden':'';
+    for(const layer of motions)layer.style.visibility=reduced.matches?'hidden':'';
     if(active&&!raf){start=performance.now()-phase*PERIOD;lastPaint=-Infinity;raf=requestAnimationFrame(tick);}
     if(!active&&raf){cancelAnimationFrame(raf);raf=0;}
   }
@@ -121,7 +132,7 @@ export function initDockNeon(dock:HTMLElement,toggle:HTMLButtonElement,menu:HTML
     const length=rim.getTotalLength();
     if(length>0){
       points=Array.from({length:SAMPLES},(_,i)=>rim.getPointAtLength(length*i/SAMPLES));
-      runner.setAttribute('r',String(Math.min(92,Math.max(32,length*.082))));
+      for(const light of runners)light.setAttribute('r',String(Math.min(92,Math.max(32,length*.082))));
       svg.dataset.flowPeriod=String(PERIOD);
       paint();
     }
