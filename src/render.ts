@@ -38,12 +38,12 @@ void main(){
   }
   if(n>=3.){
    // OLED/LCD dead pixels form an irregular spreading ink blot, with a colored bruised rim.
-   float spread=36.+(n-3.)*15.;
-   float shape=spread*(1.+.17*sin(a*5.+seed)+.11*sin(a*9.+seed*2.)+.065*sin(a*17.+seed));
-   float edge=length(q*vec2(1.,1.12))-shape;
-   float halo=exp(-max(0.,edge)*.105)*smoothstep(-1.,3.,edge);
+   float spread=21.+(n-3.)*2.8;
+   float shape=spread*(1.+.22*sin(a*3.+seed)+.14*sin(a*7.+seed*2.)+.08*sin(a*13.+seed));
+   float edge=length(q*vec2(1.,1.08))-shape;
+   float halo=exp(-max(0.,edge)*.19)*smoothstep(-.8,2.,edge);
    vec3 bruise=mix(vec3(.30,.075,.35),vec3(.17,.61,.095),.5+.5*sin(a*3.+seed));
-   c=mix(c,bruise,halo*.83);
+   c=mix(c,bruise,halo*.65);
    float blot=1.-smoothstep(-.9,1.4,edge);
    c=mix(c,vec3(.006,.007,.012),blot);
   }else{

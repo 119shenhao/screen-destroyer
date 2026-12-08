@@ -8,9 +8,9 @@ function polygon(c:CanvasRenderingContext2D,pts:Point[]){
 function makeBoard(w:number,h:number,s:number){
  const b=document.createElement('canvas');b.width=w;b.height=h;
  const c=b.getContext('2d');if(!c)return b;
- c.scale(s,s);const W=w/s,H=h/s;
+ const detail=s*.56;c.scale(detail,detail);const W=w/detail,H=h/detail;
  const random=rng(87623);
- const bg=c.createLinearGradient(0,0,W,H);bg.addColorStop(0,'#286c51');bg.addColorStop(.55,'#174936');bg.addColorStop(1,'#28604b');
+ const bg=c.createLinearGradient(0,0,W,H);bg.addColorStop(0,'#245340');bg.addColorStop(.55,'#153d2f');bg.addColorStop(1,'#244e3c');
  c.fillStyle=bg;c.fillRect(0,0,W,H);
  // Fine solder-mask texture and routed copper tracks.
  c.lineJoin='round';c.lineCap='round';
@@ -66,20 +66,20 @@ export function boardOverlay(screen:HTMLCanvasElement,fracture:HTMLCanvasElement
    const k=i*4,n=d.data[k+2];if(n<4)continue;
    holes++;
    const x=d.data[k]*w/s,y=d.data[k+1]*h/s,seed=d.data[k+3];
-   const r=30+(n-4)*12;
-   const outer=outline(x,y,r+8,seed),inner=outline(x,y,r,seed);
+   const r=8.5+(n-4)*1.6;
+   const outer=outline(x,y,r+2.4,seed),inner=outline(x,y,r,seed);
    // Opaque rim masks only the glass that was physically removed; surrounding cracks survive.
    polygon(c,outer);c.fillStyle='#111419';c.fill();
-   c.strokeStyle='#747b82';c.lineWidth=1.5;c.stroke();
+   c.strokeStyle='#52565b';c.lineWidth=.7;c.stroke();
    polygon(c,inner);c.save();c.clip();
    c.drawImage(board,0,0,w/s,h/s);
-   const shade=c.createRadialGradient(x,y,r*.42,x,y,r*1.13);shade.addColorStop(0,'rgba(0,0,0,0)');shade.addColorStop(.72,'rgba(0,0,0,.08)');shade.addColorStop(1,'rgba(0,0,0,.72)');
+   const shade=c.createRadialGradient(x,y,r*.42,x,y,r*1.13);shade.addColorStop(0,'rgba(0,0,0,0)');shade.addColorStop(.72,'rgba(0,0,0,.18)');shade.addColorStop(1,'rgba(0,0,0,.72)');
    c.fillStyle=shade;c.fillRect(x-r*1.3,y-r*1.3,r*2.6,r*2.6);c.restore();
-   polygon(c,inner);c.strokeStyle='#aaa7a0';c.lineWidth=1.4;c.stroke();
+   polygon(c,inner);c.strokeStyle='#797b79';c.lineWidth=.65;c.stroke();
    for(let j=0;j<outer.length;j+=2){
     const a=outer[j],b=outer[(j+1)%outer.length],p=inner[j];
-    polygon(c,[a,b,p]);c.fillStyle=j%4===0?'#9ba0a3':'#454b50';c.fill();
-    c.beginPath();c.moveTo(...a);c.lineTo(...p);c.strokeStyle='#d1d6d7';c.lineWidth=.6;c.stroke();
+    polygon(c,[a,b,p]);c.fillStyle=j%4===0?'#777b7e':'#31363c';c.fill();
+    c.beginPath();c.moveTo(...a);c.lineTo(...p);c.strokeStyle='#858c90';c.lineWidth=.35;c.stroke();
    }
   }
   c.restore();layer.dataset.holes=String(holes);

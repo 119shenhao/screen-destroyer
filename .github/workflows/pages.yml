@@ -86,7 +86,7 @@ jobs:
               page.on('response', r => {if(r.status() >= 400) errors.push(r.status()+' '+r.url());});
               const response = await page.goto('https://119shenhao.github.io/screen-destroyer/',{waitUntil:'networkidle',timeout:45000});
               assert.equal(response.status(),200);
-              await page.waitForSelector('#game[data-ready="true"][data-version="0.8.0"]',{timeout:20000});
+              await page.waitForSelector('#game[data-ready="true"][data-version="0.8.1"]',{timeout:20000});
               const game=page.locator('#game');
               assert(await page.locator('#simulation-mark').isVisible());
               assert.match(await page.locator('#simulation-mark').innerText(),/SIMULATION/);
@@ -125,15 +125,15 @@ jobs:
                     for(let k=0;k<a.length;k+=4)if(a[k]<45&&a[k+1]<45&&a[k+2]<45)n++;
                     return n;
                   },png.toString('base64'));
-                  assert(dark>700,'Stage 3 must contain a visible black display blot');
+                  assert(dark>350&&dark<2100,'Stage 3 must contain a compact, not oversized black display blot');
                 }
                 if(i===4){
                   const pixels=await page.locator('#internal-board').evaluate(c=>{
                     const a=c.getContext('2d').getImageData(170,395,50,50).data;let green=0,gold=0,opaque=0;
-                    for(let k=0;k<a.length;k+=4){if(a[k+3]<200)continue;opaque++;if(a[k+1]>a[k]*1.2&&a[k+1]>a[k+2]*1.15&&a[k+1]>45)green++;if(a[k]>120&&a[k+1]>95&&a[k+2]<a[k]*.8)gold++;}
+                    for(let k=0;k<a.length;k+=4){if(a[k+3]<200)continue;opaque++;if(a[k+1]>a[k]*1.2&&a[k+1]>a[k+2]*1.15&&a[k+1]>32)green++;if(a[k]>90&&a[k+1]>75&&a[k+2]<a[k]*.8)gold++;}
                     return {green,gold,opaque};
                   });
-                  assert(pixels.opaque>1000&&pixels.green>100&&pixels.gold>10,'Stage 4 must reveal visible board and copper traces');
+                  assert(pixels.opaque>110&&pixels.opaque<650&&pixels.green>8&&pixels.gold>1,'Stage 4 must reveal a small internal board opening with visible traces');
                 }
                 assert(!png.equals(intact));hashes.push(require('node:crypto').createHash('sha256').update(png).digest('hex'));
               }
