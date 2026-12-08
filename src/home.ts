@@ -52,8 +52,30 @@ export function homeTexture(w:number,h:number){
  }
  // Distinct status strip: fictional network and segmented charge; no system notch or native home indicator.
  text('10:08',46,25,14,'#fff',700);text('DEMO NET',190,25,10,'#fff',600);text('82%',329,25,11,'#fff',700);for(let i=0;i<4;i++)rounded(347+i*6,20,4,10,1,i<3?'#fff':'#ffffff60');
- const dy=H-89;const top=Math.max(72,H*.092),row=Math.max(32,Math.min(88,(dy-top-34)/5)),z=Math.max(22,Math.min(60,row-17));
- apps.forEach((a,i)=>icon(a,27+(i%4)*92+(60-z)/2,top+Math.floor(i/4)*row,z));
+ const dy=H-89;
+ // Original asymmetric cards, drawn into the same damageable screen texture.
+ // Weather and schedule are fictional offline scenery, not live data.
+ const cardTop=Math.max(79,H*.102),cardH=Math.max(76,Math.min(148,H*.18));
+ const cardY=cardTop;
+ const weather=c.createLinearGradient(20,cardY,224,cardY+cardH);
+ weather.addColorStop(0,'#146f86');weather.addColorStop(1,'#359fa3');
+ rounded(19,cardY,211,cardH,22,'#236e86');
+ c.fillStyle=weather;c.beginPath();c.roundRect(19,cardY,211,cardH,22);c.fill();
+ text('COASTAL CITY',84,cardY+18,11,'#d6f6ed',700);
+ circle(185,cardY+33,17,'#ffe299');
+ for(let i=0;i<8;i++){const a=i*Math.PI/4;path('M'+(185+22*Math.cos(a))+' '+(cardY+33+22*Math.sin(a))+'L'+(185+27*Math.cos(a))+' '+(cardY+33+27*Math.sin(a)),'#ffe299',true,2);}
+ text('24°',70,cardY+cardH*.46,Math.min(42,cardH*.34),'#fff',600);
+ text('Mostly sunny',81,cardY+cardH*.75,12,'#e4fff6',600);
+ if(cardH>105){text('HIGH 27°  /  LOW 18°',119,cardY+cardH-13,9,'#c0e9e6',600);}
+ rounded(243,cardY,128,cardH,22,'#fff4df');
+ rounded(254,cardY+10,106,22,9,'#eed8b6');
+ text('DECEMBER',307,cardY+21,10,'#8b5545',700);
+ text('8',307,cardY+cardH*.51,Math.min(44,cardH*.36),'#3b4558',650);
+ text('TUESDAY',307,cardY+cardH*.76,10,'#9c5b49',700);
+ if(cardH>115){for(let i=0;i<7;i++){const x=270+i*12;circle(x,cardY+cardH-13,3,i===1?'#c87864':'#d8c9ac');}}
+ const top=cardTop+cardH+24;
+ const rows=4, row=Math.max(25,Math.min(87,(dy-top-31)/rows)),z=Math.max(18,Math.min(59,row-17));
+ apps.slice(0,16).forEach((a,i)=>icon(a,27+(i%4)*92+(60-z)/2,top+Math.floor(i/4)*row,z));
  text('FAVORITES',195,dy-14,9,'#fff',700);rounded(15,dy,360,75,20,'#294e7866');dock.forEach((a,i)=>icon(a,27+i*92,dy+9,57,false));
  return cv;
 }
