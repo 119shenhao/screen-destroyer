@@ -23,7 +23,7 @@ test('directional glass and sparks reach beyond touch cover and shake increases 
  const j=sawShake(.13,0,3),k=sawShake(.13,1,1),l=sawShake(.13,1,3);assert.equal(j.scale,1);assert(Math.hypot(l.x,l.y)>Math.hypot(k.x,k.y));
 });
 test('saw motor and contact loops are bounded, non-silent and distinct',()=>{
- const clips=['saw-motor','saw-glass','saw-display','saw-board'].map(k=>sawSamples(24000,k,()=>.7));
+ const clips=['saw-motor','saw-glass','saw-display','saw-board'].map(k=>{let seed=123;const rand=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);return sawSamples(24000,k,rand);});
  for(const v of clips){assert.equal(v.length,19200);assert.equal(v[0],0);assert.equal(v.at(-1),0);assert(v.every(n=>Number.isFinite(n)&&Math.abs(n)<=1));assert(v.some(n=>Math.abs(n)>.02));}
  assert.notDeepEqual(clips[0],clips[1]);assert.notDeepEqual(clips[2],clips[3]);
 });
