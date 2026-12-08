@@ -62,7 +62,7 @@ function drawMark(c:CanvasRenderingContext2D,m:Mark){
  c.restore();
 }
 export function createBugMode(game:HTMLElement,nav:HTMLElement){
- const overlay=document.createElement('canvas');overlay.id='bug-overlay';overlay.hidden=true;overlay.setAttribute('aria-hidden','true');
+ const overlay=document.createElement('canvas');overlay.id='bug-overlay';overlay.hidden=true;overlay.style.display='none';overlay.setAttribute('aria-hidden','true');
  Object.assign(overlay.style,{pointerEvents:'none',zIndex:'1',position:'absolute',inset:'0'});
  game.append(overlay);const c=overlay.getContext('2d');
  const button=document.createElement('button');button.id='bugs';button.innerHTML='<b>🪳</b>BUGS';button.setAttribute('aria-pressed','false');
@@ -76,7 +76,7 @@ export function createBugMode(game:HTMLElement,nav:HTMLElement){
   if(overlay.width!==pw||overlay.height!==ph){overlay.width=pw;overlay.height=ph;}
   c?.setTransform(ratio,0,0,ratio,0,0);
  }
- function report(){overlay.dataset.active=String(bugs.length);overlay.dataset.squashed=String(score);game.dataset.mode=active?'bugs':'hammer';}
+ function report(){overlay.dataset.active=String(bugs.length);overlay.dataset.squashed=String(score);overlay.dataset.targets=JSON.stringify(bugs.map(b=>[Math.round(b.x),Math.round(b.y)]));game.dataset.mode=active?'bugs':'hammer';}
  function reset(){resize();bugs=Array.from({length:5},()=>spawnBug(w,h));marks=[];respawns=[];score=0;report();}
  function tick(ms:number){
   if(!active||!c){frame=0;return;}
