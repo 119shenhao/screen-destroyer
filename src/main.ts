@@ -126,7 +126,7 @@ try{
  }
  function extraHit(kind:ExtraMode,x:number,y:number,radius:number,amount:number){
   if(kind==='shotgun'){bugs.strike(x,y,'smg');return;}
-  if(kind==='wrecking-ball'){bugs.ballImpact(x,y,radius,amount);shotTime=performance.now()/1000;vibrate(26);audio.play('hammer-glass',.48);return;}
+
   bugs.field(kind,x,y,radius,amount);
  }
  function extraStatus(){if(extraHits!==extra.state.hits||extraStage!==extra.state.stage){extraHits=extra.state.hits;extraStage=extra.state.stage;update();}}
@@ -137,7 +137,7 @@ try{
   if(tesla.active&&tesla.state.held){if(tesla.step(t,(x,y)=>{bugs.electrocute(x,y);vibrate(9); })){teslaStage=tesla.state.stage;teslaHits=tesla.state.scars.size;update();}if(!document.hidden)audio.loop('tesla-arc','tesla-arc',.54);}
   game.dataset.teslaAudio=String(audio.isLooping('tesla-arc'));
   if(extra.active||extra.animating){extra.step(t,extraHit);extraStatus();}
-  if(extra.state.held&&!document.hidden&&extra.active&&extra.active!=='wrecking-ball'&&extra.active!=='shotgun'){
+  if(extra.state.held&&!document.hidden&&extra.active&&extra.active!=='shotgun'){
    const kind=extra.active==='laser'?'tesla-arc':extra.active==='flamethrower'?'drill-fire':extra.active==='freeze'?'drill-glass':'saw-display';
    audio.loop('extra-weapon',kind,.36,extra.active==='laser'?1.45:extra.active==='freeze'?1.22:1);
   }else audio.stopLoop('extra-weapon');

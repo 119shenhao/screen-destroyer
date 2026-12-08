@@ -24,3 +24,5 @@
 - src/tesla.ts：独立脉冲计时与有界局部损伤网格、缓存静态损伤层、程序电弧与线圈模型、预合成音效；main 管理输入与音频，BugScene 处理电击状态。
 
 - src/extra-weapons.ts：六工具共享有界局部网格、液体/球体状态、独立 Canvas 叠层与 FireField；main.ts 管理输入和音效，BugScene 处理温度与碰撞。
+
+- V0.26.1：extra-weapons 的持久损伤按64基准像素分块更新，动态热/湿/火区集合与静态历史分离；32px火源分组、最多8组，以独立24Hz缓存图层绘制原 FireField。铁球模块移除。

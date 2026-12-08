@@ -86,7 +86,7 @@ jobs:
               page.on('response', r => {if(r.status() >= 400) errors.push(r.status()+' '+r.url());});
               const response = await page.goto('https://119shenhao.github.io/screen-destroyer/',{waitUntil:'networkidle',timeout:45000});
               assert.equal(response.status(),200);
-              await page.waitForSelector('#game[data-ready="true"][data-version="0.26.0"]',{timeout:20000});
+              await page.waitForSelector('#game[data-ready="true"][data-version="0.26.1"]',{timeout:20000});
               const game=page.locator('#game');
               assert(await page.locator('#simulation-mark').isVisible());
               assert.match(await page.locator('#simulation-mark').innerText(),/SIMULATION/);
@@ -108,7 +108,7 @@ jobs:
               await page.waitForFunction(before=>document.querySelector('#bug-overlay').dataset.targets!==before,startupBefore);
               assert(await page.locator('#tool-menu').isVisible());
               await page.waitForFunction(()=>document.querySelector('#impact-overlay').dataset.pose==='idle');
-              assert.deepEqual(await page.locator('.weapon-row button').allTextContents(),['HAMMER','SMG','DRILL','CHAINSAW','BOMB','TESLA','LASER','FLAMETHROWER','FREEZE','ACID','SHOTGUN','WRECKING BALL']);
+              assert.deepEqual(await page.locator('.weapon-row button').allTextContents(),['HAMMER','SMG','DRILL','CHAINSAW','BOMB','TESLA','LASER','FLAMETHROWER','FREEZE','ACID','SHOTGUN']);
               assert.deepEqual(await page.locator('.utility-row button').allTextContents(),['BUGS','NEW','PHOTO','SETTINGS']);
               await page.screenshot({path:'preview/startup-roach-pair.png'});
               await page.locator('#tools').click();assert(!(await page.locator('#tool-menu').isVisible()));
@@ -292,7 +292,7 @@ jobs:
               assert.equal(await game.getAttribute('data-hits'),'0');
               // Reload to get a known large/small pair; test visible lift specifically on the large insect.
               await page.reload({waitUntil:'networkidle'});
-              await page.waitForSelector('#game[data-ready="true"][data-version="0.26.0"]');
+              await page.waitForSelector('#game[data-ready="true"][data-version="0.26.1"]');
               await page.locator('#tools').click();
               await page.waitForFunction(()=>document.querySelector('#bug-overlay').dataset.active==='2');
               const target=await page.waitForFunction(()=>{
@@ -455,12 +455,11 @@ jobs:
               await page.locator('#tools').click();await page.locator('#hammer').click();assert(Number(await teslaDamage.getAttribute('data-scars'))>=2);
               await page.locator('#tools').click();await page.locator('#repair').click();await page.waitForFunction(()=>document.querySelector('#tesla-damage').dataset.scars==='0');
               await page.locator('#tools').click();
-              const extraTools=['laser','flamethrower','freeze','acid','shotgun','wrecking-ball'];
+              const extraTools=['laser','flamethrower','freeze','acid','shotgun'];
               for(const id of extraTools){
                 await page.locator('#'+id).click();
                 await page.waitForFunction(id=>document.querySelector('#game').dataset.mode===id,id);
                 await page.mouse.move(180,360);await page.mouse.down();
-                if(id==='wrecking-ball'){await page.mouse.move(310,530,{steps:5});}
                 await page.waitForFunction(()=>Number(document.querySelector('#extra-damage').dataset.cells)>0,{},{timeout:8000});
                 await page.screenshot({path:'preview/extra-'+id+'.png'});
                 await page.mouse.up();
@@ -468,6 +467,17 @@ jobs:
                 await page.waitForFunction(()=>document.querySelector('#extra-damage').dataset.cells==='0');
                 await page.locator('#tools').click();
               }
+              // Stress the actual touch/render path; verify the grouped source budget and retained damage.
+              await page.locator('#flamethrower').click();
+              await page.mouse.move(45,140);await page.mouse.down();
+              for(let i=0;i<80;i++){await page.mouse.move(45+(i%10)*30,140+Math.floor(i/10)*65);await page.waitForTimeout(125);}
+              await page.waitForFunction(()=>Number(document.querySelector('#extra-damage').dataset.cells)>100);
+              assert(Number(await page.locator('#extra-overlay').getAttribute('data-fires'))<=8);
+              await page.mouse.up();
+              await page.screenshot({path:'preview/flamethrower-stress.png'});
+              await page.locator('#tools').click();await page.locator('#repair').click();
+              await page.waitForFunction(()=>document.querySelector('#extra-damage').dataset.cells==='0');
+              await page.locator('#tools').click();
               const menuLayouts=[];
               for(const [width,height] of [[390,844],[428,926],[768,1024],[926,428],[1024,768]]){
                 await page.setViewportSize({width,height});
@@ -475,7 +485,7 @@ jobs:
                 assert(Math.abs(layout.button-104)<1,'Weapons must retain a readable width');
                 assert(layout.utility<=391,'Utility row must not stretch on tablets');
                 if(width===428){assert(Math.abs(layout.visible-3.5)<.08,'428px phone should show 3.5 weapons');assert(layout.scrollWidth>layout.width);await page.screenshot({path:'preview/weapon-menu-iphone-max.png'});await page.locator('.weapon-row').evaluate(row=>row.scrollLeft=row.scrollWidth);await page.waitForFunction(()=>{const row=document.querySelector('.weapon-row'),last=row.lastElementChild;return row.scrollLeft>0&&last.getBoundingClientRect().right<=row.getBoundingClientRect().right+1;});await page.screenshot({path:'preview/weapon-menu-scrolled.png'});}
-                if(width>=768){assert(layout.visible>=5.99,'Tablet and landscape should show more weapons than a phone');assert(layout.scrollWidth>layout.width,'Twelve weapons should scroll at these viewport sizes');}
+                if(width>=768){assert(layout.visible>=5.99,'Tablet and landscape should show more weapons than a phone');assert(layout.scrollWidth>layout.width,'Eleven weapons should scroll at these viewport sizes');}
                 menuLayouts.push({viewport:[width,height],...layout});
               }
               await page.setViewportSize({width:390,height:844});

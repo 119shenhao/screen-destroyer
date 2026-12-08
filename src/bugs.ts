@@ -433,7 +433,6 @@ export class BugScene{
    else{frightenBug(b,x,y,radius,true);b.cold=Math.max(0,(b.cold??0)-dose*2);b.thermal=(b.thermal??0)+dose*(kind==='laser'?2:kind==='acid'?1.1:1.25);if(b.thermal>=1.4){killBug(b);this.squashed++;}}
   }return affected;
  }
- ballImpact(x:number,y:number,radius:number,power:number){let n=0;for(const b of this.bugs){if(!hammerContact(b,radius))continue;const distance=Math.hypot(b.x-x,visualY(b)-y);if(distance<radius+b.size*.25){const was=!!b.dead;applyLocalImpact(b,x,y,radius*Math.max(.3,power));if(!was&&b.dead)this.squashed++;n++;}if(shockBug(b,x,y,radius*Math.max(.35,power)))this.shocks++;}return n;}
  electrocute(x:number,y:number,scale=1){let affected=0;for(const b of this.bugs){if(electrocuteBug(b,x,y,scale)){affected++;if(b.dead)this.squashed++;}}return affected;}
  blast(x:number,y:number,scale=1,random:()=>number=Math.random){
   let affected=0;
@@ -499,9 +498,8 @@ export function createBugMode(game:HTMLElement,nav:HTMLElement){
  function place(x:number,y:number){if(!c)return;resize();scene.place(x,y,w,h);report();wake();}
  function strike(x:number,y:number,weapon:'hammer'|'smg'|'drill'='hammer'){resize();const hit=scene.strike(x,y,Math.random,(weapon==='smg'?4.5:weapon==='drill'?6:13)*w/390,weapon);report();if(hit||scene.bugs.some(b=>b.air))wake();return hit;}
  function field(kind:'laser'|'flamethrower'|'freeze'|'acid',x:number,y:number,radius:number,amount:number){resize();const n=scene.field(kind,x,y,radius,amount);if(n){report();wake();}return n;}
- function ballImpact(x:number,y:number,radius:number,power:number){resize();const n=scene.ballImpact(x,y,radius,power);report();if(n||scene.bugs.some(b=>b.air))wake();return n;}
  function electrocute(x:number,y:number){resize();const affected=scene.electrocute(x,y,w/390);report();if(affected)wake();return affected;}
  function blast(x:number,y:number){resize();const affected=scene.blast(x,y,w/390);report();if(affected||scene.bugs.some(b=>b.air))wake();return affected;}
  resize();if(c){scene.start(w,h);if(scene.bugs.length)wake();}
- report();return {button,hammer,setActive,place,strike,blast,electrocute,field,ballImpact,reset,get active(){return selected;},get impactStrength(){return scene.lastImpact;}};
+ report();return {button,hammer,setActive,place,strike,blast,electrocute,field,reset,get active(){return selected;},get impactStrength(){return scene.lastImpact;}};
 }
