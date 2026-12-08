@@ -4,7 +4,7 @@ export const EXTRA_MODES=['laser','flamethrower','freeze','acid','shotgun','wrec
 export type ExtraMode=typeof EXTRA_MODES[number];
 export type FieldMode='laser'|'flamethrower'|'freeze'|'acid';
 type Point={x:number;y:number};
-type Cell=Point&{heat:number;ice:number;acid:number;burn:number;wet:number;seed:number;fireUntil:number;hole:number;shattered:boolean};
+type Cell=Point&{heat:number;ice:number;acid:number;burn:number;wet:number;seed:number;fireUntil:number;hole:number;shattered:boolean;spread:number;spreadAt:number};
 type Particle=Point&{vx:number;vy:number;age:number;life:number;size:number;kind:'spark'|'ice'|'acid'|'glass'|'smoke'|'steam'};
 type Pool=Point&{vx:number;vy:number;life:number};
 type Ball=Point&{vx:number;vy:number;angle:number;next:number;held:boolean};
@@ -14,12 +14,12 @@ export const GRID=10,MAX_CELLS=1800;
 export class ExtraState{
  cells=new Map<string,Cell>();pools:Pool[]=[];ball?:Ball;stage=0;revision=0;hits=0;held=false;mode?:ExtraMode;aim:Point={x:195,y:150};last:Point={x:195,y:150};next=0;flash=-10;
  private key(x:number,y:number){return Math.round(x/GRID)+':'+Math.round(y/GRID);}
- cell(x:number,y:number){const k=this.key(x,y);let c=this.cells.get(k);if(!c){if(this.cells.size>=MAX_CELLS)return; c={x:Math.round(x/GRID)*GRID,y:Math.round(y/GRID)*GRID,heat:0,ice:0,acid:0,burn:0,wet:0,seed:Math.random()*TAU,fireUntil:0,hole:0,shattered:false};this.cells.set(k,c);}return c;}
+ cell(x:number,y:number){const k=this.key(x,y);let c=this.cells.get(k);if(!c){if(this.cells.size>=MAX_CELLS)return; c={x:Math.round(x/GRID)*GRID,y:Math.round(y/GRID)*GRID,heat:0,ice:0,acid:0,burn:0,wet:0,seed:Math.random()*TAU,fireUntil:0,hole:0,shattered:false,spread:0,spreadAt:0};this.cells.set(k,c);}return c;}
  dose(kind:FieldMode,x:number,y:number,amount:number,t:number){
   const c=this.cell(x,y);if(!c)return;
   if(kind==='freeze'){c.heat=Math.max(0,c.heat-amount);c.fireUntil=Math.min(c.fireUntil,t);c.ice=clamp(c.ice+amount,0,1);c.wet=0;c.shattered=false;}
   else if(kind==='acid'){c.acid=clamp(c.acid+amount*(1+c.heat*.4),0,1);c.hole=Math.max(c.hole,clamp((c.acid-.45)*1.8,0,1));}
-  else {const melt=Math.min(c.ice,amount*1.4);c.ice-=melt;c.wet=clamp(c.wet+melt,0,1);c.heat=clamp(c.heat+amount,0,1);c.burn=clamp(c.burn+amount*(kind==='laser'?.55:.32),0,1);if(kind==='laser')c.hole=Math.max(c.hole,clamp((c.burn-.36)*1.65,0,1));else if(c.heat>.55)c.fireUntil=Math.max(c.fireUntil,t+2.8);}
+  else {const melt=Math.min(c.ice,amount*1.4);c.ice-=melt;c.wet=clamp(c.wet+melt,0,1);c.heat=clamp(c.heat+amount,0,1);c.burn=clamp(c.burn+amount*(kind==='laser'?.55:.32),0,1);if(kind==='laser')c.hole=Math.max(c.hole,clamp((c.burn-.36)*1.65,0,1));else if(c.heat>.55){if(c.fireUntil<=t){c.spread=2;c.spreadAt=t+.45;}c.fireUntil=Math.max(c.fireUntil,t+2.8);}}
   this.stage=Math.max(this.stage,c.hole>.8?4:c.hole>.18||c.burn>.45||c.acid>.65?3:1);this.revision++;
  }
  shatter(x:number,y:number,r=28){let n=0;for(const c of this.cells.values())if(c.ice>.45&&Math.hypot(c.x-x,c.y-y)<r){c.ice=0;c.shattered=true;c.hole=Math.max(c.hole,.22);n++;}if(n){this.stage=Math.max(this.stage,2);this.revision++;}return n;}
@@ -45,8 +45,13 @@ export class ExtraState{
   }
   for(const p of this.pools){p.life-=dt;p.vy=Math.min(62,p.vy+dt*22);p.x=clamp(p.x+p.vx*dt,0,w);p.y=clamp(p.y+p.vy*dt,0,h);this.dose('acid',p.x,p.y,dt*.85,t);if(p.life>0)hit('acid',p.x,p.y,10,dt*.32);}
   this.pools=this.pools.filter(p=>p.life>0);
-  // Stable, bounded fire sites. Only adjacent existing material is heated; no unbounded propagation.
-  for(const c of this.cells.values()){if(c.heat>0){c.heat=Math.max(0,c.heat-dt*.48);this.revision++;}if(c.wet>0){c.wet=Math.max(0,c.wet-dt*.13);this.revision++;}if(c.fireUntil>t){c.burn=Math.min(1,c.burn+dt*.13);this.stage=Math.max(this.stage,c.burn>.45?3:1);this.revision++;}}
+  // A limited two-generation flame front; fresh fuel is created only at nearby cells.
+  // Collect before applying to avoid recursive ignition in the same frame.
+  const spread:{x:number;y:number;depth:number}[]=[];
+  for(const c of this.cells.values()){if(c.heat>0){c.heat=Math.max(0,c.heat-dt*.48);this.revision++;}if(c.wet>0){c.wet=Math.max(0,c.wet-dt*.13);this.revision++;}if(c.fireUntil>t){c.burn=Math.min(1,c.burn+dt*.13);this.stage=Math.max(this.stage,c.burn>.45?3:1);this.revision++;
+    if(c.spread>0&&t>=c.spreadAt&&spread.length<4){const a=c.seed+c.spread*2.399963;const x=c.x+Math.round(Math.cos(a))*GRID,y=c.y+Math.round(Math.sin(a))*GRID;if(x>=0&&x<=w&&y>=0&&y<=h){spread.push({x,y,depth:c.spread-1});}c.spread=0;}
+   }}
+  for(const p of spread){const c=this.cell(p.x,p.y);if(!c||c.ice>.15||c.fireUntil>t||c.burn>.7)continue;c.heat=Math.max(c.heat,.56);c.burn=Math.max(c.burn,.2);c.fireUntil=t+1.8;c.spread=p.depth;c.spreadAt=t+.55;this.revision++;hit('flamethrower',c.x,c.y,14,.08);}
   const b=this.ball;if(b){
    if(b.held){b.vx+=clamp((this.aim.x-b.x)*32-b.vx*5,-2400,2400)*dt;b.vy+=clamp((this.aim.y-b.y)*32-b.vy*5,-2400,2400)*dt;}
    else{b.vy+=260*dt;b.vx*=Math.pow(.84,dt*6);b.vy*=Math.pow(.96,dt*6);}
@@ -54,7 +59,7 @@ export class ExtraState{
    b.x+=b.vx*dt;b.y+=b.vy*dt;b.angle+=b.vx*dt/24;
    if(b.x<24||b.x>w-24){b.x=clamp(b.x,24,Math.max(24,w-24));b.vx*=-.63;}
    if(b.y<24||b.y>h-24){b.y=clamp(b.y,24,Math.max(24,h-24));b.vy*=-.56;if(!b.held&&Math.abs(b.vy)<26)b.vy=0;}
-   if(speed>95&&t>=b.next){b.next=t+.22;this.hits++;this.shatter(b.x,b.y,32);const c=this.cell(b.x,b.y);if(c){c.shattered=true;c.hole=Math.min(1,c.hole+.38);this.revision++;}this.stage=Math.max(this.stage,3);hit('wrecking-ball',b.x,b.y,25,speed/680);}
+   if(speed>95&&t>=b.next){b.next=t+.22;this.hits++;this.shatter(b.x,b.y,32);const c=this.cell(b.x,b.y);if(c){c.shattered=true;c.hole=Math.min(1,c.hole+.38);this.revision++;}this.stage=Math.max(this.stage,c&&c.hole>.8?4:3);hit('wrecking-ball',b.x,b.y,25,speed/680);}
   }
  }
  get animating(){return this.held||this.pools.length>0||!!(this.ball&&(this.ball.held||Math.abs(this.ball.vx)>5||Math.abs(this.ball.vy)>5))||[...this.cells.values()].some(c=>c.heat>0||c.wet>0);}
@@ -75,12 +80,13 @@ export function createExtras(game:HTMLElement,nav:HTMLElement){
  const state=new ExtraState(),buttons=EXTRA_MODES.map(id=>nav.querySelector<HTMLButtonElement>('#'+id)!);
  const layer=(id:string,z:string)=>{const c=document.createElement('canvas');c.id=id;c.setAttribute('aria-hidden','true');Object.assign(c.style,{pointerEvents:'none',zIndex:z});game.append(c);return c;};
  const damage=layer('extra-damage','0'),effect=layer('extra-overlay','1'),dc=damage.getContext('2d')!,g=effect.getContext('2d')!,fire=new FireField();
- let active:ExtraMode|undefined,seen=-1,last=0,particles:Particle[]=[],lastTime=0;
+ let active:ExtraMode|undefined,seen=-1,last=0,particles:Particle[]=[],lastTime=0,nextVapor=0;
  const scale=()=>Math.max(.01,game.clientWidth/390),H=()=>game.clientHeight/scale();
  function emit(x:number,y:number,kind:Particle['kind'],n:number){for(let i=0;i<n&&particles.length<240;i++){const a=Math.random()*TAU,s=35+Math.random()*125;particles.push({x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s-20,age:0,life:kind==='smoke'||kind==='steam'?1.1:.25+Math.random()*.5,size:kind==='smoke'||kind==='steam'?9+Math.random()*8:1+Math.random()*3,kind});}}
  function hitWrap(hit:Hit):Hit{return (kind,x,y,r,n)=>{hit(kind,x*scale(),y*scale(),r*scale(),n);if(kind==='shotgun'||kind==='wrecking-ball')emit(x,y,'glass',kind==='shotgun'?4:12);};}
  function start(x:number,y:number,t:number,hit:Hit){if(!active)return;state.start(active,x*390,y*H(),t,390,H(),hitWrap(hit));if(active==='shotgun')emit(x*390,y*H(),'smoke',9);}
  function step(t:number,hit:Hit){const dt=last?clamp(t-last,0,.05):0;last=t;const before=state.hits;state.step(t,dt,390,H(),hitWrap(hit));if(state.held&&state.mode&&state.mode!=='wrecking-ball'&&state.hits!==before){const a=state.aim;emit(a.x,a.y,state.mode==='laser'?'spark':state.mode==='freeze'?'ice':state.mode==='acid'?'acid':'smoke',state.mode==='flamethrower'?2:7);if([...state.cells.values()].some(c=>c.wet>.05&&Math.hypot(c.x-a.x,c.y-a.y)<18))emit(a.x,a.y,'steam',2);}
+ if(t>=nextVapor&&state.pools.length){nextVapor=t+.17;const p=state.pools[Math.floor(Math.random()*state.pools.length)];emit(p.x,p.y,'steam',2);}
  for(const p of particles){p.age+=dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=(p.kind==='smoke'||p.kind==='steam'?-65:150)*dt;}particles=particles.filter(p=>p.age<p.life);}
  function draw(t:number){
   const w=game.clientWidth,h=game.clientHeight,r=Math.min(devicePixelRatio||1,1.5),W=Math.round(w*r),HH=Math.round(h*r);if(!W||!HH)return;
@@ -116,5 +122,5 @@ export function createExtras(game:HTMLElement,nav:HTMLElement){
   else if(active==='wrecking-ball'){const gr=g.createRadialGradient(310,hh-110,1,324,hh-96,25);gr.addColorStop(0,'#c7d2d9');gr.addColorStop(1,'#222c35');circle(g,324,hh-96,24,gr);}
   damage.dataset.cells=String(state.cells.size);damage.dataset.stage=String(state.stage);effect.dataset.held=String(state.held);effect.dataset.mode=active??'';effect.dataset.particles=String(particles.length+fire.particles.length);effect.dataset.fires=String(sources.length);
  }
- return {state,buttons,get active(){return active;},get animating(){return state.animating||particles.length>0||fire.particles.length>0||[...state.cells.values()].some(c=>c.fireUntil>last)||last-state.flash<.15;},setActive(mode?:ExtraMode){active=mode;for(const b of buttons)b.setAttribute('aria-pressed',String(b.id===mode));},start,step,draw,aim(x:number,y:number){state.move(x*390,y*H());},stop(){state.stop();},shatter(x:number,y:number){const n=state.shatter(x*390,y*H());if(n)emit(x*390,y*H(),'ice',Math.min(34,n*4));return n;},reset(){state.reset();particles=[];fire.reset();last=lastTime=0;seen=-1;}};
+ return {state,buttons,get active(){return active;},get animating(){return state.animating||particles.length>0||fire.particles.length>0||[...state.cells.values()].some(c=>c.fireUntil>last)||last-state.flash<.15;},setActive(mode?:ExtraMode){active=mode;for(const b of buttons)b.setAttribute('aria-pressed',String(b.id===mode));},start,step,draw,aim(x:number,y:number){state.move(x*390,y*H());},stop(){state.stop();},shatter(x:number,y:number){const n=state.shatter(x*390,y*H());if(n)emit(x*390,y*H(),'ice',Math.min(34,n*4));return n;},reset(){state.reset();particles=[];fire.reset();last=lastTime=nextVapor=0;seen=-1;}};
 }
