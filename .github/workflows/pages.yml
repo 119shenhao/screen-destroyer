@@ -53,3 +53,69 @@ jobs:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5
+
+  browser-preview:
+    needs: deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - name: Install isolated Playwright
+        run: |
+          npm install --prefix "$RUNNER_TEMP/preview-test" --no-save --no-package-lock --no-audit --no-fund playwright@1.58.2
+          "$RUNNER_TEMP/preview-test/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Verify deployed mobile page and capture screenshot
+        run: |
+          mkdir -p preview
+          node <<'NODE'
+          const { chromium } = require(process.env.RUNNER_TEMP + '/preview-test/node_modules/playwright');
+          const fs = require('node:fs');
+          const assert = require('node:assert/strict');
+          (async () => {
+            const browser = await chromium.launch({args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+            try {
+              const page = await browser.newPage({viewport:{width:390,height:844},deviceScaleFactor:1,isMobile:true,hasTouch:true});
+              const errors = [];
+              page.on('pageerror', e => errors.push(e.message));
+              page.on('requestfailed', r => errors.push(r.url()+' '+r.failure()?.errorText));
+              page.on('response', r => {if(r.status() >= 400) errors.push(r.status()+' '+r.url());});
+              const response = await page.goto('https://119shenhao.github.io/screen-destroyer/',{waitUntil:'networkidle',timeout:45000});
+              assert.equal(response.status(),200);
+              await page.locator('#status').waitFor();
+              await page.waitForFunction(() => document.querySelector('#status')?.textContent.includes('Deployment ready'));
+              const status = await page.locator('#status').innerText();
+              const image = await page.screenshot({path:'preview/mobile.png',animations:'disabled'});
+              const encoded = image.toString('base64');
+              console.log('PREVIEW_PNG_BEGIN');
+              for(let i=0;i<encoded.length;i+=2400) console.log('PREVIEW_PNG_CHUNK:'+encoded.slice(i,i+2400));
+              console.log('PREVIEW_PNG_END');
+              const pixel = await page.evaluate(() => {
+                const c = document.createElement('canvas'); c.width=1; c.height=1;
+                const gl = c.getContext('webgl2');
+                if (!gl) return null;
+                gl.clearColor(1,0,0,1); gl.clear(gl.COLOR_BUFFER_BIT);
+                const p = new Uint8Array(4); gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,p);
+                return Array.from(p);
+              });
+              const report = {url:page.url(),http:response.status(),status,viewport:page.viewportSize(),pixel,errors};
+              fs.writeFileSync('preview/report.json',JSON.stringify(report,null,2));
+              console.log('PREVIEW_REPORT:'+JSON.stringify(report));
+              assert.match(status,/WebGL 2 available$/);
+              assert.deepEqual(pixel,[255,0,0,255]);
+              assert.deepEqual(errors,[]);
+            } finally {await browser.close();}
+          })().catch(e=>{console.error(e);process.exitCode=1;});
+          NODE
+      - name: Save screenshot and report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: browser-preview
+          path: preview/
+          retention-days: 7
+          if-no-files-found: warn
