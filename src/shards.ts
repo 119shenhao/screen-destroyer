@@ -1,22 +1,26 @@
 import type {Damage} from './damage';
 type Point=[number,number];
-type Shard={x:number;y:number;vx:number;vy:number;angle:number;spin:number;phase:number;flip:number;size:number;life:number;born:number;shape:Point[];tone:number};
+type Shard={id:number;x:number;y:number;vx:number;vy:number;angle:number;spin:number;phase:number;flip:number;size:number;life:number;born:number;shape:Point[];tone:number};
 function random(seed:number){
  let n=seed>>>0;
  return ()=>{n=(Math.imul(n,1664525)+1013904223)>>>0;return n/4294967296;};
 }
 export function shardOverlay(screen:HTMLCanvasElement){
  const layer=document.createElement('canvas');layer.id='glass-shards';layer.setAttribute('aria-hidden','true');layer.style.pointerEvents='none';
- // Front of both the hammer and the persistent fracture layer.
- screen.parentElement!.insertBefore(layer,screen.parentElement!.querySelector('#status'));
+ // Detached from the shaking game: airborne glass stays in viewport coordinates.
+ Object.assign(layer.style,{position:'fixed',inset:'0',width:'100%',height:'100%',zIndex:'3'});
+ document.body.append(layer);
  const context=layer.getContext('2d');
  if(!context)return ()=>{};
  const c:CanvasRenderingContext2D=context;
- let seen=0,particles:Shard[]=[];
+ let seen=0,resetSeen=-1,particles:Shard[]=[];
  const TAU=Math.PI*2;
  function emit(x:number,y:number,strength:number,time:number,id:number){
   const rng=random(id*71939+Math.floor(x*113819+y*38419));
-  const count=38+Math.min(strength,5)*7;
+  const count=Math.min(38+Math.min(strength,5)*7,Math.max(0,900-particles.length));
+  const rect=screen.getBoundingClientRect();
+  const viewportW=layer.clientWidth||screen.clientWidth,viewportH=layer.clientHeight||screen.clientHeight;
+  x=(rect.left+x*rect.width)/viewportW;y=(rect.top+y*rect.height)/viewportH;
   for(let i=0;i<count;i++){
    const a=(i/count)*TAU+(rng()-.5)*.31;
    const speed=110+rng()*320;
@@ -28,10 +32,9 @@ export function shardOverlay(screen:HTMLCanvasElement){
     const r=.45+rng()*.55;
     shape.push([Math.cos(theta)*r,Math.sin(theta)*r]);
    }
-   particles.push({x,y,vx:Math.cos(a)*speed,vy:Math.sin(a)*speed-72,angle:rng()*TAU,spin:(rng()-.5)*23,phase:rng()*TAU,flip:6+rng()*13,size,life:.58+rng()*.48,born:time,shape,tone:rng()});
+   particles.push({id,x,y,vx:Math.cos(a)*speed,vy:Math.sin(a)*speed-72,angle:rng()*TAU,spin:(rng()-.5)*23,phase:rng()*TAU,flip:6+rng()*13,size,life:1.55+rng()*.48,born:time,shape,tone:rng()});
   }
-  // Bound the drawing cost even during rapid tapping.
-  if(particles.length>260)particles.splice(0,particles.length-260);
+  // At capacity only the new burst is reduced; never delete still-flying old shards.
  }
  function polygon(points:Point[]){
   c.beginPath();c.moveTo(...points[0]);for(let i=1;i<points.length;i++)c.lineTo(...points[i]);c.closePath();
@@ -39,7 +42,9 @@ export function shardOverlay(screen:HTMLCanvasElement){
  return (d:Damage,t:number,w:number,h:number)=>{
   if(layer.width!==w||layer.height!==h){layer.width=w;layer.height=h;}
   c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,w,h);
-  if(d.hits===0){particles=[];seen=d.revision;layer.dataset.active='0';return;}
+  if(resetSeen!==d.resetRevision){particles=[];seen=d.resetRevision;resetSeen=d.resetRevision;}
+  if(d.hits===0){particles=[];seen=d.revision;layer.dataset.active='0';layer.dataset.bursts='[]';return;}
+  particles=particles.filter(p=>t-p.born<p.life);
   // Events are captured at actual contact, including multiple taps between frames.
   for(const burst of d.bursts)if(burst.revision>seen)emit(burst.x,burst.y,burst.strength,burst.time,burst.revision);
   seen=d.revision;
@@ -48,13 +53,14 @@ export function shardOverlay(screen:HTMLCanvasElement){
   c.scale(s,s);
   c.lineJoin='round';
   let visible=0;
+  const groups:Record<string,number>={};
   for(const p of particles){
    const age=Math.max(0,t-p.born);
    const travel=(1-Math.exp(-age*1.5))/1.5;
-   const x=p.x*390+p.vx*travel,y=p.y*logicalH+p.vy*travel+360*age*age;
+   const x=p.x*390+p.vx*travel,y=p.y*logicalH+p.vy*travel+520*age*age;
    if(x<-30||x>420||y<-30||y>logicalH+30)continue;
-   visible++;
-   const fade=Math.min(1,(p.life-age)/.23);
+   visible++;groups[p.id]=(groups[p.id]||0)+1;
+   const fade=Math.min(1,(p.life-age)/.20);
    const scale=p.size*(1+.42*Math.sin(Math.min(1,age/.38)*Math.PI));
    const turn=p.phase+age*p.flip;
    const face=Math.abs(Math.cos(turn)),glint=Math.pow(face,4);
@@ -75,6 +81,6 @@ export function shardOverlay(screen:HTMLCanvasElement){
    }
    c.restore();
   }
-  layer.dataset.active=String(visible);
+  layer.dataset.active=String(visible);layer.dataset.bursts=JSON.stringify(Object.keys(groups).map(Number));
  };
 }

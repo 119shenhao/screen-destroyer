@@ -86,12 +86,12 @@ jobs:
               page.on('response', r => {if(r.status() >= 400) errors.push(r.status()+' '+r.url());});
               const response = await page.goto('https://119shenhao.github.io/screen-destroyer/',{waitUntil:'networkidle',timeout:45000});
               assert.equal(response.status(),200);
-              await page.waitForSelector('#game[data-ready="true"][data-version="0.8.1"]',{timeout:20000});
+              await page.waitForSelector('#game[data-ready="true"][data-version="0.8.2"]',{timeout:20000});
               const game=page.locator('#game');
               assert(await page.locator('#simulation-mark').isVisible());
               assert.match(await page.locator('#simulation-mark').innerText(),/SIMULATION/);
               async function capture(name,log=false){
-                await page.waitForTimeout(1200);
+                await page.waitForTimeout(2250);
                 const png=await page.screenshot({path:'preview/'+name+'.png'});
                 if(log){const encoded=png.toString('base64');console.log('PREVIEW_PNG_BEGIN '+name);for(let i=0;i<encoded.length;i+=2400)console.log('PREVIEW_PNG_CHUNK:'+encoded.slice(i,i+2400));console.log('PREVIEW_PNG_END '+name);}
                 return png;
@@ -145,7 +145,18 @@ jobs:
               assert.equal(await game.getAttribute('data-stage'),'0');
               assert.equal(await game.getAttribute('data-hits'),'0');
               await capture('repaired');
-              const report={url:page.url(),http:response.status(),stages:[1,2,3,4],reset:true,glassParticles:true,blackDisplay:true,internalBoard:true,errors,viewport:page.viewportSize()};
+              assert.equal(await page.locator('#glass-shards').getAttribute('data-active'),'0');
+              // Two quick, separate impacts: the first cohort must still exist and the particle canvas must not shake.
+              await page.touchscreen.tap(110,220);
+              await page.waitForFunction(()=>Number(document.querySelector('#glass-shards').dataset.active)>0);
+              const first=JSON.parse(await page.locator('#glass-shards').getAttribute('data-bursts'))[0];
+              await page.touchscreen.tap(270,230);
+              await page.waitForFunction(first=>{const s=document.querySelector('#glass-shards');const ids=JSON.parse(s.dataset.bursts||'[]');return ids.includes(first)&&ids.some(i=>i!==first);},first);
+              const detached=await page.locator('#glass-shards').evaluate(s=>{const r=s.getBoundingClientRect();return !s.closest('#game')&&Math.abs(r.left)<1&&Math.abs(r.top)<1&&Math.abs(r.width-innerWidth)<1;});
+              assert(detached,'Airborne fragments must not inherit screen shake');
+              await page.screenshot({path:'preview/overlapping-glass-bursts.png'});
+              await page.waitForFunction(()=>document.querySelector('#glass-shards').dataset.active==='0',{},{timeout:4000});
+              const report={url:page.url(),http:response.status(),stages:[1,2,3,4],reset:true,glassParticles:true,blackDisplay:true,internalBoard:true,independentBursts:true,errors,viewport:page.viewportSize()};
               fs.writeFileSync('preview/report.json',JSON.stringify(report,null,2));
               console.log('PREVIEW_REPORT:'+JSON.stringify(report));
               assert.deepEqual(errors,[]);

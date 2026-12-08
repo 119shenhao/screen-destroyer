@@ -41,9 +41,25 @@ void main(){
    float spread=21.+(n-3.)*2.8;
    float shape=spread*(1.+.22*sin(a*3.+seed)+.14*sin(a*7.+seed*2.)+.08*sin(a*13.+seed));
    float edge=length(q*vec2(1.,1.08))-shape;
-   float halo=exp(-max(0.,edge)*.19)*smoothstep(-.8,2.,edge);
-   vec3 bruise=mix(vec3(.30,.075,.35),vec3(.17,.61,.095),.5+.5*sin(a*3.+seed));
-   c=mix(c,bruise,halo*.65);
+   // Sample the original desktop near each damaged pixel, not a fixed purple/green paint.
+   // Pressure stretches the surrounding image and separates its RGB channels near the broken rim.
+   float halo=exp(-max(0.,edge)*.092)*smoothstep(-1.,2.,edge);
+   if(halo>.008){
+    vec2 dir=q/max(r,.1);
+    float ripple=1.5+2.8*sin(a*5.+seed)+1.5*sin(a*11.+seed);
+    vec2 warped=uv+dir*(9.+ripple)*halo/size;
+    vec3 original=texture(home,warped).rgb;
+    float split=5.8*halo;
+    vec3 separated=vec3(texture(home,warped+dir*split/size).r,original.g,texture(home,warped-dir*split/size).b);
+    float lum=dot(separated,vec3(.299,.587,.114));
+    vec3 saturated=clamp(vec3(lum)+(separated-vec3(lum))*1.75,0.,1.);
+    // Colored leakage is related to the local source color, with a complementary fringe.
+    vec3 sourceHue=clamp(saturated*.72+(1.-saturated.brg)*.40,0.,1.);
+    float band=.5+.5*sin(a*3.+seed+edge*.14);
+    vec3 leakage=mix(saturated,sourceHue,band*.55);
+    vec3 damaged=mix(leakage,clamp(leakage*1.25+.065,0.,1.),.45);
+    c=mix(c,damaged,halo*.87);
+   }
    float blot=1.-smoothstep(-.9,1.4,edge);
    c=mix(c,vec3(.006,.007,.012),blot);
   }else{

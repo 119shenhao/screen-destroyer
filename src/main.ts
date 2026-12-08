@@ -32,13 +32,13 @@ function shake(t:number){
  const dir=d.last[0]<.5?1:-1;
  const x=dir*strength*decay*(5*Math.cos(age*TAU*15)+2*Math.sin(age*TAU*25));
  const y=strength*decay*(8*Math.cos(age*TAU*12)-2*Math.sin(age*TAU*19));
- // Overscan avoids exposing blank borders. Every layer moves together.
+ // Overscan avoids blank borders. Only the physical screen layers shake; airborne shards stay in viewport space.
  const scale=1+decay*.047;
  game.style.transform='translate('+x.toFixed(2)+'px,'+y.toFixed(2)+'px) scale('+scale.toFixed(4)+')';
 }
 try{
  const draw=renderer(canvas);
- const tick=(ms:number)=>{const t=ms/1000;draw(d,t);shake(t);if(t-Math.max(d.time,d.swingTime)<1.12||pending.size)frame=requestAnimationFrame(tick);else frame=0;};
+ const tick=(ms:number)=>{const t=ms/1000;draw(d,t);shake(t);if(t-Math.max(d.time,d.swingTime)<2.12||pending.size)frame=requestAnimationFrame(tick);else frame=0;};
  const render=()=>{if(!frame)frame=requestAnimationFrame(tick);};
  render();game.dataset.ready='true';
  canvas.addEventListener('pointerdown',e=>{
