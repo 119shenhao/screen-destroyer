@@ -36,6 +36,13 @@ test('glass impact adds a distinct delayed brittle sound to cached shot samples'
  assert(glass.every(v=>Number.isFinite(v)&&Math.abs(v)<=1));
  assert.equal(rms(glass.slice(0,Math.floor(rate*.008))),0);
  assert(rms(glass.slice(Math.floor(rate*.025),Math.floor(rate*.075)))>.08);
- assert(rms(mixed.slice(Math.floor(rate*.035),Math.floor(rate*.08)))>rms(plain.slice(Math.floor(rate*.035),Math.floor(rate*.08)))*1.5);
+ assert(rms(mixed.slice(Math.floor(rate*.035),Math.floor(rate*.08)).map((v,i)=>v-plain[Math.floor(rate*.035)+i]))>.045);
  assert(mixed.every(v=>Math.abs(v)<=1));
+});
+
+test('reference-inspired shot has a strong initial transient and decaying body',()=>{
+ const rate=24000,s=shotSamples(rate,Math.random,false);
+ const rms=(start,end)=>Math.sqrt(s.slice(start*rate,end*rate).reduce((n,v)=>n+v*v,0)/((end-start)*rate));
+ assert(rms(0,.04)>.12);assert(rms(.14,.2)<rms(0,.04)*.35);
+ assert(s.length===Math.ceil(rate*.29));
 });

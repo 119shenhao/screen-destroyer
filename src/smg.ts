@@ -35,18 +35,30 @@ export function glassImpactSamples(rate:number,random:()=>number=Math.random){
  return out;
 }
 export function shotSamples(rate:number,random:()=>number=Math.random,glass=true){
- const out=new Float32Array(Math.ceil(rate*(glass?.22:.19)));let lp=0,prev=0;
- const tone=82+random()*45;
+ // Original synthesized game audio: broad punch, short crack, rapidly damped body.
+ // The reference's primary transient is low-mid dominant, with a separate brighter tail.
+ const out=new Float32Array(Math.ceil(rate*.29));
+ const tone=94+random()*24,bodyDecay=19+random()*4,ring=1800+random()*210;
+ let low=0,mid=0,previous=0,slow=0;
+ const lp=(hz:number)=>1-Math.exp(-TAU*hz/rate);
+ const a=lp(170),b=lp(2100),c=lp(390);
  for(let j=0;j<out.length;j++){
-  const t=j/rate,noise=random()*2-1;lp+=(noise-lp)*.13;const hi=noise-prev;prev=noise;
-  const crack=(noise*.65+hi*.18)*Math.exp(-t*72)+Math.sin(TAU*t*tone)*Math.exp(-t*32)*.48;
-  const metal=(Math.sin(TAU*1860*t)+Math.sin(TAU*2917*t)*.4)*Math.exp(-Math.max(0,t-.012)*100)*(t>.012?.11:0);
-  const tail=lp*Math.exp(-t*23)*.48;
-  out[j]=Math.tanh((crack+metal+tail)*1.2)*Math.min(1,j/(rate*.0008),(out.length-1-j)/(rate*.012));
+  const t=j/rate,n=random()*2-1;low+=(n-low)*a;mid+=(n-mid)*b;slow+=(n-slow)*c;
+  const edge=n-previous;previous=n;
+  const attack=Math.min(1,t/.0015);
+  const punch=(low*1.85+slow*.65+Math.sin(TAU*(tone*t-40*t*t))*.32)*Math.exp(-t*bodyDecay);
+  const crack=((mid-low)*.87+edge*.21)*Math.exp(-t*48);
+  const resonance=Math.sin(TAU*ring*t)*Math.exp(-t*35)*.14;
+  const air=(mid-low)*Math.exp(-t*24)*.16;
+  out[j]=Math.tanh((punch+crack+resonance+air)*1.3)*attack*Math.min(1,(out.length-1-j)/(rate*.022));
  }
  if(glass){
   const fragments=glassImpactSamples(rate,random);
-  for(let j=0;j<out.length;j++)out[j]=Math.tanh(out[j]*.9+fragments[j]*1.35);
+  // Keep the discharge as the foreground sound; glass rings behind it.
+  for(let j=0;j<out.length;j++){
+   const v=j<fragments.length?fragments[j]:0;
+   out[j]=Math.tanh(out[j]*1.08+v*.83);
+  }
  }
  return out;
 }
