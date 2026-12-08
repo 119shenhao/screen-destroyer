@@ -57,7 +57,7 @@ try{
    pending.delete(timer);
    if(bugs.strike(x*canvas.clientWidth,y*canvas.clientHeight)){
     navigator.vibrate?.(15);
-    if(enabled&&audio)try{playSquash(audio);}catch{}
+    if(enabled&&audio)try{playSquash(audio,bugs.impactStrength);}catch{}
     render();return;
    }
    const n=d.strike(x,y,canvas.clientWidth,canvas.clientHeight,performance.now()/1000);

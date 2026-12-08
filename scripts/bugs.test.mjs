@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {spawnBug,advanceBug,hitBug,BugScene,palettes,makeSquash} from '../src/bugs.ts';
+import {spawnBug,advanceBug,hitBug,BugScene,palettes,makeSquash,impactCoverage,applyLocalImpact} from '../src/bugs.ts';
 
 test('bug spawns inside mobile viewport and stays inside while crawling',()=>{
  for(let i=0;i<20;i++){
@@ -15,15 +15,11 @@ test('bug spawns inside mobile viewport and stays inside while crawling',()=>{
   assert(Math.hypot(b.x-x,b.y-y)>0.01);
  }
 });
-test('hit detection rotates with the bug and rejects distant taps',()=>{
- const b={x:100,y:100,size:36,angle:0,turn:0,speed:50,phase:0,flee:0,palette:0,pause:0,untilPause:3,shape:1,antenna:1};
- assert(hitBug(b,100,100));
- assert(hitBug(b,126,100));
- assert(!hitBug(b,100,128));
- b.angle=Math.PI/2;
- assert(hitBug(b,100,126));
- assert(!hitBug(b,128,100));
- assert(!hitBug(b,200,200));
+test('impact coverage follows rotation and distinguishes body parts',()=>{
+ const b=spawnBug(390,844,4,0,{x:100,y:100});b.size=48;b.angle=0;b.shape=1;
+ const head=impactCoverage(b,119,100,13),tail=impactCoverage(b,85,100,13);
+ assert(head[0]>tail[0]);assert(tail[2]>head[2]);assert(!hitBug(b,200,200));
+ b.angle=Math.PI/2;assert.deepEqual(impactCoverage(b,100,119,13),head);
 });
 test('a long background pause cannot cause a movement jump',()=>{
  const b={x:100,y:100,size:36,angle:0,turn:0,speed:50,phase:0,flee:.8,palette:0,pause:0,untilPause:3,shape:1,antenna:1};
@@ -62,7 +58,7 @@ test('squash effects vary, always spray and sometimes scatter shell fragments',(
  assert(patterns.size>=3);assert(signatures.size>110);assert(fragments>0&&noFragments>0);
 });
 test('impact spray is persistent during flight and cleared by repair',()=>{
- const scene=new BugScene();scene.place(180,200,390,844);scene.strike(180,200);
+ const scene=new BugScene();const b=scene.place(180,200,390,844);b.size=20;scene.strike(180,200);
  const spray=JSON.stringify(scene.marks[0].spray);scene.advance(.15,390,844);
  assert.equal(JSON.stringify(scene.marks[0].spray),spray);
  scene.reset();assert.equal(scene.marks.length,0);
@@ -77,22 +73,36 @@ test('wet impact audio is bounded, non-silent, decays, and varies per strike',()
  assert.notDeepEqual(a,b);
 });
 
-test('large roach survives first strike, runs headless and stops after a second hit',()=>{
- const scene=new BugScene(),b=scene.place(195,420,390,844);b.size=46;
- assert(scene.strike(195,420,()=>.2));assert.equal(scene.bugs.length,1);
+test('same hammer covers more small insect anatomy; center strike can kill at any size',()=>{
+ const small=spawnBug(390,844,0,0,{x:100,y:100}),big=spawnBug(390,844,4,0,{x:100,y:100});
+ small.size=20;big.size=48;small.angle=big.angle=0;small.shape=big.shape=1;
+ const a=applyLocalImpact(small,100,100,13,()=>.5);
+ assert(a.dead);assert(a.coverage.filter(n=>n>.8).length>=3);
+ const c=applyLocalImpact(big,109,100,13,()=>.5);assert(c.dead);
+});
+test('large insect head loss is local, persists, and permits further movement and damage',()=>{
+ const scene=new BugScene(),b=scene.place(195,420,390,844);b.size=48;b.angle=0;b.shape=1;
+ assert(scene.strike(215,420,()=>.5,13));assert.equal(scene.bugs.length,1);
  assert.equal(b.injury.headless,true);assert.equal(scene.marks[0].body,'head');assert.equal(scene.squashed,0);
- const x=b.x,y=b.y;for(let n=0;n<15;n++)scene.advance(.016,390,844);
- assert(Math.hypot(b.x-x,b.y-y)>5);
- assert(scene.strike(b.x,b.y));assert.equal(scene.bugs.length,0);assert.equal(scene.squashed,1);
- assert.equal(scene.marks[1].headless,true);
+ const before=b.damage.slice(),x=b.x,y=b.y;for(let n=0;n<15;n++)scene.advance(.016,390,844);
+ assert(Math.hypot(b.x-x,b.y-y)>2);assert.deepEqual(b.damage,before);
+ // A finishing blow to the thorax uses its actual current pose.
+ const u=b.size*7/36;scene.strike(b.x+Math.cos(b.angle)*u,b.y+Math.sin(b.angle)*u,()=>.5,13);
+ assert.equal(scene.bugs.length,0);assert.equal(scene.squashed,1);
 });
-test('large roach can remain headed and gradually collapse without a replacement',()=>{
- const scene=new BugScene(),b=scene.place(195,420,390,844);b.size=39;
- scene.strike(195,420,()=>.9);assert.equal(b.injury.headless,false);assert.equal(scene.marks[0].body,'stain');
- for(let n=0;n<300;n++){scene.advance(.016,390,844);assert(b.x>=0&&b.x<=390&&b.y>=0&&b.y<=844);}
- assert.equal(scene.bugs.length,0);assert.equal(scene.squashed,1);assert(scene.marks.some(m=>m.body==='collapse'));
+test('peripheral injuries accumulate without a fixed hit count or automatic death',()=>{
+ const scene=new BugScene(),b=scene.place(195,420,390,844);b.size=48;b.angle=0;b.shape=1;
+ scene.strike(179,400,()=>.5,13);assert.equal(scene.bugs.length,1);assert.equal(b.injury.remaining,Infinity);
+ const before=b.damage.slice();b.angle=0;
+ scene.strike(181,441,()=>.5,13);assert.equal(scene.bugs.length,1);assert(b.damage.some((v,k)=>v>before[k]));
+ assert(b.damage.every((v,k)=>v>=before[k]));assert(b.damage.slice(3).some(v=>v>=.82));
+ for(let n=0;n<600;n++)scene.advance(.016,390,844);assert.equal(scene.bugs.length,1);
 });
-
+test('corpse can be struck again without increasing kill count',()=>{
+ const scene=new BugScene(),b=scene.place(100,100,390,844);b.size=20;
+ assert(scene.strike(100,100,()=>.5));assert.equal(scene.squashed,1);
+ assert(scene.strike(100,100));assert.equal(scene.squashed,1);assert.equal(scene.marks[0].body,'stain');
+});
 test('startup seeds exactly one large and one small roach once; repair never reseeds',()=>{
  const scene=new BugScene();scene.start(390,844);
  assert.equal(scene.bugs.length,2);

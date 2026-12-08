@@ -17,8 +17,8 @@ export function squashSamples(rate:number,random:()=>number=Math.random):Float32
  }
  return out;
 }
-export function playSquash(ctx:AudioContext){
+export function playSquash(ctx:AudioContext,strength=1){
  const samples=squashSamples(ctx.sampleRate),buffer=ctx.createBuffer(1,samples.length,ctx.sampleRate);
  buffer.getChannelData(0).set(samples);
- const source=ctx.createBufferSource(),gain=ctx.createGain();source.buffer=buffer;gain.gain.value=.83;source.connect(gain).connect(ctx.destination);source.start();
+ const source=ctx.createBufferSource(),gain=ctx.createGain();source.buffer=buffer;gain.gain.value=.40+.43*Math.max(0,Math.min(1,strength));source.connect(gain).connect(ctx.destination);source.start();
 }
