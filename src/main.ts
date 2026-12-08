@@ -5,7 +5,7 @@ import {squashSamples} from './squash-audio';
 import {createSMG,shotSamples,SHOT_INTERVAL} from './smg';
 import {SoundBank} from './sound-bank';
 import {menuCue,menuSamples} from './menu-audio';
-import {createDrill} from './drill';
+import {createDrill,drillShake} from './drill';
 import {drillSamples} from './drill-audio';
 const game=document.querySelector<HTMLElement>('#game')!,canvas=document.querySelector<HTMLCanvasElement>('#screen')!,status=document.querySelector<HTMLElement>('#status')!,sound=document.querySelector<HTMLButtonElement>('#sound')!;
 const tools=document.querySelector<HTMLButtonElement>('#tools')!,nav=document.querySelector<HTMLElement>('nav')!;
@@ -79,7 +79,7 @@ try{
  let customPhoto:HTMLCanvasElement|undefined;
  const draw=renderer(canvas,()=>customPhoto);game.dataset.background='default';
  const bugs=createBugMode(game,nav),gun=createSMG(game,nav),drill=createDrill(game,nav);
- let nextDrillBug=0,drillOnBug=false;
+ let nextDrillBug=0,drillOnBug=false,nextDrillVibration=0;
  let held:number|undefined,aimX=.5,aimY=.35,nextShot=0;
  function stopFire(){drill.stop();audio.stopLoop('drill-contact');if(held!==undefined){const id=held;held=undefined;if(canvas.hasPointerCapture(id))canvas.releasePointerCapture(id);}}
  function select(mode:'hammer'|'bugs'|'smg'|'drill'){
@@ -115,7 +115,14 @@ try{
   // SMG damage has its own cached overlay; don't redraw the static WebGL desktop for every bullet/frame.
   const hammerAnimated=t-Math.max(d.time,d.swingTime)<2.12,w=canvas.clientWidth,h=canvas.clientHeight,ratio=devicePixelRatio||1;
   if(hammerAnimated||baseAnimated||baseRevision!==d.revision||baseWidth!==w||baseHeight!==h||baseDpr!==ratio||baseMode!==game.dataset.mode){draw(d,t);baseRevision=d.revision;baseWidth=w;baseHeight=h;baseDpr=ratio;baseMode=game.dataset.mode??'';}
-  baseAnimated=hammerAnimated;shake(t);gun.draw(t);drill.draw(t);
+  baseAnimated=hammerAnimated;
+  if(drill.active&&drill.held&&drill.spin>.01){
+   const j=drillShake(t,drill.spin,drill.material);
+   game.style.transform='translate('+j.x.toFixed(2)+'px,'+j.y.toFixed(2)+'px) scale('+j.scale.toFixed(4)+')';
+   game.dataset.drillShake='true';
+   if(t>=nextDrillVibration){nextDrillVibration=t+.12;vibrate(32);}
+  }else{game.dataset.drillShake='false';shake(t);}
+  gun.draw(t);drill.draw(t);
   if(t-Math.max(d.time,d.swingTime,shotTime)<2.12||pending.size||held!==undefined||gun.animating||drill.animating)frame=requestAnimationFrame(tick);else frame=0;
  };
  const render=()=>{if(!frame)frame=requestAnimationFrame(tick);};
@@ -125,7 +132,7 @@ try{
   const [x,y]=coords(e);
   if(bugs.active){bugs.place(x*canvas.clientWidth,y*canvas.clientHeight);playMenuCue('bugs');return;}
   if(!nav.hidden){menu(false);return;}
-  if(drill.active){if(held!==undefined)return;resumeAudio();held=e.pointerId;canvas.setPointerCapture(e.pointerId);nextDrillBug=0;drillOnBug=false;drill.start(x,y,performance.now()/1000);render();return;}
+  if(drill.active){if(held!==undefined)return;resumeAudio();held=e.pointerId;canvas.setPointerCapture(e.pointerId);nextDrillBug=0;nextDrillVibration=0;drillOnBug=false;drill.start(x,y,performance.now()/1000);render();return;}
   if(gun.active){
    if(held!==undefined)return;
    resumeAudio();held=e.pointerId;canvas.setPointerCapture(e.pointerId);aimX=x;aimY=y;gun.aim(x,y);

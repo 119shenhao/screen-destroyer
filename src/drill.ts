@@ -1,5 +1,8 @@
 // Virtual screen drill, independent of hammer and SMG damage.
 const TAU=Math.PI*2,clamp=(v:number,a:number,b:number)=>Math.max(a,Math.min(b,v));
+export const DRILL_SMOKE_DEPTH=1.5,DRILL_FIRE_DEPTH=2.65;
+export function drillHeat(depth:number){return depth>=DRILL_FIRE_DEPTH?'fire':depth>=DRILL_SMOKE_DEPTH?'smoke':'none';}
+export function drillShake(t:number,spin:number,material:number){const k=clamp(spin,0,1)*(material===4?1.35:material===5?.65:1);return {x:(Math.sin(t*TAU*33)*1.8+Math.sin(t*TAU*19)*.8)*k,y:(Math.cos(t*TAU*37)*2.2+Math.sin(t*TAU*23)*.7)*k,scale:1+.019*k};}
 export type Bore={x:number;y:number;depth:number;seed:number;level:number};
 export function drillStage(depth:number){return depth>=1.5?4:depth>=.8?3:depth>=.3?2:depth>0?1:0;}
 export class DrillDamage{
@@ -10,7 +13,7 @@ export class DrillDamage{
   let hole:Bore|undefined,best=radius;
   for(const a of this.holes){const dist=Math.hypot((a.x-x)*w,(a.y-y)*h);if(dist<best){best=dist;hole=a;}}
   if(!hole){if(this.holes.length>=1200)return;hole={x,y,depth:0,seed:Math.random(),level:0};this.holes.push(hole);}
-  const before=hole.level;hole.depth=Math.min(2.1,hole.depth+Math.min(.12,dt));hole.level=Math.floor(hole.depth*20)+1;
+  const before=hole.level;hole.depth=Math.min(3.1,hole.depth+Math.min(.12,dt));hole.level=Math.floor(hole.depth*20)+1;
   this.stage=Math.max(this.stage,drillStage(hole.depth));
   if(before!==hole.level){this.dirty.add(hole);this.revision++;}
   return hole;
@@ -35,10 +38,16 @@ function paintBore(c:CanvasRenderingContext2D,b:Bore,H:number){
   shape(1);c.fillStyle='#080b10';c.fill();c.strokeStyle='#33383e';c.lineWidth=1;c.stroke();
   if(stage===4){c.save();shape(.74);c.clip();c.fillStyle='#294b37';c.fillRect(-radius,-radius,2*radius,2*radius);
    c.strokeStyle='#b7a569';c.lineWidth=.8;for(let j=0;j<6;j++){const yy=(j-2.5)*radius*.28;c.beginPath();c.moveTo(-radius,yy);c.lineTo(-radius*.28,yy);c.lineTo(radius*.12,yy+radius*.25);c.lineTo(radius,yy+radius*.25);c.stroke();}
-   c.fillStyle='#151c23';c.fillRect(-radius*.32,-radius*.34,radius*.66,radius*.68);c.strokeStyle='#939c95';c.lineWidth=.65;c.strokeRect(-radius*.32,-radius*.34,radius*.66,radius*.68);c.restore();}
+   c.fillStyle='#151c23';c.fillRect(-radius*.32,-radius*.34,radius*.66,radius*.68);c.strokeStyle='#939c95';c.lineWidth=.65;c.strokeRect(-radius*.32,-radius*.34,radius*.66,radius*.68);
+   // The exposed board is progressively consumed, leaving a charred, dark center.
+   const burn=clamp((depth-DRILL_SMOKE_DEPTH)/(DRILL_FIRE_DEPTH-DRILL_SMOKE_DEPTH),0,1);
+   if(burn>0){shape(.72*burn);const char=c.createRadialGradient(0,0,0,0,0,radius*.72*burn);char.addColorStop(0,'#080a0c');char.addColorStop(.75,'#151515');char.addColorStop(1,'#63432b');c.fillStyle=char;c.fill();}
+   c.restore();}
  }else{shape(.65);c.fillStyle=stage===1?'rgba(238,250,255,.52)':'rgba(184,207,220,.8)';c.fill();c.strokeStyle='#f3fbff';c.lineWidth=.75;c.stroke();}
  c.restore();
 }
+type HotSpot={b:Bore;smokeUntil:number;fireUntil:number;nextSmoke:number};
+type Smoke={x:number;y:number;vx:number;vy:number;age:number;life:number;size:number;dark:boolean};
 type Dust={x:number;y:number;vx:number;vy:number;age:number;life:number;size:number;color:string;spark:boolean};
 export function createDrill(game:HTMLElement,nav:HTMLElement){
  const state=new DrillDamage(),damage=document.createElement('canvas'),tool=document.createElement('canvas');
@@ -46,6 +55,15 @@ export function createDrill(game:HTMLElement,nav:HTMLElement){
  const faults=game.querySelector('#display-faults');if(faults)faults.before(damage);else game.append(damage);game.append(tool);tool.style.zIndex='1';
  const c=damage.getContext('2d'),g=tool.getContext('2d'),button=nav.querySelector<HTMLButtonElement>('#drill')!;
  let active=false,held=false,x=.5,y=.35,side:'left'|'right'='right',lastX=.5,lastY=.35,previous=0,spin=0,phase=0,material=0,particles:Dust[]=[],revision=-1,drawnCount=0;
+ const hot=new Map<Bore,HotSpot>();let smoke:Smoke[]=[];
+ // One reusable soft smoke sprite per shade, rather than per-particle blur.
+ const smokeSprite=(dark:boolean)=>{const cv=document.createElement('canvas');cv.width=cv.height=64;const ctx=cv.getContext('2d');if(ctx){const z=ctx.createRadialGradient(32,32,3,32,32,32);z.addColorStop(0,dark?'rgba(44,45,49,.8)':'rgba(130,135,139,.70)');z.addColorStop(.48,dark?'rgba(65,66,70,.48)':'rgba(156,159,160,.40)');z.addColorStop(1,'rgba(100,105,110,0)');ctx.fillStyle=z;ctx.fillRect(0,0,64,64);}return cv;};
+ const sprites=[smokeSprite(false),smokeSprite(true)];
+ function heat(b:Bore,t:number){
+  const kind=drillHeat(b.depth);if(kind==='none')return;
+  let h=hot.get(b);if(!h){if(hot.size>=12){const first=hot.keys().next().value;if(first)hot.delete(first);}h={b,smokeUntil:0,fireUntil:0,nextSmoke:t};hot.set(b,h);}
+  h.smokeUntil=t+(kind==='fire'?5.3:2.5);if(kind==='fire')h.fireUntil=t+3.6;
+ }
  function aim(nx:number,ny:number){x=nx;y=ny;side=x>.5?'left':'right';}
  function setActive(on:boolean){active=on;button.setAttribute('aria-pressed',String(on));if(!on){held=false;spin=0;}else{side='right';x=.5;y=.35;}}
  function start(nx:number,ny:number,t:number){aim(nx,ny);held=true;lastX=x;lastY=y;previous=t;material=0;}
@@ -56,7 +74,7 @@ export function createDrill(game:HTMLElement,nav:HTMLElement){
   if(!held||!active)return;
   const w=game.clientWidth,h=game.clientHeight,dist=Math.hypot((x-lastX)*w,(y-lastY)*h),steps=Math.min(30,Math.max(1,Math.ceil(dist/(8*w/390))));
   if(!hitBug(x*w,y*h)){
-   for(let j=1;j<=steps;j++){const f=j/steps,b=state.contact(lastX+(x-lastX)*f,lastY+(y-lastY)*f,w,h,dt/steps);if(b)material=drillStage(b.depth);}
+   for(let j=1;j<=steps;j++){const f=j/steps,b=state.contact(lastX+(x-lastX)*f,lastY+(y-lastY)*f,w,h,dt/steps);if(b){material=drillStage(b.depth);heat(b,t);}}
   }else material=5;
   lastX=x;lastY=y;
   if(dt>0)for(let j=0;j<Math.min(5,Math.ceil(dt*110));j++){const a=Math.random()*TAU,v=24+Math.random()*115,spark=material===4&&Math.random()<.12;particles.push({x:x*w,y:y*h,vx:Math.cos(a)*v,vy:Math.sin(a)*v,age:0,life:.15+Math.random()*.35,size:spark?1.8:.7+Math.random()*2,color:spark?'#ffdf83':material===4?['#618b59','#adb4a7','#b7a26b'][j%3]:material===5?'#b99965':'#eefaff',spark});}
@@ -77,6 +95,29 @@ export function createDrill(game:HTMLElement,nav:HTMLElement){
   g.setTransform(ratio,0,0,ratio,0,0);g.clearRect(0,0,w,h);
   const dt=previousDraw?Math.min(.05,Math.max(0,t-previousDraw)):0;previousDraw=t;
   particles=particles.filter(p=>p.age<p.life);for(const p of particles){p.age+=dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=220*dt;g.globalAlpha=Math.max(0,1-p.age/p.life);g.fillStyle=p.color;g.fillRect(p.x,p.y,p.spark?p.size*2:p.size,p.size);}g.globalAlpha=1;
+  // Smoke is anchored to the drilled hole, not to the moving drill.
+  let fires=0,smokers=0;const fxScale=Math.min(w/390,h/350);
+  for(const [b,hp] of hot){
+   if(t>=hp.smokeUntil&&t>=hp.fireUntil){hot.delete(b);continue;}
+   const burning=t<hp.fireUntil,X=b.x*w,Y=b.y*h;
+   if(t<hp.smokeUntil){smokers++;
+    if(t>=hp.nextSmoke){hp.nextSmoke=t+(burning?.065:.095);smoke.push({x:X+(Math.random()-.5)*8*fxScale,y:Y-4*fxScale,vx:(Math.random()-.5)*17*fxScale,vy:-(24+Math.random()*23)*fxScale,age:0,life:1.2+Math.random()*.9,size:(10+Math.random()*12)*fxScale,dark:burning});}
+   }
+   if(burning){
+    fires++;const fade=clamp((hp.fireUntil-t)/.7,0,1),flicker=.86+.14*Math.sin(t*19+b.seed*TAU);
+    g.save();g.translate(X,Y);g.scale(fxScale,fxScale);g.globalAlpha=fade;
+    const glow=g.createRadialGradient(0,-5,1,0,-5,26);glow.addColorStop(0,'rgba(255,174,47,.55)');glow.addColorStop(1,'rgba(255,96,0,0)');g.fillStyle=glow;g.fillRect(-26,-31,52,52);
+    for(let j=0;j<4;j++){
+     const xx=(j-1.5)*5,hh=(20+10*Math.sin(t*13+j*2.1)+j*3)*flicker,lean=5*Math.sin(t*11+j*1.7);
+     const flame=g.createLinearGradient(0,5,0,-hh);flame.addColorStop(0,'#fff4b8');flame.addColorStop(.28,'#ffd04c');flame.addColorStop(.68,'#ff861d');flame.addColorStop(1,'rgba(225,56,5,.05)');
+     g.fillStyle=flame;g.beginPath();g.moveTo(xx-6,3);g.bezierCurveTo(xx-12,-hh*.35,xx+lean+6,-hh*.55,xx+lean,-hh);g.bezierCurveTo(xx+lean+3,-hh*.53,xx+12,-hh*.22,xx+6,3);g.closePath();g.fill();
+    }
+    g.restore();
+   }
+  }
+  if(smoke.length>100)smoke.splice(0,smoke.length-100);
+  smoke=smoke.filter(p=>p.age<p.life);for(const p of smoke){p.age+=dt;p.x+=p.vx*dt+Math.sin(p.age*4+p.size)*dt*5*fxScale;p.y+=p.vy*dt;const age=clamp(p.age/p.life,0,1),size=p.size*(1+age*2.6);g.globalAlpha=Math.min(1,age*9)*(1-age)*(p.dark?.60:.54);g.drawImage(sprites[p.dark?1:0],p.x-size*.5,p.y-size*.5,size,size);}g.globalAlpha=1;
+  tool.dataset.smoke=String(smokers);tool.dataset.flames=String(fires);tool.dataset.smokeParticles=String(smoke.length);
   if(active){
    const s=Math.min(w/390,h/350),bx=side==='right'?w-42*s:42*s,by=h-14*s;
    const tx=held?x*w:w*.52,ty=held?y*h:h*.74,a=Math.atan2(ty-by,tx-bx);
@@ -98,6 +139,6 @@ export function createDrill(game:HTMLElement,nav:HTMLElement){
   tool.dataset.active=String(active);tool.dataset.running=String(held);tool.dataset.spin=spin.toFixed(3);tool.dataset.material=String(material);tool.dataset.side=side;
  }
  let previousDraw=0;
- function reset(){state.reset();held=false;spin=0;material=0;particles=[];previous=0;}
- return {state,button,setActive,start,stop,aim,step,draw,reset,get active(){return active;},get held(){return held;},get material(){return material;},get spin(){return spin;},get animating(){return held||spin>.001||particles.length>0;}};
+ function reset(){state.reset();held=false;spin=0;material=0;particles=[];smoke=[];hot.clear();previous=0;}
+ return {state,button,setActive,start,stop,aim,step,draw,reset,get active(){return active;},get held(){return held;},get material(){return material;},get spin(){return spin;},get animating(){return held||spin>.001||particles.length>0||hot.size>0||smoke.length>0;}};
 }
