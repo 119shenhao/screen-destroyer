@@ -40,7 +40,7 @@ test('starts empty and each placement adds exactly one insect at the requested p
  assert(Math.min(...scene.bugs.map(b=>b.size))<=23&&Math.max(...scene.bugs.map(b=>b.size))>=43);
 });
 test('a strike removes only the nearest hit, never respawns, and reset clears everything',()=>{
- const scene=new BugScene();const b=scene.place(100,200,390,844);scene.place(300,650,390,844);
+ const scene=new BugScene();const b=scene.place(100,200,390,844);b.size=22;scene.place(300,650,390,844);
  assert.equal(scene.strike(100,200),true);assert.equal(scene.bugs.length,1);assert(!scene.bugs.includes(b));
  assert.equal(scene.squashed,1);assert.equal(scene.marks.length,1);
  assert.equal(scene.strike(5,5),false);assert.equal(scene.bugs.length,1);
@@ -75,4 +75,20 @@ test('wet impact audio is bounded, non-silent, decays, and varies per strike',()
  assert(rms(a.slice(0,2205))>.045);
  assert(rms(a.slice(-2205))<rms(a.slice(0,2205))*.35);
  assert.notDeepEqual(a,b);
+});
+
+test('large roach survives first strike, runs headless and stops after a second hit',()=>{
+ const scene=new BugScene(),b=scene.place(195,420,390,844);b.size=46;
+ assert(scene.strike(195,420,()=>.2));assert.equal(scene.bugs.length,1);
+ assert.equal(b.injury.headless,true);assert.equal(scene.marks[0].body,'head');assert.equal(scene.squashed,0);
+ const x=b.x,y=b.y;for(let n=0;n<15;n++)scene.advance(.016,390,844);
+ assert(Math.hypot(b.x-x,b.y-y)>5);
+ assert(scene.strike(b.x,b.y));assert.equal(scene.bugs.length,0);assert.equal(scene.squashed,1);
+ assert.equal(scene.marks[1].headless,true);
+});
+test('large roach can remain headed and gradually collapse without a replacement',()=>{
+ const scene=new BugScene(),b=scene.place(195,420,390,844);b.size=39;
+ scene.strike(195,420,()=>.9);assert.equal(b.injury.headless,false);assert.equal(scene.marks[0].body,'stain');
+ for(let n=0;n<300;n++){scene.advance(.016,390,844);assert(b.x>=0&&b.x<=390&&b.y>=0&&b.y<=844);}
+ assert.equal(scene.bugs.length,0);assert.equal(scene.squashed,1);assert(scene.marks.some(m=>m.body==='collapse'));
 });
