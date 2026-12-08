@@ -86,7 +86,7 @@ jobs:
               page.on('response', r => {if(r.status() >= 400) errors.push(r.status()+' '+r.url());});
               const response = await page.goto('https://119shenhao.github.io/screen-destroyer/',{waitUntil:'networkidle',timeout:45000});
               assert.equal(response.status(),200);
-              await page.waitForSelector('#game[data-ready="true"][data-version="0.5.0"]',{timeout:20000});
+              await page.waitForSelector('#game[data-ready="true"][data-version="0.6.0"]',{timeout:20000});
               const game=page.locator('#game');
               assert(await page.locator('#simulation-mark').isVisible());
               assert.match(await page.locator('#simulation-mark').innerText(),/SIMULATION/);
@@ -100,10 +100,11 @@ jobs:
               const hashes=[];
               for(let i=1;i<=4;i++){
                 await page.touchscreen.tap(195,420);
-                assert.equal(await game.getAttribute('data-stage'),String(i));
+                await page.waitForFunction(i=>document.querySelector('#game').dataset.stage===String(i),i);
                 if(i===2){
-                  assert(await page.locator('#impact-overlay').count()===1);
-                  await page.waitForTimeout(50);
+                  await page.waitForFunction(()=>document.querySelector('#game').style.transform.includes('translate'));
+                  assert.equal(await page.locator('#fracture-overlay').count(),1);
+                  assert.equal(await page.locator('#impact-overlay').count(),1);
                   await page.screenshot({path:'preview/hammer-impact.png'});
                 }
                 const png=await capture('stage-'+i,i===1||i===4);
@@ -111,7 +112,7 @@ jobs:
               }
               assert.equal(new Set(hashes).size,4);
               await page.touchscreen.tap(90,150);
-              assert.equal(await game.getAttribute('data-hits'),'5');
+              await page.waitForFunction(()=>document.querySelector('#game').dataset.hits==='5');
               await page.locator('#tools').click();
               await page.locator('#repair').click();
               assert.equal(await game.getAttribute('data-stage'),'0');

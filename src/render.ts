@@ -1,6 +1,7 @@
 import type {Damage} from './damage';
 import {homeTexture} from './home';
 import {hammerOverlay} from './hammer';
+import {fractureOverlay} from './fracture';
 const vertex=`#version 300 es
 void main(){vec2 p=vec2(float((gl_VertexID<<1)&2),float(gl_VertexID&2));gl_Position=vec4(p*2.-1.,0.,1.);}`;
 const fragment=`#version 300 es
@@ -14,108 +15,53 @@ uniform sampler2D home;
 out vec4 color;
 const float TAU=6.2831853;
 float hash(float x){return fract(sin(x*127.1)*43758.5453);}
-float line(float d,float w){return 1.-smoothstep(w,w+.75,abs(d));}
-float segment(vec2 p,vec2 a,vec2 b){vec2 v=b-a;return length(p-a-v*clamp(dot(p-a,v)/max(dot(v,v),.01),0.,1.));}
-vec2 polar(float a,float r){return vec2(cos(a),sin(a))*r;}
+float line(float d,float w){return 1.-smoothstep(w,w+.65,abs(d));}
 void main(){
  vec2 uv=vec2(gl_FragCoord.x,resolution.y-gl_FragCoord.y)/resolution;
  vec2 size=resolution/resolution.x*390.;
  vec2 p=uv*size;
  vec3 c=texture(home,uv).rgb;
- float bright=0.,dark=0.;
  for(int i=0;i<16;i++){
   if(i>=count)break;
   vec4 hit=impacts[i];vec2 q=p-hit.xy*size;float r=length(q);float a=atan(q.y,q.x);float n=hit.z;float seed=hit.w;
-  float radius=76.+min(n,6.)*20.;
-  // Stable fault columns extend across the whole display, not just the glass.
   if(n>=2.){
-   float span=13.+min(n,7.)*8.;
-   float col=floor((q.x+span)/3.);
+   float span=12.+min(n,7.)*7.;
+   float col=floor((q.x+span)/2.8);
    float rnd=hash(col+seed*17.);
-   float xline=mod(q.x+span,3.)-1.5+(rnd-.5)*1.4;
-   float column=line(xline,.13+hash(col+seed)*.55)*step(abs(q.x),span)*step(.48,rnd);
-   vec3 rgb=vec3(.08,.9,.45);
+   float column=line(mod(q.x+span,2.8)-1.4+(rnd-.5)*1.4,.14+hash(col+seed)*.42)*step(abs(q.x),span)*step(.47,rnd);
    float choice=hash(col*9.+seed);
-   if(choice<.25)rgb=vec3(.98,.03,.65);else if(choice<.5)rgb=vec3(.12,.65,1.);else if(choice<.68)rgb=vec3(.98,.84,.12);else if(choice>.88)rgb=vec3(.94);
-   c=mix(c,rgb,column*(n<3.?.56:.92));
-   if(n>=3.){
-    float horizontal=line(q.y+17.+hash(seed)*26.,.22)*.64;
-    c=mix(c,vec3(.13,.65,1.),horizontal);
-   }
+   vec3 rgb=choice<.23?vec3(.96,.04,.55):choice<.46?vec3(.1,.86,1.):choice<.72?vec3(.36,1.,.1):choice<.88?vec3(.98,.88,.12):vec3(.92);
+   c=mix(c,rgb,column*(n<3.?.58:.94));
+   if(n>=3.){float horizontal=line(q.y+17.+hash(seed)*26.,.18)*.60;c=mix(c,vec3(.13,.65,1.),horizontal);}
   }
-  if(r>radius*1.17)continue;
-  // Glass uses broken straight segments and polygonal crosslinks rather than concentric smooth circles.
-  float sector=floor((a+TAU)/TAU*18.);
-  float cut=1000.;
-  float fill=0.;
-  for(int j=-1;j<=1;j++){
-   float k=sector+float(j);
-   float id=mod(k,18.);
-   float theta=(k+.5+(hash(id+seed)-.5)*.68)*TAU/18.;
-   float reach=radius*(.54+.59*hash(id*7.+seed));
-   vec2 v0=polar(theta,3.);
-   vec2 v1=polar(theta+(hash(id*3.+seed)-.5)*.18,reach*.25);
-   vec2 v2=polar(theta+(hash(id*5.+seed)-.5)*.15,reach*.59);
-   vec2 v3=polar(theta+(hash(id*11.+seed)-.5)*.12,reach);
-   cut=min(cut,min(segment(q,v0,v1),min(segment(q,v1,v2),segment(q,v2,v3))));
-   // Secondary cracks split from the main radial fractures.
-   vec2 branch=v2+polar(theta+(hash(id*17.+seed)<.5?-1.:1.)*.54,reach*.35);
-   cut=min(cut,segment(q,v2,branch));
-   float nextId=mod(k+1.,18.);
-   float nextTheta=(k+1.5+(hash(nextId+seed)-.5)*.68)*TAU/18.;
-   float nextReach=radius*(.54+.59*hash(nextId*7.+seed));
-   for(int ring=1;ring<=4;ring++){
-    float f=float(ring);
-    float frac=.07+f*.137;
-    float ra=reach*(frac+(hash(id*13.+f*31.+seed)-.5)*.11);
-    float rb=nextReach*(frac+(hash(nextId*13.+f*31.+seed)-.5)*.11);
-    if(hash(id*23.+f*7.+seed)>.15){
-     vec2 u=polar(theta,ra),v=polar(nextTheta,rb);
-     vec2 mid=(u+v)*.5+polar(theta+.14,(hash(id+f+seed)-.5)*8.);
-     cut=min(cut,min(segment(q,u,mid),segment(q,mid,v)));
-    }
-   }
-  }
-  float fade=1.-smoothstep(radius*.83,radius*1.12,r);
-  float tiny=line(abs(sin(a*23.+seed+sin(r*.14)*.23))*r,.16)*(1.-smoothstep(9.,25.+n*2.,r));
-  float chipRadius=8.+min(n,6.)*4.+sin(a*7.+seed)*2.8+sin(a*13.+seed)*1.6;
+  float core=9.+min(n,7.)*3.1+sin(a*7.+seed)*2.7+sin(a*13.+seed)*1.9;
   if(n>=2.){
-   float edge=r-chipRadius;
-   float hole=1.-smoothstep(-.8,1.5,edge);
-   float halo=exp(-max(0.,edge)*.15)*smoothstep(-2.,2.,edge);
-   if(n>=3.){
-    c=mix(c,vec3(.18,.48,.075),halo*.55);
-    c=mix(c,vec3(.008,.009,.014),hole*.99);
-    float fragment=hash(floor((a+TAU)*8.)+seed);
-    c=mix(c,vec3(.11,.13,.14),hole*fragment*.27);
-   }else{
-    c=mix(c,vec3(.04,.045,.06),hole*.85);
-   }
-   bright=max(bright,line(edge,.23)*.74);
+   float edge=r-core;float hole=1.-smoothstep(-.7,1.2,edge);
+   float halo=exp(-max(0.,edge)*.19)*smoothstep(-1.,3.,edge);
+   if(n>=3.)c=mix(c,vec3(.22,.48,.06),halo*.72);
+   c=mix(c,vec3(.006,.008,.014),hole*(n>=3.?.99:.84));
+   c=mix(c,vec3(.68,.75,.77),line(edge,.15)*.48);
+  }else{
+   float frost=exp(-r*.13);
+   c=mix(c,vec3(.88,.93,.96),frost*.48);
   }
   if(n>=4.){
-   float inner=r-(chipRadius*.65+sin(a*11.+seed)*2.);
-   c=mix(c,vec3(.008,.01,.016),(1.-smoothstep(-1.,1.,inner))*.85);
-   float chips=line(mod(a*9.+seed,1.)-.5,.05)*(1.-smoothstep(4.,chipRadius,r));
-   c=mix(c,vec3(.20,.22,.24),chips*.22);
+   float inner=r-(core*.7+sin(a*11.+seed)*2.);
+   c=mix(c,vec3(.004,.006,.009),(1.-smoothstep(-1.,1.,inner))*.87);
   }
-  fill=hash(floor((a+TAU)*12.)+floor(r/13.)*7.+seed);
-  c=mix(c,c*(.78+fill*.34)+vec3(.018),fade*.22*(1.-smoothstep(10.,radius*.75,r)));
-  bright=max(bright,max(line(cut,.13)*fade,tiny));
-  dark=max(dark,line(cut-1.15,.23)*fade);
  }
- c=mix(c,c*.19,dark*.76);
- c=mix(c,vec3(.94,.97,1.),bright*.86);
- if(elapsed<.55){
+ if(elapsed>=0.&&elapsed<.57){
   vec2 q=p-last*size;float t=elapsed;
-  for(int k=0;k<22;k++){
+  for(int k=0;k<30;k++){
    float f=float(k),angle=hash(f+last.x*121.)*TAU;
-   vec2 v=polar(angle,42.+hash(f+8.)*200.);
-   vec2 d=q-v*t-vec2(0.,110.*t*t);
-   float shard=1.-smoothstep(.5,2.4+hash(f+2.)*2.,abs(d.x)+abs(d.y)*1.6);
-   c=mix(c,vec3(.84,.95,1.),shard*(1.-t/.55));
+   vec2 v=vec2(cos(angle),sin(angle))*(45.+hash(f+8.)*210.);
+   vec2 d=q-v*t-vec2(0.,130.*t*t);
+   float spin=angle+t*(5.+hash(f+3.)*13.);
+   d=mat2(cos(spin),-sin(spin),sin(spin),cos(spin))*d;
+   float shard=1.-smoothstep(.25,1.3+hash(f+2.)*2.,abs(d.x)+abs(d.y)*1.7);
+   c=mix(c,vec3(.84,.94,1.),shard*(1.-t/.57));
   }
-  c+=vec3(.43)*exp(-length(q)*.06)*max(0.,1.-t*12.);
+  c+=vec3(.48)*exp(-length(q)*.055)*max(0.,1.-t*15.);
  }
  color=vec4(clamp(c,0.,1.),1.);
 }`;
@@ -126,6 +72,7 @@ export function renderer(canvas:HTMLCanvasElement){
  const u=(name:string)=>gl.getUniformLocation(program,name);
  const tex=gl.createTexture()!;gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,tex);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);gl.uniform1i(u('home'),0);let tw=0,th=0;
  const overlay=hammerOverlay(canvas);
+ const fractures=fractureOverlay(canvas);
  const res=u('resolution'),imp=u('impacts[0]'),count=u('count'),last=u('last'),elapsed=u('elapsed');
- return (d:Damage,t:number)=>{const ratio=Math.min(devicePixelRatio||1,1.5),w=Math.round(canvas.clientWidth*ratio),h=Math.round(canvas.clientHeight*ratio);if(!w||!h)return;if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;}if(tw!==w||th!==h){gl.bindTexture(gl.TEXTURE_2D,tex);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,homeTexture(w,h));tw=w;th=h;}gl.viewport(0,0,w,h);gl.uniform2f(res,w,h);gl.uniform4fv(imp,d.data);gl.uniform1i(count,d.count);gl.uniform2f(last,...d.last);gl.uniform1f(elapsed,Math.max(0,t-d.time));gl.drawArrays(gl.TRIANGLES,0,3);overlay(d,t,w,h);};
+ return (d:Damage,t:number)=>{const ratio=Math.min(devicePixelRatio||1,1.5),w=Math.round(canvas.clientWidth*ratio),h=Math.round(canvas.clientHeight*ratio);if(!w||!h)return;if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;}if(tw!==w||th!==h){gl.bindTexture(gl.TEXTURE_2D,tex);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,homeTexture(w,h));tw=w;th=h;}gl.viewport(0,0,w,h);gl.uniform2f(res,w,h);gl.uniform4fv(imp,d.data);gl.uniform1i(count,d.count);gl.uniform2f(last,...d.last);gl.uniform1f(elapsed,Math.max(0,t-d.time));gl.drawArrays(gl.TRIANGLES,0,3);fractures(d,w,h);overlay(d,t,w,h);};
 }
