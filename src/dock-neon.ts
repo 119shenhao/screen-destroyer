@@ -6,17 +6,53 @@ export function initDockNeon(dock:HTMLElement,toggle:HTMLButtonElement,menu:HTML
   svg.classList.add('dock-neon');
   svg.setAttribute('aria-hidden','true');
   svg.setAttribute('focusable','false');
-  svg.innerHTML='<defs><linearGradient id="dock-glass" x1="0%" y1="0%" x2="100%" y2="80%"><stop offset="0%" stop-color="#55218e" stop-opacity=".95"/><stop offset="48%" stop-color="#202870" stop-opacity=".97"/><stop offset="100%" stop-color="#124b91" stop-opacity=".95"/></linearGradient><linearGradient id="dock-edge"><stop stop-color="#d55aff"/><stop offset=".48" stop-color="#8077ff"/><stop offset="1" stop-color="#31d7ff"/></linearGradient></defs><path class="neon-base" fill="url(#dock-glass)" stroke="url(#dock-edge)" stroke-opacity=".58" stroke-width="1.2"/>';
-  const paths=[svg.querySelector('path')!];
-  const colors=['#ed55ff','#ac70ff','#627dff','#32dcff'];
+  // Paint an unbroken neon tube and separate, genuinely blurred light layers.
+  // SVG filters have explicit generous bounds so Safari does not clip the halo.
+  svg.innerHTML=`
+    <defs>
+      <linearGradient id="dock-glass" x1="0%" y1="0%" x2="100%" y2="80%">
+        <stop offset="0%" stop-color="#51218c" stop-opacity=".97"/>
+        <stop offset="46%" stop-color="#19216c" stop-opacity=".98"/>
+        <stop offset="100%" stop-color="#135ba5" stop-opacity=".96"/>
+      </linearGradient>
+      <linearGradient id="dock-edge" x1="0%" y1="25%" x2="100%" y2="70%">
+        <stop offset="0%" stop-color="#ff29e9"/>
+        <stop offset="28%" stop-color="#b048ff"/>
+        <stop offset="54%" stop-color="#595aff"/>
+        <stop offset="82%" stop-color="#08baff"/>
+        <stop offset="100%" stop-color="#00e5ff"/>
+      </linearGradient>
+      <linearGradient id="dock-tube" x1="0%" y1="25%" x2="100%" y2="70%">
+        <stop offset="0%" stop-color="#ffd2ff"/>
+        <stop offset="28%" stop-color="#d5a2ff"/>
+        <stop offset="54%" stop-color="#a0a7ff"/>
+        <stop offset="82%" stop-color="#8ce8ff"/>
+        <stop offset="100%" stop-color="#b6ffff"/>
+      </linearGradient>
+      <filter id="dock-bloom" x="-25%" y="-50%" width="150%" height="200%" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="7"/></filter>
+      <filter id="dock-halo" x="-25%" y="-50%" width="150%" height="200%" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="2.8"/></filter>
+      <filter id="dock-flow" x="-25%" y="-50%" width="150%" height="200%" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="4.2"/></filter>
+    </defs>
+    <path class="neon-base" fill="url(#dock-glass)"/>
+    <g class="neon-halo" fill="none" stroke="url(#dock-edge)" stroke-linejoin="round">
+      <path stroke-width="17" opacity=".9" filter="url(#dock-bloom)"/>
+      <path stroke-width="7" opacity=".95" filter="url(#dock-halo)"/>
+      <path stroke-width="3.6" opacity=".88"/>
+    </g>
+    <g class="neon-motion" filter="url(#dock-flow)" opacity=".85"></g>
+    <path class="neon-tube" fill="none" stroke="url(#dock-tube)" stroke-width="1.6" stroke-linejoin="round"/>
+  `;
+  const motion=svg.querySelector('.neon-motion')!;
+  const colors=['#ff38ee','#a46bff','#496dff','#10e6ff'];
   for(let i=0;i<colors.length;i++){
     const path=document.createElementNS(ns,'path');
     path.classList.add('neon-runner');
     path.setAttribute('pathLength','100');
     path.style.setProperty('--phase',String(i*25));
     path.style.color=colors[i];
-    svg.append(path);paths.push(path);
+    motion.append(path);
   }
+  const paths=Array.from(svg.querySelectorAll('path'));
   dock.append(svg);
   function layout(){
     if(menu.hidden)return;

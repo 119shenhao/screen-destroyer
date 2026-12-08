@@ -86,7 +86,7 @@ jobs:
               page.on('response', r => {if(r.status() >= 400) errors.push(r.status()+' '+r.url());});
               const response = await page.goto('https://119shenhao.github.io/screen-destroyer/',{waitUntil:'networkidle',timeout:45000});
               assert.equal(response.status(),200);
-              await page.waitForSelector('#game[data-ready="true"][data-version="0.27.3"]',{timeout:20000});
+              await page.waitForSelector('#game[data-ready="true"][data-version="0.27.4"]',{timeout:20000});
               const game=page.locator('#game');
               // One responsive animated outline, independent of weapon input and layout.
               const neon=page.locator('.dock-neon');
@@ -106,6 +106,19 @@ jobs:
               await page.waitForFunction(p=>document.querySelector('.neon-runner').getAttribute('d')===p,pathBefore);
               await page.emulateMedia({reducedMotion:'reduce'});
               assert.equal(await runner.evaluate(e=>getComputedStyle(e).animationName),'none');
+              // Verify actual halo pixels away from the 1.6px tube, not merely an animated CSS property.
+              const menuBox=await page.locator('#tool-menu').boundingBox();
+              const clip={x:Math.floor(menuBox.x)+3,y:Math.floor(menuBox.y)+34,width:6,height:30};
+              const lit=await page.screenshot({clip});
+              await neon.evaluate(e=>{for(const g of e.querySelectorAll('.neon-halo,.neon-motion'))g.style.visibility='hidden';});
+              const bare=await page.screenshot({clip});
+              await neon.evaluate(e=>{for(const g of e.querySelectorAll('.neon-halo,.neon-motion'))g.style.removeProperty('visibility');});
+              const haloDelta=await page.evaluate(async ([a,b])=>{
+                async function pixels(s){const img=new Image();img.src='data:image/png;base64,'+s;await img.decode();const cv=document.createElement('canvas');cv.width=img.width;cv.height=img.height;const ctx=cv.getContext('2d');ctx.drawImage(img,0,0);return ctx.getImageData(0,0,cv.width,cv.height).data;}
+                const p=await pixels(a),q=await pixels(b);let total=0;for(let i=0;i<p.length;i+=4)total+=Math.abs(p[i]-q[i])+Math.abs(p[i+1]-q[i+1])+Math.abs(p[i+2]-q[i+2]);return total/(p.length/4*3);
+              },[lit.toString('base64'),bare.toString('base64')]);
+              assert(haloDelta>8,'Neon must visibly illuminate pixels several CSS px from the tube: '+haloDelta);
+              console.log('DOCK_NEON_HALO_DELTA:'+haloDelta);
               await page.emulateMedia({reducedMotion:'no-preference'});
               await page.locator('#tools').click();
               assert(!(await neon.isVisible()));
@@ -128,7 +141,7 @@ jobs:
               const homeErrors=[];homePage.on('pageerror',e=>homeErrors.push(e.message));
               try {
                 await homePage.goto(page.url(),{waitUntil:'networkidle',timeout:45000});
-                await homePage.waitForSelector('#game[data-ready="true"][data-version="0.27.3"]');
+                await homePage.waitForSelector('#game[data-ready="true"][data-version="0.27.4"]');
                 await homePage.locator('#repair').click();
                 if(await homePage.locator('#tool-menu').isVisible())await homePage.locator('#tools').click();
                 for(const [width,height] of [[320,568],[390,844],[428,926],[768,1024],[926,428],[1024,768]]){
@@ -147,7 +160,7 @@ jobs:
               let languages=[];
               try {
                 await localePage.goto(page.url(),{waitUntil:'networkidle',timeout:45000});
-                await localePage.waitForSelector('#game[data-ready="true"][data-version="0.27.3"]');
+                await localePage.waitForSelector('#game[data-ready="true"][data-version="0.27.4"]');
                 const localeGame=localePage.locator('#game');
                 assert.equal(await localePage.locator('html').getAttribute('lang'),'ja');
                 assert.equal(await localePage.title(),'画面クラッシャー');
@@ -176,7 +189,7 @@ jobs:
                 await lang.selectOption('zh-Hans');
                 assert.equal(await localePage.title(),'屏幕破坏者');
                 await localePage.reload({waitUntil:'networkidle'});
-                await localePage.waitForSelector('#game[data-ready="true"][data-version="0.27.3"]');
+                await localePage.waitForSelector('#game[data-ready="true"][data-version="0.27.4"]');
                 assert.equal(await localePage.title(),'屏幕破坏者');
                 await localePage.locator('#settings').click();
                 await lang.selectOption('system');
@@ -383,7 +396,7 @@ jobs:
               assert.equal(await game.getAttribute('data-hits'),'0');
               // Reload to get a known large/small pair; test visible lift specifically on the large insect.
               await page.reload({waitUntil:'networkidle'});
-              await page.waitForSelector('#game[data-ready="true"][data-version="0.27.3"]');
+              await page.waitForSelector('#game[data-ready="true"][data-version="0.27.4"]');
               await page.locator('#tools').click();
               await page.waitForFunction(()=>document.querySelector('#bug-overlay').dataset.active==='2');
               const target=await page.waitForFunction(()=>{
