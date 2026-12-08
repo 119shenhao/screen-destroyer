@@ -86,7 +86,7 @@ jobs:
               page.on('response', r => {if(r.status() >= 400) errors.push(r.status()+' '+r.url());});
               const response = await page.goto('https://119shenhao.github.io/screen-destroyer/',{waitUntil:'networkidle',timeout:45000});
               assert.equal(response.status(),200);
-              await page.waitForSelector('#game[data-ready="true"][data-version="0.13.0"]',{timeout:20000});
+              await page.waitForSelector('#game[data-ready="true"][data-version="0.14.0"]',{timeout:20000});
               const game=page.locator('#game');
               assert(await page.locator('#simulation-mark').isVisible());
               assert.match(await page.locator('#simulation-mark').innerText(),/SIMULATION/);
@@ -96,6 +96,23 @@ jobs:
                 if(log){const encoded=png.toString('base64');console.log('PREVIEW_PNG_BEGIN '+name);for(let i=0;i<encoded.length;i+=2400)console.log('PREVIEW_PNG_CHUNK:'+encoded.slice(i,i+2400));console.log('PREVIEW_PNG_END '+name);}
                 return png;
               }
+              const startupLayer=page.locator('#bug-overlay');
+              await page.waitForFunction(()=>document.querySelector('#bug-overlay').dataset.active==='2');
+              assert.equal(await game.getAttribute('data-mode'),'hammer');
+              assert(await startupLayer.isVisible());
+              const startupVariants=JSON.parse(await startupLayer.getAttribute('data-variants'));
+              assert(startupVariants.some(b=>b.size>=43&&b.size<=49));
+              assert(startupVariants.some(b=>b.size>=17&&b.size<=23));
+              assert.equal(new Set(startupVariants.map(b=>b.color)).size,2);
+              const startupBefore=await startupLayer.getAttribute('data-targets');
+              await page.waitForFunction(before=>document.querySelector('#bug-overlay').dataset.targets!==before,startupBefore);
+              await page.screenshot({path:'preview/startup-roach-pair.png'});
+              await page.locator('#tools').click();
+              await page.locator('#repair').click();
+              assert.equal(await startupLayer.getAttribute('data-active'),'0');
+              assert.equal(await startupLayer.isVisible(),false);
+              await page.waitForTimeout(500);
+              assert.equal(await startupLayer.getAttribute('data-active'),'0');
               const intact=await capture('intact',true);
               const hashes=[];
               for(let i=1;i<=4;i++){
@@ -262,7 +279,7 @@ jobs:
               assert.equal(await bugLayer.getAttribute('data-fragments'),'0');
               assert.equal(await bugLayer.isVisible(),false);
               assert.equal(await game.getAttribute('data-hits'),'0');
-              const report={injuredRoach:true,squashSpray:true,persistentBugScene:true,manualPlacement:true,hammerSquash:true,noRespawn:true,bugVariants:variants,url:page.url(),http:response.status(),stages:[1,2,3,4],reset:true,glassParticles:true,blackDisplay:true,internalBoard:true,independentBursts:true,progressiveFaultLines:true,glassFreeBlackCore:true,persistentFaultEvents:true,errors,viewport:page.viewportSize()};
+              const report={startupRoachPair:true,injuredRoach:true,squashSpray:true,persistentBugScene:true,manualPlacement:true,hammerSquash:true,noRespawn:true,bugVariants:variants,url:page.url(),http:response.status(),stages:[1,2,3,4],reset:true,glassParticles:true,blackDisplay:true,internalBoard:true,independentBursts:true,progressiveFaultLines:true,glassFreeBlackCore:true,persistentFaultEvents:true,errors,viewport:page.viewportSize()};
               fs.writeFileSync('preview/report.json',JSON.stringify(report,null,2));
               console.log('PREVIEW_REPORT:'+JSON.stringify(report));
               assert.deepEqual(errors,[]);

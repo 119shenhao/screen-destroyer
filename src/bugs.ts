@@ -146,10 +146,17 @@ function drawMark(c:CanvasRenderingContext2D,m:Mark){
  for(const side of [-1,1])for(let j=0;j<3;j++){c.beginPath();c.moveTo(7-j*7,side*3);c.lineTo(12-j*10,side*13);c.lineTo(5-j*10,side*19);c.stroke();}
  c.restore();
 }
-// No automatic spawning or replenishment. Tool selection never changes scene contents.
+// One initial pair, no automatic replenishment. Tool selection never changes scene contents.
 export class BugScene{
  bugs:Bug[]=[];marks:Mark[]=[];squashed=0;
  private sizes:number[]=[];private colors:number[]=[];
+ private started=false;
+ start(w:number,h:number){
+  if(this.started||w<=0||h<=0)return;
+  this.started=true;
+  const colors=shuffleFive();
+  this.bugs.push(spawnBug(w,h,4,colors[0],{x:w*.28,y:h*.36}),spawnBug(w,h,0,colors[1],{x:w*.72,y:h*.65}));
+ }
  place(x:number,y:number,w:number,h:number){
   if(!this.sizes.length)this.sizes=shuffleFive();
   if(!this.colors.length)this.colors=shuffleFive();
@@ -219,5 +226,6 @@ export function createBugMode(game:HTMLElement,nav:HTMLElement){
  }
  function place(x:number,y:number){if(!c)return;resize();scene.place(x,y,w,h);report();wake();}
  function strike(x:number,y:number){resize();const hit=scene.strike(x,y);report();if(hit)wake();return hit;}
+ resize();if(c){scene.start(w,h);if(scene.bugs.length)wake();}
  report();return {button,hammer,setActive,place,strike,reset,get active(){return selected;}};
 }

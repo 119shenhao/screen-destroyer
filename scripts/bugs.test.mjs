@@ -92,3 +92,17 @@ test('large roach can remain headed and gradually collapse without a replacement
  for(let n=0;n<300;n++){scene.advance(.016,390,844);assert(b.x>=0&&b.x<=390&&b.y>=0&&b.y<=844);}
  assert.equal(scene.bugs.length,0);assert.equal(scene.squashed,1);assert(scene.marks.some(m=>m.body==='collapse'));
 });
+
+test('startup seeds exactly one large and one small roach once; repair never reseeds',()=>{
+ const scene=new BugScene();scene.start(390,844);
+ assert.equal(scene.bugs.length,2);
+ assert(scene.bugs[0].size>=43&&scene.bugs[0].size<=49);
+ assert(scene.bugs[1].size>=17&&scene.bugs[1].size<=23);
+ assert.notEqual(scene.bugs[0].palette,scene.bugs[1].palette);
+ assert(scene.bugs.every(b=>b.x>0&&b.x<390&&b.y>0&&b.y<844));
+ scene.start(390,844);assert.equal(scene.bugs.length,2);
+ scene.reset();scene.start(390,844);assert.equal(scene.bugs.length,0);
+ for(let j=0;j<400;j++)scene.advance(.016,390,844);
+ assert.equal(scene.bugs.length,0);
+ scene.place(195,420,390,844);assert.equal(scene.bugs.length,1);
+});
