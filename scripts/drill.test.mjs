@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {DrillDamage,drillStage,drillHeat,drillShake} from '../src/drill.ts';
+import {fireParticle,advanceFire,fireEnvelope} from '../src/fire-particles.ts';
 import {drillSamples} from '../src/drill-audio.ts';
 test('drill accumulates four stages, revisiting retains depth and reset clears',()=>{
  const d=new DrillDamage();for(let j=0;j<6;j++)d.contact(.3,.4,390,844,.05);assert.equal(d.stage,2);
@@ -18,4 +19,10 @@ test('board contact smokes first, only prolonged boring ignites, heat thresholds
 test('drill shake follows motor speed and board resistance',()=>{
  const a=drillShake(.123,0,4),b=drillShake(.123,1,2),c=drillShake(.123,1,4);
  assert.equal(Math.hypot(a.x,a.y),0);assert.equal(a.scale,1);assert(Math.hypot(c.x,c.y)>Math.hypot(b.x,b.y));assert(c.scale<1.03);
+});
+
+test('fire particles rise, cool and expire with smooth opacity',()=>{
+ const p=fireParticle(150,390,1,()=>.5),y=p.y;assert(p.vy<0);assert(advanceFire(p,.1));assert(p.y<y);
+ assert.equal(fireEnvelope(0),0);assert(fireEnvelope(.2)>.8);assert(fireEnvelope(.8)<.4);assert.equal(fireEnvelope(1),0);
+ assert.equal(advanceFire(p,p.life),false);
 });

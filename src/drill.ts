@@ -1,3 +1,4 @@
+import {FireField} from './fire-particles';
 // Virtual screen drill, independent of hammer and SMG damage.
 const TAU=Math.PI*2,clamp=(v:number,a:number,b:number)=>Math.max(a,Math.min(b,v));
 export const DRILL_SMOKE_DEPTH=1.5,DRILL_FIRE_DEPTH=2.65;
@@ -46,7 +47,7 @@ function paintBore(c:CanvasRenderingContext2D,b:Bore,H:number){
  }else{shape(.65);c.fillStyle=stage===1?'rgba(238,250,255,.52)':'rgba(184,207,220,.8)';c.fill();c.strokeStyle='#f3fbff';c.lineWidth=.75;c.stroke();}
  c.restore();
 }
-type HotSpot={b:Bore;smokeUntil:number;fireUntil:number;nextSmoke:number};
+type HotSpot={b:Bore;smokeUntil:number;fireUntil:number;nextSmoke:number;nextFire:number};
 type Smoke={x:number;y:number;vx:number;vy:number;age:number;life:number;size:number;dark:boolean};
 type Dust={x:number;y:number;vx:number;vy:number;age:number;life:number;size:number;color:string;spark:boolean};
 export function createDrill(game:HTMLElement,nav:HTMLElement){
@@ -55,13 +56,13 @@ export function createDrill(game:HTMLElement,nav:HTMLElement){
  const faults=game.querySelector('#display-faults');if(faults)faults.before(damage);else game.append(damage);game.append(tool);tool.style.zIndex='1';
  const c=damage.getContext('2d'),g=tool.getContext('2d'),button=nav.querySelector<HTMLButtonElement>('#drill')!;
  let active=false,held=false,x=.5,y=.35,side:'left'|'right'='right',lastX=.5,lastY=.35,previous=0,spin=0,phase=0,material=0,particles:Dust[]=[],revision=-1,drawnCount=0;
- const hot=new Map<Bore,HotSpot>();let smoke:Smoke[]=[];
+ const hot=new Map<Bore,HotSpot>();let smoke:Smoke[]=[];const fire=new FireField();
  // One reusable soft smoke sprite per shade, rather than per-particle blur.
  const smokeSprite=(dark:boolean)=>{const cv=document.createElement('canvas');cv.width=cv.height=64;const ctx=cv.getContext('2d');if(ctx){const z=ctx.createRadialGradient(32,32,3,32,32,32);z.addColorStop(0,dark?'rgba(44,45,49,.8)':'rgba(130,135,139,.70)');z.addColorStop(.48,dark?'rgba(65,66,70,.48)':'rgba(156,159,160,.40)');z.addColorStop(1,'rgba(100,105,110,0)');ctx.fillStyle=z;ctx.fillRect(0,0,64,64);}return cv;};
  const sprites=[smokeSprite(false),smokeSprite(true)];
  function heat(b:Bore,t:number){
   const kind=drillHeat(b.depth);if(kind==='none')return;
-  let h=hot.get(b);if(!h){if(hot.size>=12){const first=hot.keys().next().value;if(first)hot.delete(first);}h={b,smokeUntil:0,fireUntil:0,nextSmoke:t};hot.set(b,h);}
+  let h=hot.get(b);if(!h){if(hot.size>=12){const first=hot.keys().next().value;if(first)hot.delete(first);}h={b,smokeUntil:0,fireUntil:0,nextSmoke:t,nextFire:t};hot.set(b,h);}
   h.smokeUntil=t+(kind==='fire'?5.3:2.5);if(kind==='fire')h.fireUntil=t+3.6;
  }
  function aim(nx:number,ny:number){x=nx;y=ny;side=x>.5?'left':'right';}
@@ -104,17 +105,13 @@ export function createDrill(game:HTMLElement,nav:HTMLElement){
     if(t>=hp.nextSmoke){hp.nextSmoke=t+(burning?.065:.095);smoke.push({x:X+(Math.random()-.5)*8*fxScale,y:Y-4*fxScale,vx:(Math.random()-.5)*17*fxScale,vy:-(24+Math.random()*23)*fxScale,age:0,life:1.2+Math.random()*.9,size:(10+Math.random()*12)*fxScale,dark:burning});}
    }
    if(burning){
-    fires++;const fade=clamp((hp.fireUntil-t)/.7,0,1),flicker=.86+.14*Math.sin(t*19+b.seed*TAU);
-    g.save();g.translate(X,Y);g.scale(fxScale,fxScale);g.globalAlpha=fade;
-    const glow=g.createRadialGradient(0,-5,1,0,-5,26);glow.addColorStop(0,'rgba(255,174,47,.55)');glow.addColorStop(1,'rgba(255,96,0,0)');g.fillStyle=glow;g.fillRect(-26,-31,52,52);
-    for(let j=0;j<4;j++){
-     const xx=(j-1.5)*5,hh=(20+10*Math.sin(t*13+j*2.1)+j*3)*flicker,lean=5*Math.sin(t*11+j*1.7);
-     const flame=g.createLinearGradient(0,5,0,-hh);flame.addColorStop(0,'#fff4b8');flame.addColorStop(.28,'#ffd04c');flame.addColorStop(.68,'#ff861d');flame.addColorStop(1,'rgba(225,56,5,.05)');
-     g.fillStyle=flame;g.beginPath();g.moveTo(xx-6,3);g.bezierCurveTo(xx-12,-hh*.35,xx+lean+6,-hh*.55,xx+lean,-hh);g.bezierCurveTo(xx+lean+3,-hh*.53,xx+12,-hh*.22,xx+6,3);g.closePath();g.fill();
-    }
-    g.restore();
+    fires++;
+    // Time-based emission and irregular turbulence; each particle cools as it rises.
+    if(t>=hp.nextFire){const fade=clamp((hp.fireUntil-t)/.7,0,1);hp.nextFire=t+.035;fire.emit(X,Y-2*fxScale,fxScale,Math.max(1,Math.round((3+Math.random()*2)*fade)));}
    }
   }
+  fire.draw(g,dt);
+  tool.dataset.fireParticles=String(fire.particles.length);
   if(smoke.length>100)smoke.splice(0,smoke.length-100);
   smoke=smoke.filter(p=>p.age<p.life);for(const p of smoke){p.age+=dt;p.x+=p.vx*dt+Math.sin(p.age*4+p.size)*dt*5*fxScale;p.y+=p.vy*dt;const age=clamp(p.age/p.life,0,1),size=p.size*(1+age*2.6);g.globalAlpha=Math.min(1,age*9)*(1-age)*(p.dark?.60:.54);g.drawImage(sprites[p.dark?1:0],p.x-size*.5,p.y-size*.5,size,size);}g.globalAlpha=1;
   tool.dataset.smoke=String(smokers);tool.dataset.flames=String(fires);tool.dataset.smokeParticles=String(smoke.length);
@@ -139,6 +136,6 @@ export function createDrill(game:HTMLElement,nav:HTMLElement){
   tool.dataset.active=String(active);tool.dataset.running=String(held);tool.dataset.spin=spin.toFixed(3);tool.dataset.material=String(material);tool.dataset.side=side;
  }
  let previousDraw=0;
- function reset(){state.reset();held=false;spin=0;material=0;particles=[];smoke=[];hot.clear();previous=0;}
- return {state,button,setActive,start,stop,aim,step,draw,reset,get active(){return active;},get held(){return held;},get material(){return material;},get spin(){return spin;},get animating(){return held||spin>.001||particles.length>0||hot.size>0||smoke.length>0;}};
+ function reset(){state.reset();held=false;spin=0;material=0;particles=[];smoke=[];fire.reset();hot.clear();previous=0;}
+ return {state,button,setActive,start,stop,aim,step,draw,reset,get active(){return active;},get held(){return held;},get material(){return material;},get spin(){return spin;},get animating(){return held||spin>.001||particles.length>0||hot.size>0||smoke.length>0||fire.particles.length>0;}};
 }
