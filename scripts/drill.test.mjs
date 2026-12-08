@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {DrillDamage,drillStage,drillHeat,drillShake} from '../src/drill.ts';
-import {fireParticle,advanceFire,fireEnvelope} from '../src/fire-particles.ts';
+import {fireParticle,advanceFire,fireEnvelope,fireColor} from '../src/fire-particles.ts';
 import {drillSamples} from '../src/drill-audio.ts';
 test('drill accumulates four stages, revisiting retains depth and reset clears',()=>{
  const d=new DrillDamage();for(let j=0;j<6;j++)d.contact(.3,.4,390,844,.05);assert.equal(d.stage,2);
@@ -26,3 +26,5 @@ test('fire particles rise, cool and expire with smooth opacity',()=>{
  assert.equal(fireEnvelope(0),0);assert(fireEnvelope(.2)>.8);assert(fireEnvelope(.8)<.4);assert.equal(fireEnvelope(1),0);
  assert.equal(advanceFire(p,p.life),false);
 });
+
+test('combustion color cools continuously from pale hot core to dark red edge',()=>{const cold=fireColor(0),hot=fireColor(1),mid=fireColor(.5);assert(hot[1]>mid[1]&&mid[1]>cold[1]);assert(hot[2]>mid[2]&&mid[2]>cold[2]);assert(fireColor(.501).every((v,i)=>Math.abs(v-mid[i])<=2));});

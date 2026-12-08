@@ -1,4 +1,4 @@
-import {FireField} from './fire-particles';
+import {FireField} from './fire-particles.ts';
 // Virtual screen drill, independent of hammer and SMG damage.
 const TAU=Math.PI*2,clamp=(v:number,a:number,b:number)=>Math.max(a,Math.min(b,v));
 export const DRILL_SMOKE_DEPTH=1.5,DRILL_FIRE_DEPTH=2.65;
@@ -107,7 +107,7 @@ export function createDrill(game:HTMLElement,nav:HTMLElement){
    if(burning){
     fires++;
     // Time-based emission and irregular turbulence; each particle cools as it rises.
-    if(t>=hp.nextFire){const fade=clamp((hp.fireUntil-t)/.7,0,1);hp.nextFire=t+.035;fire.emit(X,Y-2*fxScale,fxScale,Math.max(1,Math.round((3+Math.random()*2)*fade)));}
+    if(t>=hp.nextFire){const fade=clamp((hp.fireUntil-t)/.7,0,1);hp.nextFire=t+.025;fire.emit(X,Y-2*fxScale,fxScale,Math.max(1,Math.round((4+Math.random()*2)*fade)));}
    }
   }
   fire.draw(g,dt);
