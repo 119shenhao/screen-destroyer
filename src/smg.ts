@@ -1,3 +1,4 @@
+import {glassFleck,glassAlpha,paintGlassFleck} from './glass-spray.ts';
 // Fictional arcade screen weapon. All positions refer to the virtual screen, not the real world.
 const TAU=Math.PI*2;
 const clamp=(n:number,a:number,b:number)=>Math.max(a,Math.min(b,n));
@@ -102,7 +103,7 @@ export function createSMG(game:HTMLElement,nav:HTMLElement){
   aim(x,y);last=t;flashSeed=Math.random();shotCount++;impactX=x;impactY=y;impactFlash=screenHit;
   const P=pose(w,h,t),s=P.s;
   if(screenHit){
-   for(let n=0;n<6;n++){const a=rand(0,TAU),v=rand(50,190)*s;particles.push({x:x*w,y:y*h,vx:Math.cos(a)*v,vy:Math.sin(a)*v-30*s,size:rand(.55,2.1)*s,angle:rand(0,TAU),spin:rand(-13,13),born:t,life:rand(.25,.62),kind:'glass'});}
+   const phase=rand(0,TAU);for(let n=0;n<8;n++)particles.push({x:x*w,y:y*h,born:t,kind:'glass',...glassFleck('smg',s,n,8,phase)});
   }
   particles.push({x:P.x+Math.cos(P.a)*72*s,y:P.y+Math.sin(P.a)*72*s,vx:(P.side==='left'?-1:1)*rand(75,145)*s,vy:rand(-150,-70)*s,size:5*s,angle:rand(0,TAU),spin:rand(9,18),born:t,life:.65,kind:'case'});
   particles.push({x:P.mx,y:P.my,vx:Math.cos(P.a)*25*s,vy:-35*s,size:8*s,angle:0,spin:0,born:t,life:.44,kind:'smoke'});
@@ -212,16 +213,16 @@ export function createSMG(game:HTMLElement,nav:HTMLElement){
   if(!g)return;
   if(weapon.width!==pw||weapon.height!==ph){weapon.width=pw;weapon.height=ph;}
   g.setTransform(ratio,0,0,ratio,0,0);g.clearRect(0,0,w,h);
-  particles=particles.filter(p=>t-p.born<p.life);
+  let farGlass=0;particles=particles.filter(p=>t-p.born<p.life);
   for(const p of particles){const age=Math.max(0,t-p.born);g.save();g.translate(p.x+p.vx*age,p.y+p.vy*age+(p.kind==='smoke'?0:220*age*age));g.rotate(p.angle+p.spin*age);g.globalAlpha=(1-age/p.life)*(p.kind==='smoke'?.22:1);
    if(p.kind==='smoke'){g.fillStyle='#c3ccd0';g.beginPath();g.arc(0,0,p.size*(1+age*5),0,TAU);g.fill();}
    else if(p.kind==='case'){g.fillStyle='#b79a54';g.fillRect(-p.size,-p.size*.35,p.size*2,p.size*.7);g.fillStyle='#e7d398';g.fillRect(-p.size,-p.size*.35,p.size*.35,p.size*.7);}
-   else{g.fillStyle='#edfaff';g.beginPath();g.moveTo(-p.size,0);g.lineTo(p.size,-p.size*.5);g.lineTo(p.size*.4,p.size);g.closePath();g.fill();}
+   else{g.globalAlpha=glassAlpha(age,p.life);const dx=p.vx*age,dy=p.vy*age+220*age*age;if(g.globalAlpha>.4&&Math.hypot(dx,dy)>45*Math.min(w/390,h/350)&&p.x+dx>=0&&p.x+dx<=w&&p.y+dy>=0&&p.y+dy<=h)farGlass++;paintGlassFleck(g,p.size);}
    g.restore();
   }
   if(active){paintGun(g,w,h,t);const P=pose(w,h,t);weapon.dataset.side=P.side;weapon.dataset.pose=JSON.stringify({x:P.x,y:P.y,mx:P.mx,my:P.my,angle:P.a,mirror:P.mirror,target:[aimX*w,aimY*h]});}
   paintCrosshair(g,w,h,t);
-  weapon.dataset.active=String(active);weapon.dataset.particles=String(particles.length);weapon.dataset.firing=String(active&&t-last<.10);
+  weapon.dataset.farGlass=String(farGlass);weapon.dataset.active=String(active);weapon.dataset.particles=String(particles.length);weapon.dataset.firing=String(active&&t-last<.10);
  }
  function reset(){state.reset();painted=0;particles=[];last=-10;shotCount=0;weapon.dataset.shots='0';}
  weapon.dataset.shots='0';

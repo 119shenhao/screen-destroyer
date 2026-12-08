@@ -1,3 +1,4 @@
+import {glassFleck,glassAlpha,paintGlassFleck} from './glass-spray.ts';
 import {FireField} from './fire-particles.ts';
 import {drillGlassBurst,drillFireVolume} from './drill-audio.ts';
 // Virtual screen drill, independent of hammer and SMG damage.
@@ -50,7 +51,7 @@ function paintBore(c:CanvasRenderingContext2D,b:Bore,H:number){
 }
 type HotSpot={b:Bore;smokeUntil:number;fireUntil:number;nextSmoke:number;nextFire:number};
 type Smoke={x:number;y:number;vx:number;vy:number;age:number;life:number;size:number;dark:boolean};
-type Dust={x:number;y:number;vx:number;vy:number;age:number;life:number;size:number;color:string;spark:boolean};
+type Dust={x:number;y:number;vx:number;vy:number;age:number;life:number;size:number;color:string;spark:boolean;glass?:boolean;ox?:number;oy?:number;angle?:number;spin?:number};
 export function createDrill(game:HTMLElement,nav:HTMLElement){
  const state=new DrillDamage(),damage=document.createElement('canvas'),tool=document.createElement('canvas');
  damage.id='drill-damage';tool.id='drill-overlay';for(const e of [damage,tool]){e.style.pointerEvents='none';e.setAttribute('aria-hidden','true');}
@@ -83,7 +84,11 @@ export function createDrill(game:HTMLElement,nav:HTMLElement){
   lastX=x;lastY=y;
   const emitted=dt>0?Math.min(5,Math.ceil(dt*110)):0;
   if(drillGlassBurst(material,emitted,t,nextGlass)){glassBurst=true;nextGlass=t+.065+Math.random()*.045;}
-  for(let j=0;j<emitted;j++){const a=Math.random()*TAU,v=24+Math.random()*115,spark=material===4&&Math.random()<.12;particles.push({x:x*w,y:y*h,vx:Math.cos(a)*v,vy:Math.sin(a)*v,age:0,life:.15+Math.random()*.35,size:spark?1.8:.7+Math.random()*2,color:spark?'#ffdf83':material===4?['#618b59','#adb4a7','#b7a26b'][j%3]:material===5?'#b99965':'#eefaff',spark});}
+  const glass=material===1||material===2,spread=Math.random()*TAU,s=Math.min(w/390,h/350);
+  for(let j=0;j<emitted;j++){
+   if(glass){particles.push({x:x*w,y:y*h,ox:x*w,oy:y*h,age:0,color:'#eefaff',spark:false,glass:true,...glassFleck('drill',s,j,emitted,spread)});continue;}
+   const a=Math.random()*TAU,v=24+Math.random()*115,spark=material===4&&Math.random()<.12;particles.push({x:x*w,y:y*h,vx:Math.cos(a)*v,vy:Math.sin(a)*v,age:0,life:.15+Math.random()*.35,size:spark?1.8:.7+Math.random()*2,color:spark?'#ffdf83':material===4?['#618b59','#adb4a7','#b7a26b'][j%3]:material===5?'#b99965':'#eefaff',spark});
+  }
   if(particles.length>180)particles.splice(0,particles.length-180);
  }
  function draw(t:number){
@@ -100,7 +105,10 @@ export function createDrill(game:HTMLElement,nav:HTMLElement){
   if(!g)return;if(tool.width!==pw||tool.height!==ph){tool.width=pw;tool.height=ph;}
   g.setTransform(ratio,0,0,ratio,0,0);g.clearRect(0,0,w,h);
   const dt=previousDraw?Math.min(.05,Math.max(0,t-previousDraw)):0;previousDraw=t;
-  particles=particles.filter(p=>p.age<p.life);for(const p of particles){p.age+=dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=220*dt;g.globalAlpha=Math.max(0,1-p.age/p.life);g.fillStyle=p.color;g.fillRect(p.x,p.y,p.spark?p.size*2:p.size,p.size);}g.globalAlpha=1;
+  let farGlass=0;particles=particles.filter(p=>p.age<p.life);for(const p of particles){p.age+=dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=220*dt;
+   if(p.glass){g.globalAlpha=glassAlpha(p.age,p.life);if(g.globalAlpha>.4&&Math.hypot(p.x-p.ox!,p.y-p.oy!)>45*Math.min(w/390,h/350)&&p.x>=0&&p.x<=w&&p.y>=0&&p.y<=h)farGlass++;g.save();g.translate(p.x,p.y);g.rotate((p.angle??0)+(p.spin??0)*p.age);paintGlassFleck(g,p.size);g.restore();}
+   else{g.globalAlpha=Math.max(0,1-p.age/p.life);g.fillStyle=p.color;g.fillRect(p.x,p.y,p.spark?p.size*2:p.size,p.size);}
+  }g.globalAlpha=1;tool.dataset.farGlass=String(farGlass);
   // Smoke is anchored to the drilled hole, not to the moving drill.
   let fires=0,smokers=0;const fxScale=Math.min(w/390,h/350);
   for(const [b,hp] of hot){

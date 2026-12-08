@@ -1,4 +1,5 @@
 import test from 'node:test';
+import {glassFleck,glassAlpha} from '../src/glass-spray.ts';
 import assert from 'node:assert/strict';
 import {DrillDamage,drillStage,drillHeat,drillShake} from '../src/drill.ts';
 import {fireParticle,advanceFire,fireEnvelope,fireColor} from '../src/fire-particles.ts';
@@ -43,7 +44,26 @@ test('fire volume follows visible particles, not smoke, motor or held state',()=
 test('glass transient and long irregular fire PCM are bounded, distinct and audible',()=>{
  let seed=123;const rand=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
  const glass=drillSamples(24000,'drill-shards',rand),fire=drillSamples(24000,'drill-fire',rand);
- assert.equal(glass.length,3000);assert.equal(fire.length,76800);
+ assert.equal(glass.length,3000);assert.equal(fire.length,153600);
  for(const pcm of [glass,fire]){assert.equal(pcm[0],0);assert.equal(pcm.at(-1),0);assert(pcm.every(v=>Number.isFinite(v)&&Math.abs(v)<=1));assert(pcm.some(v=>Math.abs(v)>.2));}
  assert.notDeepEqual(glass,drillSamples(24000,'drill-shards',rand));
+});
+
+test('mobile glass flecks from drill and SMG extend beyond finger cover before fading',()=>{
+ for(const kind of ['drill','smg']){
+  for(let j=0;j<8;j++){
+   const p=glassFleck(kind,1,j,8,0,()=>.5),t=.24;
+   assert(Math.hypot(p.vx*t,p.vy*t+220*t*t)>45);
+   assert(p.size>=1.25&&p.size<=4);assert(glassAlpha(t,p.life)>.8);
+   assert.equal(glassAlpha(p.life,p.life),0);
+  }
+ }
+});
+test('fire PCM has brief dry crackles separated by a much quieter background',()=>{
+ let seed=713;const rand=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
+ const pcm=drillSamples(24000,'drill-fire',rand);
+ const peaks=[];for(let i=0;i+240<=pcm.length;i+=240){let peak=0;for(let j=i;j<i+240;j++)peak=Math.max(peak,Math.abs(pcm[j]));peaks.push(peak);}
+ assert(peaks.filter(v=>v<.09).length>peaks.length*.45);
+ assert(peaks.filter(v=>v>.2).length>10);
+ assert(peaks.filter(v=>v>.2).length<peaks.length*.35);
 });

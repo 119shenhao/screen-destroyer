@@ -27,23 +27,32 @@ function shardSamples(rate:number,random:()=>number){
  }
  out[0]=out[n-1]=0;return out;
 }
-/** Local irregular combustion: filtered air noise and short crackles, no motor tone. */
+/** Dry combustion: a quiet air bed under irregular, sharply decaying resin-like snaps.
+ * Render once at load; no watery modulation, resonant tones or per-frame synthesis. */
 function fireSamples(rate:number,random:()=>number){
- const n=Math.ceil(rate*3.2),out=new Float32Array(n),fast=Math.exp(-170/rate),slowDecay=Math.exp(-68/rate);
- let slow=0,mid=0,last=0,crackle=0,pop=0,flutter=.7;
+ const n=Math.ceil(rate*6.4),out=new Float32Array(n);
+ let bass=0,mid=0;
  for(let i=0;i<n;i++){
-  const noise=random()*2-1;
-  slow+=(noise-slow)*.035;mid+=(noise-mid)*.21;
-  const high=(noise-last)*.5;last=noise;
-  flutter+=(.5+random()*.7-flutter)*.004;
-  if(random()<36/rate)crackle=Math.max(crackle,.12+random()*.55);
-  if(random()<8/rate)pop=Math.max(pop,.12+random()*.34);
-  const v=(slow*.43+(mid-slow)*.38+high*.055)*flutter
-    +crackle*(high*.85+mid*.23)+pop*(mid*.65+slow*.35);
-  crackle*=fast;pop*=slowDecay;
-  const edge=Math.min(1,i/(rate*.012),(n-1-i)/(rate*.012));
-  out[i]=Math.tanh(v*1.45)*edge;
+  const noise=random()*2-1;bass+=(noise-bass)*.024;mid+=(noise-mid)*.18;
+  out[i]=bass*.13+(mid-bass)*.065;
  }
+ // Sparse uneven clusters with gaps. A few stronger dry pops punctuate finer sizzling.
+ for(let time=.025;time<6.35;time+=.055+random()*.24){
+  const count=1+Math.floor(random()*5);
+  for(let j=0;j<count;j++){
+   const at=Math.floor((time+j*(.009+random()*.014))*rate);
+   const strong=random()<.22,amp=strong?.42+random()*.43:.09+random()*.27;
+   const life=strong?.020+random()*.021:.007+random()*.011;
+   const decay=strong?155+random()*100:340+random()*200;
+   let lo=0,body=0;
+   for(let k=0;k<life*rate&&at+k<n;k++){
+    const noise=random()*2-1;lo+=(noise-lo)*.10;body+=(noise-body)*.40;
+    const t=k/rate,attack=Math.min(1,t*rate/2),env=attack*Math.exp(-t*decay);
+    out[at+k]+=amp*env*((noise-body)*.77+(body-lo)*.55+lo*(strong?.63:.22));
+   }
+  }
+ }
+ for(let i=0;i<n;i++)out[i]=Math.tanh(out[i]*1.9)*Math.min(1,i/(rate*.015),(n-1-i)/(rate*.015));
  out[0]=out[n-1]=0;return out;
 }
 export function drillGlassBurst(material:number,emitted:number,t:number,next:number){
