@@ -2,17 +2,17 @@
 const TAU=Math.PI*2;
 const clamp=(n:number,a:number,b:number)=>Math.max(a,Math.min(b,n));
 const rand=(a:number,b:number)=>a+Math.random()*(b-a);
-type Hole={id:number;x:number;y:number;hits:number;seed:number};
+type Hole={id:number;x:number;y:number;seed:number};
+export const SHOT_INTERVAL=.075;
 type Fleck={x:number;y:number;vx:number;vy:number;size:number;angle:number;spin:number;born:number;life:number;kind:'glass'|'case'|'smoke'};
 export class ShotDamage{
  holes:Hole[]=[];shots=0;revision=0;stage=0;
  private id=1000000;
- impact(x:number,y:number,w:number,h:number){
+ impact(x:number,y:number,_w:number,_h:number){
   x=clamp(x,0,1);y=clamp(y,0,1);
-  let hit:Hole|undefined,best=11;
-  for(const a of this.holes){const distance=Math.hypot((a.x-x)*390,(a.y-y)*390*h/w);if(distance<best){best=distance;hit=a;}}
-  if(!hit){hit={id:this.id++,x,y,hits:0,seed:Math.random()};this.holes.push(hit);if(this.holes.length>220)this.holes.shift();}
-  hit.hits++;this.shots++;this.revision++;this.stage=Math.max(this.stage,Math.min(4,hit.hits));return hit;
+  // Each arcade hit leaves its own persistent mark, including overlapping marks.
+  const hit={id:this.id++,x,y,seed:Math.random()};
+  this.holes.push(hit);this.shots++;this.revision++;this.stage=Math.min(2,this.shots);return hit;
  }
  reset(){this.holes=[];this.shots=0;this.stage=0;this.revision++;this.id=1000000;}
 }
@@ -51,7 +51,7 @@ export function createSMG(game:HTMLElement,nav:HTMLElement){
  game.append(weapon);weapon.style.zIndex='1';
  const c=damage.getContext('2d'),g=weapon.getContext('2d');
  const button=document.createElement('button');button.id='smg';button.innerHTML='<b>▰</b>SMG';button.setAttribute('aria-pressed','false');nav.querySelector('#hammer')!.after(button);
- let active=false,last=-10,aimX=.5,aimY=.35,flashSeed=.5,particles:Fleck[]=[],revision=-1,shotCount=0;
+ let active=false,last=-10,aimX=.5,aimY=.35,flashSeed=.5,particles:Fleck[]=[],revision=-1,painted=0,shotCount=0,impactX=.5,impactY=.35,impactFlash=false;
  let side:'left'|'right'='right',sideChanged=-10;
  function setActive(on:boolean){active=on;button.setAttribute('aria-pressed',String(on));button.style.cssText=on?'border-color:#8acbe5;background:#34576c':'';if(!on){last=-10;particles=particles.filter(p=>p.kind==='glass');}}
  function aim(x:number,y:number){
@@ -64,32 +64,66 @@ export function createSMG(game:HTMLElement,nav:HTMLElement){
   return smgPose(w,h,aimX,aimY,side,t-last,entry);
  }
  function fire(x:number,y:number,w:number,h:number,t:number,screenHit:boolean){
-  aim(x,y);last=t;flashSeed=Math.random();shotCount++;
+  aim(x,y);last=t;flashSeed=Math.random();shotCount++;impactX=x;impactY=y;impactFlash=screenHit;
   const P=pose(w,h,t),s=P.s;
   if(screenHit){
-   for(let n=0;n<9;n++){const a=rand(0,TAU),v=rand(65,240)*s;particles.push({x:x*w,y:y*h,vx:Math.cos(a)*v,vy:Math.sin(a)*v-30*s,size:rand(.65,3)*s,angle:rand(0,TAU),spin:rand(-13,13),born:t,life:rand(.25,.62),kind:'glass'});}
+   for(let n=0;n<6;n++){const a=rand(0,TAU),v=rand(50,190)*s;particles.push({x:x*w,y:y*h,vx:Math.cos(a)*v,vy:Math.sin(a)*v-30*s,size:rand(.55,2.1)*s,angle:rand(0,TAU),spin:rand(-13,13),born:t,life:rand(.25,.62),kind:'glass'});}
   }
   particles.push({x:P.x+Math.cos(P.a)*72*s,y:P.y+Math.sin(P.a)*72*s,vx:(P.side==='left'?-1:1)*rand(75,145)*s,vy:rand(-150,-70)*s,size:5*s,angle:rand(0,TAU),spin:rand(9,18),born:t,life:.65,kind:'case'});
   particles.push({x:P.mx,y:P.my,vx:Math.cos(P.a)*25*s,vy:-35*s,size:8*s,angle:0,spin:0,born:t,life:.44,kind:'smoke'});
   if(particles.length>230)particles.splice(0,particles.length-230);
   weapon.dataset.shots=String(shotCount);
  }
- function paintHoles(w:number,h:number){
-  if(!c)return;
-  const s=w/390;c.setTransform(s,0,0,s,0,0);const H=h/s;c.clearRect(0,0,390,H);
-  // The tiny irregular dark core and edge frosting remain until repair.
-  for(const a of state.holes){
-   const rng=seeded(a.seed),x=a.x*390,y=a.y*H,n=Math.min(a.hits,10),rad=2.5+n*.65;
-   c.save();c.translate(x,y);
-   const halo=c.createRadialGradient(0,0,rad*.4,0,0,rad*2.4);halo.addColorStop(0,'rgba(224,243,250,.82)');halo.addColorStop(.55,'rgba(213,235,244,.32)');halo.addColorStop(1,'rgba(230,245,255,0)');c.fillStyle=halo;c.fillRect(-rad*3,-rad*3,rad*6,rad*6);
-   const rays=6+Math.floor(rng()*5);
-   for(let j=0;j<rays;j++){const a=j*TAU/rays+rng()*.4,len=rad*(1.6+rng()*2.1);c.beginPath();c.moveTo(Math.cos(a)*rad,Math.sin(a)*rad);c.lineTo(Math.cos(a+.12)*len*.57,Math.sin(a+.12)*len*.57);c.lineTo(Math.cos(a)*len,Math.sin(a)*len);c.strokeStyle='rgba(247,251,255,.74)';c.lineWidth=.65;c.stroke();}
-   c.beginPath();for(let j=0;j<14;j++){const a=j*TAU/14,R=rad*(.74+rng()*.38);const px=Math.cos(a)*R,py=Math.sin(a)*R;if(j===0)c.moveTo(px,py);else c.lineTo(px,py);}c.closePath();
-   c.fillStyle=n>=4?'#0a1615':'#08090d';c.fill();c.strokeStyle='rgba(190,215,225,.8)';c.lineWidth=.7;c.stroke();
-   if(n>=4){c.save();c.clip();c.fillStyle='#20382a';c.fillRect(-rad,-rad,rad*2,rad*2);c.strokeStyle='#ad9560';c.lineWidth=.65;for(let k=0;k<3;k++){c.beginPath();c.moveTo(-rad,-rad+k*rad*.8);c.lineTo(0,-rad+k*rad*.8);c.lineTo(rad*.5,rad*.1+k);c.stroke();}c.fillStyle='#11191b';c.fillRect(-rad*.25,-rad*.4,rad*.8,rad*.8);c.restore();}
-   c.restore();
+ function paintHole(ctx:CanvasRenderingContext2D,a:Hole,H:number){
+  const rng=seeded(a.seed),x=a.x*390,y=a.y*H,rad=3.9+rng()*2.2;
+  ctx.save();ctx.translate(x,y);ctx.lineJoin='round';ctx.lineCap='round';
+  // Reference: dark pinhole, narrow shattered annulus, long thin dark cracks with pale edges.
+  const halo=ctx.createRadialGradient(0,0,rad*.5,0,0,rad*2.5);
+  halo.addColorStop(0,'rgba(14,14,18,.70)');halo.addColorStop(.40,'rgba(182,194,211,.42)');halo.addColorStop(.78,'rgba(223,231,247,.14)');halo.addColorStop(1,'rgba(230,245,255,0)');
+  ctx.fillStyle=halo;ctx.fillRect(-rad*3,-rad*3,rad*6,rad*6);
+  const rays=9+Math.floor(rng()*5),points:{a:number;len:number;bend:number}[]=[];
+  for(let j=0;j<rays;j++)points.push({a:j*TAU/rays+(rng()-.5)*.55,len:rad*(2.4+rng()*4.6),bend:(rng()-.5)*.30});
+  // A faint broken ring joins neighboring cracks, not a solid white disc.
+  for(let k=0;k<2;k++){
+   ctx.beginPath();const r=rad*(1.7+k*.85);
+   for(let j=0;j<=rays;j++){const p=points[j%rays],rr=r*(.86+rng()*.26),px=Math.cos(p.a)*rr,py=Math.sin(p.a)*rr;if(!j)ctx.moveTo(px,py);else ctx.lineTo(px,py);}
+   ctx.strokeStyle=k?'rgba(230,239,255,.42)':'rgba(247,250,255,.68)';ctx.lineWidth=.65;ctx.stroke();
   }
+  for(const p of points){
+   const path=(off:number)=>{ctx.beginPath();ctx.moveTo(Math.cos(p.a)*rad+off,Math.sin(p.a)*rad);ctx.lineTo(Math.cos(p.a+p.bend)*p.len*.55+off,Math.sin(p.a+p.bend)*p.len*.55);ctx.lineTo(Math.cos(p.a+p.bend*.25)*p.len+off,Math.sin(p.a+p.bend*.25)*p.len);};
+   path(.65);ctx.strokeStyle='rgba(237,245,255,.88)';ctx.lineWidth=1.2;ctx.stroke();
+   path(0);ctx.strokeStyle='rgba(16,17,26,.88)';ctx.lineWidth=1.05;ctx.stroke();
+   if(rng()<.40){const angle=p.a+p.bend+(rng()-.5)*1.5;ctx.beginPath();ctx.moveTo(Math.cos(p.a+p.bend)*p.len*.55,Math.sin(p.a+p.bend)*p.len*.55);ctx.lineTo(Math.cos(p.a)*p.len*.55+Math.cos(angle)*rad*2,Math.sin(p.a)*p.len*.55+Math.sin(angle)*rad*2);ctx.strokeStyle='rgba(25,28,38,.65)';ctx.lineWidth=.65;ctx.stroke();}
+  }
+  ctx.beginPath();for(let j=0;j<14;j++){const theta=j*TAU/14,R=rad*(.83+rng()*.31);const px=Math.cos(theta)*R,py=Math.sin(theta)*R;if(j===0)ctx.moveTo(px,py);else ctx.lineTo(px,py);}ctx.closePath();
+  const core=ctx.createRadialGradient(-rad*.15,-rad*.15,0,0,0,rad);core.addColorStop(0,'#050507');core.addColorStop(.72,'#08090b');core.addColorStop(1,'#25272c');
+  ctx.fillStyle=core;ctx.fill();ctx.strokeStyle='rgba(197,206,221,.68)';ctx.lineWidth=.9;ctx.stroke();
+  ctx.restore();
+ }
+ function paintHoles(w:number,h:number,clear:boolean){
+  if(!c)return;
+  const s=w/390,H=h/s;c.setTransform(s,0,0,s,0,0);
+  if(clear||painted>state.holes.length){c.clearRect(0,0,390,H);painted=0;}
+  for(let k=painted;k<state.holes.length;k++)paintHole(c,state.holes[k],H);
+  painted=state.holes.length;
   damage.dataset.holes=String(state.holes.length);damage.dataset.shots=String(state.shots);damage.dataset.stage=String(state.stage);
+ }
+ function paintCrosshair(ctx:CanvasRenderingContext2D,w:number,h:number,t:number){
+  const age=t-last,show=active&&age>=0&&age<.16;
+  weapon.dataset.crosshair=String(show);
+  if(!show)return;
+  const s=Math.min(w/390,h/350),x=aimX*w,y=aimY*h;
+  ctx.save();ctx.translate(x,y);ctx.scale(s,s);ctx.globalAlpha=age<.10?1:clamp((.16-age)/.06,0,1);
+  if(impactFlash&&age<.042){
+   const f=1-age/.042;ctx.save();ctx.translate((impactX-aimX)*w/s,(impactY-aimY)*h/s);ctx.globalAlpha*=f;
+   const glow=ctx.createRadialGradient(0,0,0,0,0,16);glow.addColorStop(0,'#fffef2');glow.addColorStop(.34,'rgba(255,244,180,.98)');glow.addColorStop(.65,'rgba(255,157,47,.55)');glow.addColorStop(1,'rgba(255,160,40,0)');ctx.fillStyle=glow;ctx.fillRect(-16,-16,32,32);
+   const rng=seeded(flashSeed);ctx.strokeStyle='#fff8cc';ctx.lineWidth=1;for(let n=0;n<7;n++){const a=rng()*TAU,l=9+rng()*8;ctx.beginPath();ctx.moveTo(Math.cos(a)*3,Math.sin(a)*3);ctx.lineTo(Math.cos(a)*l,Math.sin(a)*l);ctx.stroke();}ctx.restore();
+  }
+  ctx.lineCap='round';ctx.lineJoin='round';
+  const path=()=>{ctx.beginPath();ctx.arc(0,0,18,0,TAU);for(const a of [0,Math.PI/2,Math.PI,Math.PI*1.5]){ctx.moveTo(Math.cos(a)*10.5,Math.sin(a)*10.5);ctx.lineTo(Math.cos(a)*26,Math.sin(a)*26);}};
+  path();ctx.strokeStyle='#24131b';ctx.lineWidth=5.8;ctx.stroke();
+  path();ctx.strokeStyle='#ff513d';ctx.lineWidth=3.2;ctx.stroke();
+  ctx.beginPath();ctx.arc(0,0,3.7,0,TAU);ctx.fillStyle='#25151b';ctx.fill();ctx.beginPath();ctx.arc(0,0,2.6,0,TAU);ctx.fillStyle='#ff513d';ctx.fill();ctx.restore();
  }
  function paintGun(ctx:CanvasRenderingContext2D,w:number,h:number,t:number){
   const P=pose(w,h,t);ctx.save();ctx.translate(P.x,P.y);ctx.rotate(P.a);ctx.scale(P.s,P.s*P.mirror);ctx.lineJoin='round';
@@ -114,7 +148,9 @@ export function createSMG(game:HTMLElement,nav:HTMLElement){
  function draw(t:number){
   const w=game.clientWidth,h=game.clientHeight,ratio=Math.min(devicePixelRatio||1,1.5);if(!w||!h)return;
   const pw=Math.round(w*ratio),ph=Math.round(h*ratio);
-  if(damage.width!==pw||damage.height!==ph||revision!==state.revision){damage.width=pw;damage.height=ph;paintHoles(pw,ph);revision=state.revision;}
+  const resized=damage.width!==pw||damage.height!==ph;
+  if(resized){damage.width=pw;damage.height=ph;}
+  if(resized||revision!==state.revision){paintHoles(pw,ph,resized||state.holes.length===0);revision=state.revision;}
   if(!g)return;
   if(weapon.width!==pw||weapon.height!==ph){weapon.width=pw;weapon.height=ph;}
   g.setTransform(ratio,0,0,ratio,0,0);g.clearRect(0,0,w,h);
@@ -126,9 +162,10 @@ export function createSMG(game:HTMLElement,nav:HTMLElement){
    g.restore();
   }
   if(active){paintGun(g,w,h,t);const P=pose(w,h,t);weapon.dataset.side=P.side;weapon.dataset.pose=JSON.stringify({x:P.x,y:P.y,mx:P.mx,my:P.my,angle:P.a,mirror:P.mirror,target:[aimX*w,aimY*h]});}
+  paintCrosshair(g,w,h,t);
   weapon.dataset.active=String(active);weapon.dataset.particles=String(particles.length);weapon.dataset.firing=String(active&&t-last<.10);
  }
- function reset(){state.reset();particles=[];last=-10;shotCount=0;weapon.dataset.shots='0';}
+ function reset(){state.reset();painted=0;particles=[];last=-10;shotCount=0;weapon.dataset.shots='0';}
  weapon.dataset.shots='0';
  return {button,state,setActive,aim,fire,draw,reset,get active(){return active;},get animating(){return particles.length>0||(active&&performance.now()/1000-sideChanged<.13);},get last(){return last;}};
 }

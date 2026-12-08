@@ -2,7 +2,7 @@ import {Damage} from './damage';
 import {renderer} from './render';
 import {createBugMode} from './bugs';
 import {playSquash} from './squash-audio';
-import {createSMG,playShot} from './smg';
+import {createSMG,playShot,SHOT_INTERVAL} from './smg';
 const game=document.querySelector<HTMLElement>('#game')!,canvas=document.querySelector<HTMLCanvasElement>('#screen')!,status=document.querySelector<HTMLElement>('#status')!,sound=document.querySelector<HTMLButtonElement>('#sound')!;
 const tools=document.querySelector<HTMLButtonElement>('#tools')!,nav=document.querySelector<HTMLElement>('nav')!;
 function menu(open:boolean){nav.hidden=!open;tools.setAttribute('aria-expanded',String(open));}
@@ -61,14 +61,14 @@ try{
  function shoot(t:number){
   const w=canvas.clientWidth,h=canvas.clientHeight;
   const hit=bugs.strike(aimX*w,aimY*h,'smg');shotTime=t;
-  if(!hit){const hole=gun.state.impact(aimX,aimY,w,h);d.faults.onImpact(hole.id,hole.hits,aimX,aimY,w,h);shotStage=gun.state.stage;shotHits=gun.state.shots;update();}
+  if(!hit){gun.state.impact(aimX,aimY,w,h);shotStage=gun.state.stage;shotHits=gun.state.shots;update();}
   gun.fire(aimX,aimY,w,h,t,!hit);
   if(enabled&&audio)try{playShot(audio,!hit);if(hit)playSquash(audio,bugs.impactStrength*.65);}catch{}
   navigator.vibrate?.(7);
  }
  const tick=(ms:number)=>{
   const t=ms/1000;
-  if(held!==undefined&&gun.active&&t>=nextShot){shoot(t);nextShot=t+.115;}
+  if(held!==undefined&&gun.active&&t>=nextShot){shoot(t);nextShot=Math.max(nextShot+SHOT_INTERVAL,t+.025);}
   draw(d,t);shake(t);gun.draw(t);
   if(t-Math.max(d.time,d.swingTime,shotTime)<2.12||pending.size||held!==undefined||gun.animating)frame=requestAnimationFrame(tick);else frame=0;
  };
@@ -81,7 +81,7 @@ try{
   if(gun.active){
    if(held!==undefined)return;
    resumeAudio();held=e.pointerId;canvas.setPointerCapture(e.pointerId);aimX=x;aimY=y;gun.aim(x,y);
-   const t=performance.now()/1000;shoot(t);nextShot=t+.115;render();return;
+   const t=performance.now()/1000;shoot(t);nextShot=t+SHOT_INTERVAL;render();return;
   }
   d.swingAt=[x,y];d.swingTime=performance.now()/1000;
   // Resume audio during the trusted touch event; sound starts when the hammer makes contact.
