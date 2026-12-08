@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {spawnBug,advanceBug,hitBug,BugScene,palettes,makeSquash,impactCoverage,applyLocalImpact,shockBug,panicLevel,crawlCapacity,crawlDrive,frightenBug,limbMotion,fragmentPose,killBug} from '../src/bugs.ts';
+import {spawnBug,advanceBug,hitBug,BugScene,palettes,makeSquash,impactCoverage,applyLocalImpact,shockBug,panicLevel,crawlCapacity,crawlDrive,frightenBug,limbMotion,fragmentPose,killBug,airborneEnergy,airborneLimbPose} from '../src/bugs.ts';
 
 test('bug spawns inside mobile viewport and stays inside while crawling',()=>{
  for(let i=0;i<20;i++){
@@ -201,8 +201,8 @@ test('lethal blast immediately stops life animation, keeps passive flight, count
 test('blast survivors have limited limb activity while airborne and resume ground animation',()=>{
  const scene=new BugScene(),b=scene.place(255,400,390,844);b.size=48;b.angle=0;b.shape=1;
  scene.blast(195,400,1,()=>.5);
- assert(b.air&&b.injury&&!b.dead);assert.equal(limbMotion(b),.18);
- const phase=b.phase;scene.advance(.05,390,844);assert(b.phase-phase<.4);
+ assert(b.air&&b.injury&&!b.dead);assert(limbMotion(b)>0);
+ const phase=b.phase;scene.advance(.05,390,844);assert(b.phase>phase);
  for(let i=0;i<200&&b.air;i++)scene.advance(.016,390,844);
  assert(!b.air&&!b.dead);assert.equal(limbMotion(b),1);assert(crawlDrive(b)>0);
 });
@@ -221,4 +221,37 @@ test('blast debris follows independent gravity arcs and freezes after landing',(
  assert.equal(start.x,0);assert(Math.abs(start.y)<1e-8);assert(mid.y<(start.y+end.y)/2);
  assert.deepEqual(fragmentPose(f,f.duration+2,1),end);
  assert(new Set(fragments.map(f=>f.duration)).size>1);
+});
+
+test('blast limb motion responds independently to panic, anatomical damage and terminal energy',()=>{
+ const b=spawnBug(390,844,4,0,{x:320,y:400});b.size=48;
+ const scene=new BugScene();scene.bugs.push(b);scene.blast(195,400,1,()=>.5);
+ assert(b.air?.blast&&!b.dead);
+ b.flee=5;b.fear=1;const healthy=limbMotion(b);assert(healthy>=1);
+ const a=b.air;a.limbTime=.23;a.limbSeed=1.1;
+ const healthyPose=Array.from({length:6},(_,i)=>airborneLimbPose(b,i+3));
+ assert(new Set(healthyPose.map(p=>p.swing.toFixed(4))).size>=5);
+ b.fear=0;assert(limbMotion(b)<healthy);b.fear=1;
+ b.damage=[0,.6,.5,.9,.65,0,0,0,0];
+ assert(airborneEnergy(b)<.4);assert(limbMotion(b)<healthy);
+ assert.deepEqual(airborneLimbPose(b,3),{swing:0,flex:0});
+ b.injury={remaining:.08,total:3,headless:false,steer:0,nextTurn:1};
+ assert(limbMotion(b)<.05);
+ const before=b.phase;advanceBug(b,.05,390,844);assert(b.phase>before);
+ advanceBug(b,.05,390,844);assert(b.dead&&b.air);assert.equal(limbMotion(b),0);
+ const time=b.air.limbTime;advanceBug(b,.05,390,844);assert.equal(b.air.limbTime,time);
+});
+test('airborne limb animation is continuous, independent of body trajectory, and ceases at rest',()=>{
+ const b=spawnBug(390,844,4,0,{x:320,y:400});b.size=48;
+ const scene=new BugScene();scene.bugs.push(b);scene.blast(195,400,1,()=>.5);
+ assert(b.air?.blast&&!b.dead);b.flee=5;b.fear=1;
+ const calm=structuredClone(b);calm.fear=0;
+ const start=airborneLimbPose(b,4);
+ advanceBug(b,.01,390,844);advanceBug(calm,.01,390,844);
+ assert.notDeepEqual(airborneLimbPose(b,4),start);
+ assert.deepEqual([b.x,b.y,b.angle,b.air.z,b.air.vx,b.air.vy,b.air.vz],[calm.x,calm.y,calm.angle,calm.air.z,calm.air.vx,calm.air.vy,calm.air.vz]);
+ killBug(b);const phase=b.phase;const time=b.air.limbTime;
+ advanceBug(b,.016,390,844);assert.equal(b.phase,phase);assert.equal(b.air.limbTime,time);
+ Object.assign(b.air,{vx:0,vy:0,vz:0,spin:0,z:0});
+ assert.deepEqual(airborneLimbPose(b,4),{swing:-.34,flex:0});
 });

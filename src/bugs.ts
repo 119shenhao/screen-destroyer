@@ -6,7 +6,7 @@ export const palettes=[
  {name:'near-black',light:'#504139',mid:'#352822',dark:'#211916',edge:'#140f0d',shield:'#74604f',leg:'#634c38'},
  {name:'reddish',light:'#b26a41',mid:'#803c24',dark:'#4b2318',edge:'#2b170e',shield:'#c78b56',leg:'#a76039'}
 ] as const;
-type Flight={z:number;vz:number;vx:number;vy:number;spin:number;roll:number;bounces:number;blast?:boolean};
+type Flight={z:number;vz:number;vx:number;vy:number;spin:number;roll:number;bounces:number;blast?:boolean;limbTime?:number;limbSeed?:number};
 export type Bug={x:number;y:number;angle:number;turn:number;speed:number;size:number;phase:number;flee:number;fear?:number;escapeAngle?:number;palette:number;pause:number;untilPause:number;shape:number;antenna:number;dead?:boolean;air?:Flight;damage?:number[];injury?:{remaining:number;total:number;headless:boolean;steer:number;nextTurn:number}};
 type Spray={angle:number;distance:number;radius:number;stretch:number;duration:number;spin:number;rotation:number;kind:'drop'|'shell'|'leg';tone:number;ballistic?:boolean;startHeight?:number};
 type Mark={x:number;y:number;angle:number;size:number;age:number;palette:number;pattern:number;spray:Spray[];rim:number[];flatten:number;shift:number;body:'full'|'head'|'stain'|'collapse';headless:boolean;lostLegs:number[]};
@@ -59,10 +59,45 @@ export function killBug(b:Bug){
  if(b.injury){b.injury.remaining=0;b.injury.total=0;}
  return true;
 }
+// Airborne muscle capacity is separate from crawling capacity: losing one leg
+// must not prevent the other five from moving. Fear cannot overcome body trauma.
+export function airborneEnergy(b:Bug){
+ if(b.dead)return 0;
+ const body=(1-damageOf(b,1)*.87)*(1-damageOf(b,2)*.65)*(1-damageOf(b,0)*.34);
+ const j=b.injury;
+ const terminal=j&&Number.isFinite(j.remaining)?clamp(j.remaining/1.6,0,1):1;
+ return clamp(body*terminal,0,1);
+}
 export function limbMotion(b:Bug){
  if(b.dead)return 0;
- if(b.air?.blast)return b.injury ? .18 : .42;
+ if(b.air?.blast)return airborneEnergy(b)*(.65+.55*panicLevel(b));
  return 1;
+}
+// Independent, continuous, seeded strokes in body-local coordinates. No
+// frame-by-frame random jitter and no feedback into x/y, spin or velocity.
+export function airborneLimbPose(b:Bug,k:number){
+ const a=b.air;
+ if(!a?.blast)return {swing:0,flex:0};
+ if(k>=3&&k<=8&&lost(b,k))return {swing:0,flex:0};
+ if(k>=9&&b.injury?.headless)return {swing:0,flex:0};
+ const seed=(a.limbSeed??b.phase)+k*2.399963;
+ const t=a.limbTime??0;
+ // A dead limb has only small inertial lag while its body is still moving.
+ const passive=clamp((Math.abs(a.spin)*.025+Math.abs(a.vz)*.0006+Math.hypot(a.vx,a.vy)*.00035),0,.34);
+ const lag=passive*Math.sin(a.roll+seed);
+ if(b.dead)return {swing:-.34+lag,flex:lag*.65};
+ const energy=airborneEnergy(b),panic=panicLevel(b);
+ const local=k<=8?1-damageOf(b,k)*.9:1-damageOf(b,0)*.85;
+ const strength=clamp(energy*local,0,1);
+ // Lower capacity causes slower, separated bursts instead of a slowed gait.
+ const frequency=(25+42*panic)*(.24+.76*strength)*(.83+.30*(.5+.5*Math.sin(seed*1.71)));
+ const phase=seed+t*frequency+.45*Math.sin(t*(2.4+k*.19)+seed);
+ const gate=.5+.5*Math.sin(t*(2.8+1.7*Math.abs(Math.sin(seed)))+seed*1.37);
+ const threshold=(1-strength)*.78;
+ const envelope=clamp((gate-threshold)/.24,0,1);
+ const activity=strength*(.65+.65*panic)*(strength+(1-strength)*envelope);
+ return {swing:clamp(lag+activity*(Math.sin(phase)+.22*Math.sin(phase*1.73+seed)),-1.5,1.5),
+  flex:clamp(lag*.65+activity*Math.sin(phase+.95),-1.3,1.3)};
 }
 const visualY=(b:Bug)=>b.y-(b.air?.z??0)*.78;
 const liftScale=(b:Bug)=>1+Math.min(.24,(b.air?.z??0)*.005);
@@ -137,6 +172,7 @@ export function blastBug(b:Bug,x:number,y:number,scale=1,random:()=>number=Math.
   b.air.vy=clamp(b.air.vy*1.65,-650*scale,650*scale);
   b.air.vz=Math.min(480,b.air.vz*1.35);
   b.air.spin*=1.5;b.air.blast=true;
+  b.air.limbTime??=0;b.air.limbSeed??=b.phase+b.palette*.67+b.size*.13;
  }
  if(b.dead)return {airborne};
  const c=Math.cos(b.angle),s=Math.sin(b.angle),size=b.size/36;
@@ -160,7 +196,9 @@ function advanceFlight(b:Bug,dt:number,w:number,h:number){
  let x=b.x+a.vx*dt,y=b.y+a.vy*dt;
  if(x<mx||x>w-mx){a.vx*=-.38;x=clamp(x,mx,w-mx);}
  if(y<my||y>h-my){a.vy*=-.38;y=clamp(y,my,h-my);}
- b.x=x;b.y=y;b.angle+=a.spin*dt;a.roll+=a.spin*dt*.8;b.phase+=dt*35*limbMotion(b);
+ b.x=x;b.y=y;b.angle+=a.spin*dt;a.roll+=a.spin*dt*.8;
+ if(!b.dead&&a.blast)a.limbTime=(a.limbTime??0)+dt;
+ b.phase+=dt*35*limbMotion(b);
  const friction=Math.exp(-dt*(a.z>0?.65:12));a.vx*=friction;a.vy*=friction;a.spin*=Math.exp(-dt*2);
  if(a.z<=0){
   a.z=0;
@@ -210,20 +248,31 @@ function drawBug(c:CanvasRenderingContext2D,b:Bug){
  const z=b.air?.z??0,scale=b.size/36;
  c.save();c.translate(b.x+1.5+z*.20,b.y+2.5+z*.16);c.rotate(b.angle);c.scale(scale*(1+z*.006),scale*b.shape*(1+z*.006));
  c.globalAlpha=.29/(1+z*.017);c.shadowColor='rgba(0,0,0,.4)';c.shadowBlur=z*.13;ellipse(c,0,0,17,8,'#000');c.restore();
- c.save();c.translate(b.x,visualY(b));c.rotate(b.angle+(b.injury&&!b.dead?Math.sin(b.phase*1.3)*.09*limbMotion(b):0));
+ c.save();c.translate(b.x,visualY(b));c.rotate(b.angle+(b.injury&&!b.dead&&!b.air?.blast?Math.sin(b.phase*1.3)*.09*limbMotion(b):0));
  const tilt=b.air?1-.30*Math.abs(Math.sin(b.air.blast?b.air.roll:b.phase*.23+b.air.roll))*Math.min(1,z/8):1;
  c.scale(scale*liftScale(b),scale*b.shape*liftScale(b)*tilt);const p=palettes[b.palette];
  c.lineCap='round';c.lineJoin='round';
  for(const side of [-1,1]){
   for(let i=0;i<3;i++){
    const k=(side===-1?3:6)+i;if(lost(b,k))continue;
-   const x=8-i*8,step=b.dead?-.34:Math.sin(b.phase+i*Math.PI+(side===1?0:Math.PI))*(1-damageOf(b,k)*.75)*limbMotion(b);
+   const pose=b.air?.blast?airborneLimbPose(b,k):undefined;
+   const x=8-i*8,step=pose?.swing??(b.dead?-.34:Math.sin(b.phase+i*Math.PI+(side===1?0:Math.PI))*(1-damageOf(b,k)*.75)*limbMotion(b));
+   const flex=pose?.flex??0;
    const knee=x+(i===0?5:i===2?-6:0)+step*3;
-   const toe=knee+(i===0?5:-5)+step*2.7;
-   c.strokeStyle=p.dark;c.lineWidth=1.6;c.beginPath();c.moveTo(x,side*3);c.lineTo(knee,side*9);c.lineTo(toe,side*(14+step*1.8));c.stroke();
-   c.strokeStyle=p.leg;c.lineWidth=.65;c.beginPath();c.moveTo(x,side*3);c.lineTo(knee,side*9);c.stroke();
+   const toe=knee+(i===0?5:-5)+step*2.7+flex*2;
+   const kneeY=side*(9+flex*1.4),toeY=side*(14+step*1.8+flex*3);
+   c.strokeStyle=p.dark;c.lineWidth=1.6;c.beginPath();c.moveTo(x,side*3);c.lineTo(knee,kneeY);c.lineTo(toe,toeY);c.stroke();
+   c.strokeStyle=p.leg;c.lineWidth=.65;c.beginPath();c.moveTo(x,side*3);c.lineTo(knee,kneeY);c.stroke();
   }
-  if(!b.injury?.headless){c.strokeStyle=p.dark;c.lineWidth=.75;c.beginPath();c.moveTo(14,side*2);const wave=b.dead?0:b.phase*.36+(b.air?.blast?0:performance.now()*.004);c.bezierCurveTo(20,side*(2+Math.sin(wave)*2*limbMotion(b)),29*b.antenna,side*(8+Math.sin(wave+.8)*4*limbMotion(b)),36*b.antenna,side*(12+Math.sin(wave+1.2)*5*limbMotion(b)));c.stroke();}
+  if(!b.injury?.headless){
+   c.strokeStyle=p.dark;c.lineWidth=.75;c.beginPath();c.moveTo(14,side*2);
+   const pose=b.air?.blast?airborneLimbPose(b,side===-1?9:10):undefined;
+   const wave=b.dead?0:b.phase*.36+performance.now()*.004;
+   const a=pose?pose.swing:Math.sin(wave)*limbMotion(b);
+   const m=pose?pose.flex:Math.sin(wave+.8)*limbMotion(b);
+   const tip=pose?pose.swing*.55+pose.flex*.45:Math.sin(wave+1.2)*limbMotion(b);
+   c.bezierCurveTo(20,side*(2+a*2),29*b.antenna,side*(8+m*4),36*b.antenna,side*(12+tip*5));c.stroke();
+  }
  }
  const body=c.createLinearGradient(0,-8,0,8);body.addColorStop(0,p.edge);body.addColorStop(.20,p.light);body.addColorStop(.4,p.mid);body.addColorStop(.75,p.dark);body.addColorStop(1,p.edge);
  ellipse(c,-4,0,13*(1-damageOf(b,2)*.35),7.2*(1-damageOf(b,2)*.45),body);
