@@ -86,7 +86,7 @@ jobs:
               page.on('response', r => {if(r.status() >= 400) errors.push(r.status()+' '+r.url());});
               const response = await page.goto('https://119shenhao.github.io/screen-destroyer/',{waitUntil:'networkidle',timeout:45000});
               assert.equal(response.status(),200);
-              await page.waitForSelector('#game[data-ready="true"][data-version="0.8.4"]',{timeout:20000});
+              await page.waitForSelector('#game[data-ready="true"][data-version="0.9.0"]',{timeout:20000});
               const game=page.locator('#game');
               assert(await page.locator('#simulation-mark').isVisible());
               assert.match(await page.locator('#simulation-mark').innerText(),/SIMULATION/);
@@ -152,19 +152,37 @@ jobs:
               }
               assert.equal(new Set(hashes).size,4);
               const firstLine=await page.locator('#display-faults').evaluate(c=>Array.from(c.getContext('2d').getImageData(0,10,c.width,1).data));
+              const firstMeta=JSON.parse(await page.locator('#display-faults').getAttribute('data-lines'));
+              assert.equal(firstMeta[0].color,'#29eaff');
+              assert.equal(firstMeta[0].orientation,'vertical');
               await page.touchscreen.tap(195,420);
               await page.waitForFunction(()=>document.querySelector('#display-faults').dataset.vertical==='2');
               await capture('hit-5',true);
+              const five=JSON.parse(await page.locator('#display-faults').getAttribute('data-lines'));
+              assert.deepEqual(five[0],firstMeta[0]);
+              assert.equal(five[1].color,'#60ff19');assert(five[1].width>five[0].width);
+              assert.equal(five[2].orientation,'horizontal');assert.equal(five[2].color,'#f326d9');
               const secondLine=await page.locator('#display-faults').evaluate(c=>Array.from(c.getContext('2d').getImageData(0,10,c.width,1).data));
               for(let k=0;k<firstLine.length;k+=4)if(firstLine[k+3]>80)assert.deepEqual(secondLine.slice(k,k+4),firstLine.slice(k,k+4));
               await page.touchscreen.tap(90,150);
               await page.waitForFunction(()=>document.querySelector('#game').dataset.hits==='6');
               assert.equal(await page.locator('#display-faults').getAttribute('data-vertical'),'2');
+              for(let hit=7;hit<=16;hit++){
+                await page.touchscreen.tap(195,420);
+                await page.waitForFunction(n=>Number(document.querySelector('#game').dataset.hits)===n,hit);
+                await page.waitForTimeout(360);
+              }
+              await capture('hit-16',true);
+              const later=JSON.parse(await page.locator('#display-faults').getAttribute('data-lines'));
+              assert.deepEqual(later.slice(0,five.length),five);
+              assert(later.some(l=>l.bornAtHit>8),'New faults should continue beyond the eighth local hit');
+              assert(later.filter(l=>l.orientation==='vertical').length>later.filter(l=>l.orientation==='horizontal').length);
               await page.locator('#tools').click();
               await page.locator('#repair').click();
               assert.equal(await game.getAttribute('data-stage'),'0');
               assert.equal(await game.getAttribute('data-hits'),'0');
               await capture('repaired');
+              assert.equal(await page.locator('#display-faults').getAttribute('data-lines'),'[]');
               assert.equal(await page.locator('#glass-shards').getAttribute('data-active'),'0');
               // Two quick, separate impacts: the first cohort must still exist and the particle canvas must not shake.
               await page.touchscreen.tap(110,220);
@@ -176,7 +194,7 @@ jobs:
               assert(detached,'Airborne fragments must not inherit screen shake');
               await page.screenshot({path:'preview/overlapping-glass-bursts.png'});
               await page.waitForFunction(()=>document.querySelector('#glass-shards').dataset.active==='0',{},{timeout:4000});
-              const report={url:page.url(),http:response.status(),stages:[1,2,3,4],reset:true,glassParticles:true,blackDisplay:true,internalBoard:true,independentBursts:true,progressiveFaultLines:true,glassFreeBlackCore:true,errors,viewport:page.viewportSize()};
+              const report={url:page.url(),http:response.status(),stages:[1,2,3,4],reset:true,glassParticles:true,blackDisplay:true,internalBoard:true,independentBursts:true,progressiveFaultLines:true,glassFreeBlackCore:true,persistentFaultEvents:true,errors,viewport:page.viewportSize()};
               fs.writeFileSync('preview/report.json',JSON.stringify(report,null,2));
               console.log('PREVIEW_REPORT:'+JSON.stringify(report));
               assert.deepEqual(errors,[]);
