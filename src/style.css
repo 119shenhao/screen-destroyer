@@ -29,3 +29,6 @@ nav button{min-width:0;letter-spacing:.025em}#smg b{font-size:24px;transform:rot
 @media(max-height:420px){#tool-menu .weapon-row button{height:53px}.weapon-row svg{height:30px}.utility-row svg{height:20px}#tool-menu .utility-row button{height:39px}#tool-menu{gap:4px;padding:5px}#tool-dock #tools{height:25px}}
 
 #tool-menu .weapon-row button{flex:1 0 30%;min-width:82px}.weapon-row svg{max-width:100%}
+
+/* Fit all four weapons on normal phone widths; retain horizontal scroll on very narrow screens. */
+#tool-menu .weapon-row{gap:5px}#tool-menu .weapon-row button{flex:1 0 calc((100% - 15px)/4);min-width:70px}#tool-menu .weapon-row button span{font-size:9px;letter-spacing:0}

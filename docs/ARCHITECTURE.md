@@ -16,3 +16,5 @@
 - src/smg.ts：独立射击局部损伤、武器及粒子渲染、合成音效；main.ts 管理触控生命周期，复用 FaultState 和 BugScene，不改变锤击渲染。
 
 - src/drill.ts / src/drill-audio.ts：钻孔状态、独立损伤层、工具与粒子渲染、缓存循环音频；main 管理触控与音频生命周期。
+
+- src/saw.ts / src/saw-audio.ts：独立切割网格状态和分块缓存绘制、连续轨迹、定向粒子、复用 FireField 与燃烧缓存；main.ts 统一工具输入及音效生命周期。
