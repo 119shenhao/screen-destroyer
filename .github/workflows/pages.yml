@@ -86,7 +86,7 @@ jobs:
               page.on('response', r => {if(r.status() >= 400) errors.push(r.status()+' '+r.url());});
               const response = await page.goto('https://119shenhao.github.io/screen-destroyer/',{waitUntil:'networkidle',timeout:45000});
               assert.equal(response.status(),200);
-              await page.waitForSelector('#game[data-ready="true"][data-version="0.8.2"]',{timeout:20000});
+              await page.waitForSelector('#game[data-ready="true"][data-version="0.8.3"]',{timeout:20000});
               const game=page.locator('#game');
               assert(await page.locator('#simulation-mark').isVisible());
               assert.match(await page.locator('#simulation-mark').innerText(),/SIMULATION/);
@@ -115,6 +115,10 @@ jobs:
                 }
                 const png=await capture('stage-'+i,i===1||i===3||i===4);
                 assert.equal(await page.locator('#glass-shards').getAttribute('data-active'),'0');
+                const faults=page.locator('#display-faults');
+                assert.equal(await faults.getAttribute('data-vertical'),i===4?'1':'0');
+                const faultPixels=await faults.evaluate(c=>{const ctx=c.getContext('2d');const a=ctx.getImageData(0,10,c.width,1).data;let n=0;for(let k=3;k<a.length;k+=4)if(a[k]>80)n++;return n;});
+                assert(i===4?faultPixels>=1&&faultPixels<=4:faultPixels===0,'Only fourth hit creates the first narrow column');
                 const holes=await page.locator('#internal-board').getAttribute('data-holes');
                 assert.equal(holes,i===4?'1':'0');
                 if(i===3){
@@ -138,8 +142,15 @@ jobs:
                 assert(!png.equals(intact));hashes.push(require('node:crypto').createHash('sha256').update(png).digest('hex'));
               }
               assert.equal(new Set(hashes).size,4);
+              const firstLine=await page.locator('#display-faults').evaluate(c=>Array.from(c.getContext('2d').getImageData(0,10,c.width,1).data));
+              await page.touchscreen.tap(195,420);
+              await page.waitForFunction(()=>document.querySelector('#display-faults').dataset.vertical==='2');
+              await capture('hit-5',true);
+              const secondLine=await page.locator('#display-faults').evaluate(c=>Array.from(c.getContext('2d').getImageData(0,10,c.width,1).data));
+              for(let k=0;k<firstLine.length;k+=4)if(firstLine[k+3]>80)assert.deepEqual(secondLine.slice(k,k+4),firstLine.slice(k,k+4));
               await page.touchscreen.tap(90,150);
-              await page.waitForFunction(()=>document.querySelector('#game').dataset.hits==='5');
+              await page.waitForFunction(()=>document.querySelector('#game').dataset.hits==='6');
+              assert.equal(await page.locator('#display-faults').getAttribute('data-vertical'),'2');
               await page.locator('#tools').click();
               await page.locator('#repair').click();
               assert.equal(await game.getAttribute('data-stage'),'0');
@@ -156,7 +167,7 @@ jobs:
               assert(detached,'Airborne fragments must not inherit screen shake');
               await page.screenshot({path:'preview/overlapping-glass-bursts.png'});
               await page.waitForFunction(()=>document.querySelector('#glass-shards').dataset.active==='0',{},{timeout:4000});
-              const report={url:page.url(),http:response.status(),stages:[1,2,3,4],reset:true,glassParticles:true,blackDisplay:true,internalBoard:true,independentBursts:true,errors,viewport:page.viewportSize()};
+              const report={url:page.url(),http:response.status(),stages:[1,2,3,4],reset:true,glassParticles:true,blackDisplay:true,internalBoard:true,independentBursts:true,progressiveFaultLines:true,errors,viewport:page.viewportSize()};
               fs.writeFileSync('preview/report.json',JSON.stringify(report,null,2));
               console.log('PREVIEW_REPORT:'+JSON.stringify(report));
               assert.deepEqual(errors,[]);
