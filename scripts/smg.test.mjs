@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {ShotDamage,shotSamples,smgPose,SHOT_INTERVAL} from '../src/smg.ts';
+import {ShotDamage,shotSamples,glassImpactSamples,smgPose,SHOT_INTERVAL} from '../src/smg.ts';
 test('every screen shot keeps an independent mark, including repeated and overlapping positions',()=>{
  const d=new ShotDamage(),first=d.impact(.3,.4,390,844);
  assert.equal(d.holes.length,1);
@@ -27,4 +27,15 @@ test('virtual gun appears opposite the target, with correctly mirrored downward 
   assert(Math.abs((p.mx-p.x)*dy-(p.my-p.y)*dx)<1e-7);
   assert(Math.cos(p.a)*p.mirror>0,'local grip must point down');
  }
+});
+
+test('glass impact adds a distinct delayed brittle sound to cached shot samples',()=>{
+ const rate=24000,make=()=>{let n=123;return()=>{n=(Math.imul(n,1664525)+1013904223)>>>0;return n/4294967296;};};
+ const glass=glassImpactSamples(rate,make()),plain=shotSamples(rate,make(),false),mixed=shotSamples(rate,make(),true);
+ const rms=a=>Math.sqrt(a.reduce((n,v)=>n+v*v,0)/a.length);
+ assert(glass.every(v=>Number.isFinite(v)&&Math.abs(v)<=1));
+ assert.equal(rms(glass.slice(0,Math.floor(rate*.008))),0);
+ assert(rms(glass.slice(Math.floor(rate*.025),Math.floor(rate*.075)))>.08);
+ assert(rms(mixed.slice(Math.floor(rate*.035),Math.floor(rate*.08)))>rms(plain.slice(Math.floor(rate*.035),Math.floor(rate*.08)))*1.5);
+ assert(mixed.every(v=>Math.abs(v)<=1));
 });

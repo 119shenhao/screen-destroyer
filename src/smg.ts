@@ -17,17 +17,38 @@ export class ShotDamage{
  reset(){this.holes=[];this.shots=0;this.stage=0;this.revision++;this.id=1000000;}
 }
 function seeded(seed:number){let n=(seed*4294967295)>>>0;return ()=>{n=(Math.imul(n,1664525)+1013904223)>>>0;return n/4294967296;};}
+// Separate brittle glass transient, pre-mixed with the shot at load time.
+// Multiple bright snaps and ringing fragments follow the initial discharge.
+export function glassImpactSamples(rate:number,random:()=>number=Math.random){
+ const out=new Float32Array(Math.ceil(rate*.22));
+ const cracks=Array.from({length:7},(_,i)=>({at:.009+i*.009+random()*.009,f:1900+random()*2900,g:.24+random()*.28}));
+ let low=0,prev=0;
+ for(let j=0;j<out.length;j++){
+  const t=j/rate,n=random()*2-1;low+=(n-low)*.22;
+  const high=n-low,edge=n-prev;prev=n;let v=0;
+  for(const p of cracks){const age=t-p.at;if(age<0)continue;
+   const env=Math.min(1,age/.0012)*Math.exp(-age*82);
+   v+=p.g*env*(high*.8+edge*.22+Math.sin(TAU*p.f*age)*.55+Math.sin(TAU*p.f*1.37*age)*.19);
+  }
+  out[j]=Math.tanh(v*1.25)*Math.min(1,(out.length-1-j)/(rate*.012));
+ }
+ return out;
+}
 export function shotSamples(rate:number,random:()=>number=Math.random,glass=true){
- const out=new Float32Array(Math.ceil(rate*.19));let lp=0,prev=0;
+ const out=new Float32Array(Math.ceil(rate*(glass?.22:.19)));let lp=0,prev=0;
  const tone=82+random()*45;
  for(let j=0;j<out.length;j++){
   const t=j/rate,noise=random()*2-1;lp+=(noise-lp)*.13;const hi=noise-prev;prev=noise;
   const crack=(noise*.65+hi*.18)*Math.exp(-t*72)+Math.sin(TAU*t*tone)*Math.exp(-t*32)*.48;
   const metal=(Math.sin(TAU*1860*t)+Math.sin(TAU*2917*t)*.4)*Math.exp(-Math.max(0,t-.012)*100)*(t>.012?.11:0);
-  const grit=glass?(noise-lp)*Math.exp(-Math.max(0,t-.008)*45)*(t>.008?.20:0):0;
   const tail=lp*Math.exp(-t*23)*.48;
-  out[j]=Math.tanh((crack+metal+grit+tail)*1.2)*Math.min(1,j/(rate*.0008),(out.length-1-j)/(rate*.012));
- }return out;
+  out[j]=Math.tanh((crack+metal+tail)*1.2)*Math.min(1,j/(rate*.0008),(out.length-1-j)/(rate*.012));
+ }
+ if(glass){
+  const fragments=glassImpactSamples(rate,random);
+  for(let j=0;j<out.length;j++)out[j]=Math.tanh(out[j]*.9+fragments[j]*1.35);
+ }
+ return out;
 }
 export function playShot(ctx:AudioContext,glass:boolean){
  const s=shotSamples(ctx.sampleRate,Math.random,glass),buffer=ctx.createBuffer(1,s.length,ctx.sampleRate);buffer.getChannelData(0).set(s);
@@ -77,23 +98,33 @@ export function createSMG(game:HTMLElement,nav:HTMLElement){
  function paintHole(ctx:CanvasRenderingContext2D,a:Hole,H:number){
   const rng=seeded(a.seed),x=a.x*390,y=a.y*H,rad=3.9+rng()*2.2;
   ctx.save();ctx.translate(x,y);ctx.lineJoin='round';ctx.lineCap='round';
-  // Reference: dark pinhole, narrow shattered annulus, long thin dark cracks with pale edges.
+  // Preserve the pinhole; use the same bright glass-highlight / offset shadow treatment as hammer fractures.
   const halo=ctx.createRadialGradient(0,0,rad*.5,0,0,rad*2.5);
-  halo.addColorStop(0,'rgba(14,14,18,.70)');halo.addColorStop(.40,'rgba(182,194,211,.42)');halo.addColorStop(.78,'rgba(223,231,247,.14)');halo.addColorStop(1,'rgba(230,245,255,0)');
+  halo.addColorStop(0,'rgba(223,236,246,.42)');halo.addColorStop(.40,'rgba(220,238,250,.38)');halo.addColorStop(.78,'rgba(235,246,255,.13)');halo.addColorStop(1,'rgba(230,245,255,0)');
   ctx.fillStyle=halo;ctx.fillRect(-rad*3,-rad*3,rad*6,rad*6);
   const rays=9+Math.floor(rng()*5),points:{a:number;len:number;bend:number}[]=[];
   for(let j=0;j<rays;j++)points.push({a:j*TAU/rays+(rng()-.5)*.55,len:rad*(2.4+rng()*4.6),bend:(rng()-.5)*.30});
-  // A faint broken ring joins neighboring cracks, not a solid white disc.
+  type Point=[number,number];
+  const polar=(a:number,r:number):Point=>[Math.cos(a)*r,Math.sin(a)*r];
+  const path=(pts:Point[])=>{ctx.beginPath();ctx.moveTo(...pts[0]);for(let j=1;j<pts.length;j++)ctx.lineTo(...pts[j]);};
+  // Same palette and offset as fracture.ts, with thinner shadows for the small shot marks.
+  const crack=(pts:Point[],width:number,alpha:number)=>{
+   ctx.save();ctx.translate(.65,.78);path(pts);ctx.strokeStyle='rgba(13,19,28,'+(alpha*.48)+')';ctx.lineWidth=width+.65;ctx.stroke();ctx.restore();
+   path(pts);ctx.strokeStyle='rgba(242,249,255,'+alpha+')';ctx.lineWidth=width;ctx.stroke();
+  };
   for(let k=0;k<2;k++){
-   ctx.beginPath();const r=rad*(1.7+k*.85);
-   for(let j=0;j<=rays;j++){const p=points[j%rays],rr=r*(.86+rng()*.26),px=Math.cos(p.a)*rr,py=Math.sin(p.a)*rr;if(!j)ctx.moveTo(px,py);else ctx.lineTo(px,py);}
-   ctx.strokeStyle=k?'rgba(230,239,255,.42)':'rgba(247,250,255,.68)';ctx.lineWidth=.65;ctx.stroke();
+   const r=rad*(1.7+k*.85);
+   for(let j=0;j<rays;j++){
+    if(rng()<.18)continue;
+    const p=points[j],next=points[(j+1)%rays],u=polar(p.a,r*(.86+rng()*.26)),v=polar(next.a,r*(.86+rng()*.26));
+    const mid:Point=[(u[0]+v[0])*.5+(rng()-.5)*2,(u[1]+v[1])*.5+(rng()-.5)*2];
+    crack([u,mid,v],.35+rng()*.25,k?.52:.76);
+   }
   }
   for(const p of points){
-   const path=(off:number)=>{ctx.beginPath();ctx.moveTo(Math.cos(p.a)*rad+off,Math.sin(p.a)*rad);ctx.lineTo(Math.cos(p.a+p.bend)*p.len*.55+off,Math.sin(p.a+p.bend)*p.len*.55);ctx.lineTo(Math.cos(p.a+p.bend*.25)*p.len+off,Math.sin(p.a+p.bend*.25)*p.len);};
-   path(.65);ctx.strokeStyle='rgba(237,245,255,.88)';ctx.lineWidth=1.2;ctx.stroke();
-   path(0);ctx.strokeStyle='rgba(16,17,26,.88)';ctx.lineWidth=1.05;ctx.stroke();
-   if(rng()<.40){const angle=p.a+p.bend+(rng()-.5)*1.5;ctx.beginPath();ctx.moveTo(Math.cos(p.a+p.bend)*p.len*.55,Math.sin(p.a+p.bend)*p.len*.55);ctx.lineTo(Math.cos(p.a)*p.len*.55+Math.cos(angle)*rad*2,Math.sin(p.a)*p.len*.55+Math.sin(angle)*rad*2);ctx.strokeStyle='rgba(25,28,38,.65)';ctx.lineWidth=.65;ctx.stroke();}
+   const u=polar(p.a,rad),v=polar(p.a+p.bend,p.len*.55),tip=polar(p.a+p.bend*.25,p.len);
+   crack([u,v],.65+rng()*.35,.82+rng()*.16);crack([v,tip],.35+rng()*.28,.52+rng()*.26);
+   if(rng()<.40){const angle=p.a+p.bend+(rng()-.5)*1.5;const end:Point=[v[0]+Math.cos(angle)*rad*2,v[1]+Math.sin(angle)*rad*2];crack([v,end],.35,.56);}
   }
   ctx.beginPath();for(let j=0;j<14;j++){const theta=j*TAU/14,R=rad*(.83+rng()*.31);const px=Math.cos(theta)*R,py=Math.sin(theta)*R;if(j===0)ctx.moveTo(px,py);else ctx.lineTo(px,py);}ctx.closePath();
   const core=ctx.createRadialGradient(-rad*.15,-rad*.15,0,0,0,rad);core.addColorStop(0,'#050507');core.addColorStop(.72,'#08090b');core.addColorStop(1,'#25272c');
