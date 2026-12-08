@@ -28,5 +28,7 @@ export function menuSamples(rate:number,kind:MenuCue,random:()=>number=Math.rand
   }
   out[j]=Math.tanh(v)*Math.max(0,Math.min(1,t/.0015,(out.length-1-j)/(rate*.009)));
  }
+ // Canonical silent endpoints: avoid IEEE-754 negative zero at the fade boundary.
+ out[0]=0;out[out.length-1]=0;
  return out;
 }
