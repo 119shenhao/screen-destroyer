@@ -201,6 +201,9 @@ jobs:
               await page.locator('#bugs').click();
               const bugLayer=page.locator('#bug-overlay');
               await page.waitForFunction(()=>document.querySelector('#bug-overlay').dataset.active==='5');
+              const variants=JSON.parse(await bugLayer.getAttribute('data-variants'));
+              assert.equal(new Set(variants.map(b=>b.color)).size,5);
+              assert(Math.min(...variants.map(b=>b.size))<=23&&Math.max(...variants.map(b=>b.size))>=43);
               const before=await bugLayer.getAttribute('data-targets');
               await page.waitForFunction(before=>document.querySelector('#bug-overlay').dataset.targets!==before,before);
               const visible=await bugLayer.evaluate(c=>{const a=c.getContext('2d').getImageData(0,0,c.width,c.height).data;let n=0;for(let i=3;i<a.length;i+=4)if(a[i]>50)n++;return n;});
@@ -220,7 +223,7 @@ jobs:
               assert.equal(await bugLayer.isVisible(),false);
               await page.touchscreen.tap(195,420);
               await page.waitForFunction(()=>document.querySelector('#game').dataset.hits==='1');
-              const report={bugMode:true,url:page.url(),http:response.status(),stages:[1,2,3,4],reset:true,glassParticles:true,blackDisplay:true,internalBoard:true,independentBursts:true,progressiveFaultLines:true,glassFreeBlackCore:true,persistentFaultEvents:true,errors,viewport:page.viewportSize()};
+              const report={bugMode:true,bugVariants:variants,url:page.url(),http:response.status(),stages:[1,2,3,4],reset:true,glassParticles:true,blackDisplay:true,internalBoard:true,independentBursts:true,progressiveFaultLines:true,glassFreeBlackCore:true,persistentFaultEvents:true,errors,viewport:page.viewportSize()};
               fs.writeFileSync('preview/report.json',JSON.stringify(report,null,2));
               console.log('PREVIEW_REPORT:'+JSON.stringify(report));
               assert.deepEqual(errors,[]);
