@@ -86,7 +86,7 @@ jobs:
               page.on('response', r => {if(r.status() >= 400) errors.push(r.status()+' '+r.url());});
               const response = await page.goto('https://119shenhao.github.io/screen-destroyer/',{waitUntil:'networkidle',timeout:45000});
               assert.equal(response.status(),200);
-              await page.waitForSelector('#game[data-ready="true"][data-version="0.8.3"]',{timeout:20000});
+              await page.waitForSelector('#game[data-ready="true"][data-version="0.8.4"]',{timeout:20000});
               const game=page.locator('#game');
               assert(await page.locator('#simulation-mark').isVisible());
               assert.match(await page.locator('#simulation-mark').innerText(),/SIMULATION/);
@@ -122,6 +122,15 @@ jobs:
                 const holes=await page.locator('#internal-board').getAttribute('data-holes');
                 assert.equal(holes,i===4?'1':'0');
                 if(i===3){
+                  const glass=await page.locator('#fracture-overlay').evaluate(c=>{
+                    const ctx=c.getContext('2d'),center=ctx.getImageData(189,414,12,12).data,around=ctx.getImageData(130,355,130,130).data;
+                    let inside=0,outside=0;
+                    for(let k=3;k<center.length;k+=4)if(center[k]>0)inside++;
+                    for(let k=3;k<around.length;k+=4)if(around[k]>30)outside++;
+                    return {inside,outside};
+                  });
+                  assert.equal(glass.inside,0,'Dead display center must contain no painted glass');
+                  assert(glass.outside>100,'Surrounding fractures must remain visible');
                   const dark=await page.evaluate(async b64=>{
                     const image=new Image();image.src='data:image/png;base64,'+b64;await image.decode();
                     const c=document.createElement('canvas');c.width=image.width;c.height=image.height;const ctx=c.getContext('2d');ctx.drawImage(image,0,0);
@@ -167,7 +176,7 @@ jobs:
               assert(detached,'Airborne fragments must not inherit screen shake');
               await page.screenshot({path:'preview/overlapping-glass-bursts.png'});
               await page.waitForFunction(()=>document.querySelector('#glass-shards').dataset.active==='0',{},{timeout:4000});
-              const report={url:page.url(),http:response.status(),stages:[1,2,3,4],reset:true,glassParticles:true,blackDisplay:true,internalBoard:true,independentBursts:true,progressiveFaultLines:true,errors,viewport:page.viewportSize()};
+              const report={url:page.url(),http:response.status(),stages:[1,2,3,4],reset:true,glassParticles:true,blackDisplay:true,internalBoard:true,independentBursts:true,progressiveFaultLines:true,glassFreeBlackCore:true,errors,viewport:page.viewportSize()};
               fs.writeFileSync('preview/report.json',JSON.stringify(report,null,2));
               console.log('PREVIEW_REPORT:'+JSON.stringify(report));
               assert.deepEqual(errors,[]);

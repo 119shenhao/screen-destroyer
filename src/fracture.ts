@@ -1,4 +1,5 @@
 import type {Damage} from './damage';
+import {blotRadius,BLOT_Y_SCALE} from './blot';
 
 type Point=[number,number];
 function random(seed:number){
@@ -96,5 +97,21 @@ export function fractureOverlay(screen:HTMLCanvasElement){
   for(let i=0;i<d.count;i++){
    const k=i*4;impact(c,d.data[k]*w/s,d.data[k+1]*h/s,d.data[k+2],d.data[k+3]);
   }
+  // Erase the union of all dead-display silhouettes AFTER drawing every impact.
+  // Otherwise later neighboring strikes can paint glass veins back over an existing black hole.
+  c.save();c.globalCompositeOperation='destination-out';c.fillStyle='#000';
+  for(let i=0;i<d.count;i++){
+   const k=i*4,n=d.data[k+2];if(n<3)continue;
+   const x=d.data[k]*390,y=d.data[k+1]*h/s,seed=d.data[k+3];
+   c.beginPath();
+   for(let j=0;j<=240;j++){
+    const a=j*TAU/240,dx=Math.cos(a),dy=Math.sin(a);
+    const r=(blotRadius(a,n,seed)+1.6)/Math.hypot(dx,dy*BLOT_Y_SCALE);
+    const px=x+dx*r,py=y+dy*r;
+    if(j===0)c.moveTo(px,py);else c.lineTo(px,py);
+   }
+   c.closePath();c.fill();
+  }
+  c.restore();
  };
 }
