@@ -36,6 +36,17 @@ export class FaultState{
   this.stored.push(Object.freeze({id:this.nextId++,impactId,orientation,position,width,color,alpha:orientation==='vertical'?.99:.96,bornAtHit:hit}));
   this.revision++;
  }
+ // Bombs create a single fault event, independent of hammer hit accumulation.
+ onBlast(impactId:number,x:number,y:number,w:number,h:number){
+  if(w<=0||h<=0)return;
+  const H=h/w*390,count=Math.floor(this.random()*4);
+  for(let j=0;j<count;j++){
+   // The first stripe is vertical; subsequent stripes are usually vertical too.
+   const vertical=j===0||this.random()<.85;
+   const width=vertical?this.range(.9,2.6):this.range(.8,1.4);
+   this.add(impactId,7,vertical?'vertical':'horizontal',vertical?x*390:y*H,vertical?390:H,width,this.color(),this.range(-32,32),44);
+  }
+ }
  onImpact(impactId:number,localHits:number,x:number,y:number,w:number,h:number){
   if(localHits<=3||w<=0||h<=0)return;
   const H=h/w*390,px=x*390,py=y*H;

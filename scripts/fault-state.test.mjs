@@ -31,3 +31,31 @@ test('old lines persist even if new impact regions are created',()=>{
  for(let i=2;i<30;i++)f.onImpact(i,4,.05+(i%8)*.12,.2,390,844);
  assert.strictEqual(f.lines[0],first);
 });
+
+test('each blast creates at most three lines, first vertical, later mostly vertical',()=>{
+ const counts=new Set();let vertical=0,horizontal=0;
+ const rng=seeded(392);
+ for(let i=0;i<2000;i++){
+  const f=new FaultState(rng);
+  f.onBlast(1,.5,.5,390,844);
+  counts.add(f.lines.length);
+  assert(f.lines.length<=3);
+  if(f.lines.length)assert.equal(f.lines[0].orientation,'vertical');
+  vertical+=f.lines.filter(l=>l.orientation==='vertical').length;
+  horizontal+=f.lines.filter(l=>l.orientation==='horizontal').length;
+ }
+ assert.deepEqual([...counts].sort(),[0,1,2,3]);
+ assert(vertical>horizontal*5);
+ assert(horizontal>0);
+});
+test('blast adds no more than three new lines and preserves previous lines',()=>{
+ const f=new FaultState(seeded(62));
+ f.onImpact(1,4,.5,.5,390,844);
+ const first=f.lines[0];
+ for(let i=2;i<60;i++){
+  const before=f.lines.length;
+  f.onBlast(i,.5,.5,390,844);
+  assert(f.lines.length-before<=3);
+  assert.strictEqual(f.lines[0],first);
+ }
+});

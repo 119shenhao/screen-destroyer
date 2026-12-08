@@ -16,7 +16,7 @@ export class Damage {
     if(i<0){if(this.count===16){this.data.copyWithin(0,4);this.localHits.copyWithin(0,1);this.blastSlots.copyWithin(0,1);this.impactIds.copyWithin(0,1);i=15;}else i=this.count++;this.localHits[i]=0;this.blastSlots[i]=blast?1:0;this.impactIds[i]=this.nextImpactId++;this.data.set([x,y,0,Math.random()*31+1],i*4);}
     this.localHits[i]+=blast?7:1;
     this.data[i*4+2]=Math.min(8,this.localHits[i]);
-    if(blast){for(let n=4;n<=7;n++)this.faults.onImpact(this.impactIds[i],n,x,y,w,h);}else this.faults.onImpact(this.impactIds[i],this.localHits[i],x,y,w,h);
+    if(blast){this.faults.onBlast(this.impactIds[i],x,y,w,h);}else this.faults.onImpact(this.impactIds[i],this.localHits[i],x,y,w,h);
     this.revision++;this.hits++;this.stage=0;for(let n=0;n<this.count;n++)this.stage=Math.max(this.stage,Math.min(this.blastSlots[n]?3:4,this.data[n*4+2]));
     this.last=[x,y];this.time=t;this.strength=this.data[i*4+2];
     this.bursts.push({x,y,strength:this.strength,time:t,revision:this.revision,blast});
