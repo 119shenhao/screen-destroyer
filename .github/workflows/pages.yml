@@ -86,7 +86,7 @@ jobs:
               page.on('response', r => {if(r.status() >= 400) errors.push(r.status()+' '+r.url());});
               const response = await page.goto('https://119shenhao.github.io/screen-destroyer/',{waitUntil:'networkidle',timeout:45000});
               assert.equal(response.status(),200);
-              await page.waitForSelector('#game[data-ready="true"][data-version="0.26.1"]',{timeout:20000});
+              await page.waitForSelector('#game[data-ready="true"][data-version="0.26.2"]',{timeout:20000});
               const game=page.locator('#game');
               assert(await page.locator('#simulation-mark').isVisible());
               assert.match(await page.locator('#simulation-mark').innerText(),/SIMULATION/);
@@ -292,7 +292,7 @@ jobs:
               assert.equal(await game.getAttribute('data-hits'),'0');
               // Reload to get a known large/small pair; test visible lift specifically on the large insect.
               await page.reload({waitUntil:'networkidle'});
-              await page.waitForSelector('#game[data-ready="true"][data-version="0.26.1"]');
+              await page.waitForSelector('#game[data-ready="true"][data-version="0.26.2"]');
               await page.locator('#tools').click();
               await page.waitForFunction(()=>document.querySelector('#bug-overlay').dataset.active==='2');
               const target=await page.waitForFunction(()=>{
@@ -475,6 +475,18 @@ jobs:
               assert(Number(await page.locator('#extra-overlay').getAttribute('data-fires'))<=8);
               await page.mouse.up();
               await page.screenshot({path:'preview/flamethrower-stress.png'});
+              await page.locator('#tools').click();await page.locator('#repair').click();
+              await page.waitForFunction(()=>document.querySelector('#extra-damage').dataset.cells==='0');
+              await page.locator('#tools').click();
+              await page.locator('#acid').click();
+              await page.mouse.move(45,130);await page.mouse.down();
+              for(let i=0;i<80;i++){await page.mouse.move(45+(i%10)*30,130+Math.floor(i/10)*65);await page.waitForTimeout(125);}
+              await page.waitForFunction(()=>Number(document.querySelector('#extra-damage').dataset.cells)>100);
+              assert(Number(await page.locator('#extra-overlay').getAttribute('data-acid-pools'))<=26);
+              await page.mouse.up();
+              await page.screenshot({path:'preview/acid-stress.png'});
+              await page.waitForFunction(()=>document.querySelector('#extra-overlay').dataset.acidPools==='0',{},{timeout:7000});
+              assert(Number(await page.locator('#extra-damage').getAttribute('data-cells'))>100);
               await page.locator('#tools').click();await page.locator('#repair').click();
               await page.waitForFunction(()=>document.querySelector('#extra-damage').dataset.cells==='0');
               await page.locator('#tools').click();

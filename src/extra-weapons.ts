@@ -6,12 +6,13 @@ export type FieldMode='laser'|'flamethrower'|'freeze'|'acid';
 type Point={x:number;y:number};
 type Cell=Point&{heat:number;ice:number;acid:number;burn:number;wet:number;seed:number;fireUntil:number;hole:number;shattered:boolean;spread:number;spreadAt:number};
 type Particle=Point&{vx:number;vy:number;age:number;life:number;size:number;kind:'spark'|'ice'|'acid'|'glass'|'smoke'|'steam'};
-type Pool=Point&{vx:number;vy:number;life:number};
+type Pool=Point&{vx:number;vy:number;life:number;expires:number};
+type AcidDose=Point&{amount:number};
 type Hit=(kind:ExtraMode,x:number,y:number,radius:number,amount:number)=>void;
 const TAU=Math.PI*2,clamp=(v:number,a:number,b:number)=>Math.max(a,Math.min(b,v));
-export const GRID=10,MAX_CELLS=1800,DAMAGE_TILE=64,MAX_FIRE_SOURCES=8;
+export const GRID=10,MAX_CELLS=1800,DAMAGE_TILE=64,MAX_FIRE_SOURCES=8,MAX_ACID_POOLS=26,ACID_INTERVAL=.10;
 export class ExtraState{
- cells=new Map<string,Cell>();pools:Pool[]=[];readonly dynamic=new Set<Cell>();readonly dirty=new Set<string>();full=true;stage=0;revision=0;hits=0;held=false;mode?:ExtraMode;aim:Point={x:195,y:150};last:Point={x:195,y:150};next=0;flash=-10;
+ cells=new Map<string,Cell>();pools:Pool[]=[];private acidPending=new Map<string,AcidDose>();private nextAcid=0;private nextPool=0;readonly dynamic=new Set<Cell>();readonly dirty=new Set<string>();full=true;stage=0;revision=0;hits=0;held=false;mode?:ExtraMode;aim:Point={x:195,y:150};last:Point={x:195,y:150};next=0;flash=-10;
  // Quantize only the paint signature; physics keeps its full precision.
  private visual(c:Cell){return [Math.floor(c.burn*12),Math.floor(c.ice*12),Math.floor(c.acid*12),Math.floor(c.hole*12),Math.floor(c.wet*6),c.shattered?1:0,c.burn>.66?1:0,c.acid>.64?1:0,c.hole>.8?1:0].join(':');}
  private mark(c:Cell){for(let x=Math.floor((c.x-15)/DAMAGE_TILE);x<=Math.floor((c.x+15)/DAMAGE_TILE);x++)for(let y=Math.floor((c.y-15)/DAMAGE_TILE);y<=Math.floor((c.y+15)/DAMAGE_TILE);y++)this.dirty.add(x+':'+y);this.revision++;}
@@ -37,12 +38,12 @@ export class ExtraState{
  }
  shatter(x:number,y:number,r=28){let n=0;for(const c of this.cells.values())if(c.ice>.45&&Math.hypot(c.x-x,c.y-y)<r){c.ice=0;c.shattered=true;c.hole=Math.max(c.hole,.22);this.mark(c);n++;}if(n){this.stage=Math.max(this.stage,2);}return n;}
  start(mode:ExtraMode,x:number,y:number,t:number,w:number,h:number,hit:Hit){
-  this.mode=mode;this.aim={x,y};this.last={x,y};this.held=true;this.next=t;
+  this.mode=mode;this.aim={x,y};this.last={x,y};this.held=true;this.next=t;if(mode==='acid')this.nextPool=t;
   if(mode==='shotgun'){this.flash=t;this.hits++;for(let i=0;i<8;i++){const a=i*2.399963+Math.random()*.8,r=i===0?0:10+Math.sqrt(i)*10,px=clamp(x+Math.cos(a)*r,0,w),py=clamp(y+Math.sin(a)*r,0,h);const c=this.cell(px,py);if(c){c.hole=Math.max(c.hole,.28+Math.random()*.25);c.shattered=true;this.mark(c);}hit(mode,px,py,5,1);}this.stage=Math.max(this.stage,3);this.held=false;}
  }
  move(x:number,y:number){this.aim={x,y};}
  stop(){this.held=false;}
- reset(){this.stop();this.cells.clear();this.pools=[];this.dynamic.clear();this.dirty.clear();this.full=true;this.stage=0;this.hits=0;this.flash=-10;this.revision++;}
+ reset(){this.stop();this.cells.clear();this.pools=[];this.acidPending.clear();this.nextAcid=this.nextPool=0;this.dynamic.clear();this.dirty.clear();this.full=true;this.stage=0;this.hits=0;this.flash=-10;this.revision++;}
  step(t:number,dt:number,w:number,h:number,hit:Hit){
   dt=clamp(dt,0,.05);
   if(this.held&&this.mode&&this.mode!=='shotgun'&&t>=this.next){
@@ -51,13 +52,33 @@ export class ExtraState{
    const touched=new Set<string>();
    for(let i=1;i<=steps;i++){const px=this.last.x+dx*i/steps,py=this.last.y+dy*i/steps;
     if(mode==='laser')this.dose(mode,px,py,.25,t);
-    else if(mode==='acid'){if(i===steps&&this.pools.length<100)this.pools.push({x:px,y:py,vx:(Math.random()-.5)*28,vy:10+Math.random()*18,life:3});this.dose(mode,px,py,.12,t);}
+    else if(mode==='acid'){
+     const key=this.key(px,py);if(!touched.has(key)){touched.add(key);this.dose(mode,px,py,.12,t);}
+     if(i===steps&&t>=this.nextPool){this.nextPool=t+.12;if(this.pools.length>=MAX_ACID_POOLS)this.pools.shift();this.pools.push({x:px,y:py,vx:(Math.random()-.5)*28,vy:10+Math.random()*18,life:3,expires:t+3});}
+    }
     else {const r=mode==='freeze'?24:30;for(let ix=-r;ix<=r;ix+=GRID)for(let iy=-r;iy<=r;iy+=GRID)if(Math.hypot(ix,iy)<=r&&px+ix>=0&&px+ix<=w&&py+iy>=0&&py+iy<=h){const key=this.key(px+ix,py+iy);if(!touched.has(key)){touched.add(key);this.dose(mode,px+ix,py+iy,mode==='freeze'?.16:.13,t);}}}
    }
    hit(mode,x,y,mode==='laser'?8:mode==='acid'?16:mode==='freeze'?32:42,mode==='laser'?.22:.12);this.last={x,y};
   }
-  for(const p of this.pools){p.life-=dt;p.vy=Math.min(62,p.vy+dt*22);p.x=clamp(p.x+p.vx*dt,0,w);p.y=clamp(p.y+p.vy*dt,0,h);this.dose('acid',p.x,p.y,dt*.85,t);if(p.life>0)hit('acid',p.x,p.y,10,dt*.32);}
+  // Keep smooth falling droplets but batch expensive corrosion and insect contacts at 10Hz.
+  // One accumulated dose per damage cell, including overlapping liquid at the bottom.
+  for(const p of this.pools){
+   p.life=Math.max(0,p.expires-t);if(p.life<=0)continue;
+   p.vy=Math.min(62,p.vy+dt*22);p.x=clamp(p.x+p.vx*dt,0,w);p.y=clamp(p.y+p.vy*dt,0,h);
+   const key=this.key(p.x,p.y),old=this.acidPending.get(key);
+   if(old)old.amount+=dt*.85;else this.acidPending.set(key,{x:p.x,y:p.y,amount:dt*.85});
+  }
   this.pools=this.pools.filter(p=>p.life>0);
+  if(this.acidPending.size&&(t>=this.nextAcid||!this.pools.length)){
+   this.nextAcid=t+ACID_INTERVAL;const contacts=new Map<string,AcidDose>();
+   for(const q of this.acidPending.values()){
+    this.dose('acid',q.x,q.y,q.amount,t);
+    const key=Math.floor(q.x/20)+':'+Math.floor(q.y/20),old=contacts.get(key);
+    if(old)old.amount+=q.amount;else contacts.set(key,{...q});
+   }
+   this.acidPending.clear();
+   for(const q of contacts.values())hit('acid',q.x,q.y,14,Math.min(.22,q.amount*.32/.85));
+  }
   // A limited two-generation flame front; fresh fuel is created only at nearby cells.
   // Collect before applying to avoid recursive ignition in the same frame.
   const spread:{x:number;y:number;depth:number}[]=[];
@@ -67,26 +88,47 @@ export class ExtraState{
   for(const p of spread){const c=this.cell(p.x,p.y);if(!c||c.ice>.15||c.fireUntil>t||c.burn>.7)continue;c.heat=Math.max(c.heat,.56);c.burn=Math.max(c.burn,.2);c.fireUntil=t+1.8;c.spread=p.depth;c.spreadAt=t+.55;this.mark(c);this.track(c,t);hit('flamethrower',c.x,c.y,14,.08);}
 
  }
- get animating(){return this.held||this.pools.length>0||this.dynamic.size>0;}
+ get animating(){return this.held||this.pools.length>0||this.acidPending.size>0||this.dynamic.size>0;}
 }
 const COLORS:Record<ExtraMode,string>={laser:'#ef5747',flamethrower:'#db883a',freeze:'#83d9f5',acid:'#a7cf55',shotgun:'#a4afb7'};
 function circle(c:CanvasRenderingContext2D,x:number,y:number,r:number,fill:string|CanvasGradient){c.fillStyle=fill;c.beginPath();c.arc(x,y,r,0,TAU);c.fill();}
 function glow(c:CanvasRenderingContext2D,x:number,y:number,r:number,core:string,edge='rgba(0,0,0,0)'){const g=c.createRadialGradient(x,y,0,x,y,r);g.addColorStop(0,core);g.addColorStop(1,edge);circle(c,x,y,r,g);}
 function line(c:CanvasRenderingContext2D,x:number,y:number,X:number,Y:number,color:string,width:number){c.strokeStyle=color;c.lineWidth=width;c.beginPath();c.moveTo(x,y);c.lineTo(X,Y);c.stroke();}
+// Original fictional long-gun silhouette. This is cosmetic canvas art only.
+function shotgunModel(c:CanvasRenderingContext2D,x:number,y:number,a:number,recoil:number){
+ c.save();c.translate(x,y);c.rotate(a);if(Math.cos(a)<0)c.scale(1,-1);c.translate(-recoil,0);
+ const metal=c.createLinearGradient(0,-12,0,13);metal.addColorStop(0,'#b4c0c8');metal.addColorStop(.22,'#63717c');metal.addColorStop(.48,'#39444d');metal.addColorStop(1,'#161e25');
+ const poly=(pts:number[],fill:string|CanvasGradient,stroke='#89949b')=>{c.beginPath();c.moveTo(pts[0],pts[1]);for(let i=2;i<pts.length;i+=2)c.lineTo(pts[i],pts[i+1]);c.closePath();c.fillStyle=fill;c.fill();c.strokeStyle=stroke;c.lineWidth=.9;c.stroke();};
+ // Full shoulder stock with a rubber butt pad, broad receiver, and long front section.
+ poly([-166,-7,-130,-7,-112,-1,-108,9,-125,12,-156,22,-169,20],'#343b40');
+ poly([-172,-9,-165,-8,-164,22,-172,23],'#171d21','#505c65');
+ poly([-128,-11,-91,-11,-80,-7,-80,10,-124,10,-129,4],metal);
+ poly([-119,10,-109,10,-111,24,-126,24,-128,18],'#262e34');
+ c.strokeStyle='#9aa6ad';c.lineWidth=1;c.beginPath();c.roundRect(-111,10,23,14,4);c.stroke();
+ c.fillStyle='#151c22';c.fillRect(-105,-6,18,5);
+ c.fillStyle=metal;c.fillRect(-84,-9,84,9);c.strokeStyle='#77838c';c.strokeRect(-84,-9,84,9);
+ c.fillStyle='#29343d';c.fillRect(-81,2,65,5);
+ poly([-78,1,-40,1,-34,7,-38,14,-77,14,-82,8],'#3a454c','#687780');
+ for(let i=0;i<8;i++){c.fillStyle='#1c252b';c.fillRect(-75+i*4.5,3,2,9);}
+ c.fillStyle='#152028';c.fillRect(-4,-10,4,11);c.fillStyle='#a6b5be';c.fillRect(-4,-10,4,1);
+ c.fillStyle='#353f46';c.fillRect(-12,-13,4,4);c.fillRect(-120,-14,7,3);
+ c.restore();
+}
 function metal(c:CanvasRenderingContext2D,x:number,y:number,a:number,mode:ExtraMode){
  c.save();c.translate(x,y);c.rotate(a);const g=c.createLinearGradient(0,-13,0,15);g.addColorStop(0,'#c3d1da');g.addColorStop(.32,'#566471');g.addColorStop(.75,'#27343e');g.addColorStop(1,'#11191e');
  c.fillStyle=g;c.strokeStyle='#a4b4be';c.lineWidth=1;c.fillRect(-94,-13,66,26);c.strokeRect(-94,-13,66,26);c.fillRect(-81,12,15,27);c.strokeRect(-81,12,15,27);
  c.fillStyle=COLORS[mode];c.fillRect(-88,-8,34,5);c.fillStyle='#151f26';c.fillRect(-31,-8,31,16);c.strokeRect(-31,-8,31,16);c.fillStyle=COLORS[mode];c.fillRect(-5,-9,5,18);
- if(mode==='shotgun'){c.fillStyle='#677681';c.fillRect(-53,-9,53,5);c.fillRect(-53,2,53,5);}
- else if(mode==='flamethrower'||mode==='acid'||mode==='freeze'){c.fillStyle=COLORS[mode];c.fillRect(-59,-23,30,10);c.strokeRect(-59,-23,30,10);}
+ if(mode==='flamethrower'||mode==='acid'||mode==='freeze'){c.fillStyle=COLORS[mode];c.fillRect(-59,-23,30,10);c.strokeRect(-59,-23,30,10);}
  c.restore();
 }
 export function createExtras(game:HTMLElement,nav:HTMLElement){
  const state=new ExtraState(),buttons=EXTRA_MODES.map(id=>nav.querySelector<HTMLButtonElement>('#'+id)!);
  const layer=(id:string,z:string)=>{const c=document.createElement('canvas');c.id=id;c.setAttribute('aria-hidden','true');Object.assign(c.style,{pointerEvents:'none',zIndex:z});game.append(c);return c;};
  const damage=layer('extra-damage','0'),flames=layer('extra-flames','1'),effect=layer('extra-overlay','1'),dc=damage.getContext('2d')!,fc=flames.getContext('2d')!,g=effect.getContext('2d')!,fire=new FireField();
- let active:ExtraMode|undefined,seen=-1,last=0,particles:Particle[]=[],lastTime=0,nextVapor=0,fireVisible=false;
- const heatSprite=document.createElement('canvas');heatSprite.width=heatSprite.height=32;glow(heatSprite.getContext('2d')!,16,16,16,'rgba(255,101,20,.7)');
+ let active:ExtraMode|undefined,seen=-1,last=0,particles:Particle[]=[],lastTime=0,nextVapor=0,fireVisible=false,lastPaint=-Infinity;
+ const sprite=(color:string)=>{const cv=document.createElement('canvas');cv.width=cv.height=48;glow(cv.getContext('2d')!,24,24,24,color);return cv;};
+ const heatSprite=sprite('rgba(255,101,20,.7)'),acidScar=sprite('rgba(77,115,26,.8)'),acidLiquid=sprite('rgba(162,203,59,.62)'),acidJet=sprite('rgba(162,205,63,.75)'),steamSprite=sprite('rgba(226,242,250,.34)'),smokeSprite=sprite('rgba(81,75,69,.32)');
+ function stamp(c:CanvasRenderingContext2D,img:HTMLCanvasElement,x:number,y:number,r:number,alpha=1){c.globalAlpha=alpha;c.drawImage(img,x-r,y-r,r*2,r*2);c.globalAlpha=1;}
  const scale=()=>Math.max(.01,game.clientWidth/390),H=()=>game.clientHeight/scale();
  function emit(x:number,y:number,kind:Particle['kind'],n:number){for(let i=0;i<n&&particles.length<240;i++){const a=Math.random()*TAU,s=35+Math.random()*125;particles.push({x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s-20,age:0,life:kind==='smoke'||kind==='steam'?1.1:.25+Math.random()*.5,size:kind==='smoke'||kind==='steam'?9+Math.random()*8:1+Math.random()*3,kind});}}
  function hitWrap(hit:Hit):Hit{return (kind,x,y,r,n)=>{hit(kind,x*scale(),y*scale(),r*scale(),n);if(kind==='shotgun')emit(x,y,'glass',4);};}
@@ -99,18 +141,18 @@ export function createExtras(game:HTMLElement,nav:HTMLElement){
   if(damage.width!==W||damage.height!==HH){for(const c of [damage,flames,effect]){c.width=W;c.height=HH;}seen=-1;state.full=true;fireVisible=false;lastTime=0;}
   const s=W/390,hh=HH/s;
   let painted=0;
-  if(seen!==state.revision||state.full){dc.setTransform(s,0,0,s,0,0);
+  if(state.full||(seen!==state.revision&&(!(active==='acid'||state.pools.length)||t-lastPaint>=.05))){lastPaint=t;dc.setTransform(s,0,0,s,0,0);
    function paint(c:Cell){
     const {x,y}=c;
     if(c.burn>.015)glow(dc,x,y,8+c.burn*6,'rgba(28,13,8,'+Math.min(.96,c.burn*1.5)+')');
-    if(c.acid>.02){glow(dc,x,y,11,'rgba(77,115,26,'+c.acid*.8+')');if(c.acid>.64)for(let i=0;i<3;i++)circle(dc,x+Math.sin(c.seed+i*4)*6,y+Math.cos(c.seed+i*3)*5,1.1,'#263c15');}
+    if(c.acid>.02){stamp(dc,acidScar,x,y,11,c.acid);if(c.acid>.64)for(let i=0;i<3;i++)circle(dc,x+Math.sin(c.seed+i*4)*6,y+Math.cos(c.seed+i*3)*5,1.1,'#263c15');}
     if(c.hole>.05){circle(dc,x,y,2+c.hole*5,'#10121a');if(c.hole>.8){dc.fillStyle='#274d3b';dc.fillRect(x-3,y-3,6,6);line(dc,x-3,y,x+3,y,'#b29c5a',.7);}}
     if(c.shattered||c.burn>.66){for(let i=0;i<4;i++){const a=c.seed+i*TAU/4;line(dc,x,y,x+Math.cos(a)*13,y+Math.sin(a)*13,'rgba(228,240,245,.64)',.65);}}
     if(c.ice>.02){glow(dc,x,y,11,'rgba(177,231,255,'+c.ice*.66+')');for(let i=0;i<6;i++){const a=c.seed+i*TAU/6;line(dc,x,y,x+Math.cos(a)*9*c.ice,y+Math.sin(a)*9*c.ice,'rgba(228,249,255,'+c.ice*.86+')',.65);}}
     if(c.wet>.05)glow(dc,x,y,8,'rgba(145,199,234,'+c.wet*.32+')');
    }
    const dirty=state.takeDirty();
-   if(state.full){dc.clearRect(0,0,390,hh);for(const c of state.cells.values())paint(c);state.full=false;painted=state.cells.size;}
+   if(state.full){dc.clearRect(0,0,390,hh);for(const c of [...state.cells.values()].sort((a,b)=>a.y-b.y||a.x-b.x))paint(c);state.full=false;painted=state.cells.size;}
    else for(const key of dirty){
     const [tx,ty]=key.split(':').map(Number),x=tx*DAMAGE_TILE,y=ty*DAMAGE_TILE;
     if(x>=390||y>=hh||x+DAMAGE_TILE<=0||y+DAMAGE_TILE<=0)continue;
@@ -127,17 +169,20 @@ export function createExtras(game:HTMLElement,nav:HTMLElement){
   }
   damage.dataset.paintCells=String(painted);
   g.setTransform(s,0,0,s,0,0);g.clearRect(0,0,390,hh);
-  const a=state.aim,tip={x:a.x>195?66:324,y:Math.max(45,hh-87)};
-  if(active)metal(g,tip.x,tip.y,Math.atan2(a.y-tip.y,a.x-tip.x),active);
+  const a=state.aim,tip=active==='shotgun'?{x:a.x>195?135:255,y:Math.max(50,hh-146)}:{x:a.x>195?66:324,y:Math.max(45,hh-87)};
+  const angle=Math.atan2(a.y-tip.y,a.x-tip.x);
+  if(active==='shotgun')shotgunModel(g,tip.x,tip.y,angle,Math.max(0,1-(t-state.flash)/.16)*8);
+  else if(active)metal(g,tip.x,tip.y,angle,active);
   if(state.held&&active==='laser'){line(g,tip.x,tip.y,a.x,a.y,'rgba(255,31,14,.25)',9);line(g,tip.x,tip.y,a.x,a.y,'#ff7056',2.4);line(g,tip.x,tip.y,a.x,a.y,'#fff5db',.85);glow(g,a.x,a.y,15,'#fff0a7');}
   if(active==='shotgun'&&t-state.flash<.12){glow(g,tip.x,tip.y,36,'#fff1b6');glow(g,a.x,a.y,27,'rgba(255,236,185,.65)');}
   if(state.held&&active&&(active==='flamethrower'||active==='freeze'||active==='acid')){
    const ang=Math.atan2(a.y-tip.y,a.x-tip.x),d=Math.hypot(a.x-tip.x,a.y-tip.y);
-   for(let i=0;i<22;i++){const u=((t*(active==='flamethrower'?2.7:1.9)+i/22)%1),spread=Math.sin(i*2.4+t*14)*u*17,x=tip.x+Math.cos(ang)*d*u-Math.sin(ang)*spread,y=tip.y+Math.sin(ang)*d*u+Math.cos(ang)*spread;glow(g,x,y,active==='flamethrower'?7+u*11:3+u*5,active==='flamethrower'?'rgba(255,143,45,.52)':active==='freeze'?'rgba(199,241,255,.66)':'rgba(162,205,63,.75)');}
+   for(let i=0;i<22;i++){const u=((t*(active==='flamethrower'?2.7:1.9)+i/22)%1),spread=Math.sin(i*2.4+t*14)*u*17,x=tip.x+Math.cos(ang)*d*u-Math.sin(ang)*spread,y=tip.y+Math.sin(ang)*d*u+Math.cos(ang)*spread;if(active==='acid')stamp(g,acidJet,x,y,3+u*5);else glow(g,x,y,active==='flamethrower'?7+u*11:3+u*5,active==='flamethrower'?'rgba(255,143,45,.52)':'rgba(199,241,255,.66)');}
   }
   for(const c of state.dynamic)if(c.heat>.1){g.globalAlpha=c.heat;g.drawImage(heatSprite,c.x-8,c.y-8,16,16);}g.globalAlpha=1;
-  for(const p of state.pools){glow(g,p.x,p.y,8,'rgba(162,203,59,.62)');circle(g,p.x+Math.sin(t*14+p.x)*3,p.y-2,1.4,'#e7f5a6');}
-  for(const p of particles){g.globalAlpha=clamp(1-p.age/p.life,0,1);if(p.kind==='glass'){g.save();g.translate(p.x,p.y);g.rotate(p.age*5);paintGlassFleck(g,p.size);g.restore();}else if(p.kind==='smoke'||p.kind==='steam')glow(g,p.x,p.y,p.size*(1+p.age),p.kind==='steam'?'rgba(226,242,250,.34)':'rgba(81,75,69,.32)');else if(p.kind==='spark')line(g,p.x,p.y,p.x-p.vx*.03,p.y-p.vy*.03,'#ffd492',1.1);else circle(g,p.x,p.y,p.size,p.kind==='ice'?'#e0f5ff':'#acd75b');}g.globalAlpha=1;
+  const liquidCells=new Set<string>();
+  for(const p of state.pools){const key=Math.round(p.x/8)+':'+Math.round(p.y/8);if(liquidCells.has(key))continue;liquidCells.add(key);const fade=clamp(p.life/.35,0,1);stamp(g,acidLiquid,p.x,p.y,8,fade);g.globalAlpha=fade;circle(g,p.x+Math.sin(t*14+p.x)*3,p.y-2,1.4,'#e7f5a6');g.globalAlpha=1;}
+  for(const p of particles){g.globalAlpha=clamp(1-p.age/p.life,0,1);if(p.kind==='glass'){g.save();g.translate(p.x,p.y);g.rotate(p.age*5);paintGlassFleck(g,p.size);g.restore();}else if(p.kind==='smoke'||p.kind==='steam'){const rad=p.size*(1+p.age);g.drawImage(p.kind==='steam'?steamSprite:smokeSprite,p.x-rad,p.y-rad,rad*2,rad*2);}else if(p.kind==='spark')line(g,p.x,p.y,p.x-p.vx*.03,p.y-p.vy*.03,'#ffd492',1.1);else circle(g,p.x,p.y,p.size,p.kind==='ice'?'#e0f5ff':'#acd75b');}g.globalAlpha=1;
   const sources=state.fireSources(t,scale());
   // The expensive scalar field runs at 24Hz on its own retained layer.
   // Input, spray, smoke and all other effects keep the regular animation cadence.
@@ -148,7 +193,7 @@ export function createExtras(game:HTMLElement,nav:HTMLElement){
     lastTime=t;fireVisible=fire.particles.length>0;
    }
   }else lastTime=0;
-  damage.dataset.cells=String(state.cells.size);damage.dataset.stage=String(state.stage);effect.dataset.held=String(state.held);effect.dataset.mode=active??'';effect.dataset.particles=String(particles.length+fire.particles.length);effect.dataset.fires=String(sources.length);
+  damage.dataset.cells=String(state.cells.size);damage.dataset.stage=String(state.stage);effect.dataset.held=String(state.held);effect.dataset.mode=active??'';effect.dataset.particles=String(particles.length+fire.particles.length);effect.dataset.fires=String(sources.length);effect.dataset.acidPools=String(state.pools.length);effect.dataset.acidDraws=String(liquidCells.size);
  }
- return {state,buttons,get active(){return active;},get animating(){return state.animating||particles.length>0||fire.particles.length>0||fireVisible||last-state.flash<.15;},setActive(mode?:ExtraMode){active=mode;for(const b of buttons)b.setAttribute('aria-pressed',String(b.id===mode));},start,step,draw,aim(x:number,y:number){state.move(x*390,y*H());},stop(){state.stop();},shatter(x:number,y:number){const n=state.shatter(x*390,y*H());if(n)emit(x*390,y*H(),'ice',Math.min(34,n*4));return n;},reset(){state.reset();particles=[];fire.reset();fc.setTransform(1,0,0,1,0,0);fc.clearRect(0,0,flames.width,flames.height);fireVisible=false;last=lastTime=nextVapor=0;seen=-1;}};
+ return {state,buttons,get active(){return active;},get animating(){return state.animating||state.dirty.size>0||particles.length>0||fire.particles.length>0||fireVisible||last-state.flash<.15;},setActive(mode?:ExtraMode){active=mode;for(const b of buttons)b.setAttribute('aria-pressed',String(b.id===mode));},start,step,draw,aim(x:number,y:number){state.move(x*390,y*H());},stop(){state.stop();},shatter(x:number,y:number){const n=state.shatter(x*390,y*H());if(n)emit(x*390,y*H(),'ice',Math.min(34,n*4));return n;},reset(){state.reset();particles=[];fire.reset();fc.setTransform(1,0,0,1,0,0);fc.clearRect(0,0,flames.width,flames.height);fireVisible=false;last=lastTime=nextVapor=0;lastPaint=-Infinity;seen=-1;}};
 }

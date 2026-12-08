@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {ExtraState,EXTRA_MODES,MAX_CELLS,MAX_FIRE_SOURCES} from '../src/extra-weapons.ts';
+import {ExtraState,EXTRA_MODES,MAX_CELLS,MAX_FIRE_SOURCES,MAX_ACID_POOLS} from '../src/extra-weapons.ts';
 const noop=()=>{};
 test('five tools, cumulative thermal damage and cooling',()=>{const s=new ExtraState();assert.equal(EXTRA_MODES.length,5);for(let i=0;i<9;i++)s.dose('laser',100,100,.25,i*.05);assert.equal(s.stage,4);s.step(1,.05,390,844,noop);assert.ok(s.cells.get('10:10').heat<1);});
 test('freeze shatters and heat melts ice',()=>{const s=new ExtraState();s.dose('freeze',100,100,1,0);s.dose('flamethrower',100,100,.3,0);assert.ok(s.cells.get('10:10').ice<1);assert.ok(s.shatter(100,100)>0);assert.equal(s.cells.get('10:10').ice,0);});
@@ -18,4 +18,20 @@ test('long flame sweep has bounded grouped sources and settled scars stay cached
  assert.equal(s.dynamic.size,0);assert.equal(s.fireSources(42,1).length,0);assert.ok(s.cells.size>100);
  s.takeDirty();const revision=s.revision;s.step(43,.05,390,844,noop);assert.equal(s.revision,revision);assert.equal(s.takeDirty().length,0);
  s.dose('laser',20,20,1,44);assert.ok(s.takeDirty().length<=4);s.reset();assert.equal(s.dynamic.size,0);assert.equal(s.dirty.size,0);
+});
+
+test('long acid sweep stays bounded, then drains without losing persistent scars',()=>{
+ const s=new ExtraState();s.start('acid',35,35,0,390,844,noop);
+ for(let i=0;i<1800;i++){const t=i/60;s.move(35+(i%100)*3.2,35+(Math.floor(i/100)%10)*65);s.step(t,1/60,390,844,noop);assert.ok(s.pools.length<=MAX_ACID_POOLS);}
+ assert.ok(s.cells.size>100);s.stop();
+ for(let i=1800;i<2040;i++)s.step(i/60,1/60,390,844,noop);
+ assert.equal(s.pools.length,0);assert.equal(s.animating,false);assert.ok(s.cells.size>100);
+ s.takeDirty();const revision=s.revision;s.step(35,.016,390,844,noop);assert.equal(s.revision,revision);
+});
+test('overlapping acid pools aggregate damage and contact instead of per-drop every frame',()=>{
+ const s=new ExtraState();let hits=0;
+ for(let i=0;i<MAX_ACID_POOLS;i++)s.pools.push({x:100,y:844,vx:0,vy:0,life:3,expires:3});
+ for(let i=0;i<60;i++)s.step(i/60,1/60,390,844,()=>hits++);
+ assert.ok(hits<=12,'one grouped contact per 100ms');assert.ok(s.cells.get('10:84').acid>.8);
+ s.reset();assert.equal(s.pools.length,0);assert.equal(s.animating,false);
 });
