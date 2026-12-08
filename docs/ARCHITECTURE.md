@@ -22,3 +22,5 @@
 - src/bomb.ts：独立延时事件队列、炸弹及短时冲击波绘制、缓存合成音效；爆炸复用 Damage 的黑斑、裂纹、彩线及玻璃粒子，跳过电路板开口。
 
 - src/tesla.ts：独立脉冲计时与有界局部损伤网格、缓存静态损伤层、程序电弧与线圈模型、预合成音效；main 管理输入与音频，BugScene 处理电击状态。
+
+- src/extra-weapons.ts：六工具共享有界局部网格、液体/球体状态、独立 Canvas 叠层与 FireField；main.ts 管理输入和音效，BugScene 处理温度与碰撞。
