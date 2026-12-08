@@ -86,7 +86,7 @@ jobs:
               page.on('response', r => {if(r.status() >= 400) errors.push(r.status()+' '+r.url());});
               const response = await page.goto('https://119shenhao.github.io/screen-destroyer/',{waitUntil:'networkidle',timeout:45000});
               assert.equal(response.status(),200);
-              await page.waitForSelector('#game[data-ready="true"][data-version="0.27.1"]',{timeout:20000});
+              await page.waitForSelector('#game[data-ready="true"][data-version="0.27.2"]',{timeout:20000});
               const game=page.locator('#game');
               assert(!(await page.locator('#simulation-mark').isVisible()),'No game banner on virtual desktop');
               await page.locator('#settings').click();
@@ -99,6 +99,23 @@ jobs:
                 if(log){const encoded=png.toString('base64');console.log('PREVIEW_PNG_BEGIN '+name);for(let i=0;i<encoded.length;i+=2400)console.log('PREVIEW_PNG_CHUNK:'+encoded.slice(i,i+2400));console.log('PREVIEW_PNG_END '+name);}
                 return png;
               }
+              // Verify responsive wallpaper and capture every target size before gameplay stress tests.
+              const homePage=await browser.newPage({viewport:{width:320,height:568},deviceScaleFactor:1,isMobile:true,hasTouch:true,locale:'en-US'});
+              const homeErrors=[];homePage.on('pageerror',e=>homeErrors.push(e.message));
+              try {
+                await homePage.goto(page.url(),{waitUntil:'networkidle',timeout:45000});
+                await homePage.waitForSelector('#game[data-ready="true"][data-version="0.27.2"]');
+                await homePage.locator('#repair').click();
+                if(await homePage.locator('#tool-menu').isVisible())await homePage.locator('#tools').click();
+                for(const [width,height] of [[320,568],[390,844],[428,926],[768,1024],[926,428],[1024,768]]){
+                  await homePage.setViewportSize({width,height});
+                  await homePage.waitForFunction(([w,h])=>{const c=document.querySelector('#screen');return c.clientWidth===w&&c.clientHeight===h&&c.width===w&&c.height===h;},[width,height]);
+                  assert(!(await homePage.locator('#simulation-mark').isVisible()));
+                  await homePage.screenshot({path:'preview/home-'+width+'x'+height+'.png',timeout:60000});
+                }
+                assert.deepEqual(homeErrors,[]);
+                console.log('HOME_RESPONSIVE: six viewport captures complete');
+              } finally {await homePage.close();}
               // Verify all locales before unrelated gameplay regressions; use an isolated page.
               const localePage=await browser.newPage({viewport:{width:390,height:844},deviceScaleFactor:1,isMobile:true,hasTouch:true,locale:'ja-JP'});
               const localeErrors=[];
@@ -106,7 +123,7 @@ jobs:
               let languages=[];
               try {
                 await localePage.goto(page.url(),{waitUntil:'networkidle',timeout:45000});
-                await localePage.waitForSelector('#game[data-ready="true"][data-version="0.27.1"]');
+                await localePage.waitForSelector('#game[data-ready="true"][data-version="0.27.2"]');
                 const localeGame=localePage.locator('#game');
                 assert.equal(await localePage.locator('html').getAttribute('lang'),'ja');
                 assert.equal(await localePage.title(),'画面クラッシャー');
@@ -135,7 +152,7 @@ jobs:
                 await lang.selectOption('zh-Hans');
                 assert.equal(await localePage.title(),'屏幕破坏者');
                 await localePage.reload({waitUntil:'networkidle'});
-                await localePage.waitForSelector('#game[data-ready="true"][data-version="0.27.1"]');
+                await localePage.waitForSelector('#game[data-ready="true"][data-version="0.27.2"]');
                 assert.equal(await localePage.title(),'屏幕破坏者');
                 await localePage.locator('#settings').click();
                 await lang.selectOption('system');
@@ -342,7 +359,7 @@ jobs:
               assert.equal(await game.getAttribute('data-hits'),'0');
               // Reload to get a known large/small pair; test visible lift specifically on the large insect.
               await page.reload({waitUntil:'networkidle'});
-              await page.waitForSelector('#game[data-ready="true"][data-version="0.27.1"]');
+              await page.waitForSelector('#game[data-ready="true"][data-version="0.27.2"]');
               await page.locator('#tools').click();
               await page.waitForFunction(()=>document.querySelector('#bug-overlay').dataset.active==='2');
               const target=await page.waitForFunction(()=>{

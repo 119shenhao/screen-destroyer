@@ -11,16 +11,30 @@ const apps:Tile[]=[
 const dock:Tile[]=[['Connect','#24a84e','connect'],['Browse','#287bd4','browse'],['Chat','#20a95c','chat'],['Beats','#e63e67','beats']];
 export function homeTexture(w:number,h:number){
  const locale=getLocale(),f=desktopFormats(locale,navigator.language);const cv=document.createElement('canvas');cv.width=w;cv.height=h;const c=cv.getContext('2d')!;const s=Math.min(w/390,h/620),H=h/s,W=w/s;c.scale(s,s);c.direction=isRTL(locale)?'rtl':'ltr';
- // Original abstract ocean-at-dusk wallpaper. Broad, quiet color fields keep the icon labels readable.
- const bg=c.createLinearGradient(0,0,W*.72,H);bg.addColorStop(0,'#182a46');bg.addColorStop(.36,'#30567d');bg.addColorStop(.69,'#2c626d');bg.addColorStop(1,'#544967');c.fillStyle=bg;c.fillRect(0,0,W,H);
- function glow(x:number,y:number,r:number,col:string){const g=c.createRadialGradient(x,y,0,x,y,r);g.addColorStop(0,col);g.addColorStop(1,'transparent');c.fillStyle=g;c.fillRect(0,0,W,H);}
- const R=Math.max(W,H*.7);
- glow(W*.95,H*.20,R*.73,'#456b99');glow(W*.01,H*.53,R*.62,'#287780');glow(W*.80,H*.95,R*.50,'#a36b78');
- // Soft overlapping contours, like folded silk; the brighter accent stays near the bottom.
- const ribbon=c.createLinearGradient(W*.10,H*.52,W*.9,H);ribbon.addColorStop(0,'#294d6900');ribbon.addColorStop(.5,'#203a5660');ribbon.addColorStop(1,'#342e5855');
- c.fillStyle=ribbon;c.beginPath();c.moveTo(0,H*.58);c.bezierCurveTo(W*.46,H*.39,W*.56,H*.84,W,H*.65);c.lineTo(W,H);c.lineTo(0,H);c.closePath();c.fill();
- const silk=c.createLinearGradient(0,H*.70,W,H);silk.addColorStop(0,'#32436700');silk.addColorStop(.58,'#79607d55');silk.addColorStop(1,'#a7798533');
- c.fillStyle=silk;c.beginPath();c.moveTo(0,H*.91);c.bezierCurveTo(W*.46,H*.66,W*.63,H*.98,W,H*.82);c.lineTo(W,H);c.lineTo(0,H);c.closePath();c.fill();
+ // Aurora wallpaper: original procedural recreation of the approved purple/cyan concept.
+ // Normalized viewport coordinates keep the two color accents on opposite edges at every aspect ratio.
+ const bg=c.createLinearGradient(0,0,W*.70,H);
+ bg.addColorStop(0,'#48217f');bg.addColorStop(.34,'#283d9a');bg.addColorStop(.66,'#30339b');bg.addColorStop(1,'#6235bc');
+ c.fillStyle=bg;c.fillRect(0,0,W,H);
+ // Elliptical gradients adapt to the viewport; no bitmap stretching or clipping.
+ function wash(x:number,y:number,rx:number,ry:number,stops:[number,string][]){c.save();c.translate(W*x,H*y);c.scale(W*rx,H*ry);const g=c.createRadialGradient(0,0,0,0,0,1);for(const [p,color] of stops)g.addColorStop(p,color);c.fillStyle=g;c.fillRect(-x/rx,-y/ry,1/rx,1/ry);c.restore();}
+ wash(-.07,.18,.73,.48,[[0,'#da0ce5'],[.31,'#a617d7'],[.65,'#6e24b9b5'],[1,'#6e24b900']]);
+ wash(1.04,.15,.76,.42,[[0,'#00d5f5'],[.30,'#009de5'],[.64,'#1460cebc'],[1,'#1460ce00']]);
+ wash(.55,.49,.76,.53,[[0,'#284bb8d9'],[.55,'#26349d70'],[1,'#26349d00']]);
+ wash(-.02,1.03,.85,.45,[[0,'#a44ce4'],[.50,'#733ccb99'],[1,'#733ccb00']]);
+ wash(1.04,.98,.66,.49,[[0,'#3e28af'],[.50,'#433cc68a'],[1,'#433cc600']]);
+ // Broad silk-like translucent folds, avoiding bright lines across app-name rows.
+ function fold(y0:number,y1:number,cp:[number,number,number,number],gradient:CanvasGradient){c.fillStyle=gradient;c.beginPath();c.moveTo(-W*.05,H*y0);c.bezierCurveTo(W*cp[0],H*cp[1],W*cp[2],H*cp[3],W*1.05,H*y1);c.lineTo(W*1.05,H*1.1);c.lineTo(-W*.05,H*1.1);c.closePath();c.fill();}
+ const upper=c.createLinearGradient(W*.15,H*.14,W*.93,H*.64);upper.addColorStop(0,'#a22ee71e');upper.addColorStop(.48,'#1d349e50');upper.addColorStop(.85,'#1d83e350');upper.addColorStop(1,'#0a43ae00');
+ fold(.43,.22,[.22,.27,.77,.37],upper);
+ const middle=c.createLinearGradient(0,H*.48,W,H*.88);middle.addColorStop(0,'#7d36d950');middle.addColorStop(.55,'#252b9c68');middle.addColorStop(1,'#2034b421');
+ fold(.62,.40,[.26,.45,.77,.59],middle);
+ const lower=c.createLinearGradient(W*.2,H*.76,W,H);lower.addColorStop(0,'#a44ce42e');lower.addColorStop(.58,'#6461f055');lower.addColorStop(1,'#302caa70');
+ fold(.97,.69,[.49,.86,.72,.95],lower);
+ // Soft luminous edge on the lower fold; keep the main icon field dark enough for white labels.
+ c.save();c.beginPath();c.moveTo(-W*.05,H*.97);c.bezierCurveTo(W*.49,H*.86,W*.72,H*.95,W*1.05,H*.69);
+ const edge=c.createLinearGradient(0,0,W,0);edge.addColorStop(0,'#a147e500');edge.addColorStop(.42,'#aa76ff44');edge.addColorStop(.85,'#5dc8ff80');edge.addColorStop(1,'#4ba7ff22');
+ c.strokeStyle=edge;c.lineWidth=Math.min(W,H)*.004;c.shadowColor='#8167f4aa';c.shadowBlur=10;c.stroke();c.restore();
  // Center a compact phone-style grid even in landscape/tablet viewports.
  c.translate((W-390)/2,0);
  function rounded(x:number,y:number,a:number,b:number,r:number,fill:string){c.fillStyle=fill;c.beginPath();c.roundRect(x,y,a,b,r);c.fill();}
