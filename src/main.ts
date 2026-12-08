@@ -1,32 +1,41 @@
 import {Damage} from './damage';
 import {renderer} from './render';
 import {createBugMode} from './bugs';
-import {playSquash} from './squash-audio';
-import {createSMG,playShot,SHOT_INTERVAL} from './smg';
+import {squashSamples} from './squash-audio';
+import {createSMG,shotSamples,SHOT_INTERVAL} from './smg';
+import {SoundBank} from './sound-bank';
 const game=document.querySelector<HTMLElement>('#game')!,canvas=document.querySelector<HTMLCanvasElement>('#screen')!,status=document.querySelector<HTMLElement>('#status')!,sound=document.querySelector<HTMLButtonElement>('#sound')!;
 const tools=document.querySelector<HTMLButtonElement>('#tools')!,nav=document.querySelector<HTMLElement>('nav')!;
 function menu(open:boolean){nav.hidden=!open;tools.setAttribute('aria-expanded',String(open));}
 tools.addEventListener('click',()=>menu(nav.hidden));
-const d=new Damage();let audio:AudioContext|undefined,enabled=true,frame=0;
+const d=new Damage();let enabled=true,frame=0;
 const pending=new Set<number>();
 let shotStage=0,shotHits=0,shotTime=-10;
-function play(n:number){
- if(!enabled)return;
- try{
-  audio??=new AudioContext();void audio.resume().catch(()=>{});
-  const ctx=audio,len=Math.floor(ctx.sampleRate*.27),buffer=ctx.createBuffer(1,len,ctx.sampleRate),out=buffer.getChannelData(0);
-  let previous=0;
-  for(let i=0;i<len;i++){
-   const t=i/ctx.sampleRate,noise=Math.random()*2-1,high=noise-previous;previous=noise;
-   const thump=Math.sin(2*Math.PI*(105*t-39*t*t))*Math.exp(-t*46)*.54;
-   const snap=high*Math.exp(-t*93)*.34;
-   const glass=(Math.sin(t*TAU*2430)+Math.sin(t*TAU*3641)*.6+high*.72)*Math.exp(-t*(n>=2?22:33))*.11;
-   out[i]=Math.max(-1,Math.min(1,thump+snap+glass));
-  }
-  const s=ctx.createBufferSource();s.buffer=buffer;const g=ctx.createGain();g.gain.value=.55;s.connect(g).connect(ctx.destination);s.start();
- }catch{}
-}
 const TAU=Math.PI*2;
+const PCM_RATE=24000;
+function hammerSamples(rate:number,n:number){
+ const out=new Float32Array(Math.floor(rate*.27));let previous=0;
+ for(let i=0;i<out.length;i++){
+  const t=i/rate,noise=Math.random()*2-1,high=noise-previous;previous=noise;
+  const thump=Math.sin(TAU*(105*t-39*t*t))*Math.exp(-t*46)*.54;
+  const snap=high*Math.exp(-t*93)*.34;
+  const glass=(Math.sin(t*TAU*2430)+Math.sin(t*TAU*3641)*.6+high*.72)*Math.exp(-t*(n>=2?22:33))*.11;
+  out[i]=Math.max(-1,Math.min(1,thump+snap+glass));
+ }return out;
+}
+// Synthesize once during loading, never on the firing hot path.
+const variants=(count:number,make:()=>Float32Array)=>Array.from({length:count},make);
+const audio=new SoundBank({
+ 'shot':variants(4,()=>shotSamples(PCM_RATE,Math.random,false)),
+ 'shot-glass':variants(4,()=>shotSamples(PCM_RATE,Math.random,true)),
+ 'squash':variants(4,()=>squashSamples(PCM_RATE)),
+ 'hammer':variants(3,()=>hammerSamples(PCM_RATE,1)),
+ 'hammer-glass':variants(3,()=>hammerSamples(PCM_RATE,2))
+},PCM_RATE,state=>{game.dataset.audioState=state;});
+game.dataset.audioState='locked';
+function play(n:number){audio.play(n>=2?'hammer-glass':'hammer',.55);}
+function resumeAudio(force=false){if(enabled)audio.unlock(force);}
+for(const event of ['pointerup','touchend','click'] as const)document.addEventListener(event,()=>resumeAudio(true),{capture:true,passive:true});
 function update(){game.dataset.stage=String(Math.max(d.stage,shotStage));game.dataset.hits=String(d.hits+shotHits);document.querySelector('#layer')!.textContent=['INTACT','GLASS CRACKED','GLASS SHATTERED','DISPLAY DAMAGED','INTERNAL EXPOSED'][Math.max(d.stage,shotStage)];document.querySelector('#hits')!.textContent=(d.hits+shotHits)+' HITS';}
 function shake(t:number){
  const age=t-d.time;
@@ -57,19 +66,22 @@ try{
  gun.button.addEventListener('click',()=>select('smg'));
  tools.addEventListener('click',stopFire);
  function coords(e:PointerEvent){const r=canvas.getBoundingClientRect();return [Math.max(0,Math.min(1,(e.clientX-r.left)/r.width)),Math.max(0,Math.min(1,(e.clientY-r.top)/r.height))] as const;}
- function resumeAudio(){if(enabled)try{audio??=new AudioContext();void audio.resume().catch(()=>{});}catch{}}
  function shoot(t:number){
   const w=canvas.clientWidth,h=canvas.clientHeight;
   const hit=bugs.strike(aimX*w,aimY*h,'smg');shotTime=t;
   if(!hit){gun.state.impact(aimX,aimY,w,h);shotStage=gun.state.stage;shotHits=gun.state.shots;update();}
   gun.fire(aimX,aimY,w,h,t,!hit);
-  if(enabled&&audio)try{playShot(audio,!hit);if(hit)playSquash(audio,bugs.impactStrength*.65);}catch{}
+  audio.play(hit?'shot':'shot-glass',.42);if(hit)audio.play('squash',.40+.43*bugs.impactStrength*.65);game.dataset.audioPlayed=String(audio.played);game.dataset.audioCached=String(audio.cached);
   navigator.vibrate?.(7);
  }
+ let baseRevision=-1,baseWidth=0,baseHeight=0,baseDpr=0,baseAnimated=false;
  const tick=(ms:number)=>{
   const t=ms/1000;
   if(held!==undefined&&gun.active&&t>=nextShot){shoot(t);nextShot=Math.max(nextShot+SHOT_INTERVAL,t+.025);}
-  draw(d,t);shake(t);gun.draw(t);
+  // SMG damage has its own cached overlay; don't redraw the static WebGL desktop for every bullet/frame.
+  const hammerAnimated=t-Math.max(d.time,d.swingTime)<2.12,w=canvas.clientWidth,h=canvas.clientHeight,ratio=devicePixelRatio||1;
+  if(hammerAnimated||baseAnimated||baseRevision!==d.revision||baseWidth!==w||baseHeight!==h||baseDpr!==ratio){draw(d,t);baseRevision=d.revision;baseWidth=w;baseHeight=h;baseDpr=ratio;}
+  baseAnimated=hammerAnimated;shake(t);gun.draw(t);
   if(t-Math.max(d.time,d.swingTime,shotTime)<2.12||pending.size||held!==undefined||gun.animating)frame=requestAnimationFrame(tick);else frame=0;
  };
  const render=()=>{if(!frame)frame=requestAnimationFrame(tick);};
@@ -85,12 +97,12 @@ try{
   }
   d.swingAt=[x,y];d.swingTime=performance.now()/1000;
   // Resume audio during the trusted touch event; sound starts when the hammer makes contact.
-  if(enabled){try{audio??=new AudioContext();void audio.resume().catch(()=>{});}catch{}}
+  resumeAudio();
   const timer=window.setTimeout(()=>{
    pending.delete(timer);
    if(bugs.strike(x*canvas.clientWidth,y*canvas.clientHeight)){
     navigator.vibrate?.(15);
-    if(enabled&&audio)try{playSquash(audio,bugs.impactStrength);}catch{}
+    audio.play('squash',.40+.43*bugs.impactStrength);
     render();return;
    }
    const n=d.strike(x,y,canvas.clientWidth,canvas.clientHeight,performance.now()/1000);
@@ -100,9 +112,9 @@ try{
  });
  canvas.addEventListener('pointermove',e=>{if(held!==e.pointerId)return;[aimX,aimY]=coords(e);gun.aim(aimX,aimY);});
  for(const name of ['pointerup','pointercancel','lostpointercapture'] as const)canvas.addEventListener(name,e=>{if(e.pointerId===held)stopFire();});
- window.addEventListener('blur',stopFire);document.addEventListener('visibilitychange',()=>{if(document.hidden)stopFire();});
+ window.addEventListener('blur',stopFire);document.addEventListener('visibilitychange',()=>{if(document.hidden)stopFire();else resumeAudio();});
  document.querySelector('#repair')!.addEventListener('click',()=>{stopFire();for(const timer of pending)clearTimeout(timer);pending.clear();d.reset();bugs.reset();gun.reset();shotStage=shotHits=0;shotTime=-10;game.style.transform='';update();render();menu(false);});
- sound.addEventListener('click',()=>{enabled=!enabled;sound.setAttribute('aria-pressed',String(enabled));});
+ sound.addEventListener('click',()=>{enabled=!enabled;audio.mute(!enabled);sound.setAttribute('aria-pressed',String(enabled));if(enabled)resumeAudio(true);});
  window.addEventListener('resize',render);
  canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();stopFire();game.dataset.ready='false';status.classList.remove('sr-only');status.textContent='Graphics interrupted. Reload to continue.';});
 }catch(e){status.classList.remove('sr-only');status.textContent='WebGL 2 unavailable. Try another browser.';console.error(e);}
