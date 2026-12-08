@@ -86,7 +86,7 @@ jobs:
               page.on('response', r => {if(r.status() >= 400) errors.push(r.status()+' '+r.url());});
               const response = await page.goto('https://119shenhao.github.io/screen-destroyer/',{waitUntil:'networkidle',timeout:45000});
               assert.equal(response.status(),200);
-              await page.waitForSelector('#game[data-ready="true"][data-version="0.27.9"]',{timeout:20000});
+              await page.waitForSelector('#game[data-ready="true"][data-version="0.27.10"]',{timeout:20000});
               const game=page.locator('#game');
               // Keep this regression in a lexical block: no collisions with gameplay variables.
               {
@@ -145,6 +145,11 @@ jobs:
                 await page.waitForFunction(()=>document.querySelector('.dock-flow-canvas').dataset.flowState==='running');
                 console.log('DOCK_CACHED_FLOW:'+JSON.stringify({lap,bright,dim}));
               }
+              // Native menu labels must not be blurred by a transformed/filter ancestor.
+              {
+                const typography=await page.locator('#tool-menu .weapon-row button span').first().evaluate(e=>({fontSize:getComputedStyle(e).fontSize,shadow:getComputedStyle(e).textShadow,transform:getComputedStyle(document.querySelector('#tool-dock')).transform,filter:getComputedStyle(e.closest('button')).filter}));
+                assert.equal(typography.fontSize,'12px');assert.equal(typography.shadow,'none');assert.equal(typography.transform,'none');assert.equal(typography.filter,'none');
+              }
               assert(!(await page.locator('#simulation-mark').isVisible()),'No game banner on virtual desktop');
               await page.locator('#settings').click();
               assert(await page.locator('#simulation-mark').isVisible());
@@ -183,7 +188,7 @@ jobs:
               const homeErrors=[];homePage.on('pageerror',e=>homeErrors.push(e.message));
               try {
                 await homePage.goto(page.url(),{waitUntil:'networkidle',timeout:45000});
-                await homePage.waitForSelector('#game[data-ready="true"][data-version="0.27.9"]');
+                await homePage.waitForSelector('#game[data-ready="true"][data-version="0.27.10"]');
                 await homePage.locator('#repair').click();
                 if(await homePage.locator('#tool-menu').isVisible())await homePage.locator('#tools').click();
                 for(const [width,height] of [[320,568],[390,844],[428,926],[768,1024],[926,428],[1024,768]]){
@@ -202,7 +207,7 @@ jobs:
               let languages=[];
               try {
                 await localePage.goto(page.url(),{waitUntil:'networkidle',timeout:45000});
-                await localePage.waitForSelector('#game[data-ready="true"][data-version="0.27.9"]');
+                await localePage.waitForSelector('#game[data-ready="true"][data-version="0.27.10"]');
                 const localeGame=localePage.locator('#game');
                 assert.equal(await localePage.locator('html').getAttribute('lang'),'ja');
                 assert.equal(await localePage.title(),'画面クラッシャー');
@@ -231,7 +236,7 @@ jobs:
                 await lang.selectOption('zh-Hans');
                 assert.equal(await localePage.title(),'屏幕破坏者');
                 await localePage.reload({waitUntil:'networkidle'});
-                await localePage.waitForSelector('#game[data-ready="true"][data-version="0.27.9"]');
+                await localePage.waitForSelector('#game[data-ready="true"][data-version="0.27.10"]');
                 assert.equal(await localePage.title(),'屏幕破坏者');
                 await localePage.locator('#settings').click();
                 await lang.selectOption('system');
@@ -438,7 +443,7 @@ jobs:
               assert.equal(await game.getAttribute('data-hits'),'0');
               // Reload to get a known large/small pair; test visible lift specifically on the large insect.
               await page.reload({waitUntil:'networkidle'});
-              await page.waitForSelector('#game[data-ready="true"][data-version="0.27.9"]');
+              await page.waitForSelector('#game[data-ready="true"][data-version="0.27.10"]');
               await page.locator('#tools').click();
               await page.waitForFunction(()=>document.querySelector('#bug-overlay').dataset.active==='2');
               const target=await page.waitForFunction(()=>{
@@ -606,11 +611,17 @@ jobs:
                 await page.locator('#'+id).click();
                 await page.waitForFunction(id=>document.querySelector('#game').dataset.mode===id,id);
                 await page.mouse.move(180,360);await page.mouse.down();
-                await page.waitForFunction(()=>Number(document.querySelector('#extra-damage').dataset.cells)>0,{},{timeout:8000});
+                if(id==='shotgun'){
+                  await page.waitForFunction(()=>document.querySelector('#shotgun-damage').dataset.holes==='8',{},{timeout:8000});
+                  assert.equal(await page.locator('#extra-damage').getAttribute('data-cells'),'0','Pellets use only the shared irregular glass painter');
+                  await page.mouse.up();
+                  await page.mouse.click(180,360);
+                  await page.waitForFunction(()=>document.querySelector('#shotgun-damage').dataset.holes==='16');
+                }else await page.waitForFunction(()=>Number(document.querySelector('#extra-damage').dataset.cells)>0,{},{timeout:8000});
                 await page.screenshot({path:'preview/extra-'+id+'.png'});
                 await page.mouse.up();
                 await page.locator('#tools').click();await page.locator('#repair').click();
-                await page.waitForFunction(()=>document.querySelector('#extra-damage').dataset.cells==='0');
+                await page.waitForFunction(()=>document.querySelector('#extra-damage').dataset.cells==='0'&&document.querySelector('#shotgun-damage').dataset.holes==='0');
                 await page.locator('#tools').click();
               }
               // Stress the actual touch/render path; verify the grouped source budget and retained damage.

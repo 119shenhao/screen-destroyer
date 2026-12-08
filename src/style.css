@@ -4,7 +4,7 @@
 nav button{min-width:0;letter-spacing:.025em}#smg b{font-size:24px;transform:rotate(-12deg)}
 
 /* Fixed UI does not inherit virtual screen impact transforms. */
-#tool-dock{position:fixed;z-index:5;left:50%;bottom:max(0px,env(safe-area-inset-bottom));transform:translateX(-50%);width:100%;padding:0 max(10px,env(safe-area-inset-right)) 7px max(10px,env(safe-area-inset-left));pointer-events:none;display:flex;flex-direction:column;align-items:center;gap:0}
+#tool-dock{position:fixed;z-index:5;left:0;right:0;bottom:max(0px,env(safe-area-inset-bottom));width:100%;padding:0 max(10px,env(safe-area-inset-right)) 7px max(10px,env(safe-area-inset-left));pointer-events:none;display:flex;flex-direction:column;align-items:center;gap:0}
 #tool-dock button,#tool-menu{pointer-events:auto}
 #tool-dock #tools{position:static;flex:none;width:66px;height:30px;border-radius:13px 13px 3px 3px;background:linear-gradient(180deg,#354551f5,#1a2630f5);border:1px solid #71849388;border-bottom:0;box-shadow:0 -3px 14px #06111c55;color:#dce7ee;display:grid;place-items:center;touch-action:manipulation}
 #tools svg{width:26px;height:26px;transition:transform .18s ease}
@@ -76,3 +76,12 @@ nav button{min-width:0;letter-spacing:.025em}#smg b{font-size:24px;transform:rot
 #tool-menu .weapon-row button span,#tool-menu .utility-row button span{font-size:11px;font-weight:650;color:#fff;line-height:1.12;text-shadow:0 1px 1px #10183d}
 #settings-panel button,#settings-panel .language-field,#settings-panel .settings-title{font-size:12px;color:#fff;text-shadow:0 1px 1px #10183d}
 @media(max-height:420px){#tool-menu .weapon-row button span,#tool-menu .utility-row button span{font-size:10px}}
+
+/* Native text at the device pixel grid; no filter/transform on the menu or its labels. */
+#tool-dock,#tool-menu{transform:none;filter:none;-webkit-filter:none}
+#tool-menu button,#tool-menu button:active{filter:none;-webkit-filter:none;text-shadow:none;font-family:system-ui,-apple-system,BlinkMacSystemFont,sans-serif;color:#fff}
+#tool-menu button:active{background-color:#a5c8ff22}
+#tool-menu .weapon-row button span,#tool-menu .utility-row button span{font-size:12px;font-weight:600;line-height:1.18;text-shadow:none;color:#fff}
+#tool-menu .utility-row button span{font-size:12px}
+#settings-panel button,#settings-panel .language-field,#settings-panel .settings-title{font-size:13px;text-shadow:none}
+@media(max-height:420px){#tool-menu .weapon-row button span,#tool-menu .utility-row button span{font-size:11px}}
