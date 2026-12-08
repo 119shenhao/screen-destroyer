@@ -4,6 +4,7 @@ import {createBugMode} from './bugs';
 import {squashSamples} from './squash-audio';
 import {createSMG,shotSamples,SHOT_INTERVAL} from './smg';
 import {SoundBank} from './sound-bank';
+import {menuCue,menuSamples} from './menu-audio';
 const game=document.querySelector<HTMLElement>('#game')!,canvas=document.querySelector<HTMLCanvasElement>('#screen')!,status=document.querySelector<HTMLElement>('#status')!,sound=document.querySelector<HTMLButtonElement>('#sound')!;
 const tools=document.querySelector<HTMLButtonElement>('#tools')!,nav=document.querySelector<HTMLElement>('nav')!;
 const settings=document.querySelector<HTMLButtonElement>('#settings')!,settingsPanel=document.querySelector<HTMLElement>('#settings-panel')!;
@@ -33,12 +34,24 @@ const audio=new SoundBank({
  'shot-glass':variants(4,()=>shotSamples(PCM_RATE,Math.random,true)),
  'squash':variants(4,()=>squashSamples(PCM_RATE)),
  'hammer':variants(3,()=>hammerSamples(PCM_RATE,1)),
- 'hammer-glass':variants(3,()=>hammerSamples(PCM_RATE,2))
+ 'hammer-glass':variants(3,()=>hammerSamples(PCM_RATE,2)),
+ 'ui-tap':variants(2,()=>menuSamples(PCM_RATE,'ui-tap')),
+ 'ui-hammer':variants(2,()=>menuSamples(PCM_RATE,'ui-hammer')),
+ 'ui-smg':variants(2,()=>menuSamples(PCM_RATE,'ui-smg')),
+ 'ui-bugs':variants(2,()=>menuSamples(PCM_RATE,'ui-bugs')),
+ 'ui-new':variants(2,()=>menuSamples(PCM_RATE,'ui-new'))
 },PCM_RATE,state=>{game.dataset.audioState=state;});
 game.dataset.audioState='locked';
 function play(n:number){audio.play(n>=2?'hammer-glass':'hammer',.55);}
 function resumeAudio(force=false){if(enabled)audio.unlock(force);}
 for(const event of ['pointerup','touchend','click'] as const)document.addEventListener(event,()=>resumeAudio(true),{capture:true,passive:true});
+// Bubble after individual handlers so the SOUND toggle honors its new state.
+document.querySelector('#tool-dock')!.addEventListener('click',e=>{
+ const button=e.target instanceof Element?e.target.closest('button'):null;
+ if(!button||button.disabled||!enabled)return;
+ const kind=menuCue(button.id);resumeAudio(true);audio.play(kind,kind==='ui-new'?.48:.45);
+ game.dataset.menuCue=kind;game.dataset.menuPlayed=String(audio.played);game.dataset.audioCached=String(audio.cached);
+});
 function update(){game.dataset.stage=String(Math.max(d.stage,shotStage));game.dataset.hits=String(d.hits+shotHits);document.querySelector('#layer')!.textContent=['INTACT','GLASS CRACKED','GLASS SHATTERED','DISPLAY DAMAGED','INTERNAL EXPOSED'][Math.max(d.stage,shotStage)];document.querySelector('#hits')!.textContent=(d.hits+shotHits)+' HITS';}
 function shake(t:number){
  const age=t-d.time;

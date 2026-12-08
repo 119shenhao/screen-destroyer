@@ -1,0 +1,32 @@
+// Short original menu cues; all synthesis happens once during loading.
+export type MenuCue='ui-tap'|'ui-hammer'|'ui-smg'|'ui-bugs'|'ui-new';
+export function menuCue(id:string):MenuCue{
+ switch(id){case 'hammer':return 'ui-hammer';case 'smg':return 'ui-smg';case 'bugs':return 'ui-bugs';case 'repair':return 'ui-new';default:return 'ui-tap';}
+}
+export function menuSamples(rate:number,kind:MenuCue,random:()=>number=Math.random){
+ const duration=kind==='ui-new'?.18:kind==='ui-smg'?.105:kind==='ui-bugs'?.11:.075;
+ const out=new Float32Array(Math.ceil(rate*duration));
+ let low=0,previous=0;
+ const phase=random()*Math.PI*2,variation=.95+random()*.1;
+ for(let j=0;j<out.length;j++){
+  const t=j/rate,n=random()*2-1;low+=(n-low)*.27;const edge=n-previous;previous=n;
+  const tap=(n-low)*Math.exp(-t*175)*.28+Math.sin(2*Math.PI*920*variation*t)*Math.exp(-t*115)*.27;
+  let v=tap;
+  if(kind==='ui-hammer'){
+   v+=(low*.55+Math.sin(2*Math.PI*210*variation*t)*.36)*Math.exp(-t*63);
+  }else if(kind==='ui-smg'){
+   const age=t-.026;
+   v+=(low*.26+Math.sin(2*Math.PI*530*variation*t)*.22)*Math.exp(-t*88);
+   if(age>=0)v+=(edge*.23+Math.sin(2*Math.PI*1800*variation*age)*.32)*Math.exp(-age*95);
+  }else if(kind==='ui-bugs'){
+   v+=Math.sin(2*Math.PI*(660*t+2100*t*t)+phase)*Math.exp(-t*54)*.23;
+   const age=t-.029;if(age>=0)v+=(n-low)*Math.exp(-age*120)*.23;
+  }else if(kind==='ui-new'){
+   for(const [at,f] of [[0,520],[.039,710],[.078,940]]){
+    const age=t-at;if(age>=0)v+=Math.sin(2*Math.PI*f*variation*age)*Math.exp(-age*49)*Math.min(1,age/.004)*.25;
+   }
+  }
+  out[j]=Math.tanh(v)*Math.max(0,Math.min(1,t/.0015,(out.length-1-j)/(rate*.009)));
+ }
+ return out;
+}

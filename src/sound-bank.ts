@@ -1,5 +1,6 @@
 // Reuse PCM and AudioBuffers. Only inexpensive source/gain nodes are created on impact.
-export type SoundKind='shot'|'shot-glass'|'squash'|'hammer'|'hammer-glass';
+import type {MenuCue} from './menu-audio';
+export type SoundKind='shot'|'shot-glass'|'squash'|'hammer'|'hammer-glass'|MenuCue;
 export type Samples=Record<SoundKind,Float32Array[]>;
 type Voice={source:AudioBufferSourceNode;gain:GainNode};
 export class SoundBank{
