@@ -15,15 +15,15 @@ export function shardOverlay(screen:HTMLCanvasElement){
  const c:CanvasRenderingContext2D=context;
  let seen=0,resetSeen=-1,particles:Shard[]=[];
  const TAU=Math.PI*2;
- function emit(x:number,y:number,strength:number,time:number,id:number){
+ function emit(x:number,y:number,strength:number,time:number,id:number,blast=false){
   const rng=random(id*71939+Math.floor(x*113819+y*38419));
-  const count=Math.min(38+Math.min(strength,5)*7,Math.max(0,900-particles.length));
+  const count=Math.min((blast?125:38+Math.min(strength,5)*7),Math.max(0,900-particles.length));
   const rect=screen.getBoundingClientRect();
   const viewportW=layer.clientWidth||screen.clientWidth,viewportH=layer.clientHeight||screen.clientHeight;
   x=(rect.left+x*rect.width)/viewportW;y=(rect.top+y*rect.height)/viewportH;
   for(let i=0;i<count;i++){
    const a=(i/count)*TAU+(rng()-.5)*.31;
-   const speed=110+rng()*320;
+   const speed=(110+rng()*320)*(blast?1.65:1);
    const size=i<10?8+rng()*9:i<29?3.8+rng()*5.5:1.5+rng()*3.4;
    const vertices=i%4===0?4:3;
    const shape:Point[]=[];
@@ -46,7 +46,7 @@ export function shardOverlay(screen:HTMLCanvasElement){
   if(d.hits===0){particles=[];seen=d.revision;layer.dataset.active='0';layer.dataset.bursts='[]';return;}
   particles=particles.filter(p=>t-p.born<p.life);
   // Events are captured at actual contact, including multiple taps between frames.
-  for(const burst of d.bursts)if(burst.revision>seen)emit(burst.x,burst.y,burst.strength,burst.time,burst.revision);
+  for(const burst of d.bursts)if(burst.revision>seen)emit(burst.x,burst.y,burst.strength,burst.time,burst.revision,burst.blast);
   seen=d.revision;
   particles=particles.filter(p=>t-p.born<p.life);
   const s=w/390,logicalH=h/s;

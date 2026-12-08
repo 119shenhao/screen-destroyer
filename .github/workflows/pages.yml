@@ -108,7 +108,7 @@ jobs:
               await page.waitForFunction(before=>document.querySelector('#bug-overlay').dataset.targets!==before,startupBefore);
               assert(await page.locator('#tool-menu').isVisible());
               await page.waitForFunction(()=>document.querySelector('#impact-overlay').dataset.pose==='idle');
-              assert.deepEqual(await page.locator('.weapon-row button').allTextContents(),['HAMMER','SMG','DRILL','CHAINSAW']);
+              assert.deepEqual(await page.locator('.weapon-row button').allTextContents(),['HAMMER','SMG','DRILL','CHAINSAW','BOMB']);
               assert.deepEqual(await page.locator('.utility-row button').allTextContents(),['BUGS','NEW','PHOTO','SETTINGS']);
               await page.screenshot({path:'preview/startup-roach-pair.png'});
               await page.locator('#tools').click();assert(!(await page.locator('#tool-menu').isVisible()));
@@ -345,7 +345,7 @@ jobs:
               await page.screenshot({path:'preview/smg-firing.png'});await page.mouse.up();
               const fired=Number(await gun.getAttribute('data-shots'));assert(fired>=5);
               assert.equal(await game.getAttribute('data-audio-state'),'running');
-              assert.equal(await game.getAttribute('data-audio-cached'),'44');
+              assert.equal(await game.getAttribute('data-audio-cached'),'49');
               assert(Number(await game.getAttribute('data-audio-played'))>=5);
               await page.waitForTimeout(400);assert.equal(Number(await gun.getAttribute('data-shots')),fired);
               assert(Number(await shots.getAttribute('data-holes'))>=6);

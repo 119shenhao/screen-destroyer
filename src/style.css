@@ -32,3 +32,6 @@ nav button{min-width:0;letter-spacing:.025em}#smg b{font-size:24px;transform:rot
 
 /* Fit all four weapons on normal phone widths; retain horizontal scroll on very narrow screens. */
 #tool-menu .weapon-row{gap:5px}#tool-menu .weapon-row button{flex:1 0 calc((100% - 15px)/4);min-width:70px}#tool-menu .weapon-row button span{font-size:9px;letter-spacing:0}
+
+/* Five weapons, scroll only on the narrowest displays. */
+#tool-menu .weapon-row button{flex:1 0 calc((100% - 20px)/5);min-width:61px}

@@ -63,7 +63,7 @@ export function boardOverlay(screen:HTMLCanvasElement,fracture:HTMLCanvasElement
   const s=w/390;c.save();c.scale(s,s);
   let holes=0;
   for(let i=0;i<d.count;i++){
-   const k=i*4,n=d.data[k+2];if(n<4)continue;
+   const k=i*4,n=d.data[k+2];if(n<4||d.blastSlots[i])continue;
    holes++;
    const x=d.data[k]*w/s,y=d.data[k+1]*h/s,seed=d.data[k+3];
    const r=8.5+(n-4)*1.6;

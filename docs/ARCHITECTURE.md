@@ -18,3 +18,5 @@
 - src/drill.ts / src/drill-audio.ts：钻孔状态、独立损伤层、工具与粒子渲染、缓存循环音频；main 管理触控与音频生命周期。
 
 - src/saw.ts / src/saw-audio.ts：独立切割网格状态和分块缓存绘制、连续轨迹、定向粒子、复用 FireField 与燃烧缓存；main.ts 统一工具输入及音效生命周期。
+
+- src/bomb.ts：独立延时事件队列、炸弹及短时冲击波绘制、缓存合成音效；爆炸复用 Damage 的黑斑、裂纹、彩线及玻璃粒子，跳过电路板开口。

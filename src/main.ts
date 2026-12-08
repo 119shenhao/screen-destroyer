@@ -9,6 +9,7 @@ import {createDrill,drillShake} from './drill';
 import {drillSamples} from './drill-audio';
 import {createSaw,sawShake} from './saw';
 import {sawSamples} from './saw-audio';
+import {createBomb,bombSamples} from './bomb';
 const game=document.querySelector<HTMLElement>('#game')!,canvas=document.querySelector<HTMLCanvasElement>('#screen')!,status=document.querySelector<HTMLElement>('#status')!,sound=document.querySelector<HTMLButtonElement>('#sound')!;
 const tools=document.querySelector<HTMLButtonElement>('#tools')!,nav=document.querySelector<HTMLElement>('nav')!;
 const settings=document.querySelector<HTMLButtonElement>('#settings')!,settingsPanel=document.querySelector<HTMLElement>('#settings-panel')!;
@@ -52,6 +53,8 @@ const audio=new SoundBank({
  'drill-shards':variants(3,()=>drillSamples(PCM_RATE,'drill-shards')),
  'drill-fire':variants(1,()=>drillSamples(PCM_RATE,'drill-fire')),
  'ui-saw':variants(2,()=>menuSamples(PCM_RATE,'ui-saw')),
+ 'ui-bomb':variants(2,()=>menuSamples(PCM_RATE,'ui-bomb')),
+ 'bomb-blast':variants(3,()=>bombSamples(PCM_RATE)),
  'saw-motor':variants(1,()=>sawSamples(PCM_RATE,'saw-motor')),
  'saw-glass':variants(1,()=>sawSamples(PCM_RATE,'saw-glass')),
  'saw-display':variants(1,()=>sawSamples(PCM_RATE,'saw-display')),
@@ -87,15 +90,15 @@ function shake(t:number){
 try{
  let customPhoto:HTMLCanvasElement|undefined;
  const draw=renderer(canvas,()=>customPhoto);game.dataset.background='default';
- const bugs=createBugMode(game,nav),gun=createSMG(game,nav),drill=createDrill(game,nav),saw=createSaw(game,nav);
+ const bugs=createBugMode(game,nav),gun=createSMG(game,nav),drill=createDrill(game,nav),saw=createSaw(game,nav),bomb=createBomb(game,nav);
  let nextSawBug=0,sawOnBug=false,nextSawVibration=0;
  let nextDrillBug=0,drillOnBug=false,nextDrillVibration=0,glassPlayed=0;
  game.dataset.drillGlassPlayed='0';game.dataset.drillFireAudio='false';
  let held:number|undefined,aimX=.5,aimY=.35,nextShot=0;
  function stopFire(){drill.stop();saw.stop();audio.stopLoop('drill-contact');audio.stopLoop('saw-contact');if(held!==undefined){const id=held;held=undefined;if(canvas.hasPointerCapture(id))canvas.releasePointerCapture(id);}}
- function select(mode:'hammer'|'bugs'|'smg'|'drill'|'saw'){
+ function select(mode:'hammer'|'bugs'|'smg'|'drill'|'saw'|'bomb'){
   stopFire();for(const timer of pending)clearTimeout(timer);pending.clear();d.swingTime=-10;
-  bugs.setActive(mode==='bugs');gun.setActive(mode==='smg');drill.setActive(mode==='drill');saw.setActive(mode==='saw');if(mode!=='drill')audio.stopLoop('drill-motor');if(mode!=='saw')audio.stopLoop('saw-motor');
+  bugs.setActive(mode==='bugs');gun.setActive(mode==='smg');drill.setActive(mode==='drill');saw.setActive(mode==='saw');bomb.setActive(mode==='bomb');if(mode!=='drill')audio.stopLoop('drill-motor');if(mode!=='saw')audio.stopLoop('saw-motor');
   bugs.hammer.setAttribute('aria-pressed',String(mode==='hammer'));
   game.dataset.mode=mode;menu(mode==='bugs');render();
  }
@@ -104,6 +107,7 @@ try{
  gun.button.addEventListener('click',()=>select('smg'));
  drill.button.addEventListener('click',()=>select('drill'));
  saw.button.addEventListener('click',()=>select('saw'));
+ bomb.button.addEventListener('click',()=>select('bomb'));
  tools.addEventListener('click',stopFire);
  function coords(e:PointerEvent){if(saw.active){return [Math.max(0,Math.min(1,(e.clientX-game.offsetLeft-canvas.offsetLeft)/Math.max(1,canvas.clientWidth))),Math.max(0,Math.min(1,(e.clientY-game.offsetTop-canvas.offsetTop)/Math.max(1,canvas.clientHeight)))] as const;}const r=canvas.getBoundingClientRect();return [Math.max(0,Math.min(1,(e.clientX-r.left)/r.width)),Math.max(0,Math.min(1,(e.clientY-r.top)/r.height))] as const;}
  function shoot(t:number){
@@ -117,6 +121,7 @@ try{
  let baseRevision=-1,baseWidth=0,baseHeight=0,baseDpr=0,baseAnimated=false,baseMode='';
  const tick=(ms:number)=>{
   const t=ms/1000;
+  bomb.step(t,(x,y)=>{d.strike(x,y,canvas.clientWidth,canvas.clientHeight,t,true);if(!document.hidden){audio.play('bomb-blast',.85);vibrate(80);}update();});
   if(held!==undefined&&gun.active&&t>=nextShot){shoot(t);nextShot=Math.max(nextShot+SHOT_INTERVAL,t+.025);}
   if(drill.active||drill.animating){
    drill.step(t,(x,y)=>{if(t>=nextDrillBug){nextDrillBug=t+.13;drillOnBug=bugs.strike(x,y,'drill');}return drillOnBug;});
@@ -138,19 +143,21 @@ try{
   if(hammerAnimated||baseAnimated||baseRevision!==d.revision||baseWidth!==w||baseHeight!==h||baseDpr!==ratio||baseMode!==game.dataset.mode){draw(d,t);baseRevision=d.revision;baseWidth=w;baseHeight=h;baseDpr=ratio;baseMode=game.dataset.mode??'';}
   baseAnimated=hammerAnimated;
   game.dataset.sawShake='false';
-  if(saw.active&&saw.held&&saw.spin>.01){const j=sawShake(t,saw.spin,saw.material);game.style.transform='translate('+j.x.toFixed(2)+'px,'+j.y.toFixed(2)+'px) scale('+j.scale.toFixed(4)+')';game.dataset.sawShake='true';game.dataset.drillShake='false';if(t>=nextSawVibration){nextSawVibration=t+.12;vibrate(39);}}
+  const blastShake=bomb.shake(t);
+  if(blastShake>0){game.style.transform='translate('+Math.sin(t*TAU*19)*blastShake*10+'px,'+Math.cos(t*TAU*23)*blastShake*13+'px) scale('+(1+blastShake*.07)+')';game.dataset.drillShake='false';}
+  else if(saw.active&&saw.held&&saw.spin>.01){const j=sawShake(t,saw.spin,saw.material);game.style.transform='translate('+j.x.toFixed(2)+'px,'+j.y.toFixed(2)+'px) scale('+j.scale.toFixed(4)+')';game.dataset.sawShake='true';game.dataset.drillShake='false';if(t>=nextSawVibration){nextSawVibration=t+.12;vibrate(39);}}
   else if(drill.active&&drill.held&&drill.spin>.01){
    const j=drillShake(t,drill.spin,drill.material);
    game.style.transform='translate('+j.x.toFixed(2)+'px,'+j.y.toFixed(2)+'px) scale('+j.scale.toFixed(4)+')';
    game.dataset.drillShake='true';
    if(t>=nextDrillVibration){nextDrillVibration=t+.12;vibrate(32);}
   }else{game.dataset.drillShake='false';shake(t);}
-  gun.draw(t);drill.draw(t);saw.draw(t);
+  gun.draw(t);drill.draw(t);saw.draw(t);bomb.draw(t);
   if(drill.fireVolume>0&&!document.hidden)audio.loop('drill-fire','drill-fire',drill.fireVolume);else audio.stopLoop('drill-fire');
   if(saw.fireVolume>0&&!document.hidden)audio.loop('saw-fire','drill-fire',saw.fireVolume);else audio.stopLoop('saw-fire');
   game.dataset.sawFireAudio=String(audio.isLooping('saw-fire'));
   game.dataset.drillFireAudio=String(audio.isLooping('drill-fire'));
-  if(t-Math.max(d.time,d.swingTime,shotTime)<2.12||pending.size||held!==undefined||gun.animating||drill.animating||saw.animating)frame=requestAnimationFrame(tick);else frame=0;
+  if(t-Math.max(d.time,d.swingTime,shotTime)<2.12||pending.size||held!==undefined||gun.animating||drill.animating||saw.animating||bomb.animating)frame=requestAnimationFrame(tick);else frame=0;
  };
  const render=()=>{if(!frame)frame=requestAnimationFrame(tick);};
  render();game.dataset.ready='true';
@@ -159,6 +166,7 @@ try{
   const [x,y]=coords(e);
   if(bugs.active){bugs.place(x*canvas.clientWidth,y*canvas.clientHeight);playMenuCue('bugs');return;}
   if(!nav.hidden){menu(false);return;}
+  if(bomb.active){resumeAudio();if(bomb.place(x,y,performance.now()/1000)){playMenuCue('bomb');render();}return;}
   if(saw.active){if(held!==undefined)return;resumeAudio();held=e.pointerId;canvas.setPointerCapture(e.pointerId);nextSawBug=0;nextSawVibration=0;sawOnBug=false;saw.start(x,y,performance.now()/1000);render();return;}
   if(drill.active){if(held!==undefined)return;resumeAudio();held=e.pointerId;canvas.setPointerCapture(e.pointerId);nextDrillBug=0;nextDrillVibration=0;drillOnBug=false;drill.start(x,y,performance.now()/1000);render();return;}
   if(gun.active){
@@ -184,7 +192,7 @@ try{
  canvas.addEventListener('pointermove',e=>{if(held!==e.pointerId)return;[aimX,aimY]=coords(e);if(saw.active)saw.aim(aimX,aimY);else if(drill.active)drill.aim(aimX,aimY);else gun.aim(aimX,aimY);});
  for(const name of ['pointerup','pointercancel','lostpointercapture'] as const)canvas.addEventListener(name,e=>{if(e.pointerId===held)stopFire();});
  window.addEventListener('blur',stopFire);document.addEventListener('visibilitychange',()=>{if(document.hidden){stopFire();audio.stopLoop('drill-motor');audio.stopLoop('drill-fire');audio.stopLoop('saw-motor');audio.stopLoop('saw-fire');game.dataset.drillFireAudio='false';game.dataset.sawFireAudio='false';game.dataset.sawMotorAudio='false';}else{resumeAudio();render();}});
- function resetRound(){stopFire();for(const timer of pending)clearTimeout(timer);pending.clear();d.reset();bugs.reset();gun.reset();drill.reset();saw.reset();audio.stopLoop('drill-motor');audio.stopLoop('drill-fire');audio.stopLoop('saw-motor');audio.stopLoop('saw-fire');game.dataset.drillFireAudio='false';game.dataset.sawFireAudio='false';game.dataset.sawMotorAudio='false';drillStage=drillHits=shotStage=shotHits=sawStage=sawHits=0;shotTime=-10;game.style.transform='';update();render();menu(false);}
+ function resetRound(){stopFire();for(const timer of pending)clearTimeout(timer);pending.clear();d.reset();bugs.reset();gun.reset();drill.reset();saw.reset();bomb.reset();audio.stopLoop('drill-motor');audio.stopLoop('drill-fire');audio.stopLoop('saw-motor');audio.stopLoop('saw-fire');game.dataset.drillFireAudio='false';game.dataset.sawFireAudio='false';game.dataset.sawMotorAudio='false';drillStage=drillHits=shotStage=shotHits=sawStage=sawHits=0;shotTime=-10;game.style.transform='';update();render();menu(false);}
  document.querySelector('#repair')!.addEventListener('click',resetRound);
  settings.addEventListener('click',()=>{stopFire();showSettings(settingsPanel.hidden);});
  document.querySelector('#settings-close')!.addEventListener('click',()=>showSettings(false));
