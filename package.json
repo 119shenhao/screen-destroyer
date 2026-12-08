@@ -9,7 +9,7 @@
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "check:dist": "node scripts/check-dist.mjs",
-    "test:release": "node --experimental-strip-types --test scripts/check-dist.test.mjs scripts/fault-state.test.mjs scripts/bugs.test.mjs"
+    "test:release": "node --experimental-strip-types --test scripts/check-dist.test.mjs scripts/fault-state.test.mjs scripts/bugs.test.mjs scripts/smg.test.mjs"
   },
   "engines": {
     "node": ">=22.12.0"

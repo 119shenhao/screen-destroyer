@@ -2,12 +2,14 @@ import {Damage} from './damage';
 import {renderer} from './render';
 import {createBugMode} from './bugs';
 import {playSquash} from './squash-audio';
+import {createSMG,playShot} from './smg';
 const game=document.querySelector<HTMLElement>('#game')!,canvas=document.querySelector<HTMLCanvasElement>('#screen')!,status=document.querySelector<HTMLElement>('#status')!,sound=document.querySelector<HTMLButtonElement>('#sound')!;
 const tools=document.querySelector<HTMLButtonElement>('#tools')!,nav=document.querySelector<HTMLElement>('nav')!;
 function menu(open:boolean){nav.hidden=!open;tools.setAttribute('aria-expanded',String(open));}
 tools.addEventListener('click',()=>menu(nav.hidden));
 const d=new Damage();let audio:AudioContext|undefined,enabled=true,frame=0;
 const pending=new Set<number>();
+let shotStage=0,shotHits=0,shotTime=-10;
 function play(n:number){
  if(!enabled)return;
  try{
@@ -25,10 +27,10 @@ function play(n:number){
  }catch{}
 }
 const TAU=Math.PI*2;
-function update(){game.dataset.stage=String(d.stage);game.dataset.hits=String(d.hits);document.querySelector('#layer')!.textContent=['INTACT','GLASS CRACKED','GLASS SHATTERED','DISPLAY DAMAGED','INTERNAL EXPOSED'][d.stage];document.querySelector('#hits')!.textContent=d.hits+' HITS';}
+function update(){game.dataset.stage=String(Math.max(d.stage,shotStage));game.dataset.hits=String(d.hits+shotHits);document.querySelector('#layer')!.textContent=['INTACT','GLASS CRACKED','GLASS SHATTERED','DISPLAY DAMAGED','INTERNAL EXPOSED'][Math.max(d.stage,shotStage)];document.querySelector('#hits')!.textContent=(d.hits+shotHits)+' HITS';}
 function shake(t:number){
  const age=t-d.time;
- if(age<0||age>=.31||!d.hits){game.style.transform='';return;}
+ if(age<0||age>=.31||!d.hits){const a=t-shotTime;if(a>=0&&a<.075){const k=1-a/.075;game.style.transform='translate('+Math.sin(a*TAU*39)*k*1.1+'px,'+Math.cos(a*TAU*43)*k*1.3+'px) scale(1.006)';}else game.style.transform='';return;}
  const strength=1+Math.min(4,d.strength)*.12;
  const decay=Math.pow(1-age/.31,2.1);
  const dir=d.last[0]<.5?1:-1;
@@ -40,16 +42,47 @@ function shake(t:number){
 }
 try{
  const draw=renderer(canvas);
- const bugs=createBugMode(game,nav);
- bugs.button.addEventListener('click',()=>{bugs.setActive(true);menu(false);});
- bugs.hammer.addEventListener('click',()=>{bugs.setActive(false);menu(false);});
- const tick=(ms:number)=>{const t=ms/1000;draw(d,t);shake(t);if(t-Math.max(d.time,d.swingTime)<2.12||pending.size)frame=requestAnimationFrame(tick);else frame=0;};
+ const bugs=createBugMode(game,nav),gun=createSMG(game,nav);
+ let held:number|undefined,aimX=.5,aimY=.35,nextShot=0;
+ function stopFire(){if(held!==undefined){const id=held;held=undefined;if(canvas.hasPointerCapture(id))canvas.releasePointerCapture(id);}}
+ function select(mode:'hammer'|'bugs'|'smg'){
+  stopFire();for(const timer of pending)clearTimeout(timer);pending.clear();
+  bugs.setActive(mode==='bugs');gun.setActive(mode==='smg');
+  bugs.hammer.setAttribute('aria-pressed',String(mode==='hammer'));
+  if(mode==='smg')bugs.hammer.style.cssText='border-color:#ffffff22;background:#ffffff0a';
+  game.dataset.mode=mode;menu(false);render();
+ }
+ bugs.button.addEventListener('click',()=>select('bugs'));
+ bugs.hammer.addEventListener('click',()=>select('hammer'));
+ gun.button.addEventListener('click',()=>select('smg'));
+ tools.addEventListener('click',stopFire);
+ function coords(e:PointerEvent){const r=canvas.getBoundingClientRect();return [Math.max(0,Math.min(1,(e.clientX-r.left)/r.width)),Math.max(0,Math.min(1,(e.clientY-r.top)/r.height))] as const;}
+ function resumeAudio(){if(enabled)try{audio??=new AudioContext();void audio.resume().catch(()=>{});}catch{}}
+ function shoot(t:number){
+  const w=canvas.clientWidth,h=canvas.clientHeight;
+  const hit=bugs.strike(aimX*w,aimY*h,'smg');shotTime=t;
+  if(!hit){const hole=gun.state.impact(aimX,aimY,w,h);d.faults.onImpact(hole.id,hole.hits,aimX,aimY,w,h);shotStage=gun.state.stage;shotHits=gun.state.shots;update();}
+  gun.fire(aimX,aimY,w,h,t,!hit);
+  if(enabled&&audio)try{playShot(audio,!hit);if(hit)playSquash(audio,bugs.impactStrength*.65);}catch{}
+  navigator.vibrate?.(7);
+ }
+ const tick=(ms:number)=>{
+  const t=ms/1000;
+  if(held!==undefined&&gun.active&&t>=nextShot){shoot(t);nextShot=t+.115;}
+  draw(d,t);shake(t);gun.draw(t);
+  if(t-Math.max(d.time,d.swingTime,shotTime)<2.12||pending.size||held!==undefined||gun.animating)frame=requestAnimationFrame(tick);else frame=0;
+ };
  const render=()=>{if(!frame)frame=requestAnimationFrame(tick);};
  render();game.dataset.ready='true';
  canvas.addEventListener('pointerdown',e=>{
   e.preventDefault();if(!nav.hidden){menu(false);return;}
-  const r=canvas.getBoundingClientRect(),x=Math.max(0,Math.min(1,(e.clientX-r.left)/r.width)),y=Math.max(0,Math.min(1,(e.clientY-r.top)/r.height));
+  const [x,y]=coords(e);
   if(bugs.active){bugs.place(x*canvas.clientWidth,y*canvas.clientHeight);return;}
+  if(gun.active){
+   if(held!==undefined)return;
+   resumeAudio();held=e.pointerId;canvas.setPointerCapture(e.pointerId);aimX=x;aimY=y;gun.aim(x,y);
+   const t=performance.now()/1000;shoot(t);nextShot=t+.115;render();return;
+  }
   d.swingAt=[x,y];d.swingTime=performance.now()/1000;
   // Resume audio during the trusted touch event; sound starts when the hammer makes contact.
   if(enabled){try{audio??=new AudioContext();void audio.resume().catch(()=>{});}catch{}}
@@ -65,8 +98,11 @@ try{
   },70);
   pending.add(timer);render();
  });
- document.querySelector('#repair')!.addEventListener('click',()=>{for(const timer of pending)clearTimeout(timer);pending.clear();d.reset();bugs.reset();game.style.transform='';update();render();menu(false);});
+ canvas.addEventListener('pointermove',e=>{if(held!==e.pointerId)return;[aimX,aimY]=coords(e);gun.aim(aimX,aimY);});
+ for(const name of ['pointerup','pointercancel','lostpointercapture'] as const)canvas.addEventListener(name,e=>{if(e.pointerId===held)stopFire();});
+ window.addEventListener('blur',stopFire);document.addEventListener('visibilitychange',()=>{if(document.hidden)stopFire();});
+ document.querySelector('#repair')!.addEventListener('click',()=>{stopFire();for(const timer of pending)clearTimeout(timer);pending.clear();d.reset();bugs.reset();gun.reset();shotStage=shotHits=0;shotTime=-10;game.style.transform='';update();render();menu(false);});
  sound.addEventListener('click',()=>{enabled=!enabled;sound.setAttribute('aria-pressed',String(enabled));});
  window.addEventListener('resize',render);
- canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();game.dataset.ready='false';status.classList.remove('sr-only');status.textContent='Graphics interrupted. Reload to continue.';});
+ canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();stopFire();game.dataset.ready='false';status.classList.remove('sr-only');status.textContent='Graphics interrupted. Reload to continue.';});
 }catch(e){status.classList.remove('sr-only');status.textContent='WebGL 2 unavailable. Try another browser.';console.error(e);}

@@ -267,7 +267,7 @@ export class BugScene{
   if(!this.colors.length)this.colors=shuffleFive();
   const b=spawnBug(w,h,this.sizes.pop()!,this.colors.pop()!,{x,y});this.bugs.push(b);return b;
  }
- strike(x:number,y:number,random:()=>number=Math.random,radius=13){
+ strike(x:number,y:number,random:()=>number=Math.random,radius=13,weapon:'hammer'|'smg'='hammer'){
   let hit=-1,best=Infinity;
   for(let i=0;i<this.bugs.length;i++){
    const b=this.bugs[i],distance=Math.hypot(b.x-x,visualY(b)-y);
@@ -275,7 +275,7 @@ export class BugScene{
   }
   const direct=hit>=0?this.bugs[hit]:undefined;
   // Every hammer contact, including a hit on another insect, transfers a radial impulse.
-  for(const b of this.bugs)if(b!==direct){if(shockBug(b,x,y,radius,random))this.shocks++;else frightenBug(b,x,y,radius,false,random);}
+  for(const b of this.bugs)if(b!==direct){if(shockBug(b,x,y,radius,random))this.shocks++;else frightenBug(b,x,y,weapon==='smg'?13:radius,false,random);}
   if(hit>=0){
    const b=this.bugs[hit],result=applyLocalImpact(b,x,y,radius,random);
    this.lastImpact=result.intensity;this.strikes++;
@@ -322,7 +322,7 @@ export function createBugMode(game:HTMLElement,nav:HTMLElement){
   if(overlay.width!==pw||overlay.height!==ph){overlay.width=pw;overlay.height=ph;}
   c?.setTransform(ratio,0,0,ratio,0,0);
  }
- function report(){overlay.dataset.active=String(scene.bugs.length);overlay.dataset.squashed=String(scene.squashed);overlay.dataset.strikes=String(scene.strikes);overlay.dataset.shocks=String(scene.shocks);overlay.dataset.airborne=String(scene.bugs.filter(b=>b.air&&b.air.z>.5).length);overlay.dataset.injured=String(scene.bugs.filter(b=>b.injury).length);overlay.dataset.headless=String(scene.bugs.filter(b=>b.injury?.headless).length);overlay.dataset.spray=String(scene.marks.reduce((n,m)=>n+m.spray.filter(f=>f.kind==='drop').length,0));overlay.dataset.fragments=String(scene.marks.reduce((n,m)=>n+m.spray.filter(f=>f.kind!=='drop').length,0));overlay.dataset.bursts=JSON.stringify(scene.marks.map(m=>({pattern:m.pattern,age:m.age,drops:m.spray.filter(f=>f.kind==='drop').length,fragments:m.spray.filter(f=>f.kind!=='drop').length})));overlay.dataset.targets=JSON.stringify(scene.bugs.map(b=>[Math.round(b.x),Math.round(visualY(b))]));overlay.dataset.variants=JSON.stringify(scene.bugs.map(b=>({size:b.size,color:palettes[b.palette].name,injured:!!b.injury,headless:!!b.injury?.headless,angle:b.angle,shape:b.shape,height:b.air?.z??0,panic:panicLevel(b),capacity:crawlCapacity(b),drive:crawlDrive(b),baseSpeed:b.speed,ground:[b.x,b.y],damage:b.damage??Array(9).fill(0)})));game.dataset.mode=selected?'bugs':'hammer';}
+ function report(){overlay.dataset.active=String(scene.bugs.length);overlay.dataset.squashed=String(scene.squashed);overlay.dataset.strikes=String(scene.strikes);overlay.dataset.shocks=String(scene.shocks);overlay.dataset.airborne=String(scene.bugs.filter(b=>b.air&&b.air.z>.5).length);overlay.dataset.injured=String(scene.bugs.filter(b=>b.injury).length);overlay.dataset.headless=String(scene.bugs.filter(b=>b.injury?.headless).length);overlay.dataset.spray=String(scene.marks.reduce((n,m)=>n+m.spray.filter(f=>f.kind==='drop').length,0));overlay.dataset.fragments=String(scene.marks.reduce((n,m)=>n+m.spray.filter(f=>f.kind!=='drop').length,0));overlay.dataset.bursts=JSON.stringify(scene.marks.map(m=>({pattern:m.pattern,age:m.age,drops:m.spray.filter(f=>f.kind==='drop').length,fragments:m.spray.filter(f=>f.kind!=='drop').length})));overlay.dataset.targets=JSON.stringify(scene.bugs.map(b=>[Math.round(b.x),Math.round(visualY(b))]));overlay.dataset.variants=JSON.stringify(scene.bugs.map(b=>({size:b.size,color:palettes[b.palette].name,injured:!!b.injury,headless:!!b.injury?.headless,angle:b.angle,shape:b.shape,height:b.air?.z??0,panic:panicLevel(b),capacity:crawlCapacity(b),drive:crawlDrive(b),baseSpeed:b.speed,ground:[b.x,b.y],damage:b.damage??Array(9).fill(0)})));if(selected)game.dataset.mode='bugs';else if(game.dataset.mode!=='smg')game.dataset.mode='hammer';}
  function visibility(on:boolean){overlay.hidden=!on;overlay.style.display=on?'block':'none';}
  function wake(){if(!frame&&c){visibility(true);last=0;frame=requestAnimationFrame(tick);}}
  function reset(){cancelAnimationFrame(frame);frame=0;last=0;scene.reset();c?.clearRect(0,0,w,h);visibility(false);report();}
@@ -341,7 +341,7 @@ export function createBugMode(game:HTMLElement,nav:HTMLElement){
   report();
  }
  function place(x:number,y:number){if(!c)return;resize();scene.place(x,y,w,h);report();wake();}
- function strike(x:number,y:number){resize();const hit=scene.strike(x,y,Math.random,13*w/390);report();if(hit||scene.bugs.some(b=>b.air))wake();return hit;}
+ function strike(x:number,y:number,weapon:'hammer'|'smg'='hammer'){resize();const hit=scene.strike(x,y,Math.random,(weapon==='smg'?4.5:13)*w/390,weapon);report();if(hit||scene.bugs.some(b=>b.air))wake();return hit;}
  resize();if(c){scene.start(w,h);if(scene.bugs.length)wake();}
  report();return {button,hammer,setActive,place,strike,reset,get active(){return selected;},get impactStrength(){return scene.lastImpact;}};
 }
