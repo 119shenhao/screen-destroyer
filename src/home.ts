@@ -1,49 +1,59 @@
-// Fictional, self-contained iPhone-inspired home screen; no Apple assets or real personal data.
-type App=[string,string,string];
-const apps:App[]=[['FaceTime','#31c64d','video'],['Calendar','#fff','calendar'],['Photos','#fff','flower'],['Camera','#b3b5bd','camera'],['Mail','#087bf4','mail'],['Clock','#111','clock'],['Maps','#e9efe2','map'],['Weather','#398ef5','weather'],['Reminders','#fff','list'],['Notes','#fff','note'],['Stocks','#111','stock'],['News','#fff','news'],['Books','#ff8b16','book'],['App Store','#0087f8','store'],['Podcasts','#9c45dd','podcast'],['Settings','#9499a0','gear'],['Wallet','#202128','wallet'],['Health','#fff','heart'],['Files','#fff','folder'],['Music','#f63357','music']];
-const dock:App[]=[['Phone','#30c653','phone'],['Safari','#fff','compass'],['Messages','#31ce52','chat'],['Music','#f63357','music']];
+// Original fictional device desktop. All artwork is drawn locally; no platform assets.
+type Tile = [name:string, color:string, symbol:string];
+const apps:Tile[]=[
+ ['Gallery','#8559bd','gallery'],['Agenda','#f18c63','agenda'],['Lens','#487e9f','lens'],['Forecast','#269d9e','sun'],
+ ['Inbox','#4665ad','inbox'],['Journal','#d89935','journal'],['Routes','#39886e','route'],['Timer','#53617e','timer'],
+ ['Tasks','#9376c6','tasks'],['Sketch','#e27692','sketch'],['Library','#b86b47','library'],['Radio','#6e57a4','radio'],
+ ['Explore','#3589b1','explore'],['Recorder','#cd6d70','record'],['Storage','#657dba','storage'],['Controls','#667984','controls'],
+ ['Fitness','#dc8352','fitness'],['Market','#388b8e','market'],['Calculator','#62718c','calc'],['Arcade','#a65ec3','arcade']
+];
+const dock:Tile[]=[['Connect','#268c82','connect'],['Browse','#427cc5','browse'],['Chat','#b268a8','chat'],['Beats','#d76c55','beats']];
 export function homeTexture(w:number,h:number){
- const cv=document.createElement('canvas');cv.width=w;cv.height=h;const c=cv.getContext('2d')!;const s=w/390,H=h/s;c.scale(s,s);const W=390;
- const bg=c.createLinearGradient(0,0,W,H);bg.addColorStop(0,'#557bb7');bg.addColorStop(.42,'#9dcdeb');bg.addColorStop(.72,'#55a9ce');bg.addColorStop(1,'#4972ae');c.fillStyle=bg;c.fillRect(0,0,W,H);
+ const cv=document.createElement('canvas');cv.width=w;cv.height=h;const c=cv.getContext('2d')!;const s=w/390,H=h/s,W=390;c.scale(s,s);
+ const bg=c.createLinearGradient(0,0,W,H);bg.addColorStop(0,'#5487ba');bg.addColorStop(.42,'#b4d9e9');bg.addColorStop(.72,'#64b9bd');bg.addColorStop(1,'#527bb2');c.fillStyle=bg;c.fillRect(0,0,W,H);
  function glow(x:number,y:number,r:number,col:string){const g=c.createRadialGradient(x,y,0,x,y,r);g.addColorStop(0,col);g.addColorStop(1,'transparent');c.fillStyle=g;c.fillRect(0,0,W,H);}
- glow(350,H*.22,310,'#f9e0cc');glow(30,H*.55,270,'#a6eee3');glow(365,H*.8,260,'#b4b7f0');
- c.strokeStyle='#ffffff32';c.lineWidth=58;c.beginPath();c.moveTo(-90,H*.72);c.bezierCurveTo(85,H*.04,250,H*.86,480,H*.17);c.stroke();
+ glow(345,H*.15,300,'#ffe9c7');glow(0,H*.55,300,'#b4f4e0');glow(385,H*.85,260,'#b6c6f0');
+ c.fillStyle='#fff2';c.beginPath();c.moveTo(-100,H*.74);c.bezierCurveTo(140,H*.03,210,H*.75,490,H*.12);c.lineTo(490,H*.24);c.bezierCurveTo(190,H*.94,90,H*.16,-100,H*.88);c.closePath();c.fill();
  function rounded(x:number,y:number,a:number,b:number,r:number,fill:string){c.fillStyle=fill;c.beginPath();c.roundRect(x,y,a,b,r);c.fill();}
- function text(t:string,x:number,y:number,size:number,color='#fff',weight=500){c.fillStyle=color;c.font=weight+' '+size+'px -apple-system,BlinkMacSystemFont,Arial,sans-serif';c.textAlign='center';c.textBaseline='middle';if(color==='#fff'){c.shadowColor='#193350aa';c.shadowBlur=2;c.shadowOffsetY=1;}c.fillText(t,x,y);c.shadowBlur=0;c.shadowOffsetY=0;}
- function path(d:string,col:string,stroke=false,width=3){const p=new Path2D(d);if(stroke){c.strokeStyle=col;c.lineWidth=width;c.lineJoin='round';c.lineCap='round';c.stroke(p);}else{c.fillStyle=col;c.fill(p);}}
- function circle(x:number,y:number,r:number,col:string){c.fillStyle=col;c.beginPath();c.arc(x,y,r,0,Math.PI*2);c.fill();}
- function icon(app:App,x:number,y:number,z:number,label=true){const [name,bg,k]=app;c.save();c.translate(x,y);c.scale(z/60,z/60);c.shadowColor='#10193244';c.shadowBlur=3;rounded(0,0,60,60,13.5,bg);c.shadowBlur=0;
- const white='#fff',blue='#087cf5';
+ function text(t:string,x:number,y:number,size:number,color='#fff',weight=500){c.fillStyle=color;c.font=weight+' '+size+'px system-ui,sans-serif';c.textAlign='center';c.textBaseline='middle';if(color==='#fff'){c.shadowColor='#153452b0';c.shadowBlur=3;c.shadowOffsetY=1;}c.fillText(t,x,y);c.shadowBlur=0;c.shadowOffsetY=0;}
+ function path(d:string,col='#fff',stroke=true,width=2.8){const p=new Path2D(d);if(stroke){c.strokeStyle=col;c.lineWidth=width;c.lineJoin='round';c.lineCap='round';c.stroke(p);}else{c.fillStyle=col;c.fill(p);}}
+ function circle(x:number,y:number,r:number,col='#fff',stroke=false){c.beginPath();c.arc(x,y,r,0,Math.PI*2);if(stroke){c.lineWidth=2.6;c.strokeStyle=col;c.stroke();}else{c.fillStyle=col;c.fill();}}
+ function icon(app:Tile,x:number,y:number,z:number,label=true){const [name,bg,k]=app;c.save();c.translate(x,y);c.scale(z/60,z/60);
+ c.shadowColor='#17354c55';c.shadowBlur=5;c.shadowOffsetY=2;rounded(0,0,60,60,16,bg);c.shadowBlur=0;c.shadowOffsetY=0;
+ const sheen=c.createLinearGradient(0,0,60,60);sheen.addColorStop(0,'#fff3');sheen.addColorStop(1,'#0001');c.fillStyle=sheen;c.beginPath();c.roundRect(0,0,60,60,16);c.fill();
+ const pale='#f8e9bd';
  switch(k){
- case 'video':rounded(12,20,25,20,5,white);path('M37 25L49 18V42L37 35Z',white);break;
- case 'calendar':text('MON',30,12,10,'#f04447',700);text('8',30,36,34,'#151515',400);break;
- case 'flower':for(let i=0;i<8;i++){c.save();c.translate(30,30);c.rotate(i*Math.PI/4);c.globalAlpha=.8;rounded(-7,-23,14,24,7,['#ff4147','#ff8b25','#fbd42d','#7ed749','#20bb8c','#4298e9','#7767dc','#e764aa'][i]);c.restore();}break;
- case 'camera':rounded(10,17,40,29,5,'#292b31');rounded(21,12,17,7,2,'#292b31');circle(30,31,11,'#a4a7b1');circle(30,31,7,'#252d46');circle(32,28,3,'#8196cc');break;
- case 'mail':rounded(9,17,42,27,3,white);path('M10 19L30 35L50 19',blue,true,2);break;
- case 'clock':circle(30,30,24,white);for(let i=0;i<12;i++){let a=i*Math.PI/6;circle(30+19*Math.sin(a),30-19*Math.cos(a),1,'#333');}path('M30 30L30 16M30 30L41 35','#111',true,2.4);path('M30 30L19 39','#fa8b19',true,1);break;
- case 'map':path('M0 46L60 13M5 0L55 60','#fff',true,8);path('M0 46L60 13','#f3cf52',true,3);path('M8 0L48 60','#a9c9a0',true,5);circle(31,30,12,blue);path('M31 19L39 37L31 33L23 37Z',white);break;
- case 'weather':circle(36,22,13,'#ffd746');circle(22,34,11,white);circle(32,30,13,white);circle(42,37,9,white);rounded(14,32,36,13,6,white);break;
- case 'list':for(let i=0;i<3;i++){circle(13,17+i*13,3,['#fa4b42','#1789ef','#ffb700'][i]);path('M22 '+(17+i*13)+'H48','#b8b9bd',true,1.5);}break;
- case 'note':rounded(0,0,60,14,7,'#ffcf35');for(let i=0;i<4;i++)path('M8 '+(25+i*8)+'H52','#ccc',true,1);break;
- case 'stock':path('M7 45H53M7 30H53M7 15H53','#45454a',true,1);path('M5 39L15 32L23 36L32 19L40 27L55 12','#4c9ffe',true,2);break;
- case 'news':path('M15 44V15H23L45 36V15H52V45H44L23 24V44Z','#f12e4b');break;
- case 'book':path('M8 17Q20 12 29 22V46Q19 37 8 40ZM52 17Q40 12 31 22V46Q41 37 52 40Z',white);break;
- case 'store':path('M14 40L34 10M22 10L45 45M10 35H50',white,true,4);break;
- case 'podcast':for(const r of [20,14]){c.strokeStyle=white;c.lineWidth=2;c.beginPath();c.arc(30,26,r,0,Math.PI*2);c.stroke();}circle(30,23,5,white);rounded(25,31,10,17,5,white);break;
- case 'gear':for(let i=0;i<12;i++){c.save();c.translate(30,30);c.rotate(i*Math.PI/6);rounded(-3,-24,6,11,2,'#41454e');c.restore();}circle(30,30,20,'#41454e');circle(30,30,12,'#bbc0c6');circle(30,30,6,'#666a73');break;
- case 'wallet':rounded(10,14,40,28,5,'#ef9a26');rounded(10,20,40,28,5,'#53bc78');rounded(10,26,40,26,5,'#373c49');break;
- case 'heart':path('M30 47C25 43 11 33 11 22C11 10 25 10 30 20C35 10 49 10 49 22C49 33 35 43 30 47Z','#f33e62');break;
- case 'folder':rounded(10,17,19,11,4,'#6fc6ff');rounded(9,23,42,24,4,'#269eef');break;
- case 'music':path('M25 43V18L46 13V37M25 23L46 18',white,true,4);circle(19,43,7,white);circle(40,37,7,white);break;
- case 'phone':path('M17 12Q12 12 13 22Q18 41 39 47Q48 48 48 40L39 33L33 39Q23 34 21 26L26 20Z',white);break;
- case 'compass':circle(30,30,24,'#189aee');for(let i=0;i<24;i++){let a=i*Math.PI/12;path('M'+(30+20*Math.cos(a))+' '+(30+20*Math.sin(a))+'L'+(30+23*Math.cos(a))+' '+(30+23*Math.sin(a)),white,true,.8);}path('M15 45L27 26L45 15L33 34Z',white);path('M45 15L33 34L27 26Z','#ff3b37');break;
- case 'chat':circle(30,28,19,white);path('M16 35L12 48L29 40Z',white);break;
+ case 'gallery':path('M14 18H46V43H14ZM16 39L26 28L33 35L40 29L46 38');circle(38,24,3,pale);break;
+ case 'agenda':path('M15 17H45V45H15ZM15 25H45M22 13V20M38 13V20');path('M22 34H37M22 39H31',pale);break;
+ case 'lens':path('M15 15H24M15 15V24M45 15H36M45 15V24M15 45H24M15 45V36M45 45H36M45 45V36');circle(30,30,11,'#fff',true);circle(30,30,5,pale);break;
+ case 'sun':circle(30,30,10,pale);for(let i=0;i<8;i++){const a=i*Math.PI/4;path('M'+(30+15*Math.cos(a))+' '+(30+15*Math.sin(a))+'L'+(30+21*Math.cos(a))+' '+(30+21*Math.sin(a)));}break;
+ case 'inbox':path('M14 20L19 15H41L46 20V44H14ZM14 32H24L27 36H33L36 32H46');break;
+ case 'journal':path('M20 14H43V46H20Q15 46 15 41V19Q15 14 20 14ZM23 24H37M23 31H37M23 38H32');break;
+ case 'route':path('M17 41C17 20 42 40 42 18',pale,true,3.6);circle(17,43,5,'#fff',true);circle(42,17,5,'#fff',true);break;
+ case 'timer':circle(30,33,15,'#fff',true);path('M25 12H35M30 12V18M30 33L37 26');break;
+ case 'tasks':path('M15 18H45V44H15ZM21 29L24 32L30 25M33 29H39M21 37L24 40L30 33M33 37H39');break;
+ case 'sketch':path('M17 42L23 29L39 13L47 21L31 37ZM23 29L31 37M35 17L43 25');path('M14 47H43',pale);break;
+ case 'library':path('M14 16H23V44H14ZM26 13H35V44H26ZM38 18L45 16L51 42L44 44Z');break;
+ case 'radio':path('M15 24H45V43H15ZM20 24L43 14M32 30H40M32 35H40');circle(23,34,6,'#fff',true);break;
+ case 'explore':path('M30 12L45 29L30 48L15 29Z');path('M30 20L36 29L30 39L24 29Z',pale,false);break;
+ case 'record':circle(30,30,17,'#fff',true);rounded(23,23,14,14,4,pale);break;
+ case 'storage':path('M14 16H46V27H14ZM14 33H46V44H14ZM20 21H23M20 38H23M37 21H41M37 38H41');break;
+ case 'controls':for(let i=0;i<3;i++){const y=19+i*11;path('M15 '+y+'H45');circle(23+(i%2)*13,y,4,pale);}break;
+ case 'fitness':path('M11 32H20L25 19L32 41L37 29H49',pale,true,3.8);break;
+ case 'market':path('M16 25H44L42 46H18ZM23 25V20Q30 10 37 20V25');break;
+ case 'calc':path('M16 13H44V47H16ZM21 18H39V25H21');for(let i=0;i<6;i++)rounded(22+(i%3)*7,30+Math.floor(i/3)*8,4,4,1,'#fff');break;
+ case 'arcade':path('M21 22H39Q47 22 49 37Q49 44 42 41L35 35H25L18 41Q11 44 11 37Q13 22 21 22ZM18 30H26M22 26V34');circle(38,29,2,pale);circle(43,33,2);break;
+ case 'connect':circle(24,25,8,'#fff',true);circle(37,35,8,'#fff',true);path('M28 31L32 29',pale,true,3);break;
+ case 'browse':circle(30,30,17,'#fff',true);path('M13 30H47M30 13Q17 30 30 47M30 13Q43 30 30 47');break;
+ case 'chat':path('M14 16H46V38H30L21 45V38H14Z');for(let i=0;i<3;i++)circle(23+i*7,27,2,pale);break;
+ case 'beats':for(let i=0;i<5;i++){const a=[12,24,36,19,29][i];rounded(14+i*7,30-a/2,4,a,2,i===2?pale:'#fff');}break;
  }
- c.restore();if(label)text(name,x+z/2,y+z+11,10.5,'#fff',500);
+ c.restore();if(label)text(name,x+z/2,y+z+11,11,'#fff',600);
  }
- text('9:41',45,25,15,'#fff',700);rounded(150,11,90,25,14,'#101015');for(let i=0;i<4;i++)rounded(314+i*4.5,29-i*3,3,4+i*3,1,'#fff');path('M337 23Q344 17 351 23M340 26Q344 22 348 26','#fff',true,1.8);circle(344,29,1.3,'#fff');rounded(357,20,21,11,3,'#ffffff88');rounded(359,22,17,7,1,'#fff');rounded(379,23,2,5,1,'#fff');
- const z=Math.min(60,Math.max(42,(H-195)/6.5)),row=Math.min(86,(H-165)/5.8),top=Math.max(58,H*.082);apps.forEach((a,i)=>icon(a,27+(i%4)*92+(60-z)/2,top+Math.floor(i/4)*row,z));
- const dy=H-88;rounded(13,dy,364,76,26,'#e9e8ff45');dock.forEach((a,i)=>icon(a,27+i*92,dy+8,60,false));
- rounded(164,dy-31,62,19,10,'#14243d40');text('⌕ Search',195,dy-21,10,'#fff',500);rounded(133,H-5,124,3,2,'#fff');
+ // Distinct status strip: fictional network and segmented charge; no system notch or native home indicator.
+ text('10:08',46,25,14,'#fff',700);text('DEMO NET',190,25,10,'#fff',600);text('82%',329,25,11,'#fff',700);for(let i=0;i<4;i++)rounded(347+i*6,20,4,10,1,i<3?'#fff':'#ffffff60');
+ const dy=H-89;const top=Math.max(72,H*.092),row=Math.max(32,Math.min(88,(dy-top-34)/5)),z=Math.max(22,Math.min(60,row-17));
+ apps.forEach((a,i)=>icon(a,27+(i%4)*92+(60-z)/2,top+Math.floor(i/4)*row,z));
+ text('FAVORITES',195,dy-14,9,'#fff',700);rounded(15,dy,360,75,20,'#294e7866');dock.forEach((a,i)=>icon(a,27+i*92,dy+9,57,false));
  return cv;
 }
