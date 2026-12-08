@@ -84,7 +84,7 @@ export function airborneLimbPose(b:Bug,k:number){
  const t=a.limbTime??0;
  // A dead limb has only small inertial lag while its body is still moving.
  const passive=clamp((Math.abs(a.spin)*.025+Math.abs(a.vz)*.0006+Math.hypot(a.vx,a.vy)*.00035),0,.34);
- const lag=passive*Math.sin(a.roll+seed);
+ const lag=passive===0?0:passive*Math.sin(a.roll+seed);
  if(b.dead)return {swing:-.34+lag,flex:lag*.65};
  const energy=airborneEnergy(b),panic=panicLevel(b);
  const local=k<=8?1-damageOf(b,k)*.9:1-damageOf(b,0)*.85;
