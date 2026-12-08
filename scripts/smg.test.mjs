@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {ShotDamage,shotSamples,glassImpactSamples,smgPose,SHOT_INTERVAL} from '../src/smg.ts';
+import {ShotDamage,shotSamples,glassImpactSamples,smgPose,SHOT_INTERVAL,crosshairFlashAlpha} from '../src/smg.ts';
 test('every screen shot keeps an independent mark, including repeated and overlapping positions',()=>{
  const d=new ShotDamage(),first=d.impact(.3,.4,390,844);
  assert.equal(d.holes.length,1);
@@ -45,4 +45,10 @@ test('reference-inspired shot has a strong initial transient and decaying body',
  const rms=(start,end)=>Math.sqrt(s.slice(start*rate,end*rate).reduce((n,v)=>n+v*v,0)/((end-start)*rate));
  assert(rms(0,.04)>.12);assert(rms(.14,.2)<rms(0,.04)*.35);
  assert(s.length===Math.ceil(rate*.29));
+});
+
+test('reticle flash is bright at discharge, fades quickly, and clears before next shot',()=>{
+ assert.equal(crosshairFlashAlpha(-.01),0);assert.equal(crosshairFlashAlpha(0),1);
+ assert.equal(crosshairFlashAlpha(.016),1);assert(crosshairFlashAlpha(.04)>.4&&crosshairFlashAlpha(.04)<.7);
+ assert.equal(crosshairFlashAlpha(.058),0);assert.equal(crosshairFlashAlpha(SHOT_INTERVAL),0);
 });

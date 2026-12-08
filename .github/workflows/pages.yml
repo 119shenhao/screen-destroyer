@@ -86,7 +86,7 @@ jobs:
               page.on('response', r => {if(r.status() >= 400) errors.push(r.status()+' '+r.url());});
               const response = await page.goto('https://119shenhao.github.io/screen-destroyer/',{waitUntil:'networkidle',timeout:45000});
               assert.equal(response.status(),200);
-              await page.waitForSelector('#game[data-ready="true"][data-version="0.20.3"]',{timeout:20000});
+              await page.waitForSelector('#game[data-ready="true"][data-version="0.20.4"]',{timeout:20000});
               const game=page.locator('#game');
               assert(await page.locator('#simulation-mark').isVisible());
               assert.match(await page.locator('#simulation-mark').innerText(),/SIMULATION/);
@@ -279,7 +279,7 @@ jobs:
               assert.equal(await game.getAttribute('data-hits'),'0');
               // Reload to get a known large/small pair; test visible lift specifically on the large insect.
               await page.reload({waitUntil:'networkidle'});
-              await page.waitForSelector('#game[data-ready="true"][data-version="0.20.3"]');
+              await page.waitForSelector('#game[data-ready="true"][data-version="0.20.4"]');
               await page.waitForFunction(()=>document.querySelector('#bug-overlay').dataset.active==='2');
               const target=await page.waitForFunction(()=>{
                 const o=document.querySelector('#bug-overlay'),v=JSON.parse(o.dataset.variants),p=JSON.parse(o.dataset.targets);
@@ -319,6 +319,7 @@ jobs:
               assert(bright>20,'Shot fractures must have bright glass highlights');
               await page.mouse.move(140,335);await page.mouse.down();
               await page.waitForFunction(()=>document.querySelector('#smg-overlay').dataset.crosshair==='true');
+              await page.waitForFunction(()=>Number(document.querySelector('#smg-overlay').dataset.crosshairFlash)>.5);
               await page.waitForTimeout(300);await page.mouse.move(250,335,{steps:5});
               await page.waitForTimeout(330);
               await page.waitForFunction(()=>document.querySelector('#smg-overlay').dataset.side==='left');
@@ -333,6 +334,7 @@ jobs:
               assert(Number(await shots.getAttribute('data-holes'))>=6);
               assert.equal(await shots.getAttribute('data-holes'),await shots.getAttribute('data-shots'));
               assert.equal(await gun.getAttribute('data-crosshair'),'false');
+              assert.equal(await gun.getAttribute('data-crosshair-flash'),'0.000');
               assert.equal(await page.locator('#display-faults').getAttribute('data-lines'),'[]');
               await page.screenshot({path:'preview/smg-damage.png'});
               await page.locator('#tools').click();await page.locator('#hammer').click();

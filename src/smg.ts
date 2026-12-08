@@ -4,6 +4,8 @@ const clamp=(n:number,a:number,b:number)=>Math.max(a,Math.min(b,n));
 const rand=(a:number,b:number)=>a+Math.random()*(b-a);
 type Hole={id:number;x:number;y:number;seed:number};
 export const SHOT_INTERVAL=.075;
+// A brief neutral-white flash on each shot, independent of the target material.
+export function crosshairFlashAlpha(age:number){return age<0||age>=.058?0:age<.023?1:1-(age-.023)/.035;}
 type Fleck={x:number;y:number;vx:number;vy:number;size:number;angle:number;spin:number;born:number;life:number;kind:'glass'|'case'|'smoke'};
 export class ShotDamage{
  holes:Hole[]=[];shots=0;revision=0;stage=0;
@@ -154,6 +156,8 @@ export function createSMG(game:HTMLElement,nav:HTMLElement){
  function paintCrosshair(ctx:CanvasRenderingContext2D,w:number,h:number,t:number){
   const age=t-last,show=active&&age>=0&&age<.16;
   weapon.dataset.crosshair=String(show);
+  const flash=show?crosshairFlashAlpha(age):0;
+  weapon.dataset.crosshairFlash=flash.toFixed(3);
   if(!show)return;
   const s=Math.min(w/390,h/350),x=aimX*w,y=aimY*h;
   ctx.save();ctx.translate(x,y);ctx.scale(s,s);ctx.globalAlpha=age<.10?1:clamp((.16-age)/.06,0,1);
@@ -161,6 +165,17 @@ export function createSMG(game:HTMLElement,nav:HTMLElement){
    const f=1-age/.042;ctx.save();ctx.translate((impactX-aimX)*w/s,(impactY-aimY)*h/s);ctx.globalAlpha*=f;
    const glow=ctx.createRadialGradient(0,0,0,0,0,16);glow.addColorStop(0,'#fffef2');glow.addColorStop(.34,'rgba(255,244,180,.98)');glow.addColorStop(.65,'rgba(255,157,47,.55)');glow.addColorStop(1,'rgba(255,160,40,0)');ctx.fillStyle=glow;ctx.fillRect(-16,-16,32,32);
    const rng=seeded(flashSeed);ctx.strokeStyle='#fff8cc';ctx.lineWidth=1;for(let n=0;n<7;n++){const a=rng()*TAU,l=9+rng()*8;ctx.beginPath();ctx.moveTo(Math.cos(a)*3,Math.sin(a)*3);ctx.lineTo(Math.cos(a)*l,Math.sin(a)*l);ctx.stroke();}ctx.restore();
+  }
+  // The white burst stays strictly inside the reticle; its red ring remains visible.
+  if(flash>0){
+   ctx.save();ctx.beginPath();ctx.arc(0,0,15.5,0,TAU);ctx.clip();
+   ctx.globalAlpha*=flash;
+   const white=ctx.createRadialGradient(0,0,0,0,0,15.5);
+   white.addColorStop(0,'rgba(255,255,255,1)');
+   white.addColorStop(.58,'rgba(255,255,255,.98)');
+   white.addColorStop(.86,'rgba(255,255,255,.74)');
+   white.addColorStop(1,'rgba(255,255,255,.08)');
+   ctx.fillStyle=white;ctx.fillRect(-16,-16,32,32);ctx.restore();
   }
   ctx.lineCap='round';ctx.lineJoin='round';
   const path=()=>{ctx.beginPath();ctx.arc(0,0,18,0,TAU);for(const a of [0,Math.PI/2,Math.PI,Math.PI*1.5]){ctx.moveTo(Math.cos(a)*10.5,Math.sin(a)*10.5);ctx.lineTo(Math.cos(a)*26,Math.sin(a)*26);}};
