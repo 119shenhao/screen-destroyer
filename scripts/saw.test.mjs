@@ -44,16 +44,16 @@ test('brief intermediate speed retains carry, sustained overload and release cle
  const d=new SawDamage(),s=new SawStroke();let t=0;
  for(let i=0;i<39;i++){t+=.05;s.contact(d,.2,.4,.2,.4,390,844,.05,t,0);}
  assert(s.carry);let x=.2;
- for(let i=0;i<4;i++){let n=x+6.75/390;t+=.05;s.contact(d,x,.4,n,.4,390,844,.05,t,135);x=n;if(i<3)assert(s.carry);}
+ for(let i=0;i<4;i++){let n=x+10.125/390;t+=.05;s.contact(d,x,.4,n,.4,390,844,.05,t,202.5);x=n;if(i<3)assert(s.carry);}
  assert(!s.carry);
  s.reset();assert(!s.carry);
 });
 
-test('burning cut travels 1.5x faster while fast movement still exits',()=>{
- assert.equal(SAW_SLOW,105);assert.equal(SAW_FAST,180);
+test('burning cut travels 2.25x faster than original while fast movement still exits',()=>{
+ assert.equal(SAW_SLOW,157.5);assert.equal(SAW_FAST,270);
  const d=new SawDamage(),s=new SawStroke(),w=390,h=844;let t=0,x=.2;
  for(let i=0;i<39;i++){t+=.05;s.contact(d,x,.4,x,.4,w,h,.05,t,0);}
  assert(s.carry);
- for(let i=0;i<24;i++){const n=x+105*.05/w;t+=.05;const cuts=s.contact(d,x,.4,n,.4,w,h,.05,t,105);assert(s.carry);assert(cuts.every(c=>c.stage===4));x=n;}
- const n=x+181*.05/w;t+=.05;s.contact(d,x,.4,n,.4,w,h,.05,t,181);assert(!s.carry);
+ for(let i=0;i<24;i++){const n=x+157.5*.05/w;t+=.05;const cuts=s.contact(d,x,.4,n,.4,w,h,.05,t,157.5);assert(s.carry);assert(cuts.every(c=>c.stage===4));x=n;}
+ const n=x+271*.05/w;t+=.05;s.contact(d,x,.4,n,.4,w,h,.05,t,271);assert(!s.carry);
 });

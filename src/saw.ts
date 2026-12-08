@@ -3,7 +3,7 @@ import {drillFireVolume} from './drill-audio.ts';
 import {paintGlassFleck,glassAlpha} from './glass-spray.ts';
 const TAU=2*Math.PI,clamp=(v:number,a:number,b:number)=>Math.max(a,Math.min(b,v));
 const CELL=5,MAX_CELLS=6500;
-export const SAW_SLOW=105,SAW_FAST=180;
+export const SAW_SLOW=157.5,SAW_FAST=270;
 const HOT_CELL=18;
 export function sawStage(depth:number){return depth>=1.8?4:depth>=1?3:depth>=.4?2:depth>0?1:0;}
 export type Cut={ix:number;iy:number;x:number;y:number;depth:number;stage:number;angle:number;seed:number};
