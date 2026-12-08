@@ -3,6 +3,7 @@ import {homeTexture} from './home';
 import {hammerOverlay} from './hammer';
 import {fractureOverlay} from './fracture';
 import {shardOverlay} from './shards';
+import {boardOverlay} from './board';
 const vertex=`#version 300 es
 void main(){vec2 p=vec2(float((gl_VertexID<<1)&2),float(gl_VertexID&2));gl_Position=vec4(p*2.-1.,0.,1.);}`;
 const fragment=`#version 300 es
@@ -25,7 +26,7 @@ void main(){
  for(int i=0;i<16;i++){
   if(i>=count)break;
   vec4 hit=impacts[i];vec2 q=p-hit.xy*size;float r=length(q);float a=atan(q.y,q.x);float n=hit.z;float seed=hit.w;
-  if(n>=2.){
+  if(n>=3.){
    float span=12.+min(n,7.)*7.;
    float col=floor((q.x+span)/2.8);
    float rnd=hash(col+seed*17.);
@@ -35,20 +36,19 @@ void main(){
    c=mix(c,rgb,column*(n<3.?.58:.94));
    if(n>=3.){float horizontal=line(q.y+17.+hash(seed)*26.,.18)*.60;c=mix(c,vec3(.13,.65,1.),horizontal);}
   }
-  float core=9.+min(n,7.)*3.1+sin(a*7.+seed)*2.7+sin(a*13.+seed)*1.9;
-  if(n>=2.){
-   float edge=r-core;float hole=1.-smoothstep(-.7,1.2,edge);
-   float halo=exp(-max(0.,edge)*.19)*smoothstep(-1.,3.,edge);
-   if(n>=3.)c=mix(c,vec3(.22,.48,.06),halo*.72);
-   c=mix(c,vec3(.006,.008,.014),hole*(n>=3.?.99:.84));
-   c=mix(c,vec3(.68,.75,.77),line(edge,.15)*.48);
+  if(n>=3.){
+   // OLED/LCD dead pixels form an irregular spreading ink blot, with a colored bruised rim.
+   float spread=36.+(n-3.)*15.;
+   float shape=spread*(1.+.17*sin(a*5.+seed)+.11*sin(a*9.+seed*2.)+.065*sin(a*17.+seed));
+   float edge=length(q*vec2(1.,1.12))-shape;
+   float halo=exp(-max(0.,edge)*.105)*smoothstep(-1.,3.,edge);
+   vec3 bruise=mix(vec3(.30,.075,.35),vec3(.17,.61,.095),.5+.5*sin(a*3.+seed));
+   c=mix(c,bruise,halo*.83);
+   float blot=1.-smoothstep(-.9,1.4,edge);
+   c=mix(c,vec3(.006,.007,.012),blot);
   }else{
-   float frost=exp(-r*.13);
-   c=mix(c,vec3(.88,.93,.96),frost*.48);
-  }
-  if(n>=4.){
-   float inner=r-(core*.7+sin(a*11.+seed)*2.);
-   c=mix(c,vec3(.004,.006,.009),(1.-smoothstep(-1.,1.,inner))*.87);
+   float frost=exp(-r*(n==1.?.13:.085));
+   c=mix(c,vec3(.88,.93,.96),frost*(n==1.?.48:.68));
   }
  }
  if(elapsed>=0.&&elapsed<.57){
@@ -65,7 +65,8 @@ export function renderer(canvas:HTMLCanvasElement){
  const tex=gl.createTexture()!;gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,tex);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);gl.uniform1i(u('home'),0);let tw=0,th=0;
  const overlay=hammerOverlay(canvas);
  const fractures=fractureOverlay(canvas);
+ const board=boardOverlay(canvas,canvas.parentElement!.querySelector<HTMLCanvasElement>('#fracture-overlay')!);
  const shards=shardOverlay(canvas);
  const res=u('resolution'),imp=u('impacts[0]'),count=u('count'),last=u('last'),elapsed=u('elapsed');
- return (d:Damage,t:number)=>{const ratio=Math.min(devicePixelRatio||1,1.5),w=Math.round(canvas.clientWidth*ratio),h=Math.round(canvas.clientHeight*ratio);if(!w||!h)return;if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;}if(tw!==w||th!==h){gl.bindTexture(gl.TEXTURE_2D,tex);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,homeTexture(w,h));tw=w;th=h;}gl.viewport(0,0,w,h);gl.uniform2f(res,w,h);gl.uniform4fv(imp,d.data);gl.uniform1i(count,d.count);gl.uniform2f(last,...d.last);gl.uniform1f(elapsed,Math.max(0,t-d.time));gl.drawArrays(gl.TRIANGLES,0,3);fractures(d,w,h);overlay(d,t,w,h);shards(d,t,w,h);};
+ return (d:Damage,t:number)=>{const ratio=Math.min(devicePixelRatio||1,1.5),w=Math.round(canvas.clientWidth*ratio),h=Math.round(canvas.clientHeight*ratio);if(!w||!h)return;if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;}if(tw!==w||th!==h){gl.bindTexture(gl.TEXTURE_2D,tex);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,homeTexture(w,h));tw=w;th=h;}gl.viewport(0,0,w,h);gl.uniform2f(res,w,h);gl.uniform4fv(imp,d.data);gl.uniform1i(count,d.count);gl.uniform2f(last,...d.last);gl.uniform1f(elapsed,Math.max(0,t-d.time));gl.drawArrays(gl.TRIANGLES,0,3);fractures(d,w,h);board(d,w,h);overlay(d,t,w,h);shards(d,t,w,h);};
 }
