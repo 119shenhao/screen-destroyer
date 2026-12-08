@@ -1,3 +1,4 @@
+import {paintMuzzleFlash} from './muzzle-flash.ts';
 import {paintBulletHole,type BulletHole} from './bullet-hole.ts';
 import {renderRatio,renderSize} from './resolution.ts';
 import {glassFleck,glassAlpha,paintGlassFleck} from './glass-spray.ts';
@@ -164,10 +165,7 @@ export function createSMG(game:HTMLElement,nav:HTMLElement){
   for(let j=0;j<7;j++){ctx.fillStyle='#14191c';ctx.fillRect(92+j*4,-12,2,23);}
   ctx.strokeStyle='#9da4a8';ctx.lineWidth=.75;ctx.beginPath();ctx.moveTo(40,-18);ctx.lineTo(110,-18);ctx.lineTo(130,-10);ctx.stroke();
   ctx.strokeStyle='#5d666c';for(let j=0;j<5;j++){ctx.beginPath();ctx.moveTo(19,24+j*5);ctx.lineTo(37,23+j*5);ctx.stroke();}
-  const age=t-last;if(age>=0&&age<.065){
-   const rng=seeded(flashSeed),fade=1-age/.065;ctx.save();ctx.translate(154,0);ctx.globalAlpha=fade;ctx.shadowColor='#ffac3c';ctx.shadowBlur=18;
-   ctx.beginPath();for(let j=0;j<14;j++){const a=j*TAU/14,R=j%2?4+rng()*7:12+rng()*17;const x=Math.cos(a)*R*1.35+8,y=Math.sin(a)*R*.7;if(!j)ctx.moveTo(x,y);else ctx.lineTo(x,y);}ctx.closePath();ctx.fillStyle='#ffb33d';ctx.fill();ctx.shadowBlur=7;ctx.fillStyle='#fff8cb';ctx.beginPath();ctx.ellipse(8,0,13,5,0,0,TAU);ctx.fill();ctx.restore();
-  }
+  ctx.save();ctx.translate(154,0);paintMuzzleFlash(ctx,t-last,flashSeed);ctx.restore();
   ctx.restore();
  }
  function draw(t:number){

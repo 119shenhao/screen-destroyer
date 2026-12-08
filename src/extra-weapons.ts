@@ -1,3 +1,4 @@
+import {paintMuzzleFlash,muzzleFlashAlpha} from './muzzle-flash.ts';
 import {paintBulletHole,type BulletHole} from './bullet-hole.ts';
 import {renderRatio,renderSize} from './resolution.ts';
 import {FireField,type FireSource} from './fire-particles.ts';
@@ -97,7 +98,7 @@ function circle(c:CanvasRenderingContext2D,x:number,y:number,r:number,fill:strin
 function glow(c:CanvasRenderingContext2D,x:number,y:number,r:number,core:string,edge='rgba(0,0,0,0)'){const g=c.createRadialGradient(x,y,0,x,y,r);g.addColorStop(0,core);g.addColorStop(1,edge);circle(c,x,y,r,g);}
 function line(c:CanvasRenderingContext2D,x:number,y:number,X:number,Y:number,color:string,width:number){c.strokeStyle=color;c.lineWidth=width;c.beginPath();c.moveTo(x,y);c.lineTo(X,Y);c.stroke();}
 // Original fictional long-gun silhouette. This is cosmetic canvas art only.
-function shotgunModel(c:CanvasRenderingContext2D,x:number,y:number,a:number,recoil:number){
+function shotgunModel(c:CanvasRenderingContext2D,x:number,y:number,a:number,recoil:number,flashAge:number,flashSeed:number){
  c.save();c.translate(x,y);c.rotate(a);if(Math.cos(a)<0)c.scale(1,-1);c.translate(-recoil,0);
  const metal=c.createLinearGradient(0,-12,0,13);metal.addColorStop(0,'#b4c0c8');metal.addColorStop(.22,'#63717c');metal.addColorStop(.48,'#39444d');metal.addColorStop(1,'#161e25');
  const poly=(pts:number[],fill:string|CanvasGradient,stroke='#89949b')=>{c.beginPath();c.moveTo(pts[0],pts[1]);for(let i=2;i<pts.length;i+=2)c.lineTo(pts[i],pts[i+1]);c.closePath();c.fillStyle=fill;c.fill();c.strokeStyle=stroke;c.lineWidth=.9;c.stroke();};
@@ -114,6 +115,8 @@ function shotgunModel(c:CanvasRenderingContext2D,x:number,y:number,a:number,reco
  for(let i=0;i<8;i++){c.fillStyle='#1c252b';c.fillRect(-75+i*4.5,3,2,9);}
  c.fillStyle='#152028';c.fillRect(-4,-10,4,11);c.fillStyle='#a6b5be';c.fillRect(-4,-10,4,1);
  c.fillStyle='#353f46';c.fillRect(-12,-13,4,4);c.fillRect(-120,-14,7,3);
+ // The shared flash is drawn in the exact same rotated/recoiling coordinate system as the barrel.
+ paintMuzzleFlash(c,flashAge,flashSeed,1.18,.07);
  c.restore();
 }
 function metal(c:CanvasRenderingContext2D,x:number,y:number,a:number,mode:ExtraMode){
@@ -139,6 +142,7 @@ export function createExtras(game:HTMLElement,nav:HTMLElement){
   if(pelletPainted!==holes.length){const s=pellets.width/390,H=pellets.height/s;pc.setTransform(s,0,0,s,0,0);for(let i=pelletPainted;i<holes.length;i++)paintBulletHole(pc,holes[i],H);pelletPainted=holes.length;pellets.dataset.holes=String(holes.length);}
   pellets.style.display='block';
  }
+ let shotgunFlashSeed=.5;
  let active:ExtraMode|undefined,seen=-1,last=0,particles:Particle[]=[],lastTime=0,nextVapor=0,fireVisible=false,lastPaint=-Infinity;
  const sprite=(color:string)=>{const cv=document.createElement('canvas');cv.width=cv.height=48;glow(cv.getContext('2d')!,24,24,24,color);return cv;};
  const heatSprite=sprite('rgba(255,101,20,.7)'),acidScar=sprite('rgba(77,115,26,.8)'),acidLiquid=sprite('rgba(162,203,59,.62)'),acidJet=sprite('rgba(162,205,63,.75)'),steamSprite=sprite('rgba(226,242,250,.34)'),smokeSprite=sprite('rgba(81,75,69,.32)');
@@ -146,7 +150,7 @@ export function createExtras(game:HTMLElement,nav:HTMLElement){
  const scale=()=>Math.max(.01,game.clientWidth/390),H=()=>game.clientHeight/scale();
  function emit(x:number,y:number,kind:Particle['kind'],n:number){for(let i=0;i<n&&particles.length<240;i++){const a=Math.random()*TAU,s=35+Math.random()*125;particles.push({x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s-20,age:0,life:kind==='smoke'||kind==='steam'?1.1:.25+Math.random()*.5,size:kind==='smoke'||kind==='steam'?9+Math.random()*8:1+Math.random()*3,kind});}}
  function hitWrap(hit:Hit):Hit{return (kind,x,y,r,n)=>{hit(kind,x*scale(),y*scale(),r*scale(),n);if(kind==='shotgun')emit(x,y,'glass',4);};}
- function start(x:number,y:number,t:number,hit:Hit){if(!active)return;state.start(active,x*390,y*H(),t,390,H(),hitWrap(hit));if(active==='shotgun')emit(x*390,y*H(),'smoke',9);}
+ function start(x:number,y:number,t:number,hit:Hit){if(!active)return;state.start(active,x*390,y*H(),t,390,H(),hitWrap(hit));if(active==='shotgun'){shotgunFlashSeed=Math.random();emit(x*390,y*H(),'smoke',9);}}
  function step(t:number,hit:Hit){const dt=last?clamp(t-last,0,.05):0;last=t;const before=state.hits;state.step(t,dt,390,H(),hitWrap(hit));if(state.held&&state.mode&&state.hits!==before){const a=state.aim;emit(a.x,a.y,state.mode==='laser'?'spark':state.mode==='freeze'?'ice':state.mode==='acid'?'acid':'smoke',state.mode==='flamethrower'?2:7);if([...state.dynamic].some(c=>c.wet>.05&&Math.hypot(c.x-a.x,c.y-a.y)<18))emit(a.x,a.y,'steam',2);}
  if(t>=nextVapor&&state.pools.length){nextVapor=t+.17;const p=state.pools[Math.floor(Math.random()*state.pools.length)];emit(p.x,p.y,'steam',2);}
  for(const p of particles){p.age+=dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=(p.kind==='smoke'||p.kind==='steam'?-65:150)*dt;}particles=particles.filter(p=>p.age<p.life);}
@@ -186,10 +190,10 @@ export function createExtras(game:HTMLElement,nav:HTMLElement){
   g.setTransform(s,0,0,s,0,0);g.clearRect(0,0,390,hh);
   const a=state.aim,tip=active==='shotgun'?{x:a.x>195?135:255,y:Math.max(50,hh-146)}:{x:a.x>195?66:324,y:Math.max(45,hh-87)};
   const angle=Math.atan2(a.y-tip.y,a.x-tip.x);
-  if(active==='shotgun')shotgunModel(g,tip.x,tip.y,angle,Math.max(0,1-(t-state.flash)/.16)*8);
+  if(active==='shotgun')shotgunModel(g,tip.x,tip.y,angle,Math.max(0,1-(t-state.flash)/.16)*8,t-state.flash,shotgunFlashSeed);
   else if(active)metal(g,tip.x,tip.y,angle,active);
   if(state.held&&active==='laser'){line(g,tip.x,tip.y,a.x,a.y,'rgba(255,31,14,.25)',9);line(g,tip.x,tip.y,a.x,a.y,'#ff7056',2.4);line(g,tip.x,tip.y,a.x,a.y,'#fff5db',.85);glow(g,a.x,a.y,15,'#fff0a7');}
-  if(active==='shotgun'&&t-state.flash<.12){glow(g,tip.x,tip.y,36,'#fff1b6');glow(g,a.x,a.y,27,'rgba(255,236,185,.65)');}
+  effect.dataset.muzzleFlash=String(active==='shotgun'&&muzzleFlashAlpha(t-state.flash,.07)>0);
   if(state.held&&active&&(active==='flamethrower'||active==='freeze'||active==='acid')){
    const ang=Math.atan2(a.y-tip.y,a.x-tip.x),d=Math.hypot(a.x-tip.x,a.y-tip.y);
    for(let i=0;i<22;i++){const u=((t*(active==='flamethrower'?2.7:1.9)+i/22)%1),spread=Math.sin(i*2.4+t*14)*u*17,x=tip.x+Math.cos(ang)*d*u-Math.sin(ang)*spread,y=tip.y+Math.sin(ang)*d*u+Math.cos(ang)*spread;if(active==='acid')stamp(g,acidJet,x,y,3+u*5);else glow(g,x,y,active==='flamethrower'?7+u*11:3+u*5,active==='flamethrower'?'rgba(255,143,45,.52)':'rgba(199,241,255,.66)');}
