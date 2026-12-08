@@ -33,14 +33,6 @@ export function initDockNeon(dock:HTMLElement,toggle:HTMLButtonElement,menu:HTML
         <stop offset="75%" stop-color="#58bdfb"/>
         <stop offset="100%" stop-color="#83f1ff"/>
       </linearGradient>
-      <radialGradient id="dock-sweep" class="neon-runner" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="70">
-        <stop offset="0%" stop-color="#f9edff" stop-opacity="1"/>
-        <stop offset="18%" stop-color="#e0d7ff" stop-opacity=".95"/>
-        <stop offset="40%" stop-color="#c8b5ff" stop-opacity=".70"/>
-        <stop offset="65%" stop-color="#a99dff" stop-opacity=".36"/>
-        <stop offset="85%" stop-color="#82bfff" stop-opacity=".10"/>
-        <stop offset="100%" stop-color="#82bfff" stop-opacity="0"/>
-      </radialGradient>
       <filter id="dock-outer-blur" x="-30%" y="-50%" width="160%" height="200%" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="3.2"/></filter>
       <filter id="dock-inner-wide" x="-30%" y="-50%" width="160%" height="200%" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="8"/></filter>
       <filter id="dock-inner-mid" x="-30%" y="-50%" width="160%" height="200%" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="4.4"/></filter>
@@ -57,57 +49,87 @@ export function initDockNeon(dock:HTMLElement,toggle:HTMLButtonElement,menu:HTML
       <path stroke-width="2.6" opacity=".94" filter="url(#dock-inner-near)"/>
     </g>
     <path class="neon-tube" fill="none" stroke="url(#dock-tube)" stroke-width=".85" opacity=".82"/>
-    <g class="neon-motion" fill="none" stroke="url(#dock-sweep)">
-      <g clip-path="url(#dock-inside)">
-        <path stroke-width="13" filter="url(#dock-inner-mid)" opacity=".88"/>
-        <path stroke-width="5.2" filter="url(#dock-inner-near)" opacity=".93"/>
-      </g>
-      <path stroke-width="1.6" opacity=".98"/>
-    </g>
   `;
-  const runner=svg.querySelector<SVGRadialGradientElement>('#dock-sweep')!;
   const rim=svg.querySelector<SVGPathElement>('.neon-base')!;
-  const motion=svg.querySelector<SVGGElement>('.neon-motion')!;
-  // Identical light profiles, locked half a perimeter apart on one clock.
-  const opposite=runner.cloneNode(true) as SVGRadialGradientElement;
-  opposite.id='dock-sweep-opposite';
-  runner.parentNode!.appendChild(opposite);
-  const oppositeMotion=motion.cloneNode(true) as SVGGElement;
-  oppositeMotion.setAttribute('stroke','url(#dock-sweep-opposite)');
-  svg.append(oppositeMotion);
-  const runners=[runner,opposite];
-  const motions=[motion,oppositeMotion];
   const paths=Array.from(svg.querySelectorAll('path'));
+  // Static SVG never changes during animation. The small independent canvas
+  // uses a pre-rasterized rim mask and a single cached glow sprite twice.
+  type FlowCanvas=HTMLCanvasElement&{flowPhase:number;flowCenters:number[][];flowFrames:number;flowCacheBuilds:number;flowRadius:number};
+  const layer=document.createElement('canvas') as FlowCanvas;
+  layer.className='dock-flow-canvas';
+  layer.setAttribute('aria-hidden','true');
+  const ctx=layer.getContext('2d',{alpha:true});
+  const mask=document.createElement('canvas'),sprite=document.createElement('canvas');
+  const mc=mask.getContext('2d')!,sc=sprite.getContext('2d')!;
   const reduced=window.matchMedia('(prefers-reduced-motion: reduce)');
-  const PERIOD=6000, SAMPLES=360;
-  let points:DOMPoint[]=[];
-  let phase=0, raf=0, start=0, lastPaint=-Infinity;
+  const PERIOD=6000,SAMPLES=360,FRAME_MS=1000/30;
+  let points:DOMPoint[]=[],radius=0,geometryKey='';
+  let phase=0,raf=0,start=0,lastPaint=-Infinity;
+  layer.flowPhase=0;layer.flowCenters=[];layer.flowFrames=0;layer.flowCacheBuilds=0;layer.flowRadius=0;
+  layer.dataset.flowPeriod=String(PERIOD);
+  function buildCache(outline:string,width:number,height:number,length:number){
+    // One CSS pixel per texel, intentionally independent of phone DPR.
+    layer.width=mask.width=Math.ceil(width);
+    layer.height=mask.height=Math.ceil(height);
+    const p=new Path2D(outline);
+    mc.clearRect(0,0,mask.width,mask.height);
+    mc.lineJoin='round';mc.lineCap='round';mc.strokeStyle='#fff';
+    mc.save();mc.clip(p);
+    // All soft edges are rasterized only on geometry changes.
+    mc.shadowColor='rgba(255,255,255,.85)';mc.shadowBlur=9;
+    mc.globalAlpha=.60;mc.lineWidth=10;mc.stroke(p);
+    mc.shadowBlur=3;mc.globalAlpha=.82;mc.lineWidth=4.2;mc.stroke(p);
+    mc.restore();
+    mc.globalAlpha=.98;mc.lineWidth=1.6;mc.stroke(p);mc.globalAlpha=1;
+    radius=Math.round(Math.min(92,Math.max(32,length*.082)));
+    sprite.width=sprite.height=2*radius+2;
+    const center=radius+1;
+    const g=sc.createRadialGradient(center,center,0,center,center,radius);
+    g.addColorStop(0,'rgba(249,237,255,1)');
+    g.addColorStop(.18,'rgba(224,215,255,.95)');
+    g.addColorStop(.4,'rgba(200,181,255,.70)');
+    g.addColorStop(.65,'rgba(169,157,255,.36)');
+    g.addColorStop(.85,'rgba(130,191,255,.10)');
+    g.addColorStop(1,'rgba(130,191,255,0)');
+    sc.fillStyle=g;sc.fillRect(0,0,sprite.width,sprite.height);
+    layer.flowRadius=radius;layer.flowCacheBuilds++;
+  }
   function paint(){
-    if(!points.length)return;
-    for(let j=0;j<runners.length;j++){
+    if(!ctx||!points.length)return;
+    ctx.globalCompositeOperation='source-over';
+    ctx.clearRect(0,0,layer.width,layer.height);
+    const centers:number[][]=[];
+    for(let j=0;j<2;j++){
       const q=((phase+j*.5)%1)*SAMPLES,i=Math.floor(q)%SAMPLES,f=q-Math.floor(q);
       const a=points[i],b=points[(i+1)%SAMPLES];
-      runners[j].setAttribute('cx',(a.x+(b.x-a.x)*f).toFixed(2));
-      runners[j].setAttribute('cy',(a.y+(b.y-a.y)*f).toFixed(2));
+      const x=a.x+(b.x-a.x)*f,y=a.y+(b.y-a.y)*f;
+      centers.push([x,y]);
+      ctx.drawImage(sprite,x-radius-1,y-radius-1);
     }
-    svg.dataset.flowPhase=phase.toFixed(5);
+    // One cheap alpha composite, no changing SVG gradients, live blur, or pixel readback.
+    ctx.globalCompositeOperation='destination-in';
+    ctx.drawImage(mask,0,0);
+    ctx.globalCompositeOperation='source-over';
+    layer.flowPhase=phase;layer.flowCenters=centers;layer.flowFrames++;
   }
   function tick(now:number){
     raf=0;
     if(!canRun())return;
-    phase=((now-start)%PERIOD+PERIOD)%PERIOD/PERIOD;
-    if(now-lastPaint>=30){paint();lastPaint=now;}
+    if(now-lastPaint>=FRAME_MS-2){
+      phase=((now-start)%PERIOD+PERIOD)%PERIOD/PERIOD;
+      paint();lastPaint=now;
+    }
     raf=requestAnimationFrame(tick);
   }
-  function canRun(){return !menu.hidden&&!document.hidden&&!reduced.matches&&points.length>0;}
+  function canRun(){return !!ctx&&!menu.hidden&&!document.hidden&&!reduced.matches&&points.length>0;}
   function sync(){
     const active=canRun();
-    svg.dataset.flowState=active?'running':'paused';
-    for(const layer of motions)layer.style.visibility=reduced.matches?'hidden':'';
+    layer.dataset.flowState=active?'running':'paused';
+    layer.style.visibility=reduced.matches?'hidden':'';
     if(active&&!raf){start=performance.now()-phase*PERIOD;lastPaint=-Infinity;raf=requestAnimationFrame(tick);}
     if(!active&&raf){cancelAnimationFrame(raf);raf=0;}
   }
-  dock.append(svg);
+  dock.append(svg,layer);
   function layout(){
     if(menu.hidden)return;
     const d=dock.getBoundingClientRect(),m=menu.getBoundingClientRect(),t=toggle.getBoundingClientRect();
@@ -124,16 +146,15 @@ export function initDockNeon(dock:HTMLElement,toggle:HTMLButtonElement,menu:HTML
       `Q ${r} ${b} ${r-cr} ${b}`,`H ${l+cr}`,`Q ${l} ${b} ${l} ${b-cr}`,
       `V ${y+cr}`,`Q ${l} ${y} ${l+cr} ${y}`,'Z'
     ].join(' ');
+    const key=[d.width,d.height,outline].join('|');
+    if(key===geometryKey){sync();return;}
+    geometryKey=key;
     svg.setAttribute('viewBox',`0 0 ${d.width} ${d.height}`);
     for(const path of paths)path.setAttribute('d',outline);
-    // Uniform arc-length samples of the real clockwise outline, calculated
-    // only on resize. The soft highlight follows the handle and every corner
-    // at a constant physical speed. No animated mask or SVG transform.
     const length=rim.getTotalLength();
     if(length>0){
       points=Array.from({length:SAMPLES},(_,i)=>rim.getPointAtLength(length*i/SAMPLES));
-      for(const light of runners)light.setAttribute('r',String(Math.min(92,Math.max(32,length*.082))));
-      svg.dataset.flowPeriod=String(PERIOD);
+      buildCache(outline,d.width,d.height,length);
       paint();
     }
     dock.classList.add('neon-ready');

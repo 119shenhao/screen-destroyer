@@ -23,18 +23,7 @@ export function homeTexture(w:number,h:number){
  wash(.55,.49,.76,.53,[[0,'#284bb8d9'],[.55,'#26349d70'],[1,'#26349d00']]);
  wash(-.02,1.03,.85,.45,[[0,'#a44ce4'],[.50,'#733ccb99'],[1,'#733ccb00']]);
  wash(1.04,.98,.66,.49,[[0,'#3e28af'],[.50,'#433cc68a'],[1,'#433cc600']]);
- // Broad silk-like translucent folds, avoiding bright lines across app-name rows.
- function fold(y0:number,y1:number,cp:[number,number,number,number],gradient:CanvasGradient){c.fillStyle=gradient;c.beginPath();c.moveTo(-W*.05,H*y0);c.bezierCurveTo(W*cp[0],H*cp[1],W*cp[2],H*cp[3],W*1.05,H*y1);c.lineTo(W*1.05,H*1.1);c.lineTo(-W*.05,H*1.1);c.closePath();c.fill();}
- const upper=c.createLinearGradient(W*.15,H*.14,W*.93,H*.64);upper.addColorStop(0,'#a22ee71e');upper.addColorStop(.48,'#1d349e50');upper.addColorStop(.85,'#1d83e350');upper.addColorStop(1,'#0a43ae00');
- fold(.43,.22,[.22,.27,.77,.37],upper);
- const middle=c.createLinearGradient(0,H*.48,W,H*.88);middle.addColorStop(0,'#7d36d950');middle.addColorStop(.55,'#252b9c68');middle.addColorStop(1,'#2034b421');
- fold(.62,.40,[.26,.45,.77,.59],middle);
- const lower=c.createLinearGradient(W*.2,H*.76,W,H);lower.addColorStop(0,'#a44ce42e');lower.addColorStop(.58,'#6461f055');lower.addColorStop(1,'#302caa70');
- fold(.97,.69,[.49,.86,.72,.95],lower);
- // Soft luminous edge on the lower fold; keep the main icon field dark enough for white labels.
- c.save();c.beginPath();c.moveTo(-W*.05,H*.97);c.bezierCurveTo(W*.49,H*.86,W*.72,H*.95,W*1.05,H*.69);
- const edge=c.createLinearGradient(0,0,W,0);edge.addColorStop(0,'#a147e500');edge.addColorStop(.42,'#aa76ff44');edge.addColorStop(.85,'#5dc8ff80');edge.addColorStop(1,'#4ba7ff22');
- c.strokeStyle=edge;c.lineWidth=Math.min(W,H)*.004;c.shadowColor='#8167f4aa';c.shadowBlur=10;c.stroke();c.restore();
+ // Only smooth color washes; no decorative curves, folds or bright stripes.
  // Center a compact phone-style grid even in landscape/tablet viewports.
  c.translate((W-390)/2,0);
  function rounded(x:number,y:number,a:number,b:number,r:number,fill:string){c.fillStyle=fill;c.beginPath();c.roundRect(x,y,a,b,r);c.fill();}

@@ -66,3 +66,8 @@ nav button{min-width:0;letter-spacing:.025em}#smg b{font-size:24px;transform:rot
 #tool-menu button{background:linear-gradient(150deg,#bcb0ff3d,#6d9cff14 72%,#77c7ff1f);border-color:#c1ceff29;box-shadow:inset 0 1px 2px #d0dbff19;border-radius:12px}
 #tool-menu button[aria-pressed=true]{background:linear-gradient(145deg,#5c4fc4c0,#166ba9b0);border-color:#bcefff;box-shadow:inset 0 0 3px #d2f9ffcb,inset 0 0 13px #26ccff77,0 0 5px #51ccff66}
 #tool-dock #tools[aria-expanded=false]{box-shadow:0 0 4px #9966ff50,inset 0 0 7px #66ccff30}
+
+/* Isolate the cached static rim from the low-resolution animated canvas. */
+#tool-dock .dock-neon{transform:translateZ(0)}
+#tool-dock .dock-flow-canvas{position:absolute;inset:0;width:100%;height:100%;z-index:1;pointer-events:none;touch-action:auto;transform:translateZ(0)}
+#tools[aria-expanded=false] ~ .dock-flow-canvas{display:none}
