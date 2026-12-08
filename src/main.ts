@@ -105,7 +105,7 @@ try{
  drill.button.addEventListener('click',()=>select('drill'));
  saw.button.addEventListener('click',()=>select('saw'));
  tools.addEventListener('click',stopFire);
- function coords(e:PointerEvent){const r=canvas.getBoundingClientRect();return [Math.max(0,Math.min(1,(e.clientX-r.left)/r.width)),Math.max(0,Math.min(1,(e.clientY-r.top)/r.height))] as const;}
+ function coords(e:PointerEvent){if(saw.active){return [Math.max(0,Math.min(1,(e.clientX-game.offsetLeft-canvas.offsetLeft)/Math.max(1,canvas.clientWidth))),Math.max(0,Math.min(1,(e.clientY-game.offsetTop-canvas.offsetTop)/Math.max(1,canvas.clientHeight)))] as const;}const r=canvas.getBoundingClientRect();return [Math.max(0,Math.min(1,(e.clientX-r.left)/r.width)),Math.max(0,Math.min(1,(e.clientY-r.top)/r.height))] as const;}
  function shoot(t:number){
   const w=canvas.clientWidth,h=canvas.clientHeight;
   const hit=bugs.strike(aimX*w,aimY*h,'smg');shotTime=t;
@@ -128,8 +128,8 @@ try{
   if(saw.active||saw.animating){
    saw.step(t,(x,y)=>{if(t>=nextSawBug){nextSawBug=t+.10;sawOnBug=bugs.strike(x,y,'drill');}return sawOnBug;});
    if(sawHits!==saw.state.count||sawStage!==saw.state.stage){sawHits=saw.state.count;sawStage=saw.state.stage;update();}
-   if(saw.spin>.01&&!document.hidden)audio.loop('saw-motor','saw-motor',.48*saw.spin,(.48+.52*saw.spin)*(saw.material>=3&&saw.held?.84:1));else audio.stopLoop('saw-motor');
-   if(saw.held&&saw.material>0&&!document.hidden)audio.loop('saw-contact',saw.material===5?'drill-bug':saw.material>=3?'saw-board':saw.material===2?'saw-display':'saw-glass',.36);else audio.stopLoop('saw-contact');
+   if(saw.spin>.01&&!document.hidden)audio.loop('saw-motor','saw-motor',.48*saw.spin,(.48+.52*saw.spin)*(saw.burnCarry?.76:saw.material>=3&&saw.held?.84:1));else audio.stopLoop('saw-motor');
+   if(saw.held&&saw.material>0&&!document.hidden)audio.loop('saw-contact',saw.material===5?'drill-bug':saw.material>=3?'saw-board':saw.material===2?'saw-display':'saw-glass',saw.burnCarry?.42:.36);else audio.stopLoop('saw-contact');
    if(saw.glassBurst&&audio.state==='running'&&!document.hidden)audio.play('drill-shards',.76);
   }
   game.dataset.sawMotorAudio=String(audio.isLooping('saw-motor'));

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {SawDamage,sawStage,sawShake,sawFleck} from '../src/saw.ts';
+import {SawDamage,SawStroke,sawStage,sawShake,sawFleck} from '../src/saw.ts';
 import {sawSamples} from '../src/saw-audio.ts';
 test('fast drag creates a connected shallow trail and revisiting deepens it',()=>{
  const s=new SawDamage();
@@ -26,4 +26,25 @@ test('saw motor and contact loops are bounded, non-silent and distinct',()=>{
  const clips=['saw-motor','saw-glass','saw-display','saw-board'].map(k=>{let seed=123;const rand=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);return sawSamples(24000,k,rand);});
  for(const v of clips){assert.equal(v.length,19200);assert.equal(v[0],0);assert.equal(v.at(-1),0);assert(v.every(n=>Number.isFinite(n)&&Math.abs(n)<=1));assert(v.some(n=>Math.abs(n)>.02));}
  assert.notDeepEqual(clips[0],clips[1]);assert.notDeepEqual(clips[2],clips[3]);
+});
+
+test('ignited saw carries a full depth cut along a slow path, but fast drag exits immediately',()=>{
+ const d=new SawDamage(),stroke=new SawStroke(),w=390,h=844;
+ let time=0;for(let i=0;i<39;i++){time+=.05;stroke.contact(d,.2,.4,.2,.4,w,h,.05,time,0);}
+ assert(stroke.carry);
+ let x=.2;for(let i=0;i<30;i++){const nx=x+2.5/w;time+=.05;const cuts=stroke.contact(d,x,.4,nx,.4,w,h,.05,time,50);assert(cuts.every(c=>c.stage===4));x=nx;}
+ assert([...d.cells.values()].filter(c=>c.stage===4).length>=15);
+ time+=.05;const fast=stroke.contact(d,x,.4,.85,.4,w,h,.05,time,600);
+ assert(!stroke.carry);assert(fast.slice(-8).every(c=>c.stage===1));
+ time+=.05;const slow=stroke.contact(d,.85,.4,.86,.4,w,h,.05,time,50);
+ assert(!stroke.carry);assert(slow.every(c=>c.stage===1),'remote fires cannot reignite the new tip');
+ stroke.reset();d.reset();assert(!stroke.carry);assert.equal(d.count,0);
+});
+test('brief intermediate speed retains carry, sustained overload and release clear it',()=>{
+ const d=new SawDamage(),s=new SawStroke();let t=0;
+ for(let i=0;i<39;i++){t+=.05;s.contact(d,.2,.4,.2,.4,390,844,.05,t,0);}
+ assert(s.carry);let x=.2;
+ for(let i=0;i<4;i++){let n=x+4.5/390;t+=.05;s.contact(d,x,.4,n,.4,390,844,.05,t,90);x=n;if(i<3)assert(s.carry);}
+ assert(!s.carry);
+ s.reset();assert(!s.carry);
 });
