@@ -6,9 +6,12 @@ import {createSMG,shotSamples,SHOT_INTERVAL} from './smg';
 import {SoundBank} from './sound-bank';
 const game=document.querySelector<HTMLElement>('#game')!,canvas=document.querySelector<HTMLCanvasElement>('#screen')!,status=document.querySelector<HTMLElement>('#status')!,sound=document.querySelector<HTMLButtonElement>('#sound')!;
 const tools=document.querySelector<HTMLButtonElement>('#tools')!,nav=document.querySelector<HTMLElement>('nav')!;
-function menu(open:boolean){nav.hidden=!open;tools.setAttribute('aria-expanded',String(open));}
+const settings=document.querySelector<HTMLButtonElement>('#settings')!,settingsPanel=document.querySelector<HTMLElement>('#settings-panel')!;
+function showSettings(open:boolean){settingsPanel.hidden=!open;settings.setAttribute('aria-pressed',String(open));}
+function menu(open:boolean){nav.hidden=!open;tools.setAttribute('aria-expanded',String(open));if(!open)showSettings(false);}
 tools.addEventListener('click',()=>menu(nav.hidden));
-const d=new Damage();let enabled=true,frame=0;
+const d=new Damage();let enabled=true,vibration=true,frame=0;
+function vibrate(ms:number){if(vibration)navigator.vibrate?.(ms);}
 const pending=new Set<number>();
 let shotStage=0,shotHits=0,shotTime=-10;
 const TAU=Math.PI*2;
@@ -50,7 +53,8 @@ function shake(t:number){
  game.style.transform='translate('+x.toFixed(2)+'px,'+y.toFixed(2)+'px) scale('+scale.toFixed(4)+')';
 }
 try{
- const draw=renderer(canvas);
+ let customPhoto:HTMLCanvasElement|undefined;
+ const draw=renderer(canvas,()=>customPhoto);game.dataset.background='default';
  const bugs=createBugMode(game,nav),gun=createSMG(game,nav);
  let held:number|undefined,aimX=.5,aimY=.35,nextShot=0;
  function stopFire(){if(held!==undefined){const id=held;held=undefined;if(canvas.hasPointerCapture(id))canvas.releasePointerCapture(id);}}
@@ -58,7 +62,6 @@ try{
   stopFire();for(const timer of pending)clearTimeout(timer);pending.clear();
   bugs.setActive(mode==='bugs');gun.setActive(mode==='smg');
   bugs.hammer.setAttribute('aria-pressed',String(mode==='hammer'));
-  if(mode==='smg')bugs.hammer.style.cssText='border-color:#ffffff22;background:#ffffff0a';
   game.dataset.mode=mode;menu(false);render();
  }
  bugs.button.addEventListener('click',()=>select('bugs'));
@@ -72,7 +75,7 @@ try{
   if(!hit){gun.state.impact(aimX,aimY,w,h);shotStage=gun.state.stage;shotHits=gun.state.shots;update();}
   gun.fire(aimX,aimY,w,h,t,!hit);
   audio.play(hit?'shot':'shot-glass',.42);if(hit)audio.play('squash',.40+.43*bugs.impactStrength*.65);game.dataset.audioPlayed=String(audio.played);game.dataset.audioCached=String(audio.cached);
-  navigator.vibrate?.(7);
+  vibrate(7);
  }
  let baseRevision=-1,baseWidth=0,baseHeight=0,baseDpr=0,baseAnimated=false;
  const tick=(ms:number)=>{
@@ -101,20 +104,38 @@ try{
   const timer=window.setTimeout(()=>{
    pending.delete(timer);
    if(bugs.strike(x*canvas.clientWidth,y*canvas.clientHeight)){
-    navigator.vibrate?.(15);
+    vibrate(15);
     audio.play('squash',.40+.43*bugs.impactStrength);
     render();return;
    }
    const n=d.strike(x,y,canvas.clientWidth,canvas.clientHeight,performance.now()/1000);
-   play(n);navigator.vibrate?.(n>=3?38:23);update();render();
+   play(n);vibrate(n>=3?38:23);update();render();
   },70);
   pending.add(timer);render();
  });
  canvas.addEventListener('pointermove',e=>{if(held!==e.pointerId)return;[aimX,aimY]=coords(e);gun.aim(aimX,aimY);});
  for(const name of ['pointerup','pointercancel','lostpointercapture'] as const)canvas.addEventListener(name,e=>{if(e.pointerId===held)stopFire();});
  window.addEventListener('blur',stopFire);document.addEventListener('visibilitychange',()=>{if(document.hidden)stopFire();else resumeAudio();});
- document.querySelector('#repair')!.addEventListener('click',()=>{stopFire();for(const timer of pending)clearTimeout(timer);pending.clear();d.reset();bugs.reset();gun.reset();shotStage=shotHits=0;shotTime=-10;game.style.transform='';update();render();menu(false);});
- sound.addEventListener('click',()=>{enabled=!enabled;audio.mute(!enabled);sound.setAttribute('aria-pressed',String(enabled));if(enabled)resumeAudio(true);});
+ function resetRound(){stopFire();for(const timer of pending)clearTimeout(timer);pending.clear();d.reset();bugs.reset();gun.reset();shotStage=shotHits=0;shotTime=-10;game.style.transform='';update();render();menu(false);}
+ document.querySelector('#repair')!.addEventListener('click',resetRound);
+ settings.addEventListener('click',()=>{stopFire();showSettings(settingsPanel.hidden);});
+ document.querySelector('#settings-close')!.addEventListener('click',()=>showSettings(false));
+ const vibrationButton=document.querySelector<HTMLButtonElement>('#vibration')!;
+ vibrationButton.addEventListener('click',()=>{vibration=!vibration;vibrationButton.setAttribute('aria-pressed',String(vibration));vibrationButton.textContent='VIBRATION · '+(vibration?'ON':'OFF');});
+ document.querySelector('#default-screen')!.addEventListener('click',()=>{customPhoto=undefined;game.dataset.background='default';resetRound();});
+ const photoInput=document.querySelector<HTMLInputElement>('#photo-file')!,photoStatus=document.querySelector<HTMLElement>('#photo-status')!;
+ document.querySelector('#photo')!.addEventListener('click',()=>{stopFire();photoStatus.hidden=true;photoInput.click();});
+ let photoRequest=0;
+ photoInput.addEventListener('change',async()=>{
+  const file=photoInput.files?.[0];photoInput.value='';if(!file)return;const request=++photoRequest;
+  const url=URL.createObjectURL(file);
+  try{const image=new Image();image.src=url;await image.decode();if(request!==photoRequest)return;
+   if(!image.naturalWidth||!image.naturalHeight)throw Error('Invalid image');
+   const s=Math.min(1,2048/Math.max(image.naturalWidth,image.naturalHeight)),cv=document.createElement('canvas');cv.width=Math.max(1,Math.round(image.naturalWidth*s));cv.height=Math.max(1,Math.round(image.naturalHeight*s));cv.getContext('2d')!.drawImage(image,0,0,cv.width,cv.height);
+   customPhoto=cv;game.dataset.background='photo';resetRound();
+  }catch{if(request===photoRequest){photoStatus.textContent='Unable to open this image. Try JPG or PNG.';photoStatus.hidden=false;menu(true);}}finally{URL.revokeObjectURL(url);}
+ });
+ sound.addEventListener('click',()=>{enabled=!enabled;audio.mute(!enabled);sound.setAttribute('aria-pressed',String(enabled));sound.textContent='SOUND · '+(enabled?'ON':'OFF');if(enabled)resumeAudio(true);});
  window.addEventListener('resize',render);
  canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();stopFire();game.dataset.ready='false';status.classList.remove('sr-only');status.textContent='Graphics interrupted. Reload to continue.';});
 }catch(e){status.classList.remove('sr-only');status.textContent='WebGL 2 unavailable. Try another browser.';console.error(e);}

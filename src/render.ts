@@ -72,17 +72,17 @@ void main(){
  }
  color=vec4(clamp(c,0.,1.),1.);
 }`;
-export function renderer(canvas:HTMLCanvasElement){
+export function renderer(canvas:HTMLCanvasElement,photo:()=>HTMLCanvasElement|undefined=()=>undefined){
  const gl=canvas.getContext('webgl2',{alpha:false,antialias:false});if(!gl)throw Error('WebGL 2 required');
  function shader(type:number,src:string){const s=gl!.createShader(type)!;gl!.shaderSource(s,src);gl!.compileShader(s);if(!gl!.getShaderParameter(s,gl!.COMPILE_STATUS))throw Error(gl!.getShaderInfoLog(s)||'Shader failed');return s;}
  const program=gl.createProgram()!;gl.attachShader(program,shader(gl.VERTEX_SHADER,vertex));gl.attachShader(program,shader(gl.FRAGMENT_SHADER,fragment));gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program)||'Link failed');gl.useProgram(program);gl.bindVertexArray(gl.createVertexArray());
  const u=(name:string)=>gl.getUniformLocation(program,name);
- const tex=gl.createTexture()!;gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,tex);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);gl.uniform1i(u('home'),0);let tw=0,th=0;
+ const tex=gl.createTexture()!;gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,tex);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);gl.uniform1i(u('home'),0);let tw=0,th=0,lastPhoto:HTMLCanvasElement|undefined;
  const overlay=hammerOverlay(canvas);
  const fractures=fractureOverlay(canvas);
  const board=boardOverlay(canvas,canvas.parentElement!.querySelector<HTMLCanvasElement>('#fracture-overlay')!);
  const faults=faultOverlay(canvas);
  const shards=shardOverlay(canvas);
  const res=u('resolution'),imp=u('impacts[0]'),count=u('count'),last=u('last'),elapsed=u('elapsed');
- return (d:Damage,t:number)=>{const ratio=Math.min(devicePixelRatio||1,1.5),w=Math.round(canvas.clientWidth*ratio),h=Math.round(canvas.clientHeight*ratio);if(!w||!h)return;if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;}if(tw!==w||th!==h){gl.bindTexture(gl.TEXTURE_2D,tex);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,homeTexture(w,h));tw=w;th=h;}gl.viewport(0,0,w,h);gl.uniform2f(res,w,h);gl.uniform4fv(imp,d.data);gl.uniform1i(count,d.count);gl.uniform2f(last,...d.last);gl.uniform1f(elapsed,Math.max(0,t-d.time));gl.drawArrays(gl.TRIANGLES,0,3);fractures(d,w,h);board(d,w,h);faults(d,w,h);overlay(d,t,w,h);shards(d,t,w,h);};
+ return (d:Damage,t:number)=>{const ratio=Math.min(devicePixelRatio||1,1.5),w=Math.round(canvas.clientWidth*ratio),h=Math.round(canvas.clientHeight*ratio);if(!w||!h)return;if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;}const currentPhoto=photo();if(tw!==w||th!==h||lastPhoto!==currentPhoto){gl.bindTexture(gl.TEXTURE_2D,tex);let texture=homeTexture(w,h);if(currentPhoto){const c=texture.getContext('2d')!,scale=Math.max(w/currentPhoto.width,h/currentPhoto.height),sw=currentPhoto.width*scale,sh=currentPhoto.height*scale;c.clearRect(0,0,w,h);c.fillStyle='#101923';c.fillRect(0,0,w,h);c.drawImage(currentPhoto,(w-sw)/2,(h-sh)/2,sw,sh);}gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,texture);tw=w;th=h;lastPhoto=currentPhoto;}gl.viewport(0,0,w,h);gl.uniform2f(res,w,h);gl.uniform4fv(imp,d.data);gl.uniform1i(count,d.count);gl.uniform2f(last,...d.last);gl.uniform1f(elapsed,Math.max(0,t-d.time));gl.drawArrays(gl.TRIANGLES,0,3);fractures(d,w,h);board(d,w,h);faults(d,w,h);overlay(d,t,w,h);shards(d,t,w,h);};
 }

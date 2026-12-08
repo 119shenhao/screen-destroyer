@@ -2,3 +2,28 @@
 .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}#tools{position:absolute;right:12px;top:calc(43px + env(safe-area-inset-top));width:35px;height:35px;border-radius:50%;font-size:22px;background:#10182255;border-color:#ffffff33;z-index:2}nav{bottom:calc(95px + env(safe-area-inset-bottom));z-index:2}nav[hidden]{display:none}#status:not(.sr-only){position:absolute;top:48%;left:20px;right:20px;text-align:center;background:#101822dd;padding:12px;border-radius:10px}
 #simulation-mark{position:absolute;top:calc(42px + env(safe-area-inset-top));left:16px;padding:5px 9px;border-radius:7px;background:#193653b8;color:#fff;font:700 10px system-ui,sans-serif;letter-spacing:.09em;pointer-events:none;z-index:2}#simulation-mark span{font-weight:500;letter-spacing:.05em}#tools{top:calc(40px + env(safe-area-inset-top));width:32px;height:29px;border-radius:8px;background:#193653b8;font-size:20px}
 nav button{min-width:0;letter-spacing:.025em}#smg b{font-size:24px;transform:rotate(-12deg)}
+
+/* Fixed UI does not inherit virtual screen impact transforms. */
+#tool-dock{position:fixed;z-index:5;left:50%;bottom:max(0px,env(safe-area-inset-bottom));transform:translateX(-50%);width:min(100%,430px);padding:0 10px 7px;pointer-events:none;display:flex;flex-direction:column;align-items:center;gap:0}
+#tool-dock button,#tool-menu{pointer-events:auto}
+#tool-dock #tools{position:static;flex:none;width:66px;height:30px;border-radius:13px 13px 3px 3px;background:linear-gradient(180deg,#354551f5,#1a2630f5);border:1px solid #71849388;border-bottom:0;box-shadow:0 -3px 14px #06111c55;color:#dce7ee;display:grid;place-items:center;touch-action:manipulation}
+#tools svg{width:26px;height:26px;transition:transform .18s ease}
+#tools[aria-expanded=false]{border-bottom:1px solid #71849388;border-radius:13px}
+#tools[aria-expanded=false] svg{transform:rotate(180deg)}
+#tool-menu{position:relative;inset:auto;display:flex;flex-direction:column;gap:8px;width:100%;height:auto;padding:9px;background:linear-gradient(160deg,#26343ff5,#101922f7 75%);border:1px solid #71849388;border-radius:15px;box-shadow:0 5px 20px #080d16a0;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
+#tool-menu[hidden],#settings-panel[hidden],#photo-status[hidden]{display:none}
+.weapon-row{display:flex;overflow-x:auto;gap:8px;scrollbar-width:none}
+.weapon-row::-webkit-scrollbar{display:none}
+#tool-menu .weapon-row button{flex:1 0 44%;height:73px}
+.utility-row{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;border-top:1px solid #91a9bd33;padding-top:7px}
+#tool-menu .utility-row button{height:51px;min-width:0}
+#tool-menu button{background:linear-gradient(160deg,#34434f,#1b2833);border:1px solid #75879566;border-radius:9px;color:#d1dee7;font:600 10px system-ui,sans-serif;letter-spacing:.045em;gap:2px;box-shadow:inset 0 1px 0 #ffffff14;padding:4px 2px}
+#tool-menu button[aria-pressed=true]{border-color:#91cce9;background:linear-gradient(160deg,#3b566b,#253b4b);box-shadow:inset 0 0 12px #6cb6e522;color:#f3f9ff}
+#tool-menu button:active{filter:brightness(1.22)}
+.weapon-row svg{width:94px;height:46px;filter:drop-shadow(0 2px 2px #0007)}
+.utility-row svg{width:27px;height:27px}
+#settings-panel{display:grid;gap:6px;border-top:1px solid #91a9bd44;padding-top:6px}
+#settings-panel button{height:38px}
+.settings-title{font-size:10px;letter-spacing:.16em;color:#b4c8d8;text-align:center}
+#photo-status{margin:0;color:#f8d9a8;font-size:11px;text-align:center}
+@media(max-height:420px){#tool-menu .weapon-row button{height:53px}.weapon-row svg{height:30px}.utility-row svg{height:20px}#tool-menu .utility-row button{height:39px}#tool-menu{gap:4px;padding:5px}#tool-dock #tools{height:25px}}

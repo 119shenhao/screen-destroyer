@@ -310,9 +310,8 @@ export function createBugMode(game:HTMLElement,nav:HTMLElement){
  const impact=game.querySelector<HTMLElement>('#impact-overlay');
  if(impact){game.insertBefore(overlay,impact);impact.style.zIndex='1';}else game.append(overlay);
  const c=overlay.getContext('2d');
- const button=document.createElement('button');button.id='bugs';button.innerHTML='<b>🪳</b>BUGS';button.setAttribute('aria-pressed','false');
- const hammer=nav.querySelector<HTMLButtonElement>('#hammer')!;hammer.after(button);
- const oldStyle=hammer.style.cssText;
+ const button=nav.querySelector<HTMLButtonElement>('#bugs')!;
+ const hammer=nav.querySelector<HTMLButtonElement>('#hammer')!;
  let selected=false,frame=0,last=0,w=0,h=0;
  const scene=new BugScene();
  function resize(){
@@ -336,8 +335,6 @@ export function createBugMode(game:HTMLElement,nav:HTMLElement){
  function setActive(on:boolean){
   selected=on;
   hammer.setAttribute('aria-pressed',String(!on));button.setAttribute('aria-pressed',String(on));
-  hammer.style.cssText=on?'border-color:#ffffff22;background:#ffffff0a':oldStyle;
-  button.style.cssText=on?'border-color:#8acbe5;background:#34576c':'';
   report();
  }
  function place(x:number,y:number){if(!c)return;resize();scene.place(x,y,w,h);report();wake();}

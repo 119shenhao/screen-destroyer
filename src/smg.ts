@@ -85,10 +85,10 @@ export function createSMG(game:HTMLElement,nav:HTMLElement){
  const faults=game.querySelector('#display-faults');if(faults)faults.before(damage);else game.append(damage);
  game.append(weapon);weapon.style.zIndex='1';
  const c=damage.getContext('2d'),g=weapon.getContext('2d');
- const button=document.createElement('button');button.id='smg';button.innerHTML='<b>▰</b>SMG';button.setAttribute('aria-pressed','false');nav.querySelector('#hammer')!.after(button);
+ const button=nav.querySelector<HTMLButtonElement>('#smg')!;
  let active=false,last=-10,aimX=.5,aimY=.35,flashSeed=.5,particles:Fleck[]=[],revision=-1,painted=0,shotCount=0,impactX=.5,impactY=.35,impactFlash=false;
  let side:'left'|'right'='right',sideChanged=-10;
- function setActive(on:boolean){active=on;button.setAttribute('aria-pressed',String(on));button.style.cssText=on?'border-color:#8acbe5;background:#34576c':'';if(!on){last=-10;particles=particles.filter(p=>p.kind==='glass');}}
+ function setActive(on:boolean){active=on;button.setAttribute('aria-pressed',String(on));if(!on){last=-10;particles=particles.filter(p=>p.kind==='glass');}}
  function aim(x:number,y:number){
   aimX=x;aimY=y;
   const next=x>.5?'left':x<.5?'right':side;
