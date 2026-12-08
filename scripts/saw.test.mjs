@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {SawDamage,SawStroke,sawStage,sawShake,sawFleck,SAW_SLOW,SAW_FAST} from '../src/saw.ts';
+import {SawDamage,SawStroke,sawStage,sawShake,sawFleck,SAW_SLOW,SAW_FAST,sawMoveSpeed} from '../src/saw.ts';
 import {sawSamples} from '../src/saw-audio.ts';
 test('fast drag creates a connected shallow trail and revisiting deepens it',()=>{
  const s=new SawDamage();
@@ -44,16 +44,26 @@ test('brief intermediate speed retains carry, sustained overload and release cle
  const d=new SawDamage(),s=new SawStroke();let t=0;
  for(let i=0;i<39;i++){t+=.05;s.contact(d,.2,.4,.2,.4,390,844,.05,t,0);}
  assert(s.carry);let x=.2;
- for(let i=0;i<4;i++){let n=x+10.125/390;t+=.05;s.contact(d,x,.4,n,.4,390,844,.05,t,202.5);x=n;if(i<3)assert(s.carry);}
+ for(let i=0;i<4;i++){let n=x+15/390;t+=.05;s.contact(d,x,.4,n,.4,390,844,.05,t,300);x=n;if(i<3)assert(s.carry);}
  assert(!s.carry);
  s.reset();assert(!s.carry);
 });
 
-test('burning cut travels 2.25x faster than original while fast movement still exits',()=>{
- assert.equal(SAW_SLOW,157.5);assert.equal(SAW_FAST,270);
+test('burning cut travels 3.375x faster than original while fast movement still exits',()=>{
+ assert.equal(SAW_SLOW,236.25);assert.equal(SAW_FAST,405);
  const d=new SawDamage(),s=new SawStroke(),w=390,h=844;let t=0,x=.2;
  for(let i=0;i<39;i++){t+=.05;s.contact(d,x,.4,x,.4,w,h,.05,t,0);}
  assert(s.carry);
- for(let i=0;i<24;i++){const n=x+157.5*.05/w;t+=.05;const cuts=s.contact(d,x,.4,n,.4,w,h,.05,t,157.5);assert(s.carry);assert(cuts.every(c=>c.stage===4));x=n;}
- const n=x+271*.05/w;t+=.05;s.contact(d,x,.4,n,.4,w,h,.05,t,271);assert(!s.carry);
+ for(let i=0;i<20;i++){const n=x+236.25*.05/w;t+=.05;const cuts=s.contact(d,x,.4,n,.4,w,h,.05,t,236.25);assert(s.carry);assert(cuts.every(c=>c.stage===4));x=n;}
+ const n=x+406*.05/w;t+=.05;s.contact(d,x,.4,n,.4,w,h,.05,t,406);assert(!s.carry);
+});
+
+test('pointer speed uses real event interval across slower mobile frames',()=>{
+ for(const elapsed of [1/120,1/60,1/30,.05,.08,.10]){
+  const speed=sawMoveSpeed(220*elapsed,elapsed);
+  assert(Math.abs(speed-220)<1e-8);assert(speed<SAW_SLOW);
+ }
+ assert(sawMoveSpeed(45,.10)>SAW_FAST);
+ assert.equal(sawMoveSpeed(45,2),450,'A long idle pause cannot mask a quick jump');
+ assert(Number.isFinite(sawMoveSpeed(1,0)));
 });

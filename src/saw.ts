@@ -3,7 +3,9 @@ import {drillFireVolume} from './drill-audio.ts';
 import {paintGlassFleck,glassAlpha} from './glass-spray.ts';
 const TAU=2*Math.PI,clamp=(v:number,a:number,b:number)=>Math.max(a,Math.min(b,v));
 const CELL=5,MAX_CELLS=6500;
-export const SAW_SLOW=157.5,SAW_FAST=270;
+export const SAW_SLOW=236.25,SAW_FAST=405;
+// Use the measured pointer interval, including slower mobile frames, without counting a long idle pause.
+export function sawMoveSpeed(distance:number,elapsed:number){return distance/clamp(elapsed,.008,.10);}
 const HOT_CELL=18;
 export function sawStage(depth:number){return depth>=1.8?4:depth>=1?3:depth>=.4?2:depth>0?1:0;}
 export type Cut={ix:number;iy:number;x:number;y:number;depth:number;stage:number;angle:number;seed:number};
@@ -106,7 +108,7 @@ export function createSaw(game:HTMLElement,nav:HTMLElement){
  if(sc){const z=sc.createRadialGradient(32,32,1,32,32,31);z.addColorStop(0,'rgba(70,73,77,.75)');z.addColorStop(.5,'rgba(110,113,117,.37)');z.addColorStop(1,'rgba(130,135,140,0)');sc.fillStyle=z;sc.fillRect(0,0,64,64);}
  function aim(nx:number,ny:number,t=performance.now()/1000){
   const w=game.clientWidth,h=game.clientHeight,dist=Math.hypot((nx-x)*390,(ny-y)*h*390/Math.max(1,w));
-  if(held&&dist>.01){inputSpeed=dist/Math.max(.008,Math.min(.05,t-lastAim));lastMotion=t;if(inputSpeed>SAW_FAST)pendingFast=true;}
+  if(held&&dist>.01){inputSpeed=sawMoveSpeed(dist,t-lastAim);lastMotion=t;if(inputSpeed>SAW_FAST)pendingFast=true;}
   lastAim=t;x=nx;y=ny;
  }
  function setActive(on:boolean){active=on;button.setAttribute('aria-pressed',String(on));if(!on){stop();spin=0;}else{x=.5;y=.35;}}
