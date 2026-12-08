@@ -255,3 +255,38 @@ test('airborne limb animation is continuous, independent of body trajectory, and
  Object.assign(b.air,{vx:0,vy:0,vz:0,spin:0,z:0});
  assert.deepEqual(airborneLimbPose(b,4),{swing:-.34,flex:0});
 });
+
+test('hammer cannot relaunch or directly damage a roach before it contacts the glass again',()=>{
+ const scene=new BugScene(),b=scene.place(200,400,390,844);b.size=20;b.angle=0;b.shape=1;
+ assert.equal(scene.strike(155,400,()=>.5),false);assert(b.air);assert.equal(scene.shocks,1);
+ const launch={...b.air};
+ assert.equal(scene.strike(155,400,()=>.5),false);assert.deepEqual(b.air,launch);
+ scene.advance(.05,390,844);assert(b.air.z>3);
+ const midair={...b.air};
+ for(let i=0;i<8;i++){
+  assert.equal(scene.strike(b.x-45,b.y,()=>.5),false);
+  assert.equal(scene.strike(b.x,b.y-b.air.z*.78,()=>.5),false);
+  assert.deepEqual(b.air,midair);
+ }
+ assert.equal(scene.shocks,1);assert.equal(scene.strikes,0);assert.equal(b.damage,undefined);
+ for(let i=0;i<400&&b.air&&b.air.bounces===0;i++)scene.advance(.005,390,844);
+ assert(b.air&&b.air.bounces===1&&b.air.z===0);
+ assert.equal(scene.strike(b.x-45,b.y,()=>.5),false);
+ assert.equal(scene.shocks,2);assert(b.air.vz>100);assert.equal(b.air.bounces,0);
+ const second={...b.air};scene.strike(b.x-45,b.y,()=>.5);assert.deepEqual(b.air,second);
+});
+test('hammer accepts low post-contact rebounds and settled sliding, not higher or first-flight rebounds',()=>{
+ const scene=new BugScene(),b=scene.place(220,400,390,844);b.size=20;b.angle=0;b.shape=1;
+ for(const [z,vz,bounces,accepted] of [[2,-20,0,false],[2,20,0,false],[4,20,1,false],[2,20,1,true],[0,0,0,true]]){
+  b.air={z,vz,vx:10,vy:0,spin:0,roll:0,bounces};const count=scene.shocks,old={...b.air};
+  scene.strike(b.x-45,b.y,()=>.5);assert.equal(scene.shocks,count+Number(accepted));
+  if(!accepted)assert.deepEqual(b.air,old);else assert(b.air.vz>100);
+ }
+});
+test('bomb still transfers pressure and relaunches an airborne roach without hammer contact',()=>{
+ const scene=new BugScene(),b=scene.place(220,400,390,844);b.size=36;b.angle=0;b.shape=1;
+ b.air={z:30,vz:-50,vx:0,vy:0,spin:0,roll:0,bounces:0};
+ const old={...b.air};scene.strike(b.x-45,b.y,()=>.5);assert.deepEqual(b.air,old);
+ scene.blast(b.x-125,b.y,1,()=>.5);
+ assert.equal(scene.shocks,1);assert(b.air.blast);assert(b.air.vz>0);assert(b.air.vx>0);assert.equal(b.air.z,30);
+});

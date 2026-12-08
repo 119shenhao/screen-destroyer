@@ -139,6 +139,13 @@ function applyCoverage(b:Bug,x:number,y:number,radius:number,coverage:number[],r
  frightenBug(b,x,y,radius,true,random);
  return {dead,detachedHead,detachedLegs,delta,coverage,intensity:clamp(delta.reduce((a,n,k)=>a+n*(k<3?1:.24),0)/1.8,.12,1),weighted};
 }
+// Hammer strikes the glass plane, not the air. A fresh launch has z=0
+// until the next physics tick; do not mistake that for renewed contact.
+// After a real bounce, a small near-glass tolerance covers low rebounds.
+function hammerContact(b:Bug,radius:number){
+ const a=b.air;
+ return !a||(a.z<=3*radius/13&&(a.bounces>0||(a.z===0&&a.vz<=0)));
+}
 // Radial impulse in screen space; virtual height is integrated separately from the crawling plane.
 export function shockBug(b:Bug,x:number,y:number,radius=13,random:()=>number=Math.random){
  const dx=b.x-x,dy=b.y-y,distance=Math.hypot(dx,dy),range=radius*8.6;
@@ -374,12 +381,14 @@ export class BugScene{
  strike(x:number,y:number,random:()=>number=Math.random,radius=13,weapon:'hammer'|'smg'|'drill'='hammer'){
   let hit=-1,best=Infinity;
   for(let i=0;i<this.bugs.length;i++){
-   const b=this.bugs[i],distance=Math.hypot(b.x-x,visualY(b)-y);
+   const b=this.bugs[i];
+   if(weapon==='hammer'&&!hammerContact(b,radius))continue;
+   const distance=Math.hypot(b.x-x,visualY(b)-y);
    if(distance<best&&hitBug(b,x,y,radius)){hit=i;best=distance;}
   }
   const direct=hit>=0?this.bugs[hit]:undefined;
   // Every hammer contact, including a hit on another insect, transfers a radial impulse.
-  for(const b of this.bugs)if(b!==direct){if(weapon==='drill')frightenBug(b,x,y,13,false,random);else if(shockBug(b,x,y,radius,random))this.shocks++;else frightenBug(b,x,y,weapon==='smg'?13:radius,false,random);}
+  for(const b of this.bugs)if(b!==direct){if(weapon==='drill')frightenBug(b,x,y,13,false,random);else if((weapon!=='hammer'||hammerContact(b,radius))&&shockBug(b,x,y,radius,random))this.shocks++;else frightenBug(b,x,y,weapon==='smg'?13:radius,false,random);}
   if(hit>=0){
    const b=this.bugs[hit];
    if(b.dead){this.strikes++;this.lastImpact=.45;this.marks.push(makeSquash(b,'stain',.45,{x,y},0));return true;}
