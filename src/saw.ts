@@ -1,3 +1,4 @@
+import {renderRatio,renderSize} from './resolution.ts';
 import {FireField,type FireSource} from './fire-particles.ts';
 import {drillFireVolume} from './drill-audio.ts';
 import {paintGlassFleck,glassAlpha} from './glass-spray.ts';
@@ -195,8 +196,8 @@ export function createSaw(game:HTMLElement,nav:HTMLElement){
   g.strokeStyle='#61686a';g.lineWidth=2;g.stroke();g.restore();
  }
  function draw(t:number){
-  const w=game.clientWidth,h=game.clientHeight,ratio=Math.min(devicePixelRatio||1,1.5);if(!w||!h)return;
-  drawDamage(w,h,ratio);damage.dataset.cells=String(state.count);damage.dataset.stage=String(state.stage);damage.dataset.lines=String(state.lines.length);
+  const w=game.clientWidth,h=game.clientHeight,ratio=renderRatio(w,h,'motion');if(!w||!h)return;
+  drawDamage(w,h,renderRatio(w,h,'model'));damage.dataset.cells=String(state.count);damage.dataset.stage=String(state.stage);damage.dataset.lines=String(state.lines.length);
   if(!g)return;const pw=Math.round(w*ratio),ph=Math.round(h*ratio);if(tool.width!==pw||tool.height!==ph){tool.width=pw;tool.height=ph;}
   g.setTransform(ratio,0,0,ratio,0,0);g.clearRect(0,0,w,h);
   const fireDt=lastDraw?clamp(t-lastDraw,0,.12):0,dt=Math.min(.05,fireDt);lastDraw=t;const s=Math.min(w/390,h/350);

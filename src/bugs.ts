@@ -1,3 +1,4 @@
+import {renderRatio,renderSize} from './resolution.ts';
 // Persistent crawling insects, independent of selected tool. Coordinates are CSS pixels.
 export const palettes=[
  {name:'amber',light:'#bc824c',mid:'#89512b',dark:'#4d2916',edge:'#2c170d',shield:'#d2a168',leg:'#a66e40'},
@@ -473,7 +474,7 @@ export function createBugMode(game:HTMLElement,nav:HTMLElement){
  let selected=false,frame=0,last=0,w=0,h=0;
  const scene=new BugScene();
  function resize(){
-  const nw=game.clientWidth,nh=game.clientHeight,ratio=Math.min(devicePixelRatio||1,2);
+  const nw=game.clientWidth,nh=game.clientHeight,ratio=renderRatio(nw,nh,'model');
   if(nw!==w||nh!==h){for(const b of [...scene.bugs,...scene.marks]){b.x*=nw/Math.max(1,w);b.y*=nh/Math.max(1,h);}w=nw;h=nh;}
   const pw=Math.round(w*ratio),ph=Math.round(h*ratio);
   if(overlay.width!==pw||overlay.height!==ph){overlay.width=pw;overlay.height=ph;}

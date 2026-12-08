@@ -57,7 +57,7 @@ export function boardOverlay(screen:HTMLCanvasElement,fracture:HTMLCanvasElement
  return (d:Damage,w:number,h:number)=>{
   if(!c)return;
   if(layer.width===w&&layer.height===h&&revision===d.revision)return;
-  if(layer.width!==w||layer.height!==h||!board){layer.width=w;layer.height=h;board=makeBoard(w,h,w/390);}
+  if(layer.width!==w||layer.height!==h){layer.width=w;layer.height=h;board=undefined;}
   else c.clearRect(0,0,w,h);
   revision=d.revision;
   const s=w/390;c.save();c.scale(s,s);
@@ -65,6 +65,7 @@ export function boardOverlay(screen:HTMLCanvasElement,fracture:HTMLCanvasElement
   for(let i=0;i<d.count;i++){
    const k=i*4,n=d.data[k+2];if(n<4||d.blastSlots[i])continue;
    holes++;
+   if(!board)board=makeBoard(w,h,w/390);
    const x=d.data[k]*w/s,y=d.data[k+1]*h/s,seed=d.data[k+3];
    const r=8.5+(n-4)*1.6;
    const outer=outline(x,y,r+2.4,seed),inner=outline(x,y,r,seed);

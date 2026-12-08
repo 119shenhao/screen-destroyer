@@ -1,3 +1,4 @@
+import {renderRatio,renderSize} from './resolution.ts';
 const TAU=Math.PI*2;
 export const FUSE=1.2;
 type Charge={x:number;y:number;born:number;seed:number};
@@ -31,7 +32,7 @@ export function createBomb(game:HTMLElement,nav:HTMLElement){
  const c=layer.getContext('2d')!;let active=false,dirty=true;
  function draw(t:number){
   if(!dirty&&!state.animating&&!active)return;
-  const w=game.clientWidth,h=game.clientHeight,r=Math.min(devicePixelRatio||1,1.5);const W=Math.round(w*r),H=Math.round(h*r);
+  const w=game.clientWidth,h=game.clientHeight,r=renderRatio(w,h,'motion');const W=Math.round(w*r),H=Math.round(h*r);
   if(!W||!H)return;
   if(layer.width!==W||layer.height!==H){layer.width=W;layer.height=H;}
   const s=W/390,hh=H/s;

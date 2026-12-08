@@ -1,3 +1,4 @@
+import {renderRatio,renderSize} from './resolution.ts';
 import {glassFleck,glassAlpha,paintGlassFleck} from './glass-spray.ts';
 import {FireField,type FireSource} from './fire-particles.ts';
 import {drillGlassBurst,drillFireVolume} from './drill-audio.ts';
@@ -92,9 +93,9 @@ export function createDrill(game:HTMLElement,nav:HTMLElement){
   if(particles.length>180)particles.splice(0,particles.length-180);
  }
  function draw(t:number){
-  const w=game.clientWidth,h=game.clientHeight,ratio=Math.min(devicePixelRatio||1,1.5);if(!w||!h)return;
-  const pw=Math.round(w*ratio),ph=Math.round(h*ratio),resized=damage.width!==pw||damage.height!==ph,scale=pw/390,H=ph/scale;
-  if(resized){damage.width=pw;damage.height=ph;}
+  const w=game.clientWidth,h=game.clientHeight,ratio=renderRatio(w,h,'motion');if(!w||!h)return;
+  const pw=Math.round(w*ratio),ph=Math.round(h*ratio),detail=renderSize(w,h,'model'),resized=damage.width!==detail.width||damage.height!==detail.height,scale=detail.width/390,H=detail.height/scale;
+  if(resized){damage.width=detail.width;damage.height=detail.height;}
   if(c&&(resized||revision!==state.revision)){
    c.setTransform(scale,0,0,scale,0,0);const dirty=state.takeDirty();
    if(resized||state.holes.length<drawnCount||!state.holes.length){c.clearRect(0,0,390,H);for(const b of state.holes)paintBore(c,b,H);}

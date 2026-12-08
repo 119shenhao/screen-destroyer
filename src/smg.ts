@@ -1,3 +1,4 @@
+import {renderRatio,renderSize} from './resolution.ts';
 import {glassFleck,glassAlpha,paintGlassFleck} from './glass-spray.ts';
 // Fictional arcade screen weapon. All positions refer to the virtual screen, not the real world.
 const TAU=Math.PI*2;
@@ -205,11 +206,11 @@ export function createSMG(game:HTMLElement,nav:HTMLElement){
   ctx.restore();
  }
  function draw(t:number){
-  const w=game.clientWidth,h=game.clientHeight,ratio=Math.min(devicePixelRatio||1,1.5);if(!w||!h)return;
-  const pw=Math.round(w*ratio),ph=Math.round(h*ratio);
-  const resized=damage.width!==pw||damage.height!==ph;
-  if(resized){damage.width=pw;damage.height=ph;}
-  if(resized||revision!==state.revision){paintHoles(pw,ph,resized||state.holes.length===0);revision=state.revision;}
+  const w=game.clientWidth,h=game.clientHeight,ratio=renderRatio(w,h,'model');if(!w||!h)return;
+  const pw=Math.round(w*ratio),ph=Math.round(h*ratio),detail=renderSize(w,h,'detail');
+  const resized=damage.width!==detail.width||damage.height!==detail.height;
+  if(resized){damage.width=detail.width;damage.height=detail.height;}
+  if(resized||revision!==state.revision){paintHoles(detail.width,detail.height,resized||state.holes.length===0);revision=state.revision;}
   if(!g)return;
   if(weapon.width!==pw||weapon.height!==ph){weapon.width=pw;weapon.height=ph;}
   g.setTransform(ratio,0,0,ratio,0,0);g.clearRect(0,0,w,h);

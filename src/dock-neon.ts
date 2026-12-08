@@ -114,7 +114,7 @@ export function initDockNeon(dock:HTMLElement,toggle:HTMLButtonElement,menu:HTML
   }
   function tick(now:number){
     raf=0;
-    if(!canRun())return;
+    if(!canRun()){sync();return;}
     if(now-lastPaint>=FRAME_MS-2){
       phase=((now-start)%PERIOD+PERIOD)%PERIOD/PERIOD;
       paint();lastPaint=now;

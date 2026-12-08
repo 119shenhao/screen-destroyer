@@ -19,7 +19,7 @@ nav button{min-width:0;letter-spacing:.025em}#smg b{font-size:24px;transform:rot
 #tool-menu .weapon-row button{flex:0 0 104px;min-width:104px;height:73px;touch-action:pan-x}
 #tool-menu .weapon-row button:first-child{margin-inline-start:auto}
 #tool-menu .weapon-row button:last-child{margin-inline-end:auto}
-#tool-menu .weapon-row button span{font-size:10px;letter-spacing:.025em}
+#tool-menu .weapon-row button span{font-size:11px;letter-spacing:.025em}
 .weapon-row svg{max-width:100%}
 .utility-row{width:min(100%,390px);align-self:center;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;border-top:1px solid #91a9bd33;padding-top:7px}
 #tool-menu .utility-row button{height:51px;min-width:0}
@@ -71,3 +71,8 @@ nav button{min-width:0;letter-spacing:.025em}#smg b{font-size:24px;transform:rot
 #tool-dock .dock-neon{transform:translateZ(0)}
 #tool-dock .dock-flow-canvas{position:absolute;inset:0;width:100%;height:100%;z-index:1;pointer-events:none;touch-action:auto;transform:translateZ(0)}
 #tools[aria-expanded=false] ~ .dock-flow-canvas{display:none}
+
+/* Sharp native DOM labels, no diffuse text glow. */
+#tool-menu .weapon-row button span,#tool-menu .utility-row button span{font-size:11px;font-weight:650;color:#fff;line-height:1.12;text-shadow:0 1px 1px #10183d}
+#settings-panel button,#settings-panel .language-field,#settings-panel .settings-title{font-size:12px;color:#fff;text-shadow:0 1px 1px #10183d}
+@media(max-height:420px){#tool-menu .weapon-row button span,#tool-menu .utility-row button span{font-size:10px}}

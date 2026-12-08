@@ -1,3 +1,4 @@
+import {renderRatio,renderSize} from './resolution.ts';
 import {FireField,type FireSource} from './fire-particles.ts';
 import {paintGlassFleck} from './glass-spray.ts';
 export const EXTRA_MODES=['laser','flamethrower','freeze','acid','shotgun'] as const;
@@ -137,7 +138,7 @@ export function createExtras(game:HTMLElement,nav:HTMLElement){
  if(t>=nextVapor&&state.pools.length){nextVapor=t+.17;const p=state.pools[Math.floor(Math.random()*state.pools.length)];emit(p.x,p.y,'steam',2);}
  for(const p of particles){p.age+=dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=(p.kind==='smoke'||p.kind==='steam'?-65:150)*dt;}particles=particles.filter(p=>p.age<p.life);}
  function draw(t:number){
-  const w=game.clientWidth,h=game.clientHeight,r=Math.min(devicePixelRatio||1,1.5),W=Math.round(w*r),HH=Math.round(h*r);if(!W||!HH)return;
+  const w=game.clientWidth,h=game.clientHeight,r=renderRatio(w,h,'soft'),W=Math.round(w*r),HH=Math.round(h*r);if(!W||!HH)return;
   if(damage.width!==W||damage.height!==HH){for(const c of [damage,flames,effect]){c.width=W;c.height=HH;}seen=-1;state.full=true;fireVisible=false;lastTime=0;}
   const s=W/390,hh=HH/s;
   let painted=0;

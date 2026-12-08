@@ -27,7 +27,17 @@ export function homeTexture(w:number,h:number){
  // Center a compact phone-style grid even in landscape/tablet viewports.
  c.translate((W-390)/2,0);
  function rounded(x:number,y:number,a:number,b:number,r:number,fill:string){c.fillStyle=fill;c.beginPath();c.roundRect(x,y,a,b,r);c.fill();}
- function text(t:string,x:number,y:number,size:number,color='#fff',weight=500,maxWidth=100){c.fillStyle=color;c.font=weight+' '+size+'px system-ui,sans-serif';c.textAlign='center';c.textBaseline='middle';if(color==='#fff'){c.shadowColor='rgba(5,15,29,.8)';c.shadowBlur=2;c.shadowOffsetY=1;}c.fillText(t,x,y,maxWidth);c.shadowBlur=0;c.shadowOffsetY=0;}
+ function text(t:string,x:number,y:number,size:number,color='#fff',weight=500,maxWidth=100){
+  c.save();c.fillStyle=color;c.textAlign='center';c.textBaseline='middle';
+  const font=(px:number)=>weight+' '+px+'px system-ui,-apple-system,BlinkMacSystemFont,sans-serif';
+  c.font=font(size);
+  const measured=c.measureText(t).width;
+  if(measured>maxWidth)c.font=font(size*maxWidth/measured);
+  if(color==='#fff'){
+   c.lineJoin='round';c.lineWidth=size>=30?.65:1.05;c.strokeStyle='rgba(9,17,46,.68)';c.strokeText(t,x,y);
+  }
+  c.fillText(t,x,y);c.restore();
+ }
  function path(d:string,col='#fff',stroke=true,width=2.8){const p=new Path2D(d);if(stroke){c.strokeStyle=col;c.lineWidth=width;c.lineJoin='round';c.lineCap='round';c.stroke(p);}else{c.fillStyle=col;c.fill(p);}}
  function circle(x:number,y:number,r:number,col='#fff',stroke=false){c.beginPath();c.arc(x,y,r,0,Math.PI*2);if(stroke){c.lineWidth=2.6;c.strokeStyle=col;c.stroke();}else{c.fillStyle=col;c.fill();}}
  function icon(app:Tile,x:number,y:number,z:number,label=true){const [,bg,k]=app;const name=t(k as Key);c.save();c.translate(x,y);c.scale(z/60,z/60);
@@ -60,7 +70,7 @@ export function homeTexture(w:number,h:number){
  case 'chat':rounded(12,16,36,25,9,'#fff');path('M20 37L19 46L30 39Z','#fff',false);break;
  case 'beats':for(let i=0;i<5;i++){const a=[12,24,36,19,29][i];rounded(14+i*7,30-a/2,4,a,2,i===2?pale:'#fff');}break;
  }
- c.restore();if(label)text(name,x+z/2,y+z+12,11.5,'#fff',500,83);
+ c.restore();if(label)text(name,x+z/2,y+z+12,12.5,'#fff',600,83);
  }
  // Minimal fictional status indicators: time and charge, no network name or game banner.
  const statusY=29;
@@ -74,12 +84,12 @@ export function homeTexture(w:number,h:number){
  weather.addColorStop(0,'#164b91');weather.addColorStop(1,'#1875ad');card(left,weather);
  const wx=left+cardW/2;
  text(t('city'),wx,cardY+21,13,'#fff',650,140);
- text(f.temp(24),wx,cardY+cardH*.43,Math.min(43,cardH*.34),'#fff',450,130);
+ text(f.temp(24),wx,cardY+cardH*.43,Math.min(43,cardH*.34),'#fff',500,130);
  const sy=cardY+cardH*.68;
  circle(left+38,sy,7,'#ffdc79');
  for(let i=0;i<8;i++){const angle=i*Math.PI/4;path('M'+(left+38+10*Math.cos(angle))+' '+(sy+10*Math.sin(angle))+'L'+(left+38+13*Math.cos(angle))+' '+(sy+13*Math.sin(angle)),'#ffdc79',true,1.6);}
  text(t('sunny'),left+99,sy,12,'#fff',600,108);
- text(t('high')+' '+f.temp(27)+'  /  '+t('low')+' '+f.temp(18),wx,cardY+cardH-15,10.5,'#fff',500,146);
+ text(t('high')+' '+f.temp(27)+'  /  '+t('low')+' '+f.temp(18),wx,cardY+cardH-15,11.5,'#fff',600,146);
  card(right,'#fbfcff');
  const cx=right+cardW/2;
  text(f.weekday,cx,cardY+21,13,'#b52e48',650,146);

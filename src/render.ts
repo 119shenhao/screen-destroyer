@@ -1,3 +1,4 @@
+import {renderRatio,renderSize} from './resolution.ts';
 import {getLocale} from './i18n';
 import type {Damage} from './damage';
 import {homeTexture} from './home';
@@ -85,5 +86,34 @@ export function renderer(canvas:HTMLCanvasElement,photo:()=>HTMLCanvasElement|un
  const faults=faultOverlay(canvas);
  const shards=shardOverlay(canvas);
  const res=u('resolution'),imp=u('impacts[0]'),count=u('count'),last=u('last'),elapsed=u('elapsed');
- return (d:Damage,t:number)=>{const ratio=Math.min(devicePixelRatio||1,1.5),w=Math.round(canvas.clientWidth*ratio),h=Math.round(canvas.clientHeight*ratio);if(!w||!h)return;if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;}const currentPhoto=photo();if(tw!==w||th!==h||lastPhoto!==currentPhoto||lastLocale!==getLocale()){gl.bindTexture(gl.TEXTURE_2D,tex);let texture=homeTexture(w,h);if(currentPhoto){const c=texture.getContext('2d')!,scale=Math.max(w/currentPhoto.width,h/currentPhoto.height),sw=currentPhoto.width*scale,sh=currentPhoto.height*scale;c.clearRect(0,0,w,h);c.fillStyle='#101923';c.fillRect(0,0,w,h);c.drawImage(currentPhoto,(w-sw)/2,(h-sh)/2,sw,sh);}gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,texture);tw=w;th=h;lastPhoto=currentPhoto;lastLocale=getLocale();}gl.viewport(0,0,w,h);gl.uniform2f(res,w,h);gl.uniform4fv(imp,d.data);gl.uniform1i(count,d.count);gl.uniform2f(last,...d.last);gl.uniform1f(elapsed,Math.max(0,t-d.time));gl.drawArrays(gl.TRIANGLES,0,3);fractures(d,w,h);board(d,w,h);faults(d,w,h);overlay(d,t,w,h);shards(d,t,w,h);};
+ // Retain the sharp LCD image between actual damage changes and short flashes.
+ let lcdRevision=-1,lcdFlash=false,lcdDraws=0;
+ return (d:Damage,t:number)=>{
+  const cssW=canvas.clientWidth,cssH=canvas.clientHeight;if(!cssW||!cssH)return;
+  const {width:w,height:h,ratio}=renderSize(cssW,cssH,'detail');
+  const resized=canvas.width!==w||canvas.height!==h;
+  if(resized){canvas.width=w;canvas.height=h;}
+  const currentPhoto=photo();
+  const textureChanged=tw!==w||th!==h||lastPhoto!==currentPhoto||lastLocale!==getLocale();
+  if(textureChanged){
+   gl.bindTexture(gl.TEXTURE_2D,tex);
+   const texture=homeTexture(w,h);
+   if(currentPhoto){
+    const c=texture.getContext('2d')!,scale=Math.max(w/currentPhoto.width,h/currentPhoto.height),sw=currentPhoto.width*scale,sh=currentPhoto.height*scale;
+    c.clearRect(0,0,w,h);c.fillStyle='#101923';c.fillRect(0,0,w,h);c.imageSmoothingQuality='high';c.drawImage(currentPhoto,(w-sw)/2,(h-sh)/2,sw,sh);
+   }
+   gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,texture);
+   tw=w;th=h;lastPhoto=currentPhoto;lastLocale=getLocale();
+   canvas.dataset.textureWidth=String(w);canvas.dataset.textureHeight=String(h);
+  }
+  const age=Math.max(0,t-d.time),flash=d.hits>0&&age<1/15;
+  if(resized||textureChanged||lcdRevision!==d.revision||flash||lcdFlash){
+   gl.viewport(0,0,w,h);gl.uniform2f(res,w,h);gl.uniform4fv(imp,d.data);gl.uniform1i(count,d.count);gl.uniform2f(last,...d.last);gl.uniform1f(elapsed,age);gl.drawArrays(gl.TRIANGLES,0,3);
+   lcdRevision=d.revision;lcdFlash=flash;canvas.dataset.lcdDraws=String(++lcdDraws);
+  }
+  canvas.dataset.renderRatio=ratio.toFixed(3);
+  fractures(d,w,h);board(d,w,h);faults(d,w,h);
+  const model=renderSize(cssW,cssH,'model'),particles=renderSize(cssW,cssH,'motion');
+  overlay(d,t,model.width,model.height);shards(d,t,particles.width,particles.height);
+ };
 }

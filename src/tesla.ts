@@ -1,3 +1,4 @@
+import {renderRatio,renderSize} from './resolution.ts';
 const TAU=Math.PI*2;
 const clamp=(n:number,a:number,b:number)=>Math.max(a,Math.min(b,n));
 export const PULSE=.09;
@@ -46,7 +47,7 @@ export function createTesla(game:HTMLElement,nav:HTMLElement){
  const damage=canvas('tesla-damage','0'),layer=canvas('tesla-overlay','1'),dc=damage.getContext('2d')!,c=layer.getContext('2d')!;
  let active=false,dirty=true,seen=-1,arcAt=-1,arcs:Point[][]=[];
  function draw(t:number){
-  const w=game.clientWidth,h=game.clientHeight,r=Math.min(devicePixelRatio||1,1.5),W=Math.round(w*r),H=Math.round(h*r);if(!W||!H)return;
+  const w=game.clientWidth,h=game.clientHeight,r=renderRatio(w,h,'model'),W=Math.round(w*r),H=Math.round(h*r);if(!W||!H)return;
   if(layer.width!==W||layer.height!==H){for(const a of [damage,layer]){a.width=W;a.height=H;}dirty=true;seen=-1;}
   const s=W/390,hh=H/s;
   if(seen!==state.revision){
