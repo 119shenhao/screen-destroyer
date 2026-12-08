@@ -121,7 +121,7 @@ try{
  let baseRevision=-1,baseWidth=0,baseHeight=0,baseDpr=0,baseAnimated=false,baseMode='';
  const tick=(ms:number)=>{
   const t=ms/1000;
-  bomb.step(t,(x,y)=>{d.strike(x,y,canvas.clientWidth,canvas.clientHeight,t,true);if(!document.hidden){audio.play('bomb-blast',.85);vibrate(80);}update();});
+  bomb.step(t,(x,y)=>{bugs.blast(x*canvas.clientWidth,y*canvas.clientHeight);d.strike(x,y,canvas.clientWidth,canvas.clientHeight,t,true);if(!document.hidden){audio.play('bomb-blast',.85);vibrate(80);}update();});
   if(held!==undefined&&gun.active&&t>=nextShot){shoot(t);nextShot=Math.max(nextShot+SHOT_INTERVAL,t+.025);}
   if(drill.active||drill.animating){
    drill.step(t,(x,y)=>{if(t>=nextDrillBug){nextDrillBug=t+.13;drillOnBug=bugs.strike(x,y,'drill');}return drillOnBug;});

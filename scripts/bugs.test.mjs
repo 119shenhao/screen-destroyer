@@ -169,3 +169,18 @@ test('after landing, frightened insects keep running; repeated strikes refresh p
  b.flee=.12;const before=panicLevel(b);frightenBug(b,b.x-45,b.y,13,false,()=>.5);
  assert(panicLevel(b)>before);
 });
+
+test('bomb hits multiple insects, launches close and distant targets, leaves remote targets untouched',()=>{
+ const scene=new BugScene();
+ const near=scene.place(195,400,390,844),mid=scene.place(252,400,390,844),outer=scene.place(320,400,390,844),far=scene.place(195,700,390,844);
+ near.size=20;mid.size=48;outer.size=36;near.angle=mid.angle=outer.angle=0;near.shape=mid.shape=outer.shape=1;
+ const affected=scene.blast(195,400,1,()=>.5);
+ assert.equal(affected,2);assert(near.air&&near.air.vz>0);assert.equal(near.injury.remaining,0);
+ assert(mid.air&&mid.air.vx>0);assert(mid.damage.some(d=>d>0));assert(mid.injury.remaining>0);
+ assert(outer.air&&outer.air.vx>0);assert.equal(outer.damage,undefined);
+ assert.equal(far.air,undefined);assert.equal(far.damage,undefined);
+ assert(scene.marks.some(m=>m.spray.some(p=>p.kind==='leg')));
+ for(let i=0;i<240;i++)scene.advance(.016,390,844);
+ assert(!scene.bugs.includes(near));assert(scene.bugs.includes(mid));assert(scene.squashed>=1);
+ scene.reset();assert.equal(scene.bugs.length,0);assert.equal(scene.marks.length,0);
+});
