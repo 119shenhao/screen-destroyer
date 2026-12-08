@@ -39,11 +39,13 @@ function fireSamples(rate:number,random:()=>number){
  };
  const low=band(91,1.15),upper=band(166,1.1);
  const smooth=1-Math.exp(-2*Math.PI*2.2/rate);
- let drift=0;
+ let drift=0,soft=0,bodyLow=0;
+ const cutoff=1-Math.exp(-2*Math.PI*240/rate);
  for(let i=0;i<n;i++){
   drift+=(random()*2-1-drift)*smooth;
   const noise=random()*2-1;
-  out[i]=(low(noise)*.68+upper(noise)*.30)*(1+drift*2);
+  soft+=(low(noise)*.46+upper(noise)*.16-soft)*cutoff;
+  bodyLow+=(soft-bodyLow)*cutoff;out[i]=bodyLow*(1+drift*2);
  }
  // Reference has about 10 distinct snaps/second, most small, a few sharp.
  for(let time=.018;time<6.37;time+=.035+random()*.135){
@@ -54,7 +56,7 @@ function fireSamples(rate:number,random:()=>number){
   for(let k=0;k<life*rate&&at+k<n;k++){
    const noise=random()*2-1,t=k/rate,attack=Math.min(1,k/2);
    const env=attack*Math.exp(-t*(strong?390:580));
-   out[at+k]+=amp*env*(crack(noise)*1.8+body(noise)*.25);
+   out[at+k]+=amp*env*(crack(noise)*.90+body(noise)*.18);
   }
  }
  for(let i=0;i<n;i++){
