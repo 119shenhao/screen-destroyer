@@ -3,8 +3,9 @@ import type {Damage} from './damage';
 // The hammer pivots around the grip; the steel striking face reaches the touch point at contact.
 export function hammerOverlay(screen:HTMLCanvasElement){
  const canvas=document.createElement('canvas');canvas.id='impact-overlay';canvas.setAttribute('aria-hidden','true');canvas.style.pointerEvents='none';screen.after(canvas);
- const c=canvas.getContext('2d');
- if(!c)return ()=>{};
+ const context=canvas.getContext('2d');
+ if(!context)return ()=>{};
+ const c:CanvasRenderingContext2D=context;
  const gradient=(x1:number,y1:number,x2:number,y2:number,stops:[number,string][])=>{const g=c.createLinearGradient(x1,y1,x2,y2);for(const [p,color] of stops)g.addColorStop(p,color);return g;};
  function poly(points:[number,number][],fill:string|CanvasGradient,outline='#27292e',width=1.4){
   c.beginPath();c.moveTo(...points[0]);for(let i=1;i<points.length;i++)c.lineTo(...points[i]);c.closePath();c.fillStyle=fill;c.fill();if(width){c.strokeStyle=outline;c.lineWidth=width;c.stroke();}
