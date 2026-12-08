@@ -1,4 +1,4 @@
-// Independent crawling-bug mode. Coordinates and dimensions are CSS pixels.
+// Persistent crawling insects, independent of selected tool. Coordinates are CSS pixels.
 export const palettes=[
  {name:'amber',light:'#bc824c',mid:'#89512b',dark:'#4d2916',edge:'#2c170d',shield:'#d2a168',leg:'#a66e40'},
  {name:'chestnut',light:'#9b593b',mid:'#713820',dark:'#3d2116',edge:'#24150f',shield:'#b97a50',leg:'#955e39'},
@@ -12,15 +12,15 @@ const TAU=Math.PI*2;
 const rand=(a:number,b:number)=>a+Math.random()*(b-a);
 const clamp=(n:number,a:number,b:number)=>Math.max(a,Math.min(b,n));
 const bands=[[17,23],[24,30],[31,36],[37,42],[43,49]] as const;
-export function spawnBug(w:number,h:number,band=Math.floor(rand(0,bands.length)),palette=Math.floor(rand(0,palettes.length)),edge=false):Bug{
+export function spawnBug(w:number,h:number,band=Math.floor(rand(0,bands.length)),palette=Math.floor(rand(0,palettes.length)),point?:{x:number;y:number}):Bug{
  const [lo,hi]=bands[band],size=rand(lo,hi),m=size*.65;
- let x=rand(Math.min(m,w/2),Math.max(w/2,w-m)),y=rand(Math.min(m,h/2),Math.max(h/2,h-m)),angle=rand(-Math.PI,Math.PI);
- if(edge){const side=Math.floor(rand(0,4));if(side===0)x=Math.min(m,w/2);else if(side===1)x=Math.max(w/2,w-m);else if(side===2)y=Math.min(m,h/2);else y=Math.max(h/2,h-m);angle=Math.atan2(h/2-y,w/2-x)+rand(-.35,.35);}
- return {x,y,angle,turn:rand(-1,1),speed:rand(36,79)*(1.15-size/150),size,phase:rand(0,TAU),flee:0,palette,pause:0,untilPause:rand(.8,4),shape:rand(.85,1.12),antenna:rand(.85,1.2)};
+ const x=point?clamp(point.x,0,w):rand(Math.min(m,w/2),Math.max(w/2,w-m));
+ const y=point?clamp(point.y,0,h):rand(Math.min(m,h/2),Math.max(h/2,h-m));
+ return {x,y,angle:rand(-Math.PI,Math.PI),turn:rand(-1,1),speed:rand(36,79)*(1.15-size/150),size,phase:rand(0,TAU),flee:0,palette,pause:0,untilPause:rand(.8,4),shape:rand(.85,1.12),antenna:rand(.85,1.2)};
 }
-export function initialBugs(w:number,h:number):Bug[]{
+function shuffleFive(){
  const order=[0,1,2,3,4];for(let i=order.length-1;i>0;i--){const j=Math.floor(rand(0,i+1));[order[i],order[j]]=[order[j],order[i]];}
- return order.map((palette,band)=>spawnBug(w,h,band,palette));
+ return order;
 }
 export function advanceBug(b:Bug,dt:number,w:number,h:number){
  dt=clamp(dt,0,.05);b.flee=Math.max(0,b.flee-dt);
@@ -76,45 +76,71 @@ function drawMark(c:CanvasRenderingContext2D,m:Mark){
  for(const side of [-1,1])for(let i=0;i<3;i++){c.beginPath();c.moveTo(7-i*7,side*3);c.lineTo(12-i*10,side*13);c.lineTo(5-i*10,side*19);c.stroke();}
  c.restore();
 }
+// No automatic spawning or replenishment. Tool selection never changes scene contents.
+export class BugScene{
+ bugs:Bug[]=[];marks:Mark[]=[];squashed=0;
+ private sizes:number[]=[];private colors:number[]=[];
+ place(x:number,y:number,w:number,h:number){
+  if(!this.sizes.length)this.sizes=shuffleFive();
+  if(!this.colors.length)this.colors=shuffleFive();
+  const b=spawnBug(w,h,this.sizes.pop()!,this.colors.pop()!,{x,y});this.bugs.push(b);return b;
+ }
+ strike(x:number,y:number){
+  let hit=-1,best=Infinity;
+  for(let i=0;i<this.bugs.length;i++){
+   const b=this.bugs[i],distance=Math.hypot(b.x-x,b.y-y);
+   if(distance<best&&hitBug(b,x,y)){hit=i;best=distance;}
+  }
+  if(hit>=0){
+   const b=this.bugs.splice(hit,1)[0];this.marks.push({x:b.x,y:b.y,angle:b.angle,size:b.size,age:0,palette:b.palette});this.squashed++;
+  }
+  for(const b of this.bugs)if(Math.hypot(b.x-x,b.y-y)<95){b.angle=Math.atan2(b.y-y,b.x-x);b.flee=.8;b.pause=0;}
+  return hit>=0;
+ }
+ advance(dt:number,w:number,h:number){
+  for(const b of this.bugs)advanceBug(b,dt,w,h);
+  for(const m of this.marks)m.age+=dt;
+  this.marks=this.marks.filter(m=>m.age<5);
+ }
+ reset(){this.bugs=[];this.marks=[];this.squashed=0;this.sizes=[];this.colors=[];}
+}
 export function createBugMode(game:HTMLElement,nav:HTMLElement){
  const overlay=document.createElement('canvas');overlay.id='bug-overlay';overlay.hidden=true;overlay.style.display='none';overlay.setAttribute('aria-hidden','true');
  Object.assign(overlay.style,{pointerEvents:'none',zIndex:'1',position:'absolute',inset:'0'});
- game.append(overlay);const c=overlay.getContext('2d');
+ const impact=game.querySelector<HTMLElement>('#impact-overlay');
+ if(impact){game.insertBefore(overlay,impact);impact.style.zIndex='1';}else game.append(overlay);
+ const c=overlay.getContext('2d');
  const button=document.createElement('button');button.id='bugs';button.innerHTML='<b>🪳</b>BUGS';button.setAttribute('aria-pressed','false');
  const hammer=nav.querySelector<HTMLButtonElement>('#hammer')!;hammer.after(button);
  const oldStyle=hammer.style.cssText;
- let active=false,frame=0,last=0,w=0,h=0,score=0;let bugs:Bug[]=[],marks:Mark[]=[],respawns:number[]=[];
+ let selected=false,frame=0,last=0,w=0,h=0;
+ const scene=new BugScene();
  function resize(){
   const nw=game.clientWidth,nh=game.clientHeight,ratio=Math.min(devicePixelRatio||1,2);
-  if(nw!==w||nh!==h){for(const b of bugs){b.x*=nw/Math.max(1,w);b.y*=nh/Math.max(1,h);}w=nw;h=nh;}
+  if(nw!==w||nh!==h){for(const b of [...scene.bugs,...scene.marks]){b.x*=nw/Math.max(1,w);b.y*=nh/Math.max(1,h);}w=nw;h=nh;}
   const pw=Math.round(w*ratio),ph=Math.round(h*ratio);
   if(overlay.width!==pw||overlay.height!==ph){overlay.width=pw;overlay.height=ph;}
   c?.setTransform(ratio,0,0,ratio,0,0);
  }
- function report(){overlay.dataset.active=String(bugs.length);overlay.dataset.squashed=String(score);overlay.dataset.targets=JSON.stringify(bugs.map(b=>[Math.round(b.x),Math.round(b.y)]));overlay.dataset.variants=JSON.stringify(bugs.map(b=>({size:b.size,color:palettes[b.palette].name})));game.dataset.mode=active?'bugs':'hammer';}
- function reset(){resize();bugs=initialBugs(w,h);marks=[];respawns=[];score=0;report();}
+ function report(){overlay.dataset.active=String(scene.bugs.length);overlay.dataset.squashed=String(scene.squashed);overlay.dataset.targets=JSON.stringify(scene.bugs.map(b=>[Math.round(b.x),Math.round(b.y)]));overlay.dataset.variants=JSON.stringify(scene.bugs.map(b=>({size:b.size,color:palettes[b.palette].name})));game.dataset.mode=selected?'bugs':'hammer';}
+ function visibility(on:boolean){overlay.hidden=!on;overlay.style.display=on?'block':'none';}
+ function wake(){if(!frame&&c){visibility(true);last=0;frame=requestAnimationFrame(tick);}}
+ function reset(){cancelAnimationFrame(frame);frame=0;last=0;scene.reset();c?.clearRect(0,0,w,h);visibility(false);report();}
  function tick(ms:number){
-  if(!active||!c){frame=0;return;}
-  resize();const dt=last?Math.min(.05,(ms-last)/1000):0;last=ms;
-  for(const b of bugs)advanceBug(b,dt,w,h);
-  for(const m of marks)m.age+=dt;marks=marks.filter(m=>m.age<5);
-  respawns=respawns.map(t=>t-dt).filter(t=>{if(t>0)return true;bugs.push(spawnBug(w,h,undefined,undefined,true));return false;});
-  c.clearRect(0,0,w,h);for(const m of marks)drawMark(c,m);for(const b of bugs)drawBug(c,b);report();
-  frame=requestAnimationFrame(tick);
+  if(!c){frame=0;return;}
+  resize();const dt=last?Math.max(0,Math.min(.05,(ms-last)/1000)):0;last=ms;
+  scene.advance(dt,w,h);
+  c.clearRect(0,0,w,h);for(const m of scene.marks)drawMark(c,m);for(const b of scene.bugs)drawBug(c,b);report();
+  if(scene.bugs.length||scene.marks.length)frame=requestAnimationFrame(tick);else{frame=0;visibility(false);}
  }
  function setActive(on:boolean){
-  if(on===active||!c)return;active=on;overlay.hidden=!on;overlay.style.display=on?'block':'none';
+  selected=on;
   hammer.setAttribute('aria-pressed',String(!on));button.setAttribute('aria-pressed',String(on));
   hammer.style.cssText=on?'border-color:#ffffff22;background:#ffffff0a':oldStyle;
   button.style.cssText=on?'border-color:#8acbe5;background:#34576c':'';
-  if(on){reset();last=0;frame=requestAnimationFrame(tick);}else{cancelAnimationFrame(frame);frame=0;c.clearRect(0,0,w,h);bugs=[];marks=[];respawns=[];report();}
+  report();
  }
- function tap(x:number,y:number){
-  if(!active)return false;
-  const hit=bugs.findIndex(b=>hitBug(b,x,y));
-  if(hit>=0){const b=bugs.splice(hit,1)[0];marks.push({x:b.x,y:b.y,angle:b.angle,size:b.size,age:0,palette:b.palette});score++;respawns.push(rand(.8,1.5));report();return true;}
-  for(const b of bugs)if(Math.hypot(b.x-x,b.y-y)<95){b.angle=Math.atan2(b.y-y,b.x-x);b.flee=.8;b.pause=0;}
-  return false;
- }
- report();return {button,hammer,setActive,tap,reset,get active(){return active;}};
+ function place(x:number,y:number){if(!c)return;resize();scene.place(x,y,w,h);report();wake();}
+ function strike(x:number,y:number){resize();const hit=scene.strike(x,y);report();if(hit)wake();return hit;}
+ report();return {button,hammer,setActive,place,strike,reset,get active(){return selected;}};
 }

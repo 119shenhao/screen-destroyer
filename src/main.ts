@@ -48,24 +48,23 @@ try{
  canvas.addEventListener('pointerdown',e=>{
   e.preventDefault();if(!nav.hidden){menu(false);return;}
   const r=canvas.getBoundingClientRect(),x=Math.max(0,Math.min(1,(e.clientX-r.left)/r.width)),y=Math.max(0,Math.min(1,(e.clientY-r.top)/r.height));
-  if(bugs.active){
-   if(bugs.tap(x*canvas.clientWidth,y*canvas.clientHeight)){
-    navigator.vibrate?.(15);
-    if(enabled)try{audio??=new AudioContext();void audio.resume().catch(()=>{});const ctx=audio,t=ctx.currentTime,o=ctx.createOscillator(),g=ctx.createGain();o.type='triangle';o.frequency.setValueAtTime(155,t);o.frequency.exponentialRampToValueAtTime(45,t+.065);g.gain.setValueAtTime(.17,t);g.gain.exponentialRampToValueAtTime(.001,t+.09);o.connect(g).connect(ctx.destination);o.start(t);o.stop(t+.095);}catch{}
-   }
-   return;
-  }
+  if(bugs.active){bugs.place(x*canvas.clientWidth,y*canvas.clientHeight);return;}
   d.swingAt=[x,y];d.swingTime=performance.now()/1000;
   // Resume audio during the trusted touch event; sound starts when the hammer makes contact.
   if(enabled){try{audio??=new AudioContext();void audio.resume().catch(()=>{});}catch{}}
   const timer=window.setTimeout(()=>{
    pending.delete(timer);
+   if(bugs.strike(x*canvas.clientWidth,y*canvas.clientHeight)){
+    navigator.vibrate?.(15);
+    if(enabled&&audio)try{const ctx=audio,t=ctx.currentTime,o=ctx.createOscillator(),g=ctx.createGain();o.type='triangle';o.frequency.setValueAtTime(155,t);o.frequency.exponentialRampToValueAtTime(45,t+.065);g.gain.setValueAtTime(.17,t);g.gain.exponentialRampToValueAtTime(.001,t+.09);o.connect(g).connect(ctx.destination);o.start(t);o.stop(t+.095);}catch{}
+    render();return;
+   }
    const n=d.strike(x,y,canvas.clientWidth,canvas.clientHeight,performance.now()/1000);
    play(n);navigator.vibrate?.(n>=3?38:23);update();render();
   },70);
   pending.add(timer);render();
  });
- document.querySelector('#repair')!.addEventListener('click',()=>{for(const timer of pending)clearTimeout(timer);pending.clear();d.reset();if(bugs.active)bugs.reset();game.style.transform='';update();render();menu(false);});
+ document.querySelector('#repair')!.addEventListener('click',()=>{for(const timer of pending)clearTimeout(timer);pending.clear();d.reset();bugs.reset();game.style.transform='';update();render();menu(false);});
  sound.addEventListener('click',()=>{enabled=!enabled;sound.setAttribute('aria-pressed',String(enabled));});
  window.addEventListener('resize',render);
  canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();game.dataset.ready='false';status.classList.remove('sr-only');status.textContent='Graphics interrupted. Reload to continue.';});

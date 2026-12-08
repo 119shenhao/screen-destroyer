@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {spawnBug,advanceBug,hitBug,initialBugs,palettes} from '../src/bugs.ts';
+import {spawnBug,advanceBug,hitBug,BugScene,palettes} from '../src/bugs.ts';
 
 test('bug spawns inside mobile viewport and stays inside while crawling',()=>{
  for(let i=0;i<20;i++){
@@ -32,21 +32,19 @@ test('a long background pause cannot cause a movement jump',()=>{
  assert(b.flee>0);
 });
 
-test('every initial group has five distinct natural shell colors and size bands',()=>{
- for(let i=0;i<30;i++){
-  const bugs=initialBugs(390,844);
-  assert.equal(new Set(bugs.map(b=>b.palette)).size,5);
-  assert.equal(new Set(palettes.map(p=>p.mid)).size,5);
-  assert(bugs[0].size<=23&&bugs[4].size>=43);
-  for(let j=1;j<bugs.length;j++)assert(bugs[j].size>bugs[j-1].size);
- }
+test('starts empty and each placement adds exactly one insect at the requested point',()=>{
+ const scene=new BugScene();assert.equal(scene.bugs.length,0);
+ for(let j=0;j<5;j++){const b=scene.place(80+j*50,300,390,844);assert.equal(b.x,80+j*50);assert.equal(b.y,300);assert.equal(scene.bugs.length,j+1);}
+ assert.equal(new Set(scene.bugs.map(b=>b.palette)).size,5);
+ assert.equal(new Set(palettes.map(p=>p.mid)).size,5);
+ assert(Math.min(...scene.bugs.map(b=>b.size))<=23&&Math.max(...scene.bugs.map(b=>b.size))>=43);
 });
-test('replacement insects enter from a screen edge',()=>{
- for(let i=0;i<40;i++){
-  const b=spawnBug(390,844,undefined,undefined,true),m=b.size*.65;
-  assert(Math.min(b.x,390-b.x,b.y,844-b.y)<=m+1e-6);
-  const oldX=b.x,oldY=b.y;
-  advanceBug(b,.016,390,844);
-  assert(Math.hypot(b.x-oldX,b.y-oldY)>0);
- }
+test('a strike removes only the nearest hit, never respawns, and reset clears everything',()=>{
+ const scene=new BugScene();const b=scene.place(100,200,390,844);scene.place(300,650,390,844);
+ assert.equal(scene.strike(100,200),true);assert.equal(scene.bugs.length,1);assert(!scene.bugs.includes(b));
+ assert.equal(scene.squashed,1);assert.equal(scene.marks.length,1);
+ assert.equal(scene.strike(5,5),false);assert.equal(scene.bugs.length,1);
+ for(let j=0;j<400;j++)scene.advance(.016,390,844);
+ assert.equal(scene.bugs.length,1);assert.equal(scene.marks.length,0);scene.reset();
+ assert.equal(scene.bugs.length,0);assert.equal(scene.squashed,0);
 });
