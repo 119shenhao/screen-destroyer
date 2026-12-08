@@ -88,7 +88,7 @@ export function createSMG(game:HTMLElement,nav:HTMLElement){
  const button=nav.querySelector<HTMLButtonElement>('#smg')!;
  let active=false,last=-10,aimX=.5,aimY=.35,flashSeed=.5,particles:Fleck[]=[],revision=-1,painted=0,shotCount=0,impactX=.5,impactY=.35,impactFlash=false;
  let side:'left'|'right'='right',sideChanged=-10;
- function setActive(on:boolean){active=on;button.setAttribute('aria-pressed',String(on));if(!on){last=-10;particles=particles.filter(p=>p.kind==='glass');}}
+ function setActive(on:boolean){if(on&&!active){aimX=.5;aimY=.35;side='right';sideChanged=-10;last=-10;}active=on;button.setAttribute('aria-pressed',String(on));if(!on){last=-10;particles=particles.filter(p=>p.kind==='glass');}}
  function aim(x:number,y:number){
   aimX=x;aimY=y;
   const next=x>.5?'left':x<.5?'right':side;

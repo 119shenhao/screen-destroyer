@@ -34,9 +34,18 @@ export function hammerOverlay(screen:HTMLCanvasElement){
  return (d:Damage,t:number,w:number,h:number)=>{
   if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;}
   c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,w,h);
+  const selected=screen.parentElement?.dataset.mode==='hammer';
+  if(!selected){canvas.dataset.pose='hidden';return;}
   const swing=t-d.swingTime;
-  if(swing<0||swing>=.34)return;
   const s=w/390;c.scale(s,s);
+  if(swing<0||swing>=.34){
+   // Use exactly the same model as the impact animation; grip sits near lower-right corner.
+   const W=w/s,H=h/s,scale=Math.min(1,H/350);
+   c.save();c.translate(W-103*scale,H-92*scale);c.rotate(.70);c.scale(scale,scale);
+   c.shadowColor='rgba(0,0,0,.28)';c.shadowBlur=4;c.shadowOffsetY=2;
+   hammer();c.restore();canvas.dataset.pose='idle';return;
+  }
+  canvas.dataset.pose='swing';
   const x=d.swingAt[0]*w/s,y=d.swingAt[1]*h/s;
   const contact=.070;
   const pre=Math.max(0,1-swing/contact),post=Math.max(0,(swing-contact)/(.34-contact));

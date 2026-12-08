@@ -59,10 +59,10 @@ try{
  let held:number|undefined,aimX=.5,aimY=.35,nextShot=0;
  function stopFire(){if(held!==undefined){const id=held;held=undefined;if(canvas.hasPointerCapture(id))canvas.releasePointerCapture(id);}}
  function select(mode:'hammer'|'bugs'|'smg'){
-  stopFire();for(const timer of pending)clearTimeout(timer);pending.clear();
+  stopFire();for(const timer of pending)clearTimeout(timer);pending.clear();d.swingTime=-10;
   bugs.setActive(mode==='bugs');gun.setActive(mode==='smg');
   bugs.hammer.setAttribute('aria-pressed',String(mode==='hammer'));
-  game.dataset.mode=mode;menu(false);render();
+  game.dataset.mode=mode;menu(mode==='bugs');render();
  }
  bugs.button.addEventListener('click',()=>select('bugs'));
  bugs.hammer.addEventListener('click',()=>select('hammer'));
@@ -77,22 +77,23 @@ try{
   audio.play(hit?'shot':'shot-glass',.42);if(hit)audio.play('squash',.40+.43*bugs.impactStrength*.65);game.dataset.audioPlayed=String(audio.played);game.dataset.audioCached=String(audio.cached);
   vibrate(7);
  }
- let baseRevision=-1,baseWidth=0,baseHeight=0,baseDpr=0,baseAnimated=false;
+ let baseRevision=-1,baseWidth=0,baseHeight=0,baseDpr=0,baseAnimated=false,baseMode='';
  const tick=(ms:number)=>{
   const t=ms/1000;
   if(held!==undefined&&gun.active&&t>=nextShot){shoot(t);nextShot=Math.max(nextShot+SHOT_INTERVAL,t+.025);}
   // SMG damage has its own cached overlay; don't redraw the static WebGL desktop for every bullet/frame.
   const hammerAnimated=t-Math.max(d.time,d.swingTime)<2.12,w=canvas.clientWidth,h=canvas.clientHeight,ratio=devicePixelRatio||1;
-  if(hammerAnimated||baseAnimated||baseRevision!==d.revision||baseWidth!==w||baseHeight!==h||baseDpr!==ratio){draw(d,t);baseRevision=d.revision;baseWidth=w;baseHeight=h;baseDpr=ratio;}
+  if(hammerAnimated||baseAnimated||baseRevision!==d.revision||baseWidth!==w||baseHeight!==h||baseDpr!==ratio||baseMode!==game.dataset.mode){draw(d,t);baseRevision=d.revision;baseWidth=w;baseHeight=h;baseDpr=ratio;baseMode=game.dataset.mode??'';}
   baseAnimated=hammerAnimated;shake(t);gun.draw(t);
   if(t-Math.max(d.time,d.swingTime,shotTime)<2.12||pending.size||held!==undefined||gun.animating)frame=requestAnimationFrame(tick);else frame=0;
  };
  const render=()=>{if(!frame)frame=requestAnimationFrame(tick);};
  render();game.dataset.ready='true';
  canvas.addEventListener('pointerdown',e=>{
-  e.preventDefault();if(!nav.hidden){menu(false);return;}
+  e.preventDefault();
   const [x,y]=coords(e);
   if(bugs.active){bugs.place(x*canvas.clientWidth,y*canvas.clientHeight);return;}
+  if(!nav.hidden){menu(false);return;}
   if(gun.active){
    if(held!==undefined)return;
    resumeAudio();held=e.pointerId;canvas.setPointerCapture(e.pointerId);aimX=x;aimY=y;gun.aim(x,y);

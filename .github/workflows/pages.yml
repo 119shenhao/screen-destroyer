@@ -86,7 +86,7 @@ jobs:
               page.on('response', r => {if(r.status() >= 400) errors.push(r.status()+' '+r.url());});
               const response = await page.goto('https://119shenhao.github.io/screen-destroyer/',{waitUntil:'networkidle',timeout:45000});
               assert.equal(response.status(),200);
-              await page.waitForSelector('#game[data-ready="true"][data-version="0.21.0"]',{timeout:20000});
+              await page.waitForSelector('#game[data-ready="true"][data-version="0.21.1"]',{timeout:20000});
               const game=page.locator('#game');
               assert(await page.locator('#simulation-mark').isVisible());
               assert.match(await page.locator('#simulation-mark').innerText(),/SIMULATION/);
@@ -107,6 +107,7 @@ jobs:
               const startupBefore=await startupLayer.getAttribute('data-targets');
               await page.waitForFunction(before=>document.querySelector('#bug-overlay').dataset.targets!==before,startupBefore);
               assert(await page.locator('#tool-menu').isVisible());
+              await page.waitForFunction(()=>document.querySelector('#impact-overlay').dataset.pose==='idle');
               assert.deepEqual(await page.locator('.weapon-row button').allTextContents(),['HAMMER','SMG']);
               assert.deepEqual(await page.locator('.utility-row button').allTextContents(),['BUGS','NEW','PHOTO','SETTINGS']);
               await page.screenshot({path:'preview/startup-roach-pair.png'});
@@ -220,17 +221,22 @@ jobs:
               await page.locator('#repair').click();
               await page.locator('#tools').click();
               await page.locator('#bugs').click();
+              assert(await page.locator('#tool-menu').isVisible());
+              await page.waitForFunction(()=>document.querySelector('#impact-overlay').dataset.pose==='hidden');
               const bugLayer=page.locator('#bug-overlay');
               assert.equal(await bugLayer.getAttribute('data-active'),'0');
-              for(const [j,[x,y]] of [[80,180],[300,180],[80,650],[300,650],[195,420]].entries()){
+              for(const [j,[x,y]] of [[80,180],[300,180],[80,600],[300,600],[195,420]].entries()){
                 await page.touchscreen.tap(x,y);
                 await page.waitForFunction(n=>document.querySelector('#bug-overlay').dataset.active===String(n),j+1);
+                assert(await page.locator('#tool-menu').isVisible());
               }
+              await page.screenshot({path:'preview/bugs-menu-open.png'});
               const variants=JSON.parse(await bugLayer.getAttribute('data-variants'));
               assert.equal(new Set(variants.map(b=>b.color)).size,5);
               assert(Math.min(...variants.map(b=>b.size))<=23&&Math.max(...variants.map(b=>b.size))>=43);
-              await page.locator('#tools').click();
               await page.locator('#hammer').click();
+              assert(!(await page.locator('#tool-menu').isVisible()));
+              await page.waitForFunction(()=>document.querySelector('#impact-overlay').dataset.pose==='idle');
               assert.equal(await game.getAttribute('data-mode'),'hammer');
               assert.equal(await bugLayer.getAttribute('data-active'),'5');
               assert(await bugLayer.isVisible());
@@ -263,7 +269,7 @@ jobs:
               assert.equal(await bugLayer.getAttribute('data-active'),'4');
               await page.touchscreen.tap(195,420);
               await page.waitForFunction(()=>document.querySelector('#bug-overlay').dataset.active==='5');
-              await page.locator('#tools').click();
+              assert(await page.locator('#tool-menu').isVisible());
               await page.locator('#hammer').click();
               // Verify a real hammer hit updates a large insect's local anatomy; exact outcome depends on motion.
               const large=await page.waitForFunction(()=>{const o=document.querySelector('#bug-overlay'),v=JSON.parse(o.dataset.variants),p=JSON.parse(o.dataset.targets);return p.find(([x,y],i)=>v[i].size>=43&&x>50&&x<340&&y>95&&y<795&&p.every(([a,b],j)=>j===i||Math.hypot(a-x,b-y)>55))||false;});
@@ -283,7 +289,7 @@ jobs:
               assert.equal(await game.getAttribute('data-hits'),'0');
               // Reload to get a known large/small pair; test visible lift specifically on the large insect.
               await page.reload({waitUntil:'networkidle'});
-              await page.waitForSelector('#game[data-ready="true"][data-version="0.21.0"]');
+              await page.waitForSelector('#game[data-ready="true"][data-version="0.21.1"]');
               await page.locator('#tools').click();
               await page.waitForFunction(()=>document.querySelector('#bug-overlay').dataset.active==='2');
               const target=await page.waitForFunction(()=>{
@@ -311,6 +317,8 @@ jobs:
               await page.locator('#tools').click();
               await page.locator('#smg').click();
               assert.equal(await game.getAttribute('data-mode'),'smg');
+              await page.waitForFunction(()=>document.querySelector('#smg-overlay').dataset.active==='true'&&document.querySelector('#smg-overlay').dataset.side==='right'&&document.querySelector('#impact-overlay').dataset.pose==='hidden');
+              await page.screenshot({path:'preview/smg-idle.png'});
               await page.touchscreen.tap(115,300);
               const shots=page.locator('#shot-damage'),gun=page.locator('#smg-overlay');
               await page.waitForFunction(()=>document.querySelector('#shot-damage').dataset.shots==='1');
@@ -344,6 +352,8 @@ jobs:
               await page.screenshot({path:'preview/smg-damage.png'});
               await page.locator('#tools').click();await page.locator('#hammer').click();
               assert.equal(await game.getAttribute('data-mode'),'hammer');
+              await page.waitForFunction(()=>document.querySelector('#impact-overlay').dataset.pose==='idle'&&document.querySelector('#smg-overlay').dataset.active==='false');
+              await page.screenshot({path:'preview/hammer-idle.png'});
               const saved=await shots.getAttribute('data-shots');
               await page.touchscreen.tap(195,560);
               await page.waitForFunction(n=>Number(document.querySelector('#game').dataset.hits)>n,Number(saved));
@@ -362,7 +372,7 @@ jobs:
               await page.touchscreen.tap(195,420);await page.waitForFunction(()=>document.querySelector('#game').dataset.hits==='1');
               await page.locator('#tools').click();await page.locator('#repair').click();assert.equal(await game.getAttribute('data-background'),'photo');
               await page.locator('#tools').click();await page.locator('#settings').click();await page.locator('#default-screen').click();assert.equal(await game.getAttribute('data-background'),'default');
-              const report={bottomMenu:true,localPhoto:true,brightShotCracks:true,cachedAudio:true,referenceShotCracks:true,shotCrosshair:true,smgOppositeSide:true,smg:true,panicAndMobility:true,roachShockwave:true,localRoachDamage:true,startupRoachPair:true,injuredRoach:true,squashSpray:true,persistentBugScene:true,manualPlacement:true,hammerSquash:true,noRespawn:true,bugVariants:variants,url:page.url(),http:response.status(),stages:[1,2,3,4],reset:true,glassParticles:true,blackDisplay:true,internalBoard:true,independentBursts:true,progressiveFaultLines:true,glassFreeBlackCore:true,persistentFaultEvents:true,errors,viewport:page.viewportSize()};
+              const report={idleWeapons:true,bugsMenuPersistent:true,bottomMenu:true,localPhoto:true,brightShotCracks:true,cachedAudio:true,referenceShotCracks:true,shotCrosshair:true,smgOppositeSide:true,smg:true,panicAndMobility:true,roachShockwave:true,localRoachDamage:true,startupRoachPair:true,injuredRoach:true,squashSpray:true,persistentBugScene:true,manualPlacement:true,hammerSquash:true,noRespawn:true,bugVariants:variants,url:page.url(),http:response.status(),stages:[1,2,3,4],reset:true,glassParticles:true,blackDisplay:true,internalBoard:true,independentBursts:true,progressiveFaultLines:true,glassFreeBlackCore:true,persistentFaultEvents:true,errors,viewport:page.viewportSize()};
               fs.writeFileSync('preview/report.json',JSON.stringify(report,null,2));
               console.log('PREVIEW_REPORT:'+JSON.stringify(report));
               assert.deepEqual(errors,[]);
