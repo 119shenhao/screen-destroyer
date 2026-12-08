@@ -7,7 +7,7 @@ export const palettes=[
  {name:'reddish',light:'#b26a41',mid:'#803c24',dark:'#4b2318',edge:'#2b170e',shield:'#c78b56',leg:'#a76039'}
 ] as const;
 type Flight={z:number;vz:number;vx:number;vy:number;spin:number;roll:number;bounces:number;blast?:boolean;limbTime?:number;limbSeed?:number};
-export type Bug={x:number;y:number;angle:number;turn:number;speed:number;size:number;phase:number;flee:number;fear?:number;escapeAngle?:number;palette:number;pause:number;untilPause:number;shape:number;antenna:number;dead?:boolean;air?:Flight;damage?:number[];injury?:{remaining:number;total:number;headless:boolean;steer:number;nextTurn:number}};
+export type Bug={x:number;y:number;angle:number;turn:number;speed:number;size:number;phase:number;flee:number;fear?:number;escapeAngle?:number;palette:number;pause:number;untilPause:number;shape:number;antenna:number;dead?:boolean;electric?:{dose:number;stun:number};air?:Flight;damage?:number[];injury?:{remaining:number;total:number;headless:boolean;steer:number;nextTurn:number}};
 type Spray={angle:number;distance:number;radius:number;stretch:number;duration:number;spin:number;rotation:number;kind:'drop'|'shell'|'leg';tone:number;ballistic?:boolean;startHeight?:number};
 type Mark={x:number;y:number;angle:number;size:number;age:number;palette:number;pattern:number;spray:Spray[];rim:number[];flatten:number;shift:number;body:'full'|'head'|'stain'|'collapse';headless:boolean;lostLegs:number[]};
 const TAU=Math.PI*2;
@@ -37,7 +37,7 @@ export function crawlCapacity(b:Bug){
  return clamp((1-legs*.82)*(1-damageOf(b,1)*.70)*(1-damageOf(b,2)*.42)*(1-Math.abs(left-right)*.10),.035,1);
 }
 export function crawlDrive(b:Bug){
- if(b.dead)return 0;
+ if(b.dead||((b.electric?.stun??0)>0))return 0;
  const panic=panicLevel(b),stop=b.injury?clamp(b.injury.remaining/.85,0,1):1;
  return b.speed*(1+2.1*panic)*crawlCapacity(b)*stop;
 }
@@ -213,9 +213,20 @@ function advanceFlight(b:Bug,dt:number,w:number,h:number){
   else{a.vz=0;a.spin*=.25;if(Math.hypot(a.vx,a.vy)<12){if(!b.dead&&!a.blast)b.angle=Math.atan2(a.vy,a.vx);b.air=undefined;if(panicLevel(b)>0)b.flee=Math.max(b.flee,1.8);}}
  }
 }
+export function electrocuteBug(b:Bug,x:number,y:number,scale=1){
+ if(b.dead)return false;
+ const distance=Math.hypot(b.x-x,visualY(b)-y)/Math.max(.1,scale);
+ if(distance>=52)return false;
+ const strength=1-distance/52,e=b.electric??{dose:0,stun:0};b.electric=e;
+ e.dose+=.105*strength*clamp(34/b.size,.65,1.5);e.stun=Math.max(e.stun,.19+.23*strength);
+ frightenBug(b,x,y,13*scale,true);
+ if(e.dose>=1)killBug(b);
+ return true;
+}
 export function advanceBug(b:Bug,dt:number,w:number,h:number){
  dt=clamp(dt,0,.05);
  if(b.dead){if(b.air)advanceFlight(b,dt,w,h);return;}
+ if(b.electric){b.electric.stun=Math.max(0,b.electric.stun-dt);b.electric.dose=Math.max(0,b.electric.dose-dt*.08);if(b.electric.stun>0&&!b.air){if(b.injury){b.injury.remaining=Math.max(0,b.injury.remaining-dt);if(b.injury.remaining<=0){killBug(b);return;}}b.phase+=dt*100;b.angle+=Math.sin(b.phase*1.7)*dt*2.1;return;}}
  b.flee=Math.max(0,b.flee-dt*(b.air?.z? .28:1));
  if(b.air){if(b.injury){b.injury.remaining=Math.max(0,b.injury.remaining-dt);if(b.injury.remaining<=0)killBug(b);}advanceFlight(b,dt,w,h);return;}
  if(b.injury){
@@ -412,6 +423,7 @@ export class BugScene{
   }
   return hit>=0;
  }
+ electrocute(x:number,y:number,scale=1){let affected=0;for(const b of this.bugs){if(electrocuteBug(b,x,y,scale)){affected++;if(b.dead)this.squashed++;}}return affected;}
  blast(x:number,y:number,scale=1,random:()=>number=Math.random){
   let affected=0;
   for(let i=this.bugs.length-1;i>=0;i--){
@@ -457,7 +469,7 @@ export function createBugMode(game:HTMLElement,nav:HTMLElement){
   if(overlay.width!==pw||overlay.height!==ph){overlay.width=pw;overlay.height=ph;}
   c?.setTransform(ratio,0,0,ratio,0,0);
  }
- function report(){overlay.dataset.active=String(scene.bugs.length);overlay.dataset.squashed=String(scene.squashed);overlay.dataset.deadAirborne=String(scene.bugs.filter(b=>b.dead&&b.air).length);overlay.dataset.strikes=String(scene.strikes);overlay.dataset.shocks=String(scene.shocks);overlay.dataset.airborne=String(scene.bugs.filter(b=>b.air&&b.air.z>.5).length);overlay.dataset.injured=String(scene.bugs.filter(b=>b.injury).length);overlay.dataset.headless=String(scene.bugs.filter(b=>b.injury?.headless).length);overlay.dataset.spray=String(scene.marks.reduce((n,m)=>n+m.spray.filter(f=>f.kind==='drop').length,0));overlay.dataset.fragments=String(scene.marks.reduce((n,m)=>n+m.spray.filter(f=>f.kind!=='drop').length,0));overlay.dataset.bursts=JSON.stringify(scene.marks.map(m=>({pattern:m.pattern,age:m.age,drops:m.spray.filter(f=>f.kind==='drop').length,fragments:m.spray.filter(f=>f.kind!=='drop').length})));overlay.dataset.targets=JSON.stringify(scene.bugs.map(b=>[Math.round(b.x),Math.round(visualY(b))]));overlay.dataset.variants=JSON.stringify(scene.bugs.map(b=>({size:b.size,color:palettes[b.palette].name,dead:!!b.dead,limbMotion:limbMotion(b),injured:!!b.injury,headless:!!b.injury?.headless,angle:b.angle,shape:b.shape,height:b.air?.z??0,panic:panicLevel(b),capacity:crawlCapacity(b),drive:crawlDrive(b),baseSpeed:b.speed,ground:[b.x,b.y],damage:b.damage??Array(9).fill(0)})));if(selected)game.dataset.mode='bugs';else if(game.dataset.mode!=='smg'&&game.dataset.mode!=='drill'&&game.dataset.mode!=='saw'&&game.dataset.mode!=='bomb')game.dataset.mode='hammer';}
+ function report(){overlay.dataset.active=String(scene.bugs.length);overlay.dataset.squashed=String(scene.squashed);overlay.dataset.deadAirborne=String(scene.bugs.filter(b=>b.dead&&b.air).length);overlay.dataset.strikes=String(scene.strikes);overlay.dataset.stunned=String(scene.bugs.filter(b=>!b.dead&&(b.electric?.stun??0)>0).length);overlay.dataset.shocks=String(scene.shocks);overlay.dataset.airborne=String(scene.bugs.filter(b=>b.air&&b.air.z>.5).length);overlay.dataset.injured=String(scene.bugs.filter(b=>b.injury).length);overlay.dataset.headless=String(scene.bugs.filter(b=>b.injury?.headless).length);overlay.dataset.spray=String(scene.marks.reduce((n,m)=>n+m.spray.filter(f=>f.kind==='drop').length,0));overlay.dataset.fragments=String(scene.marks.reduce((n,m)=>n+m.spray.filter(f=>f.kind!=='drop').length,0));overlay.dataset.bursts=JSON.stringify(scene.marks.map(m=>({pattern:m.pattern,age:m.age,drops:m.spray.filter(f=>f.kind==='drop').length,fragments:m.spray.filter(f=>f.kind!=='drop').length})));overlay.dataset.targets=JSON.stringify(scene.bugs.map(b=>[Math.round(b.x),Math.round(visualY(b))]));overlay.dataset.variants=JSON.stringify(scene.bugs.map(b=>({size:b.size,color:palettes[b.palette].name,dead:!!b.dead,limbMotion:limbMotion(b),injured:!!b.injury,headless:!!b.injury?.headless,angle:b.angle,shape:b.shape,height:b.air?.z??0,panic:panicLevel(b),capacity:crawlCapacity(b),drive:crawlDrive(b),baseSpeed:b.speed,ground:[b.x,b.y],damage:b.damage??Array(9).fill(0)})));if(selected)game.dataset.mode='bugs';else if(game.dataset.mode!=='smg'&&game.dataset.mode!=='drill'&&game.dataset.mode!=='saw'&&game.dataset.mode!=='bomb'&&game.dataset.mode!=='tesla')game.dataset.mode='hammer';}
  function visibility(on:boolean){overlay.hidden=!on;overlay.style.display=on?'block':'none';}
  function wake(){if(!frame&&c){visibility(true);last=0;frame=requestAnimationFrame(tick);}}
  function reset(){cancelAnimationFrame(frame);frame=0;last=0;scene.reset();c?.clearRect(0,0,w,h);visibility(false);report();}
@@ -475,7 +487,8 @@ export function createBugMode(game:HTMLElement,nav:HTMLElement){
  }
  function place(x:number,y:number){if(!c)return;resize();scene.place(x,y,w,h);report();wake();}
  function strike(x:number,y:number,weapon:'hammer'|'smg'|'drill'='hammer'){resize();const hit=scene.strike(x,y,Math.random,(weapon==='smg'?4.5:weapon==='drill'?6:13)*w/390,weapon);report();if(hit||scene.bugs.some(b=>b.air))wake();return hit;}
+ function electrocute(x:number,y:number){resize();const affected=scene.electrocute(x,y,w/390);report();if(affected)wake();return affected;}
  function blast(x:number,y:number){resize();const affected=scene.blast(x,y,w/390);report();if(affected||scene.bugs.some(b=>b.air))wake();return affected;}
  resize();if(c){scene.start(w,h);if(scene.bugs.length)wake();}
- report();return {button,hammer,setActive,place,strike,blast,reset,get active(){return selected;},get impactStrength(){return scene.lastImpact;}};
+ report();return {button,hammer,setActive,place,strike,blast,electrocute,reset,get active(){return selected;},get impactStrength(){return scene.lastImpact;}};
 }

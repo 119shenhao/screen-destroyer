@@ -1,0 +1,22 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {TeslaState,arcPoints,teslaSamples,PULSE} from '../src/tesla.ts';
+import {BugScene,spawnBug,electrocuteBug,advanceBug,crawlDrive} from '../src/bugs.ts';
+import {menuCue} from '../src/menu-audio.ts';
+test('TESLA press, local damage, persistence and reset',()=>{
+ const s=new TeslaState();let n=0;const step=t=>s.step(t,390,844,()=>n++);
+ s.start(.5,.5,1);for(let i=0;i<8;i++)assert(step(1+i*PULSE));assert.equal(s.stage,3);assert.equal(s.scars.size,1);assert.equal(n,8);
+ s.aim(.7,.5);assert(step(2));assert.equal(s.scars.size,2);s.stop();assert(!step(3));assert.equal(s.pulses,9);s.reset();assert.equal(s.scars.size,0);assert.equal(s.stage,0);
+});
+test('jagged arc endpoints and bounded synthesized sound',()=>{
+ const a={x:10,y:20},b={x:210,y:120},p=arcPoints(a,b,()=>.8);assert.deepEqual(p[0],a);assert.deepEqual(p.at(-1),b);assert(p.length>10);assert(p.every(q=>Number.isFinite(q.x)&&Number.isFinite(q.y)));
+ const pcm=teslaSamples(24000);assert.equal(pcm[0],0);assert.equal(pcm.at(-1),0);assert(pcm.every(v=>Number.isFinite(v)&&Math.abs(v)<=1));assert(pcm.some(v=>Math.abs(v)>.3));assert.equal(menuCue('tesla'),'ui-tesla');
+});
+test('electrical stun is reversible, no launch, distant insects unaffected',()=>{
+ const b=spawnBug(390,844,4,0,{x:200,y:400});b.size=48;assert(!electrocuteBug(b,20,20));assert(electrocuteBug(b,200,400));assert(!b.air);assert.equal(crawlDrive(b),0);const phase=b.phase;advanceBug(b,.05,390,844);assert(b.phase>phase);for(let i=0;i<20;i++)advanceBug(b,.05,390,844);assert(crawlDrive(b)>0);assert(!b.dead);
+});
+test('repeated electrical contact kills once and leaves ballistic velocity unchanged',()=>{
+ const s=new BugScene(),b=s.place(200,400,390,844);b.size=20;b.air={z:20,vz:40,vx:20,vy:0,spin:0,roll:0,bounces:0};const a={...b.air};
+ for(let i=0;i<20;i++)s.electrocute(200,400-20*.78,1);
+ assert(b.dead);assert.equal(s.squashed,1);assert.deepEqual(b.air,a);for(let i=0;i<200;i++)s.advance(.016,390,844);assert.equal(s.squashed,1);assert.equal(s.bugs.length,0);
+});

@@ -108,7 +108,7 @@ jobs:
               await page.waitForFunction(before=>document.querySelector('#bug-overlay').dataset.targets!==before,startupBefore);
               assert(await page.locator('#tool-menu').isVisible());
               await page.waitForFunction(()=>document.querySelector('#impact-overlay').dataset.pose==='idle');
-              assert.deepEqual(await page.locator('.weapon-row button').allTextContents(),['HAMMER','SMG','DRILL','CHAINSAW','BOMB']);
+              assert.deepEqual(await page.locator('.weapon-row button').allTextContents(),['HAMMER','SMG','DRILL','CHAINSAW','BOMB','TESLA']);
               assert.deepEqual(await page.locator('.utility-row button').allTextContents(),['BUGS','NEW','PHOTO','SETTINGS']);
               await page.screenshot({path:'preview/startup-roach-pair.png'});
               await page.locator('#tools').click();assert(!(await page.locator('#tool-menu').isVisible()));
@@ -345,7 +345,7 @@ jobs:
               await page.screenshot({path:'preview/smg-firing.png'});await page.mouse.up();
               const fired=Number(await gun.getAttribute('data-shots'));assert(fired>=5);
               assert.equal(await game.getAttribute('data-audio-state'),'running');
-              assert.equal(await game.getAttribute('data-audio-cached'),'49');
+              assert.equal(await game.getAttribute('data-audio-cached'),'52');
               assert(Number(await game.getAttribute('data-audio-played'))>=5);
               await page.waitForTimeout(400);assert.equal(Number(await gun.getAttribute('data-shots')),fired);
               assert(Number(await shots.getAttribute('data-holes'))>=6);
@@ -445,7 +445,17 @@ jobs:
               await page.locator('#tools').click();await page.locator('#repair').click();
               await page.waitForFunction(()=>document.querySelector('#saw-damage').dataset.cells==='0');
               assert.equal(await saw.getAttribute('data-fire-particles'),'0');assert.equal(await game.getAttribute('data-saw-fire-audio'),'false');assert.equal(await saw.getAttribute('data-burn-carry'),'false');assert.equal(await cut.getAttribute('data-through-cells'),'0');
-              const report={sawBurnCarry:true,chainsaw:true,continuousSawCut:true,sawMaterialAudio:true,sawFire:true,fingerClearGlass:true,dryCombustionAudio:true,drillMaterialAudio:true,continuousFireField:true,fireParticles:true,drillHeat:true,drillShake:true,drill:true,menuAudio:true,idleWeapons:true,bugsMenuPersistent:true,bottomMenu:true,localPhoto:true,brightShotCracks:true,cachedAudio:true,referenceShotCracks:true,shotCrosshair:true,smgOppositeSide:true,smg:true,panicAndMobility:true,roachShockwave:true,localRoachDamage:true,startupRoachPair:true,injuredRoach:true,squashSpray:true,persistentBugScene:true,manualPlacement:true,hammerSquash:true,noRespawn:true,bugVariants:variants,url:page.url(),http:response.status(),stages:[1,2,3,4],reset:true,glassParticles:true,blackDisplay:true,internalBoard:true,independentBursts:true,progressiveFaultLines:true,glassFreeBlackCore:true,persistentFaultEvents:true,errors,viewport:page.viewportSize()};
+              await page.locator('#tools').click();await page.locator('#tesla').click();
+              const tesla=page.locator('#tesla-overlay'),teslaDamage=page.locator('#tesla-damage');
+              await page.waitForFunction(()=>document.querySelector('#game').dataset.mode==='tesla');
+              await page.mouse.move(180,380);await page.mouse.down();
+              await page.waitForFunction(()=>Number(document.querySelector('#tesla-overlay').dataset.arcs)>0&&document.querySelector('#tesla-damage').dataset.stage==='3');
+              await page.screenshot({path:'preview/tesla-discharge.png'});
+              await page.mouse.move(260,420);await page.waitForFunction(()=>Number(document.querySelector('#tesla-damage').dataset.scars)>=2);
+              await page.mouse.up();await page.waitForFunction(()=>document.querySelector('#tesla-overlay').dataset.held==='false'&&document.querySelector('#game').dataset.teslaAudio==='false');
+              await page.locator('#tools').click();await page.locator('#hammer').click();assert(Number(await teslaDamage.getAttribute('data-scars'))>=2);
+              await page.locator('#tools').click();await page.locator('#repair').click();await page.waitForFunction(()=>document.querySelector('#tesla-damage').dataset.scars==='0');
+              const report={tesla:true,sawBurnCarry:true,chainsaw:true,continuousSawCut:true,sawMaterialAudio:true,sawFire:true,fingerClearGlass:true,dryCombustionAudio:true,drillMaterialAudio:true,continuousFireField:true,fireParticles:true,drillHeat:true,drillShake:true,drill:true,menuAudio:true,idleWeapons:true,bugsMenuPersistent:true,bottomMenu:true,localPhoto:true,brightShotCracks:true,cachedAudio:true,referenceShotCracks:true,shotCrosshair:true,smgOppositeSide:true,smg:true,panicAndMobility:true,roachShockwave:true,localRoachDamage:true,startupRoachPair:true,injuredRoach:true,squashSpray:true,persistentBugScene:true,manualPlacement:true,hammerSquash:true,noRespawn:true,bugVariants:variants,url:page.url(),http:response.status(),stages:[1,2,3,4],reset:true,glassParticles:true,blackDisplay:true,internalBoard:true,independentBursts:true,progressiveFaultLines:true,glassFreeBlackCore:true,persistentFaultEvents:true,errors,viewport:page.viewportSize()};
               fs.writeFileSync('preview/report.json',JSON.stringify(report,null,2));
               console.log('PREVIEW_REPORT:'+JSON.stringify(report));
               assert.deepEqual(errors,[]);

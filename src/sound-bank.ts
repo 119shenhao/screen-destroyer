@@ -2,7 +2,7 @@
 import type {MenuCue} from './menu-audio';
 import type {DrillSound} from './drill-audio';
 import type {SawSound} from './saw-audio';
-export type SoundKind='shot'|'shot-glass'|'squash'|'hammer'|'hammer-glass'|'bomb-blast'|MenuCue|DrillSound|SawSound;
+export type SoundKind='shot'|'shot-glass'|'squash'|'hammer'|'hammer-glass'|'bomb-blast'|'tesla-arc'|MenuCue|DrillSound|SawSound;
 export type Samples=Record<SoundKind,Float32Array[]>;
 type Voice={source:AudioBufferSourceNode;gain:GainNode};
 export class SoundBank{
