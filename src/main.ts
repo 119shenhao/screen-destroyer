@@ -1,4 +1,5 @@
 import {Damage} from './damage';
+import {initLocale,t,formatNumber,type Key} from './i18n';
 import {renderer} from './render';
 import {createBugMode} from './bugs';
 import {squashSamples} from './squash-audio';
@@ -19,6 +20,7 @@ function showSettings(open:boolean){settingsPanel.hidden=!open;settings.setAttri
 function menu(open:boolean){nav.hidden=!open;tools.setAttribute('aria-expanded',String(open));if(!open)showSettings(false);}
 tools.addEventListener('click',()=>menu(nav.hidden));
 const d=new Damage();let enabled=true,vibration=true,frame=0;
+initLocale();
 function vibrate(ms:number){if(vibration)navigator.vibrate?.(ms);}
 const pending=new Set<number>();
 let shotStage=0,shotHits=0,shotTime=-10,drillStage=0,drillHits=0,sawStage=0,sawHits=0,teslaStage=0,teslaHits=0,extraStage=0,extraHits=0;
@@ -78,7 +80,9 @@ document.querySelector('#tool-dock')!.addEventListener('click',e=>{
  const button=e.target instanceof Element?e.target.closest('button'):null;
  if(button&&!button.disabled)playMenuCue(button.id);
 });
-function update(){game.dataset.stage=String(Math.max(d.stage,shotStage,drillStage,sawStage,teslaStage,extraStage));game.dataset.hits=String(d.hits+shotHits+drillHits+sawHits+teslaHits+extraHits);document.querySelector('#layer')!.textContent=['INTACT','GLASS CRACKED','GLASS SHATTERED','DISPLAY DAMAGED','INTERNAL EXPOSED'][Math.max(d.stage,shotStage,drillStage,sawStage,teslaStage,extraStage)];document.querySelector('#hits')!.textContent=(d.hits+shotHits+drillHits+sawHits+teslaHits+extraHits)+' HITS';}
+function update(){game.dataset.stage=String(Math.max(d.stage,shotStage,drillStage,sawStage,teslaStage,extraStage));game.dataset.hits=String(d.hits+shotHits+drillHits+sawHits+teslaHits+extraHits);document.querySelector('#layer')!.textContent=t((['intact','cracked','shattered','damaged','exposed'] as const)[Math.max(d.stage,shotStage,drillStage,sawStage,teslaStage,extraStage)]);document.querySelector('#hits')!.textContent=formatNumber(d.hits+shotHits+drillHits+sawHits+teslaHits+extraHits)+' '+t('hits');}
+update();document.addEventListener('game-language-change',update);
+function setStatus(key:Key){status.dataset.i18n=key;status.textContent=t(key);}
 function shake(t:number){
  const age=t-d.time;
  if(age<0||age>=.31||!d.hits){const a=t-shotTime;if(a>=0&&a<.075){const k=1-a/.075;game.style.transform='translate('+Math.sin(a*TAU*39)*k*1.1+'px,'+Math.cos(a*TAU*43)*k*1.3+'px) scale(1.006)';}else game.style.transform='';return;}
@@ -179,6 +183,7 @@ try{
   if(t-Math.max(d.time,d.swingTime,shotTime)<2.12||pending.size||held!==undefined||gun.animating||drill.animating||saw.animating||bomb.animating||extra.animating)frame=requestAnimationFrame(tick);else frame=0;
  };
  const render=()=>{if(!frame)frame=requestAnimationFrame(tick);};
+ document.addEventListener('game-language-change',()=>{baseRevision=-1;render();});
  render();game.dataset.ready='true';
  canvas.addEventListener('pointerdown',e=>{
   e.preventDefault();
@@ -219,7 +224,7 @@ try{
  settings.addEventListener('click',()=>{stopFire();showSettings(settingsPanel.hidden);});
  document.querySelector('#settings-close')!.addEventListener('click',()=>showSettings(false));
  const vibrationButton=document.querySelector<HTMLButtonElement>('#vibration')!;
- vibrationButton.addEventListener('click',()=>{vibration=!vibration;vibrationButton.setAttribute('aria-pressed',String(vibration));vibrationButton.textContent='VIBRATION · '+(vibration?'ON':'OFF');});
+ vibrationButton.addEventListener('click',()=>{vibration=!vibration;vibrationButton.setAttribute('aria-pressed',String(vibration));vibrationButton.textContent=t('vibration')+' · '+t(vibration?'on':'off');});
  document.querySelector('#default-screen')!.addEventListener('click',()=>{customPhoto=undefined;game.dataset.background='default';resetRound();});
  const photoInput=document.querySelector<HTMLInputElement>('#photo-file')!,photoStatus=document.querySelector<HTMLElement>('#photo-status')!;
  document.querySelector('#photo')!.addEventListener('click',()=>{stopFire();photoStatus.hidden=true;photoInput.click();});
@@ -231,9 +236,9 @@ try{
    if(!image.naturalWidth||!image.naturalHeight)throw Error('Invalid image');
    const s=Math.min(1,2048/Math.max(image.naturalWidth,image.naturalHeight)),cv=document.createElement('canvas');cv.width=Math.max(1,Math.round(image.naturalWidth*s));cv.height=Math.max(1,Math.round(image.naturalHeight*s));cv.getContext('2d')!.drawImage(image,0,0,cv.width,cv.height);
    customPhoto=cv;game.dataset.background='photo';resetRound();
-  }catch{if(request===photoRequest){photoStatus.textContent='Unable to open this image. Try JPG or PNG.';photoStatus.hidden=false;menu(true);}}finally{URL.revokeObjectURL(url);}
+  }catch{if(request===photoRequest){photoStatus.textContent=t('photoError');photoStatus.hidden=false;menu(true);}}finally{URL.revokeObjectURL(url);}
  });
- sound.addEventListener('click',()=>{enabled=!enabled;audio.mute(!enabled);if(!enabled){game.dataset.teslaAudio='false';game.dataset.drillFireAudio='false';game.dataset.sawFireAudio='false';game.dataset.sawMotorAudio='false';}sound.setAttribute('aria-pressed',String(enabled));sound.textContent='SOUND · '+(enabled?'ON':'OFF');if(enabled)resumeAudio(true);});
+ sound.addEventListener('click',()=>{enabled=!enabled;audio.mute(!enabled);if(!enabled){game.dataset.teslaAudio='false';game.dataset.drillFireAudio='false';game.dataset.sawFireAudio='false';game.dataset.sawMotorAudio='false';}sound.setAttribute('aria-pressed',String(enabled));sound.textContent=t('sound')+' · '+t(enabled?'on':'off');if(enabled)resumeAudio(true);});
  window.addEventListener('resize',render);
- canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();stopFire();game.dataset.ready='false';status.classList.remove('sr-only');status.textContent='Graphics interrupted. Reload to continue.';});
-}catch(e){status.classList.remove('sr-only');status.textContent='WebGL 2 unavailable. Try another browser.';console.error(e);}
+ canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();stopFire();game.dataset.ready='false';status.classList.remove('sr-only');setStatus('graphicsError');});
+}catch(e){status.classList.remove('sr-only');setStatus('webglError');console.error(e);}

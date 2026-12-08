@@ -79,14 +79,14 @@ jobs:
           (async () => {
             const browser = await chromium.launch({args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
             try {
-              const page = await browser.newPage({viewport:{width:390,height:844},deviceScaleFactor:1,isMobile:true,hasTouch:true});
+              const page = await browser.newPage({viewport:{width:390,height:844},deviceScaleFactor:1,isMobile:true,hasTouch:true,locale:'en-US'});
               const errors = [];
               page.on('pageerror', e => errors.push(e.message));
               page.on('requestfailed', r => errors.push(r.url()+' '+r.failure()?.errorText));
               page.on('response', r => {if(r.status() >= 400) errors.push(r.status()+' '+r.url());});
               const response = await page.goto('https://119shenhao.github.io/screen-destroyer/',{waitUntil:'networkidle',timeout:45000});
               assert.equal(response.status(),200);
-              await page.waitForSelector('#game[data-ready="true"][data-version="0.26.2"]',{timeout:20000});
+              await page.waitForSelector('#game[data-ready="true"][data-version="0.27.0"]',{timeout:20000});
               const game=page.locator('#game');
               assert(await page.locator('#simulation-mark').isVisible());
               assert.match(await page.locator('#simulation-mark').innerText(),/SIMULATION/);
@@ -292,7 +292,7 @@ jobs:
               assert.equal(await game.getAttribute('data-hits'),'0');
               // Reload to get a known large/small pair; test visible lift specifically on the large insect.
               await page.reload({waitUntil:'networkidle'});
-              await page.waitForSelector('#game[data-ready="true"][data-version="0.26.2"]');
+              await page.waitForSelector('#game[data-ready="true"][data-version="0.27.0"]');
               await page.locator('#tools').click();
               await page.waitForFunction(()=>document.querySelector('#bug-overlay').dataset.active==='2');
               const target=await page.waitForFunction(()=>{
@@ -501,7 +501,14 @@ jobs:
                 menuLayouts.push({viewport:[width,height],...layout});
               }
               await page.setViewportSize({width:390,height:844});
-              const report={extraTools,weaponMenuResponsive:menuLayouts,tesla:true,sawBurnCarry:true,chainsaw:true,continuousSawCut:true,sawMaterialAudio:true,sawFire:true,fingerClearGlass:true,dryCombustionAudio:true,drillMaterialAudio:true,continuousFireField:true,fireParticles:true,drillHeat:true,drillShake:true,drill:true,menuAudio:true,idleWeapons:true,bugsMenuPersistent:true,bottomMenu:true,localPhoto:true,brightShotCracks:true,cachedAudio:true,referenceShotCracks:true,shotCrosshair:true,smgOppositeSide:true,smg:true,panicAndMobility:true,roachShockwave:true,localRoachDamage:true,startupRoachPair:true,injuredRoach:true,squashSpray:true,persistentBugScene:true,manualPlacement:true,hammerSquash:true,noRespawn:true,bugVariants:variants,url:page.url(),http:response.status(),stages:[1,2,3,4],reset:true,glassParticles:true,blackDisplay:true,internalBoard:true,independentBursts:true,progressiveFaultLines:true,glassFreeBlackCore:true,persistentFaultEvents:true,errors,viewport:page.viewportSize()};
+              await page.locator('#settings').click();
+              const lang=page.locator('#language-select');assert.equal(await lang.locator('option').count(),31);
+              const languages=await lang.locator('option').evaluateAll(o=>o.map(v=>v.value).filter(v=>v!=='system'));
+              const preservedHits=await game.getAttribute('data-hits');
+              for(const l of languages){await lang.selectOption(l);assert.equal(await page.locator('html').getAttribute('lang'),l);assert.equal(await game.getAttribute('data-locale'),l);assert((await page.title()).length>0);assert.equal(await game.getAttribute('data-hits'),preservedHits);assert.equal(await page.locator('html').getAttribute('dir'),['ar','he'].includes(l)?'rtl':'ltr');}
+              await lang.selectOption('ja');assert.equal(await page.locator('#hammer span').innerText(),'ハンマー');assert.equal(await page.title(),'画面クラッシャー');
+              await lang.selectOption('system');await page.locator('#settings-close').click();
+              const report={locales:languages.length,extraTools,weaponMenuResponsive:menuLayouts,tesla:true,sawBurnCarry:true,chainsaw:true,continuousSawCut:true,sawMaterialAudio:true,sawFire:true,fingerClearGlass:true,dryCombustionAudio:true,drillMaterialAudio:true,continuousFireField:true,fireParticles:true,drillHeat:true,drillShake:true,drill:true,menuAudio:true,idleWeapons:true,bugsMenuPersistent:true,bottomMenu:true,localPhoto:true,brightShotCracks:true,cachedAudio:true,referenceShotCracks:true,shotCrosshair:true,smgOppositeSide:true,smg:true,panicAndMobility:true,roachShockwave:true,localRoachDamage:true,startupRoachPair:true,injuredRoach:true,squashSpray:true,persistentBugScene:true,manualPlacement:true,hammerSquash:true,noRespawn:true,bugVariants:variants,url:page.url(),http:response.status(),stages:[1,2,3,4],reset:true,glassParticles:true,blackDisplay:true,internalBoard:true,independentBursts:true,progressiveFaultLines:true,glassFreeBlackCore:true,persistentFaultEvents:true,errors,viewport:page.viewportSize()};
               fs.writeFileSync('preview/report.json',JSON.stringify(report,null,2));
               console.log('PREVIEW_REPORT:'+JSON.stringify(report));
               assert.deepEqual(errors,[]);
