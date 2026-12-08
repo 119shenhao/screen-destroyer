@@ -86,7 +86,7 @@ jobs:
               page.on('response', r => {if(r.status() >= 400) errors.push(r.status()+' '+r.url());});
               const response = await page.goto('https://119shenhao.github.io/screen-destroyer/',{waitUntil:'networkidle',timeout:45000});
               assert.equal(response.status(),200);
-              await page.waitForSelector('#game[data-ready="true"][data-version="0.1.0"]',{timeout:20000});
+              await page.waitForSelector('#game[data-ready="true"][data-version="0.2.0"]',{timeout:20000});
               const game=page.locator('#game');
               async function capture(name,log=false){
                 await page.waitForTimeout(800);
@@ -94,17 +94,18 @@ jobs:
                 if(log){const encoded=png.toString('base64');console.log('PREVIEW_PNG_BEGIN '+name);for(let i=0;i<encoded.length;i+=2400)console.log('PREVIEW_PNG_CHUNK:'+encoded.slice(i,i+2400));console.log('PREVIEW_PNG_END '+name);}
                 return png;
               }
-              const intact=await capture('intact');
+              const intact=await capture('intact',true);
               const hashes=[];
               for(let i=1;i<=4;i++){
                 await page.touchscreen.tap(195,420);
                 assert.equal(await game.getAttribute('data-stage'),String(i));
-                const png=await capture('stage-'+i,i===4);
+                const png=await capture('stage-'+i,i===1||i===4);
                 assert(!png.equals(intact));hashes.push(require('node:crypto').createHash('sha256').update(png).digest('hex'));
               }
               assert.equal(new Set(hashes).size,4);
               await page.touchscreen.tap(55,230);
               assert.equal(await game.getAttribute('data-hits'),'5');
+              await page.locator('#tools').click();
               await page.locator('#repair').click();
               assert.equal(await game.getAttribute('data-stage'),'0');
               assert.equal(await game.getAttribute('data-hits'),'0');
