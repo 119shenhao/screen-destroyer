@@ -27,28 +27,40 @@ function shardSamples(rate:number,random:()=>number){
  }
  out[0]=out[n-1]=0;return out;
 }
-/** Dry combustion: only irregular, sharply decaying snaps and crackles.
- * The buffer is exactly silent between events: no continuous airflow, hiss or noise bed. */
+/** Reference-inspired combustion: very low turbulent body, isolated dry snaps.
+ * No broadband noise bed; all bright energy comes from short, irregular crackles. */
 function fireSamples(rate:number,random:()=>number){
  const n=Math.ceil(rate*6.4),out=new Float32Array(n);
- // Preserve the previous dry pop timbre, with explicit silent gaps instead of a rushing bed.
- // Separate clusters so even overlapping crackles cannot turn into a continuous wash.
- for(let time=.025;time<6.35;time+=.14+random()*.18){
-  const count=1+Math.floor(random()*4);
-  for(let j=0;j<count;j++){
-   const at=Math.floor((time+j*(.009+random()*.014))*rate);
-   const strong=random()<.22,amp=strong?.42+random()*.43:.09+random()*.27;
-   const life=strong?.020+random()*.021:.007+random()*.011;
-   const decay=strong?155+random()*100:340+random()*200;
-   let lo=0,body=0;
-   for(let k=0;k<life*rate&&at+k<n;k++){
-    const noise=random()*2-1;lo+=(noise-lo)*.10;body+=(noise-body)*.40;
-    const t=k/rate,attack=Math.min(1,t*rate/2),env=attack*Math.exp(-t*decay);
-    out[at+k]+=amp*env*((noise-body)*.77+(body-lo)*.55+lo*(strong?.63:.22));
-   }
+ // Band-limited random pressure, not a pitched hum or a broad rushing hiss.
+ const band=(hz:number,q:number)=>{
+  const w=2*Math.PI*hz/rate,alpha=Math.sin(w)/(2*q),a0=1+alpha,b=alpha/a0,a1=-2*Math.cos(w)/a0,a2=(1-alpha)/a0;
+  let x1=0,x2=0,y1=0,y2=0;
+  return (x:number)=>{const y=b*(x-x2)-a1*y1-a2*y2;x2=x1;x1=x;y2=y1;y1=y;return y;};
+ };
+ const low=band(91,1.15),upper=band(166,1.1);
+ const smooth=1-Math.exp(-2*Math.PI*2.2/rate);
+ let drift=0;
+ for(let i=0;i<n;i++){
+  drift+=(random()*2-1-drift)*smooth;
+  const noise=random()*2-1;
+  out[i]=(low(noise)*.68+upper(noise)*.30)*(1+drift*2);
+ }
+ // Reference has about 10 distinct snaps/second, most small, a few sharp.
+ for(let time=.018;time<6.37;time+=.035+random()*.135){
+  const strong=random()<.16,amp=strong?.46+random()*.44:.09+random()*.23;
+  const life=strong?.012+random()*.014:.004+random()*.010;
+  const at=Math.floor(time*rate),hz=3300+random()*1600;
+  const crack=band(hz,.85),body=band(550+random()*380,.75);
+  for(let k=0;k<life*rate&&at+k<n;k++){
+   const noise=random()*2-1,t=k/rate,attack=Math.min(1,k/2);
+   const env=attack*Math.exp(-t*(strong?390:580));
+   out[at+k]+=amp*env*(crack(noise)*1.8+body(noise)*.25);
   }
  }
- for(let i=0;i<n;i++)out[i]=out[i]===0?0:Math.tanh(out[i]*1.9)*Math.min(1,i/(rate*.015),(n-1-i)/(rate*.015));
+ for(let i=0;i<n;i++){
+  const edge=Math.min(1,i/(rate*.025),(n-1-i)/(rate*.025));
+  out[i]=Math.tanh(out[i]*1.65)*edge;
+ }
  out[0]=out[n-1]=0;return out;
 }
 export function drillGlassBurst(material:number,emitted:number,t:number,next:number){

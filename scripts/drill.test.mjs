@@ -59,27 +59,23 @@ test('mobile glass flecks from drill and SMG extend beyond finger cover before f
   }
  }
 });
-test('fire PCM has brief dry crackles separated by a much quieter background',()=>{
- let seed=713;const rand=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
- const pcm=drillSamples(24000,'drill-fire',rand);
- const peaks=[];for(let i=0;i+240<=pcm.length;i+=240){let peak=0;for(let j=i;j<i+240;j++)peak=Math.max(peak,Math.abs(pcm[j]));peaks.push(peak);}
- assert(peaks.filter(v=>v<.09).length>peaks.length*.45);
- assert(peaks.filter(v=>v>.2).length>10);
- assert(peaks.filter(v=>v>.2).length<peaks.length*.35);
-});
-
-test('combustion is entirely silent between irregular pops, with no continuous water-like noise bed',()=>{
+test('reference-matched fire has a dark low-frequency body and short irregular bright snaps',()=>{
  for(const initial of [123,713,2026]){
   let seed=initial;const rand=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
-  const pcm=drillSamples(24000,'drill-fire',rand);
-  let silence=0,run=0,longest=0,continuous=0,maxContinuous=0;
-  for(const sample of pcm){
-   if(sample===0){silence++;run++;longest=Math.max(longest,run);continuous=0;}
-   else{run=0;continuous++;maxContinuous=Math.max(maxContinuous,continuous);}
+  const pcm=drillSamples(24000,'drill-fire',rand),k=1-Math.exp(-2*Math.PI*300/24000);
+  let energy=0,lowEnergy=0,low=0,delta=0,last=0;const peaks=[];
+  for(let i=0;i<pcm.length;i+=240){
+   let peak=0;
+   for(let j=i;j<Math.min(i+240,pcm.length);j++){
+    const v=pcm[j];low+=(v-low)*k;energy+=v*v;lowEnergy+=low*low;delta+=(v-last)**2;last=v;
+    peak=Math.max(peak,Math.abs(v));
+   }
+   peaks.push(peak);
   }
-  assert(silence>pcm.length*.65,'Most samples must be truly silent, not a quiet hiss');
-  assert(longest>=24000*.10,'Include real pauses between bursts');
-  assert(maxContinuous<24000*.13,'Avoid long rushing noise events');
-  assert(pcm.some(v=>Math.abs(v)>.2),'Keep recognizable sharp pops');
+  assert(lowEnergy/energy>.65,'Most energy should be in the low-frequency body, not rushing hiss');
+  assert(delta/energy<.65,'No dominant broadband noise bed');
+  assert(peaks.filter(v=>v>.2).length>8,'Retain distinct sharp crackles');
+  assert(peaks.filter(v=>v>.2).length<peaks.length*.25,'Crackles must not form a continuous wash');
+  assert(Math.sqrt(energy/pcm.length)>.025);
  }
 });
