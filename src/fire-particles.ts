@@ -34,7 +34,8 @@ type Emission={rate:number;credit:number};
 export class FireSimulation{
  particles:FireParticle[]=[];
  private emissions=new Map<FireSource['id'],Emission>();
- constructor(private random:()=>number=Math.random){}
+ private random:()=>number;
+ constructor(random:()=>number=Math.random){this.random=random;}
  step(sources:FireSource[],dt:number){
   dt=clamp(dt,0,.12);
   this.particles=this.particles.filter(p=>advanceFire(p,dt));
