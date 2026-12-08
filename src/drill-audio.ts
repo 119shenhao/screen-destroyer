@@ -27,18 +27,14 @@ function shardSamples(rate:number,random:()=>number){
  }
  out[0]=out[n-1]=0;return out;
 }
-/** Dry combustion: a quiet air bed under irregular, sharply decaying resin-like snaps.
- * Render once at load; no watery modulation, resonant tones or per-frame synthesis. */
+/** Dry combustion: only irregular, sharply decaying snaps and crackles.
+ * The buffer is exactly silent between events: no continuous airflow, hiss or noise bed. */
 function fireSamples(rate:number,random:()=>number){
  const n=Math.ceil(rate*6.4),out=new Float32Array(n);
- let bass=0,mid=0;
- for(let i=0;i<n;i++){
-  const noise=random()*2-1;bass+=(noise-bass)*.024;mid+=(noise-mid)*.18;
-  out[i]=bass*.13+(mid-bass)*.065;
- }
- // Sparse uneven clusters with gaps. A few stronger dry pops punctuate finer sizzling.
- for(let time=.025;time<6.35;time+=.055+random()*.24){
-  const count=1+Math.floor(random()*5);
+ // Preserve the previous dry pop timbre, with explicit silent gaps instead of a rushing bed.
+ // Separate clusters so even overlapping crackles cannot turn into a continuous wash.
+ for(let time=.025;time<6.35;time+=.14+random()*.18){
+  const count=1+Math.floor(random()*4);
   for(let j=0;j<count;j++){
    const at=Math.floor((time+j*(.009+random()*.014))*rate);
    const strong=random()<.22,amp=strong?.42+random()*.43:.09+random()*.27;
@@ -52,7 +48,7 @@ function fireSamples(rate:number,random:()=>number){
    }
   }
  }
- for(let i=0;i<n;i++)out[i]=Math.tanh(out[i]*1.9)*Math.min(1,i/(rate*.015),(n-1-i)/(rate*.015));
+ for(let i=0;i<n;i++)out[i]=out[i]===0?0:Math.tanh(out[i]*1.9)*Math.min(1,i/(rate*.015),(n-1-i)/(rate*.015));
  out[0]=out[n-1]=0;return out;
 }
 export function drillGlassBurst(material:number,emitted:number,t:number,next:number){

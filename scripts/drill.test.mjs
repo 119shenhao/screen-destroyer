@@ -67,3 +67,19 @@ test('fire PCM has brief dry crackles separated by a much quieter background',()
  assert(peaks.filter(v=>v>.2).length>10);
  assert(peaks.filter(v=>v>.2).length<peaks.length*.35);
 });
+
+test('combustion is entirely silent between irregular pops, with no continuous water-like noise bed',()=>{
+ for(const initial of [123,713,2026]){
+  let seed=initial;const rand=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
+  const pcm=drillSamples(24000,'drill-fire',rand);
+  let silence=0,run=0,longest=0,continuous=0,maxContinuous=0;
+  for(const sample of pcm){
+   if(sample===0){silence++;run++;longest=Math.max(longest,run);continuous=0;}
+   else{run=0;continuous++;maxContinuous=Math.max(maxContinuous,continuous);}
+  }
+  assert(silence>pcm.length*.65,'Most samples must be truly silent, not a quiet hiss');
+  assert(longest>=24000*.10,'Include real pauses between bursts');
+  assert(maxContinuous<24000*.13,'Avoid long rushing noise events');
+  assert(pcm.some(v=>Math.abs(v)>.2),'Keep recognizable sharp pops');
+ }
+});
