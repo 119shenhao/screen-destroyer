@@ -7,7 +7,8 @@ export class FaultState{
  private stored:FaultLine[]=[];
  private nextId=1;
  revision=0;
- constructor(private readonly random:()=>number=Math.random){}
+ private readonly random:()=>number;
+ constructor(random:()=>number=Math.random){this.random=random;}
  get lines():readonly FaultLine[]{return this.stored;}
  clear(){this.stored=[];this.nextId=1;this.revision++;}
  private range(a:number,b:number){return a+(b-a)*this.random();}
