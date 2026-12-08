@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {spawnBug,advanceBug,hitBug,BugScene,palettes,makeSquash,impactCoverage,applyLocalImpact} from '../src/bugs.ts';
+import {spawnBug,advanceBug,hitBug,BugScene,palettes,makeSquash,impactCoverage,applyLocalImpact,shockBug} from '../src/bugs.ts';
 
 test('bug spawns inside mobile viewport and stays inside while crawling',()=>{
  for(let i=0;i<20;i++){
@@ -115,4 +115,25 @@ test('startup seeds exactly one large and one small roach once; repair never res
  for(let j=0;j<400;j++)scene.advance(.016,390,844);
  assert.equal(scene.bugs.length,0);
  scene.place(195,420,390,844);assert.equal(scene.bugs.length,1);
+});
+
+test('nearby hammer impulse lifts small insects higher and farther than large ones',()=>{
+ const small=spawnBug(390,844,0,0,{x:200,y:400}),large=spawnBug(390,844,4,0,{x:200,y:400});small.size=20;large.size=48;
+ assert(shockBug(small,155,400,13,()=>.5));assert(shockBug(large,155,400,13,()=>.5));
+ assert(small.air.vz>large.air.vz);assert(small.air.vx>large.air.vx);
+ let peakSmall=0,peakLarge=0;
+ for(let j=0;j<100;j++){advanceBug(small,.01,390,844);advanceBug(large,.01,390,844);peakSmall=Math.max(peakSmall,small.air?.z??0);peakLarge=Math.max(peakLarge,large.air?.z??0);}
+ assert(peakSmall>peakLarge*2);assert(small.x>large.x);assert(small.x>200);assert(!small.air);assert(!large.air);
+});
+test('missed hammer hits launch only nearby insects, without anatomical damage',()=>{
+ const scene=new BugScene(),near=scene.place(200,400,390,844),far=scene.place(350,700,390,844);near.size=20;
+ assert.equal(scene.strike(155,400,()=>.5),false);assert(near.air);assert(!far.air);assert.equal(scene.shocks,1);assert.equal(scene.strikes,0);assert.equal(scene.squashed,0);assert.equal(near.damage,undefined);
+ scene.advance(.05,390,844);assert(near.air.z>0);assert(near.x>200);
+ scene.reset();assert.equal(scene.shocks,0);assert.equal(scene.bugs.length,0);
+});
+test('airborne insects rebound at viewport bounds and land safely',()=>{
+ const b=spawnBug(390,844,0,0,{x:380,y:400});b.size=20;
+ assert(shockBug(b,340,400,13,()=>.5));
+ for(let j=0;j<150;j++){advanceBug(b,.01,390,844);assert(b.x>=0&&b.x<=390&&b.y>=0&&b.y<=844);}
+ assert(!b.air);
 });
