@@ -29,7 +29,7 @@ export const PARTS=['head','thorax','abdomen','leftFront','leftMiddle','leftRear
 const anatomy=[[14,0,4.4,3.8],[7,0,7,6.5],[-6,0,12,7],[11,-9,6,5],[0,-10,6,5],[-11,-10,7,5],[11,9,6,5],[0,10,6,5],[-11,10,7,5]] as const;
 const damageOf=(b:Bug,k:number)=>b.damage?.[k]??0;
 const lost=(b:Bug,k:number)=>damageOf(b,k)>=.82;
-const visualY=(b:Bug)=>b.y-(b.air?.z??0)*.32;
+const visualY=(b:Bug)=>b.y-(b.air?.z??0)*.78;
 const liftScale=(b:Bug)=>1+Math.min(.24,(b.air?.z??0)*.005);
 export function impactCoverage(b:Bug,x:number,y:number,radius=13){
  const c=Math.cos(b.angle),s=Math.sin(b.angle),scale=b.size/36*liftScale(b);
@@ -73,16 +73,20 @@ export function shockBug(b:Bug,x:number,y:number,radius=13,random:()=>number=Mat
  const falloff=Math.pow(1-distance/range,1.35);
  if(falloff<.075)return false;
  const massFactor=clamp(Math.pow(29/b.size,1.28),.48,1.65),variation=.88+.24*random();
- const impulse=falloff*massFactor*variation,angle=Math.atan2(dy,dx)+(random()-.5)*.28;
+ const impulse=falloff*massFactor*variation;
+ // Vertical lift has a gentler mass response than lateral knockback; even large roaches visibly leave the glass.
+ const liftMass=clamp(Math.pow(29/b.size,.48),.78,1.20);
+ const lift=Math.sqrt(falloff)*liftMass*variation;
+ const angle=Math.atan2(dy,dx)+(random()-.5)*.28;
  const air=b.air??{z:0,vz:0,vx:0,vy:0,spin:0,roll:0,bounces:0};
  air.vx=clamp(air.vx*.65+Math.cos(angle)*360*impulse,-470,470);
  air.vy=clamp(air.vy*.65+Math.sin(angle)*360*impulse,-470,470);
- air.vz=Math.min(310,Math.max(0,air.vz*.45)+230*impulse);
+ air.vz=Math.min(350,Math.max(0,air.vz*.45)+345*lift);
  air.spin=(random()-.5)*15*impulse;air.roll=(random()-.5)*9*impulse;air.bounces=0;
  b.air=air;b.flee=Math.max(b.flee,.8);b.pause=0;return true;
 }
 function advanceFlight(b:Bug,dt:number,w:number,h:number){
- const a=b.air!;const gravity=850;
+ const a=b.air!;const gravity=680;
  a.z+=a.vz*dt-.5*gravity*dt*dt;a.vz-=gravity*dt;
  const margin=b.size*.32,mx=Math.min(margin,w/2),my=Math.min(margin,h/2);
  let x=b.x+a.vx*dt,y=b.y+a.vy*dt;
@@ -130,8 +134,8 @@ function ellipse(c:CanvasRenderingContext2D,x:number,y:number,rx:number,ry:numbe
 }
 function drawBug(c:CanvasRenderingContext2D,b:Bug){
  const z=b.air?.z??0,scale=b.size/36;
- c.save();c.translate(b.x+1.5+z*.13,b.y+2.5+z*.1);c.rotate(b.angle);c.scale(scale*(1+z*.006),scale*b.shape*(1+z*.006));
- c.globalAlpha=.24/(1+z*.025);c.shadowColor='rgba(0,0,0,.4)';c.shadowBlur=z*.13;ellipse(c,0,0,17,8,'#000');c.restore();
+ c.save();c.translate(b.x+1.5+z*.20,b.y+2.5+z*.16);c.rotate(b.angle);c.scale(scale*(1+z*.006),scale*b.shape*(1+z*.006));
+ c.globalAlpha=.29/(1+z*.017);c.shadowColor='rgba(0,0,0,.4)';c.shadowBlur=z*.13;ellipse(c,0,0,17,8,'#000');c.restore();
  c.save();c.translate(b.x,visualY(b));c.rotate(b.angle+(b.injury?Math.sin(b.phase*1.3)*.09:0));
  const tilt=b.air?1-.30*Math.abs(Math.sin(b.phase*.23+b.air.roll))*Math.min(1,z/8):1;
  c.scale(scale*liftScale(b),scale*b.shape*liftScale(b)*tilt);const p=palettes[b.palette];

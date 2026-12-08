@@ -86,7 +86,7 @@ jobs:
               page.on('response', r => {if(r.status() >= 400) errors.push(r.status()+' '+r.url());});
               const response = await page.goto('https://119shenhao.github.io/screen-destroyer/',{waitUntil:'networkidle',timeout:45000});
               assert.equal(response.status(),200);
-              await page.waitForSelector('#game[data-ready="true"][data-version="0.16.0"]',{timeout:20000});
+              await page.waitForSelector('#game[data-ready="true"][data-version="0.17.0"]',{timeout:20000});
               const game=page.locator('#game');
               assert(await page.locator('#simulation-mark').isVisible());
               assert.match(await page.locator('#simulation-mark').innerText(),/SIMULATION/);
@@ -277,24 +277,26 @@ jobs:
               assert.equal(await bugLayer.getAttribute('data-fragments'),'0');
               assert.equal(await bugLayer.isVisible(),false);
               assert.equal(await game.getAttribute('data-hits'),'0');
-              // Place one insect, miss it deliberately, verify lift, normal screen damage, and landing.
-              await page.locator('#tools').click();
-              await page.locator('#bugs').click();
-              await page.touchscreen.tap(195,420);
-              await page.waitForFunction(()=>document.querySelector('#bug-overlay').dataset.active==='1');
-              await page.locator('#tools').click();
-              await page.locator('#hammer').click();
-              const target=JSON.parse(await bugLayer.getAttribute('data-targets'))[0];
-              const hx=target[0]>195?target[0]-48:target[0]+48,hy=target[1];
-              await page.touchscreen.tap(hx,hy);
-              await page.waitForFunction(()=>Number(document.querySelector('#bug-overlay').dataset.airborne)>0);
+              // Reload to get a known large/small pair; test visible lift specifically on the large insect.
+              await page.reload({waitUntil:'networkidle'});
+              await page.waitForSelector('#game[data-ready="true"][data-version="0.17.0"]');
+              await page.waitForFunction(()=>document.querySelector('#bug-overlay').dataset.active==='2');
+              const target=await page.waitForFunction(()=>{
+                const o=document.querySelector('#bug-overlay'),v=JSON.parse(o.dataset.variants),p=JSON.parse(o.dataset.targets);
+                const k=v.findIndex(b=>b.size>=43);if(k<0)return false;
+                const [x,y]=p[k];if(y<120||y>760)return false;
+                for(const dx of [-48,48]){const hx=x+dx;if(hx>35&&hx<355&&p.every(([a,b],j)=>j===k||Math.hypot(a-hx,b-y)>65))return [hx,y];}
+                return false;
+              });
+              await page.touchscreen.tap(...await target.jsonValue());
+              await page.waitForFunction(()=>JSON.parse(document.querySelector('#bug-overlay').dataset.variants).some(b=>b.size>=43&&b.height>=15));
               assert.equal(await game.getAttribute('data-hits'),'1');
               assert.equal(await bugLayer.getAttribute('data-strikes'),'0');
-              assert.equal(await bugLayer.getAttribute('data-active'),'1');
+              assert.equal(await bugLayer.getAttribute('data-active'),'2');
               await page.screenshot({path:'preview/roach-shockwave.png'});
               await page.waitForFunction(()=>document.querySelector('#bug-overlay').dataset.airborne==='0');
-              assert.equal(await bugLayer.getAttribute('data-active'),'1');
-              assert(JSON.parse(await bugLayer.getAttribute('data-variants'))[0].damage.every(n=>n===0));
+              assert.equal(await bugLayer.getAttribute('data-active'),'2');
+              assert(JSON.parse(await bugLayer.getAttribute('data-variants')).every(b=>b.damage.every(n=>n===0)));
               await page.locator('#tools').click();
               await page.locator('#repair').click();
               assert.equal(await bugLayer.getAttribute('data-shocks'),'0');
