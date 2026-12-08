@@ -114,22 +114,35 @@ test('source-count and frame-rate changes do not cause abrupt emission discontin
  }
  assert(Math.max(...counts)-Math.min(...counts)<=1);
 });
-test('adjacent sources share a combustion field and neighboring halo samples match',()=>{
- const tiles=[];let image;const original=globalThis.document;
- globalThis.document={createElement:()=>({getContext:()=>({createImageData:(w,h)=>({data:new Uint8ClampedArray(w*h*4)}),putImageData:i=>{image=i.data.slice();}})})};
- const canvas={save(){},restore(){},beginPath(){},moveTo(){},lineTo(){},stroke(){},drawImage(_r,_sx,_sy,_sw,_sh,x,y){tiles.push({x,y,data:image});}};
+test('multi-tile fire uses one upload and one draw, stays anchored across seams and clears old pixels',()=>{
+ const original=globalThis.document;
+ const uploads=[],draws=[];
+ globalThis.document={createElement:()=>{
+  const raster={width:0,height:0,getContext:()=>({
+   createImageData:(width,height)=>({width,height,data:new Uint8ClampedArray(width*height*4)}),
+   putImageData:(image,x,y)=>{assert.equal(x,0);assert.equal(y,0);uploads.push({width:image.width,height:image.height,data:image.data.slice()});}
+  })};
+  return raster;
+ }};
+ const canvas={save(){},restore(){},beginPath(){},moveTo(){},lineTo(){},stroke(){},drawImage(raster,x,y,w,h){draws.push({raster,x,y,w,h});}};
+ const fill=(field,x,y)=>{for(let j=0;j<8;j++){const p=fireParticle(x,y,1,()=>.5);p.age=.2;p.y=y-10;field.particles.push(p);}};
  try{
   const field=new FireField();
-  for(const x of [59,69])for(let j=0;j<8;j++){const p=fireParticle(x,360,1,()=>.5);p.age=.2;p.y=350;field.particles.push(p);}
+  fill(field,59,360);fill(field,69,360);fill(field,214,420);
   field.draw(canvas,0,[],1);
-  const left=tiles.find(t=>t.x===0&&t.y===320),right=tiles.find(t=>t.x===64&&t.y===320);
-  assert(left&&right);let visible=0;
-  for(let row=0;row<66;row++){
-   const a=(row*66+65)*4,b=(row*66+1)*4;
-   assert.equal(left.data[a+3],right.data[b+3]);
-   if(left.data[a+3])assert.deepEqual(left.data.slice(a,a+4),right.data.slice(b,b+4));
-   if(left.data[a+3]>35)visible++;
-  }
-  assert(visible>5,'Overlapping plumes form a visible continuous seam');
+  assert.equal(uploads.length,1,'No mutable per-tile uploads');assert.equal(draws.length,1,'Exactly one compositing draw');
+  const d=draws[0],img=uploads[0];assert.equal(d.w,img.width);assert.equal(d.h,img.height);
+  const at=(img,d,x,y)=>img.data[((y-d.y)*img.width+x-d.x)*4+3],a=(x,y)=>at(img,d,x,y);
+  for(const x of [59,63,64,65,69])assert(a(x,350)>35,'Flame crosses the former tile seam without clipping');
+  assert(a(214,410)>35,'Distant plume stays at its own position');
+  assert.equal(a(145,350),0,'No phantom fire between separated plumes');
+  assert.equal(a(214,350),0,'No duplicated tile above its source');
+  field.particles=[];fill(field,59,360);fill(field,214,420);fill(field,145,390);
+  field.draw(canvas,0,[],1);
+  assert.equal(uploads.length,2);assert.equal(draws.length,2);
+  assert(at(uploads[1],draws[1],145,380)>35);
+  field.particles=[];fill(field,59,360);fill(field,214,420);
+  field.draw(canvas,0,[],1);
+  assert.equal(at(uploads[2],draws[2],145,380),0,'Reused frame must not contain stale flame pixels');
  }finally{if(original===undefined)delete globalThis.document;else globalThis.document=original;}
 });

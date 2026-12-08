@@ -123,11 +123,11 @@ export function createDrill(game:HTMLElement,nav:HTMLElement){
     sources.push({id:b,x:X,y:Y-2*fxScale,scale:fxScale,rate:160,fade:clamp((hp.fireUntil-t)/.7,0,1)});
    }
   }
+  if(smoke.length>100)smoke.splice(0,smoke.length-100);
+  smoke=smoke.filter(p=>p.age<p.life);for(const p of smoke){p.age+=dt;p.x+=p.vx*dt+Math.sin(p.age*4+p.size)*dt*5*fxScale;p.y+=p.vy*dt;const age=clamp(p.age/p.life,0,1),size=p.size*(1+age*2.6);g.globalAlpha=Math.min(1,age*9)*(1-age)*(p.dark?.60:.54);g.drawImage(sprites[p.dark?1:0],p.x-size*.5,p.y-size*.5,size,size);}g.globalAlpha=1;
   fire.draw(g,fireDt,sources,fxScale);
   fireVolume=drillFireVolume(fires,fire.particles.length);
   tool.dataset.fireParticles=String(fire.particles.length);
-  if(smoke.length>100)smoke.splice(0,smoke.length-100);
-  smoke=smoke.filter(p=>p.age<p.life);for(const p of smoke){p.age+=dt;p.x+=p.vx*dt+Math.sin(p.age*4+p.size)*dt*5*fxScale;p.y+=p.vy*dt;const age=clamp(p.age/p.life,0,1),size=p.size*(1+age*2.6);g.globalAlpha=Math.min(1,age*9)*(1-age)*(p.dark?.60:.54);g.drawImage(sprites[p.dark?1:0],p.x-size*.5,p.y-size*.5,size,size);}g.globalAlpha=1;
   tool.dataset.smoke=String(smokers);tool.dataset.flames=String(fires);tool.dataset.smokeParticles=String(smoke.length);
   if(active){
    const s=Math.min(w/390,h/350),bx=side==='right'?w-42*s:42*s,by=h-14*s;

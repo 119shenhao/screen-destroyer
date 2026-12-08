@@ -211,9 +211,9 @@ export function createSaw(game:HTMLElement,nav:HTMLElement){
    if(t<a.smoke){smokers++;if(t>=a.nextSmoke){a.nextSmoke=t+.095;smoke.push({x:X,y:Y,age:0,life:1.5+Math.random()*.6,vx:(Math.random()-.5)*18*s,vy:-(25+Math.random()*22)*s,size:(14+Math.random()*9)*s});}}
    if(t<a.fire){fires++;const tip=held&&key===tipHot;const fade=clamp((a.fire-t)/.85,0,1);sources.push({id:key,x:X,y:Y,scale:s,rate:tip?160:120,fade});}
   }
-  fire.draw(g,fireDt,sources,s);fireVolume=drillFireVolume(fires,fire.particles.length);
   if(smoke.length>85)smoke.splice(0,smoke.length-85);smoke=smoke.filter(p=>p.age<p.life);
   for(const p of smoke){p.age+=dt;p.x+=p.vx*dt+Math.sin(p.age*4)*dt*5*s;p.y+=p.vy*dt;const u=p.age/p.life,size=p.size*(1+u*2.4);g.globalAlpha=Math.min(1,u*8)*(1-u)*.54;g.drawImage(sprite,p.x-size/2,p.y-size/2,size,size);}g.globalAlpha=1;
+  fire.draw(g,fireDt,sources,s);fireVolume=drillFireVolume(fires,fire.particles.length);
   if(active)model(g,w,h,t);
   tool.dataset.active=String(active);tool.dataset.running=String(held);tool.dataset.spin=spin.toFixed(3);tool.dataset.material=String(material);tool.dataset.farGlass=String(far);tool.dataset.smoke=String(smokers);tool.dataset.flames=String(fires);tool.dataset.fireParticles=String(fire.particles.length);tool.dataset.phase=phase.toFixed(2);tool.dataset.burnCarry=String(stroke.carry);tool.dataset.moveSpeed=(t-lastMotion<.10?inputSpeed:0).toFixed(1);damage.dataset.throughCells=String([...state.cells.values()].filter(c=>c.stage===4).length);
  }

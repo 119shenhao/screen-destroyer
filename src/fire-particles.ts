@@ -80,6 +80,7 @@ export class FireField extends FireSimulation{
  private raster:HTMLCanvasElement;
  private ctx:CanvasRenderingContext2D|null;
  private image?:ImageData;
+ private frame?:ImageData;
  private density=new Float32Array(W*H);
  private heat=new Float32Array(W*H);
  private origin=new Float32Array(W*H);
@@ -90,8 +91,20 @@ export class FireField extends FireSimulation{
   if(!this.particles.length||scale<=0)return;
   c.save();c.imageSmoothingEnabled=true;
   if(this.ctx&&this.image){
-   const pixels=this.image.data,time=this.clock;
-   for(const tile of fireTiles(this.particles,scale).values()){
+   const pixels=this.image.data,time=this.clock,tiles=[...fireTiles(this.particles,scale).values()];
+   // Assemble one complete raster in CPU memory before submitting it to Canvas.
+   // Avoid repeatedly mutating a shared canvas between drawImage calls, which can
+   // expose incorrectly reused tile contents on mobile deferred compositors.
+   let left=Infinity,top=Infinity,right=-Infinity,bottom=-Infinity;
+   for(const tile of tiles){left=Math.min(left,tile.x);top=Math.min(top,tile.y);right=Math.max(right,tile.x+TILE);bottom=Math.max(bottom,tile.y+TILE);}
+   if(tiles.length){
+    const width=right-left,height=bottom-top;
+    if(!this.frame||this.frame.width!==width||this.frame.height!==height){
+     this.raster.width=width;this.raster.height=height;
+     this.frame=this.ctx.createImageData(width,height);
+    }
+    const frame=this.frame.data;frame.fill(0);
+    for(const tile of tiles){
     const ox=tile.x-PAD,oy=tile.y-PAD;
     this.density.fill(0);this.heat.fill(0);this.origin.fill(0);
     for(const b of tile.blobs){
@@ -124,13 +137,19 @@ export class FireField extends FireSimulation{
       pixels[j+3]=Math.round(opacity*255);
      }
     }
-    this.ctx.putImageData(this.image,0,0);
-    // Halo samples match the neighbor; composite only the core.
-    c.drawImage(this.raster,PAD,PAD,TILE,TILE,tile.x*scale,tile.y*scale,TILE*scale,TILE*scale);
+    // Copy the core to its world-space position, then sample all seams from one image.
+    for(let row=0;row<TILE;row++){
+     const start=((row+PAD)*W+PAD)*4,end=start+TILE*4;
+     const dest=((tile.y-top+row)*width+tile.x-left)*4;
+     frame.set(pixels.subarray(start,end),dest);
+    }
+    }
+    this.ctx.putImageData(this.frame,0,0);
+    c.drawImage(this.raster,left*scale,top*scale,width*scale,height*scale);
    }
   }
   for(const p of this.particles){if(!p.ember)continue;const u=p.age/p.life;c.globalAlpha=fireEnvelope(u)*.82;c.strokeStyle=u<.4?'#ffdb91':'#b74d15';c.lineWidth=p.size;c.beginPath();c.moveTo(p.x,p.y);c.lineTo(p.x-p.vx*.015,p.y-p.vy*.015);c.stroke();}
   c.restore();
  }
- reset(){super.reset();this.clock=0;}
+ reset(){super.reset();this.clock=0;this.frame=undefined;}
 }
