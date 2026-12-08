@@ -7,7 +7,8 @@ export const palettes=[
  {name:'reddish',light:'#b26a41',mid:'#803c24',dark:'#4b2318',edge:'#2b170e',shield:'#c78b56',leg:'#a76039'}
 ] as const;
 export type Bug={x:number;y:number;angle:number;turn:number;speed:number;size:number;phase:number;flee:number;palette:number;pause:number;untilPause:number;shape:number;antenna:number};
-type Mark={x:number;y:number;angle:number;size:number;age:number;palette:number};
+type Spray={angle:number;distance:number;radius:number;stretch:number;duration:number;spin:number;rotation:number;kind:'drop'|'shell'|'leg';tone:number};
+type Mark={x:number;y:number;angle:number;size:number;age:number;palette:number;pattern:number;spray:Spray[];rim:number[];flatten:number;shift:number};
 const TAU=Math.PI*2;
 const rand=(a:number,b:number)=>a+Math.random()*(b-a);
 const clamp=(n:number,a:number,b:number)=>Math.max(a,Math.min(b,n));
@@ -67,13 +68,59 @@ function drawBug(c:CanvasRenderingContext2D,b:Bug){
  for(const side of [-1,1])for(let i=0;i<4;i++){c.beginPath();c.moveTo(-1-i*3,side*1.5);c.lineTo(-5-i*2.7,side*5.2);c.stroke();}
  c.restore();
 }
+// Sample all variation once per impact. Landed drops never jitter between frames.
+export function makeSquash(b:Bug):Mark{
+ const pattern=Math.floor(rand(0,4)),direction=rand(0,TAU),spray:Spray[]=[];
+ const scale=b.size/36, count=Math.round(rand(12,25)*Math.sqrt(scale));
+ for(let i=0;i<count;i++){
+  const a=pattern===0?rand(0,TAU):pattern===1?direction+rand(-.62,.62):pattern===2?direction+(i%2)*Math.PI+rand(-.52,.52):direction+(i%3)*TAU/3+rand(-.42,.42);
+  spray.push({angle:a,distance:rand(13,pattern===1?65:52)*scale,radius:rand(.8,3.6)*scale,stretch:rand(1.1,3.1),duration:rand(.13,.42),spin:0,rotation:a,kind:'drop',tone:Math.floor(rand(0,3))});
+ }
+ // Some strikes leave an intact crushed shell; others scatter irregular chitin and leg fragments.
+ if(Math.random()<.72){
+  const n=Math.floor(rand(2,7));
+  for(let i=0;i<n;i++)spray.push({angle:rand(0,TAU),distance:rand(19,54)*scale,radius:rand(1.5,4.1)*scale,stretch:rand(1.3,2.4),duration:rand(.21,.48),spin:rand(-8,8),rotation:rand(0,TAU),kind:i%3===0?'leg':'shell',tone:i%3});
+ }
+ return {x:b.x,y:b.y,angle:b.angle,size:b.size,age:0,palette:b.palette,pattern,spray,rim:Array.from({length:16},()=>rand(.65,1.38)),flatten:rand(.42,.67),shift:rand(-3,3)};
+}
 function drawMark(c:CanvasRenderingContext2D,m:Mark){
- c.save();c.translate(m.x,m.y);c.rotate(m.angle);c.globalAlpha=Math.min(1,(5-m.age)/1.4);const s=m.size/36;c.scale(s,s);const p=palettes[m.palette];
- ellipse(c,0,0,16,8,'rgba(105,73,37,.38)');
- for(let i=0;i<8;i++){const a=i*TAU/8;ellipse(c,Math.cos(a)*(10+i%3*3),Math.sin(a)*9,1.6,1.2,'rgba(100,69,33,.47)');}
- c.scale(1.12,.55);ellipse(c,-3,0,13,7,p.dark);ellipse(c,8,0,6,5,p.mid);
- c.strokeStyle='#49301f';c.lineWidth=1.3;
- for(const side of [-1,1])for(let i=0;i<3;i++){c.beginPath();c.moveTo(7-i*7,side*3);c.lineTo(12-i*10,side*13);c.lineTo(5-i*10,side*19);c.stroke();}
+ const fade=Math.max(0,Math.min(1,(5-m.age)/1.4)),s=m.size/36,p=palettes[m.palette];
+ const grow=.35+.65*(1-Math.pow(1-clamp(m.age/.095,0,1),3));
+ c.save();c.translate(m.x,m.y);c.globalAlpha=fade;
+ // An asymmetric translucent wet stain expands rapidly under the collapsed shell.
+ c.save();c.rotate(m.angle);c.scale(s*grow,s*grow);
+ c.beginPath();
+ for(let j=0;j<m.rim.length;j++){
+  const a=j*TAU/m.rim.length,rad=m.rim[j],x=Math.cos(a)*20*rad,y=Math.sin(a)*12*rad;
+  if(j===0)c.moveTo(x,y);else c.lineTo(x,y);
+ }
+ c.closePath();c.fillStyle='rgba(151,118,42,.48)';c.fill();c.strokeStyle='rgba(89,65,25,.34)';c.lineWidth=.75;c.stroke();
+ ellipse(c,-3,1,12,6,'rgba(205,176,80,.42)');
+ c.restore();
+ // Projectiles leave from the point of contact, decelerate and then stay on the glass.
+ for(const f of m.spray){
+  const u=clamp(m.age/f.duration,0,1),travel=1-Math.pow(1-u,2.4),air=Math.sin(u*Math.PI);
+  const x=Math.cos(f.angle)*f.distance*travel,y=Math.sin(f.angle)*f.distance*travel-air*(f.kind==='drop'?2:7)*s;
+  c.save();c.translate(x,y);c.rotate(f.rotation+f.spin*u);c.globalAlpha=fade;
+  if(f.kind==='drop'){
+   const color=['rgba(169,135,47,.76)','rgba(211,181,83,.68)','rgba(105,75,28,.68)'][f.tone];
+   ellipse(c,0,0,f.radius*(1+(f.stretch-1)*(1-u*.65)),f.radius*.75,color);
+   if(f.radius>1.4)ellipse(c,-f.radius*.35,-f.radius*.28,f.radius*.42,f.radius*.19,'rgba(255,236,167,.45)');
+  }else if(f.kind==='shell'){
+   const z=f.radius;c.beginPath();c.moveTo(-z*f.stretch,-z*.35);c.lineTo(-z*.25,-z);c.lineTo(z*f.stretch,-z*.25);c.lineTo(z*.65,z*.85);c.lineTo(-z*.7,z*.45);c.closePath();
+   c.fillStyle=f.tone===1?p.mid:p.dark;c.fill();c.strokeStyle=p.edge;c.lineWidth=.55;c.stroke();c.strokeStyle=p.light;c.lineWidth=.7;c.beginPath();c.moveTo(-z,-z*.35);c.lineTo(z*.65,-z*.5);c.stroke();
+  }else{
+   const z=f.radius;c.lineCap='round';c.strokeStyle=p.dark;c.lineWidth=Math.max(.7,z*.34);c.beginPath();c.moveTo(-z*f.stretch,-z*.5);c.lineTo(0,z*.3);c.lineTo(z*f.stretch,z*.7);c.stroke();
+  }
+  c.restore();
+ }
+ c.rotate(m.angle);c.scale(s,s);
+ const collapse=clamp(m.age/.055,0,1);
+ c.translate(m.shift*collapse,0);c.scale(1+.18*collapse,1-(1-m.flatten)*collapse);
+ ellipse(c,-3,0,13,7,p.dark);ellipse(c,8,0,6,5,p.mid);
+ c.strokeStyle=p.edge;c.lineWidth=1.15;c.beginPath();c.moveTo(-15,-1);c.lineTo(-4,2);c.lineTo(1,-2);c.lineTo(8,1);c.stroke();
+ c.strokeStyle=p.dark;c.lineWidth=1.3;
+ for(const side of [-1,1])for(let j=0;j<3;j++){c.beginPath();c.moveTo(7-j*7,side*3);c.lineTo(12-j*10,side*13);c.lineTo(5-j*10,side*19);c.stroke();}
  c.restore();
 }
 // No automatic spawning or replenishment. Tool selection never changes scene contents.
@@ -92,7 +139,7 @@ export class BugScene{
    if(distance<best&&hitBug(b,x,y)){hit=i;best=distance;}
   }
   if(hit>=0){
-   const b=this.bugs.splice(hit,1)[0];this.marks.push({x:b.x,y:b.y,angle:b.angle,size:b.size,age:0,palette:b.palette});this.squashed++;
+   const b=this.bugs.splice(hit,1)[0];this.marks.push(makeSquash(b));this.squashed++;
   }
   for(const b of this.bugs)if(Math.hypot(b.x-x,b.y-y)<95){b.angle=Math.atan2(b.y-y,b.x-x);b.flee=.8;b.pause=0;}
   return hit>=0;
@@ -122,7 +169,7 @@ export function createBugMode(game:HTMLElement,nav:HTMLElement){
   if(overlay.width!==pw||overlay.height!==ph){overlay.width=pw;overlay.height=ph;}
   c?.setTransform(ratio,0,0,ratio,0,0);
  }
- function report(){overlay.dataset.active=String(scene.bugs.length);overlay.dataset.squashed=String(scene.squashed);overlay.dataset.targets=JSON.stringify(scene.bugs.map(b=>[Math.round(b.x),Math.round(b.y)]));overlay.dataset.variants=JSON.stringify(scene.bugs.map(b=>({size:b.size,color:palettes[b.palette].name})));game.dataset.mode=selected?'bugs':'hammer';}
+ function report(){overlay.dataset.active=String(scene.bugs.length);overlay.dataset.squashed=String(scene.squashed);overlay.dataset.spray=String(scene.marks.reduce((n,m)=>n+m.spray.filter(f=>f.kind==='drop').length,0));overlay.dataset.fragments=String(scene.marks.reduce((n,m)=>n+m.spray.filter(f=>f.kind!=='drop').length,0));overlay.dataset.bursts=JSON.stringify(scene.marks.map(m=>({pattern:m.pattern,age:m.age,drops:m.spray.filter(f=>f.kind==='drop').length,fragments:m.spray.filter(f=>f.kind!=='drop').length})));overlay.dataset.targets=JSON.stringify(scene.bugs.map(b=>[Math.round(b.x),Math.round(b.y)]));overlay.dataset.variants=JSON.stringify(scene.bugs.map(b=>({size:b.size,color:palettes[b.palette].name})));game.dataset.mode=selected?'bugs':'hammer';}
  function visibility(on:boolean){overlay.hidden=!on;overlay.style.display=on?'block':'none';}
  function wake(){if(!frame&&c){visibility(true);last=0;frame=requestAnimationFrame(tick);}}
  function reset(){cancelAnimationFrame(frame);frame=0;last=0;scene.reset();c?.clearRect(0,0,w,h);visibility(false);report();}

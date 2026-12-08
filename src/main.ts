@@ -1,6 +1,7 @@
 import {Damage} from './damage';
 import {renderer} from './render';
 import {createBugMode} from './bugs';
+import {playSquash} from './squash-audio';
 const game=document.querySelector<HTMLElement>('#game')!,canvas=document.querySelector<HTMLCanvasElement>('#screen')!,status=document.querySelector<HTMLElement>('#status')!,sound=document.querySelector<HTMLButtonElement>('#sound')!;
 const tools=document.querySelector<HTMLButtonElement>('#tools')!,nav=document.querySelector<HTMLElement>('nav')!;
 function menu(open:boolean){nav.hidden=!open;tools.setAttribute('aria-expanded',String(open));}
@@ -56,7 +57,7 @@ try{
    pending.delete(timer);
    if(bugs.strike(x*canvas.clientWidth,y*canvas.clientHeight)){
     navigator.vibrate?.(15);
-    if(enabled&&audio)try{const ctx=audio,t=ctx.currentTime,o=ctx.createOscillator(),g=ctx.createGain();o.type='triangle';o.frequency.setValueAtTime(155,t);o.frequency.exponentialRampToValueAtTime(45,t+.065);g.gain.setValueAtTime(.17,t);g.gain.exponentialRampToValueAtTime(.001,t+.09);o.connect(g).connect(ctx.destination);o.start(t);o.stop(t+.095);}catch{}
+    if(enabled&&audio)try{playSquash(audio);}catch{}
     render();return;
    }
    const n=d.strike(x,y,canvas.clientWidth,canvas.clientHeight,performance.now()/1000);

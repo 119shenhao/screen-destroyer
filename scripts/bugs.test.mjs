@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {spawnBug,advanceBug,hitBug,BugScene,palettes} from '../src/bugs.ts';
+import {spawnBug,advanceBug,hitBug,BugScene,palettes,makeSquash} from '../src/bugs.ts';
 
 test('bug spawns inside mobile viewport and stays inside while crawling',()=>{
  for(let i=0;i<20;i++){
@@ -47,4 +47,32 @@ test('a strike removes only the nearest hit, never respawns, and reset clears ev
  for(let j=0;j<400;j++)scene.advance(.016,390,844);
  assert.equal(scene.bugs.length,1);assert.equal(scene.marks.length,0);scene.reset();
  assert.equal(scene.bugs.length,0);assert.equal(scene.squashed,0);
+});
+
+import {squashSamples} from '../src/squash-audio.ts';
+test('squash effects vary, always spray and sometimes scatter shell fragments',()=>{
+ const b=spawnBug(390,844),patterns=new Set(),signatures=new Set();
+ let fragments=0,noFragments=0;
+ for(let j=0;j<120;j++){
+  const mark=makeSquash(b);patterns.add(mark.pattern);signatures.add(JSON.stringify(mark.spray));
+  assert(mark.spray.filter(p=>p.kind==='drop').length>=8);
+  assert(mark.spray.every(p=>p.distance>0&&p.duration>0&&Number.isFinite(p.angle)));
+  if(mark.spray.some(p=>p.kind!=='drop'))fragments++;else noFragments++;
+ }
+ assert(patterns.size>=3);assert(signatures.size>110);assert(fragments>0&&noFragments>0);
+});
+test('impact spray is persistent during flight and cleared by repair',()=>{
+ const scene=new BugScene();scene.place(180,200,390,844);scene.strike(180,200);
+ const spray=JSON.stringify(scene.marks[0].spray);scene.advance(.15,390,844);
+ assert.equal(JSON.stringify(scene.marks[0].spray),spray);
+ scene.reset();assert.equal(scene.marks.length,0);
+});
+test('wet impact audio is bounded, non-silent, decays, and varies per strike',()=>{
+ const a=squashSamples(44100),b=squashSamples(44100);
+ assert(a.length>=10584&&a.length<=13451);
+ assert(a.every(v=>Number.isFinite(v)&&Math.abs(v)<=1));
+ const rms=s=>Math.sqrt(s.reduce((n,x)=>n+x*x,0)/s.length);
+ assert(rms(a.slice(0,2205))>.045);
+ assert(rms(a.slice(-2205))<rms(a.slice(0,2205))*.35);
+ assert.notDeepEqual(a,b);
 });
