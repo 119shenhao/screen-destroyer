@@ -1,6 +1,7 @@
 // Reuse PCM and AudioBuffers. Only inexpensive source/gain nodes are created on impact.
 import type {MenuCue} from './menu-audio';
-export type SoundKind='shot'|'shot-glass'|'squash'|'hammer'|'hammer-glass'|MenuCue;
+import type {DrillSound} from './drill-audio';
+export type SoundKind='shot'|'shot-glass'|'squash'|'hammer'|'hammer-glass'|MenuCue|DrillSound;
 export type Samples=Record<SoundKind,Float32Array[]>;
 type Voice={source:AudioBufferSourceNode;gain:GainNode};
 export class SoundBank{
@@ -8,6 +9,7 @@ export class SoundBank{
  private output?:GainNode;
  private buffers=new Map<SoundKind,AudioBuffer[]>();
  private voices=new Set<Voice>();
+ private loops=new Map<string,Voice & {kind:SoundKind}>();
  private samples:Samples;
  private rate:number;
  private report:(state:string)=>void;
@@ -62,9 +64,24 @@ export class SoundBank{
    source.start();this.started++;
   }catch{this.report('error');}
  }
+ loop(slot:string,kind:SoundKind,volume:number,speed=1){
+  const ctx=this.ctx,output=this.output;if(!this.enabled||!ctx||!output||ctx.state!=='running')return;
+  let v=this.loops.get(slot);
+  if(v&&v.kind!==kind){this.stopLoop(slot);v=undefined;}
+  if(!v){
+   const options=this.buffers.get(kind);if(!options?.length)return;
+   try{const source=ctx.createBufferSource(),gain=ctx.createGain();source.buffer=options[0];source.loop=true;gain.gain.value=0;source.connect(gain).connect(output);
+    v={source,gain,kind};this.loops.set(slot,v);source.onended=()=>{source.disconnect();gain.disconnect();};source.start();this.started++;
+   }catch{this.report('error');return;}
+  }
+  v.gain.gain.setTargetAtTime(Math.max(0,Math.min(1,volume)),ctx.currentTime,.025);v.source.playbackRate.setTargetAtTime(Math.max(.3,speed),ctx.currentTime,.035);
+ }
+ stopLoop(slot:string){const v=this.loops.get(slot),ctx=this.ctx;if(!v)return;this.loops.delete(slot);
+  try{const now=ctx?.currentTime??0;v.gain.gain.setTargetAtTime(0,now,.025);v.source.stop(now+.12);}catch{v.source.disconnect();v.gain.disconnect();}
+ }
  mute(on:boolean){
   this.enabled=!on;this.pending=undefined;
   if(this.output)this.output.gain.value=on?0:1;
-  if(on){for(const v of this.voices){try{v.source.stop();}catch{}v.source.disconnect();v.gain.disconnect();}this.voices.clear();}
+  if(on){for(const slot of this.loops.keys())this.stopLoop(slot);for(const v of this.voices){try{v.source.stop();}catch{}v.source.disconnect();v.gain.disconnect();}this.voices.clear();}
  }
 }

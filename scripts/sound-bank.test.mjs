@@ -15,12 +15,12 @@ test('audio cache is allocated once, rapid shots reuse buffers, and mute prevent
  const old=globalThis.window;globalThis.window={AudioContext:MockContext};
  try{
   const options=Array.from({length:3},()=>new Float32Array([0,.1,0]));
-  const bank=new SoundBank({'shot':options,'shot-glass':options,'squash':options,'hammer':options,'hammer-glass':options,'ui-tap':options,'ui-hammer':options,'ui-smg':options,'ui-bugs':options,'ui-new':options},24000);
-  bank.unlock(true);assert.equal(buffers,30);assert.equal(bank.cached,30);
+  const bank=new SoundBank({'shot':options,'shot-glass':options,'squash':options,'hammer':options,'hammer-glass':options,'ui-tap':options,'ui-hammer':options,'ui-smg':options,'ui-bugs':options,'ui-new':options,'ui-drill':options,'drill-motor':options,'drill-glass':options,'drill-board':options,'drill-bug':options},24000);
+  bank.unlock(true);assert.equal(buffers,45);assert.equal(bank.cached,45);
   for(let j=0;j<50;j++)bank.play('shot-glass',.42);
-  assert.equal(sources,50);assert.equal(buffers,30);assert.equal(bank.played,50);
-  bank.unlock(true);assert.equal(buffers,30);bank.mute(true);bank.play('shot');assert.equal(sources,50);
-  bank.mute(false);bank.play('shot');assert.equal(sources,51);assert.equal(buffers,30);
+  assert.equal(sources,50);assert.equal(buffers,45);assert.equal(bank.played,50);
+  bank.unlock(true);assert.equal(buffers,45);bank.mute(true);bank.play('shot');assert.equal(sources,50);
+  bank.mute(false);bank.play('shot');assert.equal(sources,51);assert.equal(buffers,45);
  }finally{if(old===undefined)delete globalThis.window;else globalThis.window=old;}
 });
 

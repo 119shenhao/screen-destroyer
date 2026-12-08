@@ -1,7 +1,7 @@
 // Short original menu cues; all synthesis happens once during loading.
-export type MenuCue='ui-tap'|'ui-hammer'|'ui-smg'|'ui-bugs'|'ui-new';
+export type MenuCue='ui-tap'|'ui-hammer'|'ui-smg'|'ui-bugs'|'ui-new'|'ui-drill';
 export function menuCue(id:string):MenuCue{
- switch(id){case 'hammer':return 'ui-hammer';case 'smg':return 'ui-smg';case 'bugs':return 'ui-bugs';case 'repair':return 'ui-new';default:return 'ui-tap';}
+ switch(id){case 'hammer':return 'ui-hammer';case 'smg':return 'ui-smg';case 'drill':return 'ui-drill';case 'bugs':return 'ui-bugs';case 'repair':return 'ui-new';default:return 'ui-tap';}
 }
 export function menuSamples(rate:number,kind:MenuCue,random:()=>number=Math.random){
  const duration=kind==='ui-new'?.18:kind==='ui-smg'?.105:kind==='ui-bugs'?.11:.075;
@@ -18,6 +18,8 @@ export function menuSamples(rate:number,kind:MenuCue,random:()=>number=Math.rand
    const age=t-.026;
    v+=(low*.26+Math.sin(2*Math.PI*530*variation*t)*.22)*Math.exp(-t*88);
    if(age>=0)v+=(edge*.23+Math.sin(2*Math.PI*1800*variation*age)*.32)*Math.exp(-age*95);
+  }else if(kind==='ui-drill'){
+   v+=Math.sin(2*Math.PI*(280*t+2200*t*t))*Math.exp(-t*42)*.38;
   }else if(kind==='ui-bugs'){
    v+=Math.sin(2*Math.PI*(660*t+2100*t*t)+phase)*Math.exp(-t*54)*.23;
    const age=t-.029;if(age>=0)v+=(n-low)*Math.exp(-age*120)*.23;

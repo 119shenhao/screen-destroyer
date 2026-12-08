@@ -5,6 +5,8 @@ import {squashSamples} from './squash-audio';
 import {createSMG,shotSamples,SHOT_INTERVAL} from './smg';
 import {SoundBank} from './sound-bank';
 import {menuCue,menuSamples} from './menu-audio';
+import {createDrill} from './drill';
+import {drillSamples} from './drill-audio';
 const game=document.querySelector<HTMLElement>('#game')!,canvas=document.querySelector<HTMLCanvasElement>('#screen')!,status=document.querySelector<HTMLElement>('#status')!,sound=document.querySelector<HTMLButtonElement>('#sound')!;
 const tools=document.querySelector<HTMLButtonElement>('#tools')!,nav=document.querySelector<HTMLElement>('nav')!;
 const settings=document.querySelector<HTMLButtonElement>('#settings')!,settingsPanel=document.querySelector<HTMLElement>('#settings-panel')!;
@@ -14,7 +16,7 @@ tools.addEventListener('click',()=>menu(nav.hidden));
 const d=new Damage();let enabled=true,vibration=true,frame=0;
 function vibrate(ms:number){if(vibration)navigator.vibrate?.(ms);}
 const pending=new Set<number>();
-let shotStage=0,shotHits=0,shotTime=-10;
+let shotStage=0,shotHits=0,shotTime=-10,drillStage=0,drillHits=0;
 const TAU=Math.PI*2;
 const PCM_RATE=24000;
 function hammerSamples(rate:number,n:number){
@@ -39,7 +41,12 @@ const audio=new SoundBank({
  'ui-hammer':variants(2,()=>menuSamples(PCM_RATE,'ui-hammer')),
  'ui-smg':variants(2,()=>menuSamples(PCM_RATE,'ui-smg')),
  'ui-bugs':variants(2,()=>menuSamples(PCM_RATE,'ui-bugs')),
- 'ui-new':variants(2,()=>menuSamples(PCM_RATE,'ui-new'))
+ 'ui-new':variants(2,()=>menuSamples(PCM_RATE,'ui-new')),
+ 'ui-drill':variants(2,()=>menuSamples(PCM_RATE,'ui-drill')),
+ 'drill-motor':variants(1,()=>drillSamples(PCM_RATE,'drill-motor')),
+ 'drill-glass':variants(1,()=>drillSamples(PCM_RATE,'drill-glass')),
+ 'drill-board':variants(1,()=>drillSamples(PCM_RATE,'drill-board')),
+ 'drill-bug':variants(1,()=>drillSamples(PCM_RATE,'drill-bug'))
 },PCM_RATE,state=>{game.dataset.audioState=state;});
 game.dataset.audioState='locked';
 function play(n:number){audio.play(n>=2?'hammer-glass':'hammer',.55);}
@@ -55,7 +62,7 @@ document.querySelector('#tool-dock')!.addEventListener('click',e=>{
  const button=e.target instanceof Element?e.target.closest('button'):null;
  if(button&&!button.disabled)playMenuCue(button.id);
 });
-function update(){game.dataset.stage=String(Math.max(d.stage,shotStage));game.dataset.hits=String(d.hits+shotHits);document.querySelector('#layer')!.textContent=['INTACT','GLASS CRACKED','GLASS SHATTERED','DISPLAY DAMAGED','INTERNAL EXPOSED'][Math.max(d.stage,shotStage)];document.querySelector('#hits')!.textContent=(d.hits+shotHits)+' HITS';}
+function update(){game.dataset.stage=String(Math.max(d.stage,shotStage,drillStage));game.dataset.hits=String(d.hits+shotHits+drillHits);document.querySelector('#layer')!.textContent=['INTACT','GLASS CRACKED','GLASS SHATTERED','DISPLAY DAMAGED','INTERNAL EXPOSED'][Math.max(d.stage,shotStage,drillStage)];document.querySelector('#hits')!.textContent=(d.hits+shotHits+drillHits)+' HITS';}
 function shake(t:number){
  const age=t-d.time;
  if(age<0||age>=.31||!d.hits){const a=t-shotTime;if(a>=0&&a<.075){const k=1-a/.075;game.style.transform='translate('+Math.sin(a*TAU*39)*k*1.1+'px,'+Math.cos(a*TAU*43)*k*1.3+'px) scale(1.006)';}else game.style.transform='';return;}
@@ -71,18 +78,20 @@ function shake(t:number){
 try{
  let customPhoto:HTMLCanvasElement|undefined;
  const draw=renderer(canvas,()=>customPhoto);game.dataset.background='default';
- const bugs=createBugMode(game,nav),gun=createSMG(game,nav);
+ const bugs=createBugMode(game,nav),gun=createSMG(game,nav),drill=createDrill(game,nav);
+ let nextDrillBug=0,drillOnBug=false;
  let held:number|undefined,aimX=.5,aimY=.35,nextShot=0;
- function stopFire(){if(held!==undefined){const id=held;held=undefined;if(canvas.hasPointerCapture(id))canvas.releasePointerCapture(id);}}
- function select(mode:'hammer'|'bugs'|'smg'){
+ function stopFire(){drill.stop();audio.stopLoop('drill-contact');if(held!==undefined){const id=held;held=undefined;if(canvas.hasPointerCapture(id))canvas.releasePointerCapture(id);}}
+ function select(mode:'hammer'|'bugs'|'smg'|'drill'){
   stopFire();for(const timer of pending)clearTimeout(timer);pending.clear();d.swingTime=-10;
-  bugs.setActive(mode==='bugs');gun.setActive(mode==='smg');
+  bugs.setActive(mode==='bugs');gun.setActive(mode==='smg');drill.setActive(mode==='drill');if(mode!=='drill')audio.stopLoop('drill-motor');
   bugs.hammer.setAttribute('aria-pressed',String(mode==='hammer'));
   game.dataset.mode=mode;menu(mode==='bugs');render();
  }
  bugs.button.addEventListener('click',()=>select('bugs'));
  bugs.hammer.addEventListener('click',()=>select('hammer'));
  gun.button.addEventListener('click',()=>select('smg'));
+ drill.button.addEventListener('click',()=>select('drill'));
  tools.addEventListener('click',stopFire);
  function coords(e:PointerEvent){const r=canvas.getBoundingClientRect();return [Math.max(0,Math.min(1,(e.clientX-r.left)/r.width)),Math.max(0,Math.min(1,(e.clientY-r.top)/r.height))] as const;}
  function shoot(t:number){
@@ -97,11 +106,17 @@ try{
  const tick=(ms:number)=>{
   const t=ms/1000;
   if(held!==undefined&&gun.active&&t>=nextShot){shoot(t);nextShot=Math.max(nextShot+SHOT_INTERVAL,t+.025);}
+  if(drill.active||drill.animating){
+   drill.step(t,(x,y)=>{if(t>=nextDrillBug){nextDrillBug=t+.13;drillOnBug=bugs.strike(x,y,'drill');}return drillOnBug;});
+   if(drillHits!==drill.state.holes.length||drillStage!==drill.state.stage){drillHits=drill.state.holes.length;drillStage=drill.state.stage;update();}
+   if(drill.spin>.01){audio.loop('drill-motor','drill-motor',.36*drill.spin,.45+.55*drill.spin);}else audio.stopLoop('drill-motor');
+   if(drill.held&&drill.material>0)audio.loop('drill-contact',drill.material===5?'drill-bug':drill.material===4?'drill-board':'drill-glass',.31,.9+.1*drill.spin);else audio.stopLoop('drill-contact');
+  }
   // SMG damage has its own cached overlay; don't redraw the static WebGL desktop for every bullet/frame.
   const hammerAnimated=t-Math.max(d.time,d.swingTime)<2.12,w=canvas.clientWidth,h=canvas.clientHeight,ratio=devicePixelRatio||1;
   if(hammerAnimated||baseAnimated||baseRevision!==d.revision||baseWidth!==w||baseHeight!==h||baseDpr!==ratio||baseMode!==game.dataset.mode){draw(d,t);baseRevision=d.revision;baseWidth=w;baseHeight=h;baseDpr=ratio;baseMode=game.dataset.mode??'';}
-  baseAnimated=hammerAnimated;shake(t);gun.draw(t);
-  if(t-Math.max(d.time,d.swingTime,shotTime)<2.12||pending.size||held!==undefined||gun.animating)frame=requestAnimationFrame(tick);else frame=0;
+  baseAnimated=hammerAnimated;shake(t);gun.draw(t);drill.draw(t);
+  if(t-Math.max(d.time,d.swingTime,shotTime)<2.12||pending.size||held!==undefined||gun.animating||drill.animating)frame=requestAnimationFrame(tick);else frame=0;
  };
  const render=()=>{if(!frame)frame=requestAnimationFrame(tick);};
  render();game.dataset.ready='true';
@@ -110,6 +125,7 @@ try{
   const [x,y]=coords(e);
   if(bugs.active){bugs.place(x*canvas.clientWidth,y*canvas.clientHeight);playMenuCue('bugs');return;}
   if(!nav.hidden){menu(false);return;}
+  if(drill.active){if(held!==undefined)return;resumeAudio();held=e.pointerId;canvas.setPointerCapture(e.pointerId);nextDrillBug=0;drillOnBug=false;drill.start(x,y,performance.now()/1000);render();return;}
   if(gun.active){
    if(held!==undefined)return;
    resumeAudio();held=e.pointerId;canvas.setPointerCapture(e.pointerId);aimX=x;aimY=y;gun.aim(x,y);
@@ -130,10 +146,10 @@ try{
   },70);
   pending.add(timer);render();
  });
- canvas.addEventListener('pointermove',e=>{if(held!==e.pointerId)return;[aimX,aimY]=coords(e);gun.aim(aimX,aimY);});
+ canvas.addEventListener('pointermove',e=>{if(held!==e.pointerId)return;[aimX,aimY]=coords(e);if(drill.active)drill.aim(aimX,aimY);else gun.aim(aimX,aimY);});
  for(const name of ['pointerup','pointercancel','lostpointercapture'] as const)canvas.addEventListener(name,e=>{if(e.pointerId===held)stopFire();});
  window.addEventListener('blur',stopFire);document.addEventListener('visibilitychange',()=>{if(document.hidden)stopFire();else resumeAudio();});
- function resetRound(){stopFire();for(const timer of pending)clearTimeout(timer);pending.clear();d.reset();bugs.reset();gun.reset();shotStage=shotHits=0;shotTime=-10;game.style.transform='';update();render();menu(false);}
+ function resetRound(){stopFire();for(const timer of pending)clearTimeout(timer);pending.clear();d.reset();bugs.reset();gun.reset();drill.reset();audio.stopLoop('drill-motor');drillStage=drillHits=shotStage=shotHits=0;shotTime=-10;game.style.transform='';update();render();menu(false);}
  document.querySelector('#repair')!.addEventListener('click',resetRound);
  settings.addEventListener('click',()=>{stopFire();showSettings(settingsPanel.hidden);});
  document.querySelector('#settings-close')!.addEventListener('click',()=>showSettings(false));

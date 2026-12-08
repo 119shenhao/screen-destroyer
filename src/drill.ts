@@ -1,0 +1,103 @@
+// Virtual screen drill, independent of hammer and SMG damage.
+const TAU=Math.PI*2,clamp=(v:number,a:number,b:number)=>Math.max(a,Math.min(b,v));
+export type Bore={x:number;y:number;depth:number;seed:number;level:number};
+export function drillStage(depth:number){return depth>=1.5?4:depth>=.8?3:depth>=.3?2:depth>0?1:0;}
+export class DrillDamage{
+ holes:Bore[]=[];revision=0;stage=0;private dirty=new Set<Bore>();
+ contact(x:number,y:number,w:number,h:number,dt:number){
+  x=clamp(x,0,1);y=clamp(y,0,1);if(dt<=0||!w||!h)return;
+  const radius=10*w/390;
+  let hole:Bore|undefined,best=radius;
+  for(const a of this.holes){const dist=Math.hypot((a.x-x)*w,(a.y-y)*h);if(dist<best){best=dist;hole=a;}}
+  if(!hole){if(this.holes.length>=1200)return;hole={x,y,depth:0,seed:Math.random(),level:0};this.holes.push(hole);}
+  const before=hole.level;hole.depth=Math.min(2.1,hole.depth+Math.min(.12,dt));hole.level=Math.floor(hole.depth*20)+1;
+  this.stage=Math.max(this.stage,drillStage(hole.depth));
+  if(before!==hole.level){this.dirty.add(hole);this.revision++;}
+  return hole;
+ }
+ takeDirty(){const a=[...this.dirty];this.dirty.clear();return a;}
+ reset(){this.holes=[];this.dirty.clear();this.stage=0;this.revision++;}
+}
+function rng(seed:number){let n=(seed*4294967295)>>>0;return()=>{n=(Math.imul(n,1664525)+1013904223)>>>0;return n/4294967296;};}
+function paintBore(c:CanvasRenderingContext2D,b:Bore,H:number){
+ const r=rng(b.seed),depth=b.depth,stage=drillStage(depth),radius=3+Math.min(1.7,depth)*7,x=b.x*390,y=b.y*H;
+ c.save();c.translate(x,y);c.lineJoin='round';c.lineCap='round';
+ const frost=c.createRadialGradient(0,0,0,0,0,radius*2.1);frost.addColorStop(0,'rgba(237,249,255,.72)');frost.addColorStop(1,'rgba(240,250,255,0)');c.fillStyle=frost;c.fillRect(-radius*2.1,-radius*2.1,radius*4.2,radius*4.2);
+ const count=stage===1?6:stage===2?13:19;
+ for(let j=0;j<count;j++){const a=j*TAU/count+r()*.38,len=(radius+8+r()*19)*Math.min(1,.5+depth),mid=a+(r()-.5)*.25;
+  const path=()=>{c.beginPath();c.moveTo(Math.cos(a)*radius*.65,Math.sin(a)*radius*.65);c.lineTo(Math.cos(mid)*len*.55,Math.sin(mid)*len*.55);c.lineTo(Math.cos(a)*len,Math.sin(a)*len);};
+  c.save();c.translate(.65,.78);path();c.strokeStyle='rgba(13,19,28,.35)';c.lineWidth=1.6;c.stroke();c.restore();path();c.strokeStyle='rgba(242,249,255,.87)';c.lineWidth=.55+r()*.4;c.stroke();
+ }
+ for(let j=0;j<22;j++){const a=r()*TAU,R=radius*(.55+r()*.95);c.fillStyle='rgba(241,252,255,.65)';c.fillRect(Math.cos(a)*R,Math.sin(a)*R,.5+r()*1.4,.6+r());}
+ const shape=(factor:number)=>{const rr=rng(b.seed+0.123);c.beginPath();for(let j=0;j<22;j++){const a=j*TAU/22,R=radius*factor*(.86+rr()*.25),px=Math.cos(a)*R,py=Math.sin(a)*R;if(j)c.lineTo(px,py);else c.moveTo(px,py);}c.closePath();};
+ if(stage>=3){
+  shape(1.18);const rim=c.createLinearGradient(-radius,-radius,radius,radius);rim.addColorStop(0,'#6ae2ef');rim.addColorStop(.35,'#af67cf');rim.addColorStop(.7,'#e6ad6d');rim.addColorStop(1,'#537ff2');c.fillStyle=rim;c.fill();
+  shape(1);c.fillStyle='#080b10';c.fill();c.strokeStyle='#33383e';c.lineWidth=1;c.stroke();
+  if(stage===4){c.save();shape(.74);c.clip();c.fillStyle='#294b37';c.fillRect(-radius,-radius,2*radius,2*radius);
+   c.strokeStyle='#b7a569';c.lineWidth=.8;for(let j=0;j<6;j++){const yy=(j-2.5)*radius*.28;c.beginPath();c.moveTo(-radius,yy);c.lineTo(-radius*.28,yy);c.lineTo(radius*.12,yy+radius*.25);c.lineTo(radius,yy+radius*.25);c.stroke();}
+   c.fillStyle='#151c23';c.fillRect(-radius*.32,-radius*.34,radius*.66,radius*.68);c.strokeStyle='#939c95';c.lineWidth=.65;c.strokeRect(-radius*.32,-radius*.34,radius*.66,radius*.68);c.restore();}
+ }else{shape(.65);c.fillStyle=stage===1?'rgba(238,250,255,.52)':'rgba(184,207,220,.8)';c.fill();c.strokeStyle='#f3fbff';c.lineWidth=.75;c.stroke();}
+ c.restore();
+}
+type Dust={x:number;y:number;vx:number;vy:number;age:number;life:number;size:number;color:string;spark:boolean};
+export function createDrill(game:HTMLElement,nav:HTMLElement){
+ const state=new DrillDamage(),damage=document.createElement('canvas'),tool=document.createElement('canvas');
+ damage.id='drill-damage';tool.id='drill-overlay';for(const e of [damage,tool]){e.style.pointerEvents='none';e.setAttribute('aria-hidden','true');}
+ const faults=game.querySelector('#display-faults');if(faults)faults.before(damage);else game.append(damage);game.append(tool);tool.style.zIndex='1';
+ const c=damage.getContext('2d'),g=tool.getContext('2d'),button=nav.querySelector<HTMLButtonElement>('#drill')!;
+ let active=false,held=false,x=.5,y=.35,side:'left'|'right'='right',lastX=.5,lastY=.35,previous=0,spin=0,phase=0,material=0,particles:Dust[]=[],revision=-1,drawnCount=0;
+ function aim(nx:number,ny:number){x=nx;y=ny;side=x>.5?'left':'right';}
+ function setActive(on:boolean){active=on;button.setAttribute('aria-pressed',String(on));if(!on){held=false;spin=0;}else{side='right';x=.5;y=.35;}}
+ function start(nx:number,ny:number,t:number){aim(nx,ny);held=true;lastX=x;lastY=y;previous=t;material=0;}
+ function stop(){held=false;}
+ function step(t:number,hitBug:(x:number,y:number)=>boolean){
+  const dt=previous?clamp(t-previous,0,.05):0;previous=t;
+  spin=clamp(spin+dt*(held?6:-5),0,1);phase=(phase+dt*spin*TAU*28)%TAU;
+  if(!held||!active)return;
+  const w=game.clientWidth,h=game.clientHeight,dist=Math.hypot((x-lastX)*w,(y-lastY)*h),steps=Math.min(30,Math.max(1,Math.ceil(dist/(8*w/390))));
+  if(!hitBug(x*w,y*h)){
+   for(let j=1;j<=steps;j++){const f=j/steps,b=state.contact(lastX+(x-lastX)*f,lastY+(y-lastY)*f,w,h,dt/steps);if(b)material=drillStage(b.depth);}
+  }else material=5;
+  lastX=x;lastY=y;
+  if(dt>0)for(let j=0;j<Math.min(5,Math.ceil(dt*110));j++){const a=Math.random()*TAU,v=24+Math.random()*115,spark=material===4&&Math.random()<.12;particles.push({x:x*w,y:y*h,vx:Math.cos(a)*v,vy:Math.sin(a)*v,age:0,life:.15+Math.random()*.35,size:spark?1.8:.7+Math.random()*2,color:spark?'#ffdf83':material===4?['#618b59','#adb4a7','#b7a26b'][j%3]:material===5?'#b99965':'#eefaff',spark});}
+  if(particles.length>180)particles.splice(0,particles.length-180);
+ }
+ function draw(t:number){
+  const w=game.clientWidth,h=game.clientHeight,ratio=Math.min(devicePixelRatio||1,1.5);if(!w||!h)return;
+  const pw=Math.round(w*ratio),ph=Math.round(h*ratio),resized=damage.width!==pw||damage.height!==ph,scale=pw/390,H=ph/scale;
+  if(resized){damage.width=pw;damage.height=ph;}
+  if(c&&(resized||revision!==state.revision)){
+   c.setTransform(scale,0,0,scale,0,0);const dirty=state.takeDirty();
+   if(resized||state.holes.length<drawnCount||!state.holes.length){c.clearRect(0,0,390,H);for(const b of state.holes)paintBore(c,b,H);}
+   else for(const b of dirty){const X=b.x*390,Y=b.y*H,R=55;c.save();c.beginPath();c.rect(X-R,Y-R,R*2,R*2);c.clip();c.clearRect(X-R,Y-R,R*2,R*2);for(const a of state.holes)if(Math.abs(a.x*390-X)<R+55&&Math.abs(a.y*H-Y)<R+55)paintBore(c,a,H);c.restore();}
+   revision=state.revision;drawnCount=state.holes.length;
+  }
+  damage.dataset.holes=String(state.holes.length);damage.dataset.stage=String(state.stage);damage.dataset.depth=String(Math.max(0,...state.holes.map(b=>b.depth)));
+  if(!g)return;if(tool.width!==pw||tool.height!==ph){tool.width=pw;tool.height=ph;}
+  g.setTransform(ratio,0,0,ratio,0,0);g.clearRect(0,0,w,h);
+  const dt=previousDraw?Math.min(.05,Math.max(0,t-previousDraw)):0;previousDraw=t;
+  particles=particles.filter(p=>p.age<p.life);for(const p of particles){p.age+=dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=220*dt;g.globalAlpha=Math.max(0,1-p.age/p.life);g.fillStyle=p.color;g.fillRect(p.x,p.y,p.spark?p.size*2:p.size,p.size);}g.globalAlpha=1;
+  if(active){
+   const s=Math.min(w/390,h/350),bx=side==='right'?w-42*s:42*s,by=h-14*s;
+   const tx=held?x*w:w*.52,ty=held?y*h:h*.74,a=Math.atan2(ty-by,tx-bx);
+   // Local +x points from tip back to the motor; the grip is mirrored downward.
+   const angle=a+Math.PI,mirror=side==='right'?1:-1;
+   const tipX=held?tx:bx+Math.cos(a)*145*s,tipY=held?ty:by+Math.sin(a)*145*s;
+   g.save();g.translate(tipX,tipY);g.rotate(angle);g.scale(s,s*mirror);
+   const grad=(x1:number,y1:number,x2:number,y2:number,colors:string[])=>{const z=g.createLinearGradient(x1,y1,x2,y2);colors.forEach((v,j)=>z.addColorStop(j/(colors.length-1),v));return z;};
+   const poly=(pts:number[][],fill:string|CanvasGradient)=>{g.beginPath();pts.forEach(([px,py],j)=>j?g.lineTo(px,py):g.moveTo(px,py));g.closePath();g.fillStyle=fill;g.fill();g.strokeStyle='#252b30';g.lineWidth=1;g.stroke();};
+   poly([[0,0],[5,-3],[44,-3],[44,3],[5,3]],grad(0,-3,0,3,['#53616b','#f3f8fc','#71818b']));
+   g.save();g.beginPath();g.rect(4,-3,40,6);g.clip();g.strokeStyle='#34404a';g.lineWidth=2;for(let j=-1;j<10;j++){const z=j*6+(phase/TAU)*6;g.beginPath();g.moveTo(z,-4);g.lineTo(z+5,4);g.stroke();}g.restore();
+   g.save();g.translate(held?Math.sin(t*TAU*43)*.8*spin:0,held?Math.cos(t*TAU*37)*.9*spin:0);
+   poly([[43,-8],[59,-10],[65,-7],[65,7],[59,10],[43,8]],grad(43,-10,43,10,['#3b444c','#a8b2b8','#303b42']));
+   poly([[64,-13],[86,-17],[127,-16],[138,-8],[138,11],[127,17],[77,15],[64,9]],grad(64,-17,64,17,['#ffe389','#d3a62e','#86621b']));
+   poly([[108,11],[125,11],[134,47],[114,49],[102,32]],grad(108,12,134,45,['#353d43','#11181f','#4a535b']));
+   poly([[108,44],[139,44],[144,57],[105,57]],grad(105,44,144,57,['#cfab39','#72571c','#30383e']));
+   g.fillStyle='#26313a';for(let j=0;j<5;j++)g.fillRect(113+j*4,-9,2,14);g.fillStyle='#56616a';g.fillRect(72,-7,8,14);g.restore();g.restore();
+  }
+  tool.dataset.active=String(active);tool.dataset.running=String(held);tool.dataset.spin=spin.toFixed(3);tool.dataset.material=String(material);tool.dataset.side=side;
+ }
+ let previousDraw=0;
+ function reset(){state.reset();held=false;spin=0;material=0;particles=[];previous=0;}
+ return {state,button,setActive,start,stop,aim,step,draw,reset,get active(){return active;},get held(){return held;},get material(){return material;},get spin(){return spin;},get animating(){return held||spin>.001||particles.length>0;}};
+}

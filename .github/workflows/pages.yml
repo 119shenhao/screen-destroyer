@@ -86,7 +86,7 @@ jobs:
               page.on('response', r => {if(r.status() >= 400) errors.push(r.status()+' '+r.url());});
               const response = await page.goto('https://119shenhao.github.io/screen-destroyer/',{waitUntil:'networkidle',timeout:45000});
               assert.equal(response.status(),200);
-              await page.waitForSelector('#game[data-ready="true"][data-version="0.21.4"]',{timeout:20000});
+              await page.waitForSelector('#game[data-ready="true"][data-version="0.22.0"]',{timeout:20000});
               const game=page.locator('#game');
               assert(await page.locator('#simulation-mark').isVisible());
               assert.match(await page.locator('#simulation-mark').innerText(),/SIMULATION/);
@@ -108,7 +108,7 @@ jobs:
               await page.waitForFunction(before=>document.querySelector('#bug-overlay').dataset.targets!==before,startupBefore);
               assert(await page.locator('#tool-menu').isVisible());
               await page.waitForFunction(()=>document.querySelector('#impact-overlay').dataset.pose==='idle');
-              assert.deepEqual(await page.locator('.weapon-row button').allTextContents(),['HAMMER','SMG']);
+              assert.deepEqual(await page.locator('.weapon-row button').allTextContents(),['HAMMER','SMG','DRILL']);
               assert.deepEqual(await page.locator('.utility-row button').allTextContents(),['BUGS','NEW','PHOTO','SETTINGS']);
               await page.screenshot({path:'preview/startup-roach-pair.png'});
               await page.locator('#tools').click();assert(!(await page.locator('#tool-menu').isVisible()));
@@ -292,7 +292,7 @@ jobs:
               assert.equal(await game.getAttribute('data-hits'),'0');
               // Reload to get a known large/small pair; test visible lift specifically on the large insect.
               await page.reload({waitUntil:'networkidle'});
-              await page.waitForSelector('#game[data-ready="true"][data-version="0.21.4"]');
+              await page.waitForSelector('#game[data-ready="true"][data-version="0.22.0"]');
               await page.locator('#tools').click();
               await page.waitForFunction(()=>document.querySelector('#bug-overlay').dataset.active==='2');
               const target=await page.waitForFunction(()=>{
@@ -344,7 +344,7 @@ jobs:
               await page.screenshot({path:'preview/smg-firing.png'});await page.mouse.up();
               const fired=Number(await gun.getAttribute('data-shots'));assert(fired>=5);
               assert.equal(await game.getAttribute('data-audio-state'),'running');
-              assert.equal(await game.getAttribute('data-audio-cached'),'28');
+              assert.equal(await game.getAttribute('data-audio-cached'),'34');
               assert(Number(await game.getAttribute('data-audio-played'))>=5);
               await page.waitForTimeout(400);assert.equal(Number(await gun.getAttribute('data-shots')),fired);
               assert(Number(await shots.getAttribute('data-holes'))>=6);
@@ -378,7 +378,19 @@ jobs:
               await page.touchscreen.tap(195,420);await page.waitForFunction(()=>document.querySelector('#game').dataset.hits==='1');
               await page.locator('#tools').click();await page.locator('#repair').click();assert.equal(await game.getAttribute('data-background'),'photo');
               await page.locator('#tools').click();await page.locator('#settings').click();await page.locator('#default-screen').click();assert.equal(await game.getAttribute('data-background'),'default');
-              const report={menuAudio:true,idleWeapons:true,bugsMenuPersistent:true,bottomMenu:true,localPhoto:true,brightShotCracks:true,cachedAudio:true,referenceShotCracks:true,shotCrosshair:true,smgOppositeSide:true,smg:true,panicAndMobility:true,roachShockwave:true,localRoachDamage:true,startupRoachPair:true,injuredRoach:true,squashSpray:true,persistentBugScene:true,manualPlacement:true,hammerSquash:true,noRespawn:true,bugVariants:variants,url:page.url(),http:response.status(),stages:[1,2,3,4],reset:true,glassParticles:true,blackDisplay:true,internalBoard:true,independentBursts:true,progressiveFaultLines:true,glassFreeBlackCore:true,persistentFaultEvents:true,errors,viewport:page.viewportSize()};
+              await page.locator('#tools').click();await page.locator('#drill').click();
+              await page.waitForFunction(()=>document.querySelector('#drill-overlay').dataset.active==='true');
+              await page.mouse.move(150,390);await page.mouse.down();
+              await page.waitForFunction(()=>Number(document.querySelector('#drill-damage').dataset.stage)>=2);
+              await page.waitForFunction(()=>document.querySelector('#drill-damage').dataset.stage==='4');
+              await page.screenshot({path:'preview/drill-through.png'});
+              await page.mouse.move(285,480,{steps:15});await page.waitForTimeout(300);await page.mouse.up();
+              await page.waitForFunction(()=>document.querySelector('#drill-overlay').dataset.spin==='0.000');
+              assert(Number(await page.locator('#drill-damage').getAttribute('data-holes'))>1);
+              await page.screenshot({path:'preview/drill-track.png'});
+              await page.locator('#tools').click();await page.locator('#hammer').click();assert(Number(await page.locator('#drill-damage').getAttribute('data-holes'))>1);
+              await page.locator('#tools').click();await page.locator('#repair').click();await page.waitForFunction(()=>document.querySelector('#drill-damage').dataset.holes==='0');
+              const report={drill:true,menuAudio:true,idleWeapons:true,bugsMenuPersistent:true,bottomMenu:true,localPhoto:true,brightShotCracks:true,cachedAudio:true,referenceShotCracks:true,shotCrosshair:true,smgOppositeSide:true,smg:true,panicAndMobility:true,roachShockwave:true,localRoachDamage:true,startupRoachPair:true,injuredRoach:true,squashSpray:true,persistentBugScene:true,manualPlacement:true,hammerSquash:true,noRespawn:true,bugVariants:variants,url:page.url(),http:response.status(),stages:[1,2,3,4],reset:true,glassParticles:true,blackDisplay:true,internalBoard:true,independentBursts:true,progressiveFaultLines:true,glassFreeBlackCore:true,persistentFaultEvents:true,errors,viewport:page.viewportSize()};
               fs.writeFileSync('preview/report.json',JSON.stringify(report,null,2));
               console.log('PREVIEW_REPORT:'+JSON.stringify(report));
               assert.deepEqual(errors,[]);
