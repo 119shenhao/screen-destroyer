@@ -33,6 +33,16 @@ export function playShot(ctx:AudioContext,glass:boolean){
  const s=shotSamples(ctx.sampleRate,Math.random,glass),buffer=ctx.createBuffer(1,s.length,ctx.sampleRate);buffer.getChannelData(0).set(s);
  const src=ctx.createBufferSource(),gain=ctx.createGain();src.buffer=buffer;gain.gain.value=.42;src.connect(gain).connect(ctx.destination);src.start();
 }
+// Screen-space pose for the fictional weapon graphic. Mirror its local vertical axis
+// when pointing left so the grip and magazine always hang below the receiver.
+export function smgPose(w:number,h:number,aimX:number,aimY:number,side:'left'|'right',age:number,entry=1){
+ const s=Math.min(w/390,h/350),baseX=side==='left'?36*s:w-36*s;
+ const baseY=h+(12+22*(1-clamp(entry,0,1)))*s;
+ const dx=aimX*w-baseX,dy=aimY*h-baseY,a=Math.atan2(dy,dx);
+ const recoil=Math.max(0,1-age/.10)*11*s;
+ const x=baseX-Math.cos(a)*recoil,y=baseY-Math.sin(a)*recoil;
+ return {s,a,x,y,mx:x+Math.cos(a)*154*s,my:y+Math.sin(a)*154*s,mirror:side==='right'?-1:1,side};
+}
 export function createSMG(game:HTMLElement,nav:HTMLElement){
  const state=new ShotDamage();
  const damage=document.createElement('canvas'),weapon=document.createElement('canvas');damage.id='shot-damage';weapon.id='smg-overlay';
@@ -42,13 +52,16 @@ export function createSMG(game:HTMLElement,nav:HTMLElement){
  const c=damage.getContext('2d'),g=weapon.getContext('2d');
  const button=document.createElement('button');button.id='smg';button.innerHTML='<b>▰</b>SMG';button.setAttribute('aria-pressed','false');nav.querySelector('#hammer')!.after(button);
  let active=false,last=-10,aimX=.5,aimY=.35,flashSeed=.5,particles:Fleck[]=[],revision=-1,shotCount=0;
+ let side:'left'|'right'='right',sideChanged=-10;
  function setActive(on:boolean){active=on;button.setAttribute('aria-pressed',String(on));button.style.cssText=on?'border-color:#8acbe5;background:#34576c':'';if(!on){last=-10;particles=particles.filter(p=>p.kind==='glass');}}
- function aim(x:number,y:number){aimX=x;aimY=y;}
+ function aim(x:number,y:number){
+  aimX=x;aimY=y;
+  const next=x>.5?'left':x<.5?'right':side;
+  if(next!==side){side=next;sideChanged=performance.now()/1000;}
+ }
  function pose(w:number,h:number,t:number){
-  const s=w/390,baseX=w-36*s,baseY=h+12*s;
-  const a=Math.atan2(aimY*h-baseY,aimX*w-baseX),recoil=Math.max(0,1-(t-last)/.10)*11*s;
-  const x=baseX-Math.cos(a)*recoil,y=baseY-Math.sin(a)*recoil;
-  return {s,a,x,y,mx:x+Math.cos(a)*154*s,my:y+Math.sin(a)*154*s};
+  const u=clamp((t-sideChanged)/.13,0,1),entry=1-(1-u)**3;
+  return smgPose(w,h,aimX,aimY,side,t-last,entry);
  }
  function fire(x:number,y:number,w:number,h:number,t:number,screenHit:boolean){
   aim(x,y);last=t;flashSeed=Math.random();shotCount++;
@@ -56,7 +69,7 @@ export function createSMG(game:HTMLElement,nav:HTMLElement){
   if(screenHit){
    for(let n=0;n<9;n++){const a=rand(0,TAU),v=rand(65,240)*s;particles.push({x:x*w,y:y*h,vx:Math.cos(a)*v,vy:Math.sin(a)*v-30*s,size:rand(.65,3)*s,angle:rand(0,TAU),spin:rand(-13,13),born:t,life:rand(.25,.62),kind:'glass'});}
   }
-  particles.push({x:P.x+Math.cos(P.a)*72*s,y:P.y+Math.sin(P.a)*72*s,vx:rand(75,145)*s,vy:rand(-150,-70)*s,size:5*s,angle:rand(0,TAU),spin:rand(9,18),born:t,life:.65,kind:'case'});
+  particles.push({x:P.x+Math.cos(P.a)*72*s,y:P.y+Math.sin(P.a)*72*s,vx:(P.side==='left'?-1:1)*rand(75,145)*s,vy:rand(-150,-70)*s,size:5*s,angle:rand(0,TAU),spin:rand(9,18),born:t,life:.65,kind:'case'});
   particles.push({x:P.mx,y:P.my,vx:Math.cos(P.a)*25*s,vy:-35*s,size:8*s,angle:0,spin:0,born:t,life:.44,kind:'smoke'});
   if(particles.length>230)particles.splice(0,particles.length-230);
   weapon.dataset.shots=String(shotCount);
@@ -79,7 +92,7 @@ export function createSMG(game:HTMLElement,nav:HTMLElement){
   damage.dataset.holes=String(state.holes.length);damage.dataset.shots=String(state.shots);damage.dataset.stage=String(state.stage);
  }
  function paintGun(ctx:CanvasRenderingContext2D,w:number,h:number,t:number){
-  const P=pose(w,h,t);ctx.save();ctx.translate(P.x,P.y);ctx.rotate(P.a);ctx.scale(P.s,P.s);ctx.lineJoin='round';
+  const P=pose(w,h,t);ctx.save();ctx.translate(P.x,P.y);ctx.rotate(P.a);ctx.scale(P.s,P.s*P.mirror);ctx.lineJoin='round';
   const metal=ctx.createLinearGradient(0,-23,0,22);metal.addColorStop(0,'#777e84');metal.addColorStop(.17,'#383e43');metal.addColorStop(.5,'#24282c');metal.addColorStop(.9,'#11171b');metal.addColorStop(1,'#4f575e');
   const poly=(pts:number[][],fill:string|CanvasGradient)=>{ctx.beginPath();pts.forEach(([x,y],j)=>j?ctx.lineTo(x,y):ctx.moveTo(x,y));ctx.closePath();ctx.fillStyle=fill;ctx.fill();ctx.strokeStyle='#101417';ctx.lineWidth=1.2;ctx.stroke();};
   // Original compact game silhouette with metal facets, no replica of a specific model.
@@ -112,10 +125,10 @@ export function createSMG(game:HTMLElement,nav:HTMLElement){
    else{g.fillStyle='#edfaff';g.beginPath();g.moveTo(-p.size,0);g.lineTo(p.size,-p.size*.5);g.lineTo(p.size*.4,p.size);g.closePath();g.fill();}
    g.restore();
   }
-  if(active)paintGun(g,w,h,t);
+  if(active){paintGun(g,w,h,t);const P=pose(w,h,t);weapon.dataset.side=P.side;weapon.dataset.pose=JSON.stringify({x:P.x,y:P.y,mx:P.mx,my:P.my,angle:P.a,mirror:P.mirror,target:[aimX*w,aimY*h]});}
   weapon.dataset.active=String(active);weapon.dataset.particles=String(particles.length);weapon.dataset.firing=String(active&&t-last<.10);
  }
  function reset(){state.reset();particles=[];last=-10;shotCount=0;weapon.dataset.shots='0';}
  weapon.dataset.shots='0';
- return {button,state,setActive,aim,fire,draw,reset,get active(){return active;},get animating(){return particles.length>0;},get last(){return last;}};
+ return {button,state,setActive,aim,fire,draw,reset,get active(){return active;},get animating(){return particles.length>0||(active&&performance.now()/1000-sideChanged<.13);},get last(){return last;}};
 }
