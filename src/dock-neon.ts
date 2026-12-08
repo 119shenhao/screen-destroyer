@@ -33,25 +33,19 @@ export function initDockNeon(dock:HTMLElement,toggle:HTMLButtonElement,menu:HTML
         <stop offset="75%" stop-color="#58bdfb"/>
         <stop offset="100%" stop-color="#83f1ff"/>
       </linearGradient>
-      <linearGradient id="dock-sweep">
-        <stop offset="0%" stop-color="#ff49e8" stop-opacity=".9"/>
-        <stop offset="22%" stop-color="#b866ff" stop-opacity=".65"/>
-        <stop offset="44%" stop-color="#6b72ff" stop-opacity=".05"/>
-        <stop offset="56%" stop-color="#6b72ff" stop-opacity=".05"/>
-        <stop offset="78%" stop-color="#2d9bff" stop-opacity=".65"/>
-        <stop offset="100%" stop-color="#15e6ff" stop-opacity=".9"/>
-      </linearGradient>
+      <radialGradient id="dock-sweep" class="neon-runner" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="70">
+        <stop offset="0%" stop-color="#f9edff" stop-opacity="1"/>
+        <stop offset="18%" stop-color="#e0d7ff" stop-opacity=".95"/>
+        <stop offset="40%" stop-color="#c8b5ff" stop-opacity=".70"/>
+        <stop offset="65%" stop-color="#a99dff" stop-opacity=".36"/>
+        <stop offset="85%" stop-color="#82bfff" stop-opacity=".10"/>
+        <stop offset="100%" stop-color="#82bfff" stop-opacity="0"/>
+      </radialGradient>
       <filter id="dock-outer-blur" x="-30%" y="-50%" width="160%" height="200%" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="3.2"/></filter>
       <filter id="dock-inner-wide" x="-30%" y="-50%" width="160%" height="200%" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="8"/></filter>
       <filter id="dock-inner-mid" x="-30%" y="-50%" width="160%" height="200%" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="4.4"/></filter>
       <filter id="dock-inner-near" x="-30%" y="-50%" width="160%" height="200%" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="1.5"/></filter>
       <clipPath id="dock-inside"><path/></clipPath>
-      <mask id="dock-light-mask" x="-30%" y="-50%" width="160%" height="200%" mask-type="alpha">
-        <g fill="none" stroke="#fff">
-          <path stroke-width="12" filter="url(#dock-inner-mid)"/>
-          <path stroke-width="1.2"/>
-        </g>
-      </mask>
     </defs>
     <g class="neon-outer" fill="none" stroke="url(#dock-edge)">
       <path stroke-width="3.2" filter="url(#dock-outer-blur)" opacity=".32"/>
@@ -62,15 +56,46 @@ export function initDockNeon(dock:HTMLElement,toggle:HTMLButtonElement,menu:HTML
       <path stroke-width="7" opacity=".86" filter="url(#dock-inner-mid)"/>
       <path stroke-width="2.6" opacity=".94" filter="url(#dock-inner-near)"/>
     </g>
-    <g class="neon-motion" clip-path="url(#dock-inside)" opacity=".36">
-      <g mask="url(#dock-light-mask)">
-        <rect class="neon-runner" fill="url(#dock-sweep)"/>
-      </g>
-    </g>
     <path class="neon-tube" fill="none" stroke="url(#dock-tube)" stroke-width=".85" opacity=".82"/>
+    <g class="neon-motion" fill="none" stroke="url(#dock-sweep)">
+      <g clip-path="url(#dock-inside)">
+        <path stroke-width="13" filter="url(#dock-inner-mid)" opacity=".88"/>
+        <path stroke-width="5.2" filter="url(#dock-inner-near)" opacity=".93"/>
+      </g>
+      <path stroke-width="1.6" opacity=".98"/>
+    </g>
   `;
   const paths=Array.from(svg.querySelectorAll('path'));
-  const runner=svg.querySelector('rect.neon-runner')!;
+  const runner=svg.querySelector<SVGRadialGradientElement>('#dock-sweep')!;
+  const rim=svg.querySelector<SVGPathElement>('.neon-base')!;
+  const motion=svg.querySelector<SVGGElement>('.neon-motion')!;
+  const reduced=window.matchMedia('(prefers-reduced-motion: reduce)');
+  const PERIOD=6000, SAMPLES=360;
+  let points:DOMPoint[]=[];
+  let phase=0, raf=0, start=0, lastPaint=-Infinity;
+  function paint(){
+    if(!points.length)return;
+    const q=phase*SAMPLES,i=Math.floor(q)%SAMPLES,f=q-Math.floor(q);
+    const a=points[i],b=points[(i+1)%SAMPLES];
+    runner.setAttribute('cx',(a.x+(b.x-a.x)*f).toFixed(2));
+    runner.setAttribute('cy',(a.y+(b.y-a.y)*f).toFixed(2));
+    svg.dataset.flowPhase=phase.toFixed(5);
+  }
+  function tick(now:number){
+    raf=0;
+    if(!canRun())return;
+    phase=((now-start)%PERIOD+PERIOD)%PERIOD/PERIOD;
+    if(now-lastPaint>=30){paint();lastPaint=now;}
+    raf=requestAnimationFrame(tick);
+  }
+  function canRun(){return !menu.hidden&&!document.hidden&&!reduced.matches&&points.length>0;}
+  function sync(){
+    const active=canRun();
+    svg.dataset.flowState=active?'running':'paused';
+    motion.style.visibility=reduced.matches?'hidden':'';
+    if(active&&!raf){start=performance.now()-phase*PERIOD;lastPaint=-Infinity;raf=requestAnimationFrame(tick);}
+    if(!active&&raf){cancelAnimationFrame(raf);raf=0;}
+  }
   dock.append(svg);
   function layout(){
     if(menu.hidden)return;
@@ -90,18 +115,25 @@ export function initDockNeon(dock:HTMLElement,toggle:HTMLButtonElement,menu:HTML
     ].join(' ');
     svg.setAttribute('viewBox',`0 0 ${d.width} ${d.height}`);
     for(const path of paths)path.setAttribute('d',outline);
-    // A large, continuously interpolated color field rotates behind the fixed
-    // rim mask. Its soft gradient has no discrete segment ends or seams.
-    const side=2*Math.hypot(d.width,d.height);
-    runner.setAttribute('x',String((d.width-side)/2));
-    runner.setAttribute('y',String((d.height-side)/2));
-    runner.setAttribute('width',String(side));
-    runner.setAttribute('height',String(side));
+    // Uniform arc-length samples of the real clockwise outline, calculated
+    // only on resize. The soft highlight follows the handle and every corner
+    // at a constant physical speed. No animated mask or SVG transform.
+    const length=rim.getTotalLength();
+    if(length>0){
+      points=Array.from({length:SAMPLES},(_,i)=>rim.getPointAtLength(length*i/SAMPLES));
+      runner.setAttribute('r',String(Math.min(92,Math.max(32,length*.082))));
+      svg.dataset.flowPeriod=String(PERIOD);
+      paint();
+    }
     dock.classList.add('neon-ready');
+    sync();
   }
   const observer=new ResizeObserver(layout);
   observer.observe(dock);observer.observe(menu);observer.observe(toggle);
-  const syncVisibility=()=>dock.classList.toggle('neon-suspended',document.hidden);
-  document.addEventListener('visibilitychange',syncVisibility);
-  syncVisibility();layout();
+  const visibility=new MutationObserver(()=>{if(!menu.hidden)layout();sync();});
+  visibility.observe(menu,{attributes:true,attributeFilter:['hidden']});
+  document.addEventListener('visibilitychange',sync);
+  if(reduced.addEventListener)reduced.addEventListener('change',sync);
+  else reduced.addListener(sync);
+  layout();sync();
 }

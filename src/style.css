@@ -55,10 +55,7 @@ nav button{min-width:0;letter-spacing:.025em}#smg b{font-size:24px;transform:rot
 #tool-menu .language-field select,#tool-menu .language-field select option{background:#29377f;color:white;border-color:#b6c9ff55}
 #tool-menu .weapon-row{scrollbar-color:#a8bfff70 transparent}
 #tool-menu .weapon-row::-webkit-scrollbar-thumb{background:#a8bfff70}
-.dock-neon .neon-runner{transform-box:fill-box;transform-origin:center;animation:dock-neon-lap 6s linear infinite}
-@keyframes dock-neon-lap{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}
-#tool-dock.neon-suspended .neon-runner{animation-play-state:paused}
-@media(prefers-reduced-motion:reduce){.dock-neon .neon-runner{animation:none}}
+/* The moving gradient is sampled along the actual outline by dock-neon.ts. */
 
 /* The static tube stays luminous even between moving highlights. Selected
    tools use inset light as well, so the horizontal scroller cannot clip it. */

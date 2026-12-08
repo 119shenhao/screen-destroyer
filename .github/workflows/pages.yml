@@ -86,19 +86,47 @@ jobs:
               page.on('response', r => {if(r.status() >= 400) errors.push(r.status()+' '+r.url());});
               const response = await page.goto('https://119shenhao.github.io/screen-destroyer/',{waitUntil:'networkidle',timeout:45000});
               assert.equal(response.status(),200);
-              await page.waitForSelector('#game[data-ready="true"][data-version="0.27.5"]',{timeout:20000});
+              await page.waitForSelector('#game[data-ready="true"][data-version="0.27.6"]',{timeout:20000});
               const game=page.locator('#game');
               // One responsive animated outline, independent of weapon input and layout.
               const neon=page.locator('.dock-neon');
               const runner=neon.locator('.neon-runner').first();
               await page.waitForFunction(()=>document.querySelector('.neon-base')?.getAttribute('d')?.endsWith('Z'));
               assert.equal(await neon.locator('.neon-runner').count(),1);
-              assert.equal(await neon.locator('.neon-runner').evaluate(e=>e.tagName.toLowerCase()),'rect');
+              assert.equal(await neon.locator('.neon-runner').evaluate(e=>e.tagName.toLowerCase()),'radialgradient');
               assert.equal(await neon.locator('.neon-halo').getAttribute('clip-path'),'url(#dock-inside)');
               assert.equal(await neon.evaluate(e=>getComputedStyle(e).pointerEvents),'none');
               const pathBefore=await neon.locator('.neon-base').getAttribute('d');
-              const phaseBefore=await runner.evaluate(e=>getComputedStyle(e).transform);
-              await page.waitForFunction(p=>getComputedStyle(document.querySelector('.neon-runner')).transform!==p,phaseBefore);
+              assert.equal(await neon.getAttribute('data-flow-period'),'6000');
+              await page.waitForFunction(()=>document.querySelector('.dock-neon').dataset.flowState==='running');
+              const phaseBefore=await neon.getAttribute('data-flow-phase');
+              await page.waitForFunction(p=>document.querySelector('.dock-neon').dataset.flowPhase!==p,phaseBefore);
+              // A real moving highlight must brighten a fixed edge region as it passes.
+              const dockBox=await page.locator('#tool-dock').boundingBox();
+              const flowBox=await page.locator('#tool-menu').boundingBox();
+              const target={x:flowBox.x-dockBox.x+1,y:flowBox.y-dockBox.y+40};
+              const flowClip={x:Math.floor(flowBox.x)+1,y:Math.floor(flowBox.y)+34,width:8,height:12};
+              await page.waitForFunction(p=>{const g=document.querySelector('#dock-sweep');return Math.hypot(+g.getAttribute('cx')-p.x,+g.getAttribute('cy')-p.y)<12;},target,{timeout:8500});
+              const brightFlow=await page.screenshot({clip:flowClip});
+              await page.waitForFunction(p=>{const g=document.querySelector('#dock-sweep');return Math.hypot(+g.getAttribute('cx')-p.x,+g.getAttribute('cy')-p.y)>+g.getAttribute('r')+20;},target,{timeout:8500});
+              const dimFlow=await page.screenshot({clip:flowClip});
+              const flowDelta=await page.evaluate(async ([a,b])=>{
+                async function mean(s){const im=new Image();im.src='data:image/png;base64,'+s;await im.decode();const cv=document.createElement('canvas');cv.width=im.width;cv.height=im.height;const ctx=cv.getContext('2d');ctx.drawImage(im,0,0);const v=ctx.getImageData(0,0,cv.width,cv.height).data;let t=0;for(let i=0;i<v.length;i+=4)t+=.2126*v[i]+.7152*v[i+1]+.0722*v[i+2];return t/(v.length/4);}
+                return await mean(a)-await mean(b);
+              },[brightFlow.toString('base64'),dimFlow.toString('base64')]);
+              assert(flowDelta>12,'Moving highlight must visibly brighten the actual edge, delta='+flowDelta);
+              console.log('DOCK_FLOW_VISIBLE_DELTA:'+flowDelta);
+              // Verify full lap timing and actual path coordinates, not a CSS animation flag.
+              const lap=await page.evaluate(async ()=>{
+                const svg=document.querySelector('.dock-neon'),g=document.querySelector('#dock-sweep'),rim=document.querySelector('.neon-base');
+                const initial=+svg.dataset.flowPhase,t0=performance.now();
+                await new Promise(r=>setTimeout(r,1500));
+                const p=+svg.dataset.flowPhase,elapsed=performance.now()-t0,expected=(initial+elapsed/6000)%1;
+                const error=Math.min(Math.abs(p-expected),1-Math.abs(p-expected));
+                const actual=rim.getPointAtLength(rim.getTotalLength()*p);
+                return {error,distance:Math.hypot(actual.x-+g.getAttribute('cx'),actual.y-+g.getAttribute('cy'))};
+              });
+              assert(lap.error<.035&&lap.distance<2,'Six-second uniform arc-length motion: '+JSON.stringify(lap));
               await page.screenshot({path:'preview/dock-aurora-phase1.png'});
               await page.waitForTimeout(1000);
               await page.screenshot({path:'preview/dock-aurora-phase2.png'});
@@ -107,7 +135,10 @@ jobs:
               await page.setViewportSize({width:390,height:844});
               await page.waitForFunction(p=>document.querySelector('.neon-base').getAttribute('d')===p,pathBefore);
               await page.emulateMedia({reducedMotion:'reduce'});
-              assert.equal(await runner.evaluate(e=>getComputedStyle(e).animationName),'none');
+              await page.waitForFunction(()=>document.querySelector('.dock-neon').dataset.flowState==='paused');
+              const pausedPhase=await neon.getAttribute('data-flow-phase');
+              await page.waitForTimeout(150);
+              assert.equal(await neon.getAttribute('data-flow-phase'),pausedPhase);
               // Verify actual halo pixels away from the .85px specular edge, not merely an animated CSS property.
               const menuBox=await page.locator('#tool-menu').boundingBox();
               const clip={x:Math.floor(menuBox.x)+3,y:Math.floor(menuBox.y)+34,width:6,height:30};
@@ -125,8 +156,10 @@ jobs:
               await page.emulateMedia({reducedMotion:'no-preference'});
               await page.locator('#tools').click();
               assert(!(await neon.isVisible()));
+              await page.waitForFunction(()=>document.querySelector('.dock-neon').dataset.flowState==='paused');
               await page.locator('#tools').click();
               assert(await neon.isVisible());
+              await page.waitForFunction(()=>document.querySelector('.dock-neon').dataset.flowState==='running');
               console.log('DOCK_AURORA: animated outline, resize, reduced motion and collapse verified');
               assert(!(await page.locator('#simulation-mark').isVisible()),'No game banner on virtual desktop');
               await page.locator('#settings').click();
@@ -144,7 +177,7 @@ jobs:
               const homeErrors=[];homePage.on('pageerror',e=>homeErrors.push(e.message));
               try {
                 await homePage.goto(page.url(),{waitUntil:'networkidle',timeout:45000});
-                await homePage.waitForSelector('#game[data-ready="true"][data-version="0.27.5"]');
+                await homePage.waitForSelector('#game[data-ready="true"][data-version="0.27.6"]');
                 await homePage.locator('#repair').click();
                 if(await homePage.locator('#tool-menu').isVisible())await homePage.locator('#tools').click();
                 for(const [width,height] of [[320,568],[390,844],[428,926],[768,1024],[926,428],[1024,768]]){
@@ -163,7 +196,7 @@ jobs:
               let languages=[];
               try {
                 await localePage.goto(page.url(),{waitUntil:'networkidle',timeout:45000});
-                await localePage.waitForSelector('#game[data-ready="true"][data-version="0.27.5"]');
+                await localePage.waitForSelector('#game[data-ready="true"][data-version="0.27.6"]');
                 const localeGame=localePage.locator('#game');
                 assert.equal(await localePage.locator('html').getAttribute('lang'),'ja');
                 assert.equal(await localePage.title(),'画面クラッシャー');
@@ -192,7 +225,7 @@ jobs:
                 await lang.selectOption('zh-Hans');
                 assert.equal(await localePage.title(),'屏幕破坏者');
                 await localePage.reload({waitUntil:'networkidle'});
-                await localePage.waitForSelector('#game[data-ready="true"][data-version="0.27.5"]');
+                await localePage.waitForSelector('#game[data-ready="true"][data-version="0.27.6"]');
                 assert.equal(await localePage.title(),'屏幕破坏者');
                 await localePage.locator('#settings').click();
                 await lang.selectOption('system');
@@ -399,7 +432,7 @@ jobs:
               assert.equal(await game.getAttribute('data-hits'),'0');
               // Reload to get a known large/small pair; test visible lift specifically on the large insect.
               await page.reload({waitUntil:'networkidle'});
-              await page.waitForSelector('#game[data-ready="true"][data-version="0.27.5"]');
+              await page.waitForSelector('#game[data-ready="true"][data-version="0.27.6"]');
               await page.locator('#tools').click();
               await page.waitForFunction(()=>document.querySelector('#bug-overlay').dataset.active==='2');
               const target=await page.waitForFunction(()=>{
