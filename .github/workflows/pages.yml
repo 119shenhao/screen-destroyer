@@ -96,6 +96,53 @@ jobs:
                 if(log){const encoded=png.toString('base64');console.log('PREVIEW_PNG_BEGIN '+name);for(let i=0;i<encoded.length;i+=2400)console.log('PREVIEW_PNG_CHUNK:'+encoded.slice(i,i+2400));console.log('PREVIEW_PNG_END '+name);}
                 return png;
               }
+              // Verify all locales before unrelated gameplay regressions; use an isolated page.
+              const localePage=await browser.newPage({viewport:{width:390,height:844},deviceScaleFactor:1,isMobile:true,hasTouch:true,locale:'ja-JP'});
+              const localeErrors=[];
+              localePage.on('pageerror',e=>localeErrors.push(e.message));
+              let languages=[];
+              try {
+                await localePage.goto(page.url(),{waitUntil:'networkidle',timeout:45000});
+                await localePage.waitForSelector('#game[data-ready="true"][data-version="0.27.0"]');
+                const localeGame=localePage.locator('#game');
+                assert.equal(await localePage.locator('html').getAttribute('lang'),'ja');
+                assert.equal(await localePage.title(),'画面クラッシャー');
+                await localePage.locator('#repair').click();
+                await localePage.touchscreen.tap(195,420);
+                await localePage.waitForFunction(()=>Number(document.querySelector('#game').dataset.hits)>0);
+                const preservedHits=await localeGame.getAttribute('data-hits');
+                const preservedStage=await localeGame.getAttribute('data-stage');
+                await localePage.locator('#tools').click();
+                // The menu can already be open depending on repair behavior.
+                if(!(await localePage.locator('#tool-menu').isVisible()))await localePage.locator('#tools').click();
+                await localePage.locator('#settings').click();
+                const lang=localePage.locator('#language-select');
+                assert.equal(await lang.locator('option').count(),31);
+                languages=await lang.locator('option').evaluateAll(o=>o.map(v=>v.value).filter(v=>v!=='system'));
+                for(const l of languages){
+                  await lang.selectOption(l);
+                  assert.equal(await localePage.locator('html').getAttribute('lang'),l);
+                  assert.equal(await localeGame.getAttribute('data-locale'),l);
+                  assert((await localePage.title()).length>0);
+                  assert((await localePage.locator('#hammer span').innerText()).length>0);
+                  assert.equal(await localeGame.getAttribute('data-hits'),preservedHits);
+                  assert.equal(await localeGame.getAttribute('data-stage'),preservedStage);
+                  assert.equal(await localePage.locator('html').getAttribute('dir'),['ar','he'].includes(l)?'rtl':'ltr');
+                }
+                await lang.selectOption('zh-Hans');
+                assert.equal(await localePage.title(),'屏幕破坏者');
+                await localePage.reload({waitUntil:'networkidle'});
+                await localePage.waitForSelector('#game[data-ready="true"][data-version="0.27.0"]');
+                assert.equal(await localePage.title(),'屏幕破坏者');
+                await localePage.locator('#settings').click();
+                await lang.selectOption('system');
+                assert.equal(await localePage.title(),'画面クラッシャー');
+                assert.equal(await localePage.locator('#hammer span').innerText(),'ハンマー');
+                assert.deepEqual(localeErrors,[]);
+                const localeReport={locales:languages.length,languages,systemDetection:true,persistence:true,preservedDamage:true,rtl:true,errors:localeErrors};
+                fs.writeFileSync('preview/i18n-report.json',JSON.stringify(localeReport,null,2));
+                console.log('I18N_REPORT:'+JSON.stringify(localeReport));
+              } finally {await localePage.close();}
               const startupLayer=page.locator('#bug-overlay');
               await page.waitForFunction(()=>document.querySelector('#bug-overlay').dataset.active==='2');
               assert.equal(await game.getAttribute('data-mode'),'hammer');
@@ -501,13 +548,6 @@ jobs:
                 menuLayouts.push({viewport:[width,height],...layout});
               }
               await page.setViewportSize({width:390,height:844});
-              await page.locator('#settings').click();
-              const lang=page.locator('#language-select');assert.equal(await lang.locator('option').count(),31);
-              const languages=await lang.locator('option').evaluateAll(o=>o.map(v=>v.value).filter(v=>v!=='system'));
-              const preservedHits=await game.getAttribute('data-hits');
-              for(const l of languages){await lang.selectOption(l);assert.equal(await page.locator('html').getAttribute('lang'),l);assert.equal(await game.getAttribute('data-locale'),l);assert((await page.title()).length>0);assert.equal(await game.getAttribute('data-hits'),preservedHits);assert.equal(await page.locator('html').getAttribute('dir'),['ar','he'].includes(l)?'rtl':'ltr');}
-              await lang.selectOption('ja');assert.equal(await page.locator('#hammer span').innerText(),'ハンマー');assert.equal(await page.title(),'画面クラッシャー');
-              await lang.selectOption('system');await page.locator('#settings-close').click();
               const report={locales:languages.length,extraTools,weaponMenuResponsive:menuLayouts,tesla:true,sawBurnCarry:true,chainsaw:true,continuousSawCut:true,sawMaterialAudio:true,sawFire:true,fingerClearGlass:true,dryCombustionAudio:true,drillMaterialAudio:true,continuousFireField:true,fireParticles:true,drillHeat:true,drillShake:true,drill:true,menuAudio:true,idleWeapons:true,bugsMenuPersistent:true,bottomMenu:true,localPhoto:true,brightShotCracks:true,cachedAudio:true,referenceShotCracks:true,shotCrosshair:true,smgOppositeSide:true,smg:true,panicAndMobility:true,roachShockwave:true,localRoachDamage:true,startupRoachPair:true,injuredRoach:true,squashSpray:true,persistentBugScene:true,manualPlacement:true,hammerSquash:true,noRespawn:true,bugVariants:variants,url:page.url(),http:response.status(),stages:[1,2,3,4],reset:true,glassParticles:true,blackDisplay:true,internalBoard:true,independentBursts:true,progressiveFaultLines:true,glassFreeBlackCore:true,persistentFaultEvents:true,errors,viewport:page.viewportSize()};
               fs.writeFileSync('preview/report.json',JSON.stringify(report,null,2));
               console.log('PREVIEW_REPORT:'+JSON.stringify(report));
