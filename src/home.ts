@@ -43,32 +43,139 @@ export function homeTexture(w:number,h:number){
  function icon(app:Tile,x:number,y:number,z:number,label=true){const [,bg,k]=app;const name=t(k as Key);c.save();c.translate(x,y);c.scale(z/60,z/60);
  c.shadowColor='#100f365f';c.shadowBlur=5;c.shadowOffsetY=3;rounded(0,0,60,60,13,bg);c.shadowBlur=0;c.shadowOffsetY=0;
  const sheen=c.createLinearGradient(0,0,60,60);sheen.addColorStop(0,'#ffffff45');sheen.addColorStop(.48,'#ffffff09');sheen.addColorStop(1,'#00000019');c.fillStyle=sheen;c.beginPath();c.roundRect(0,0,60,60,13);c.fill();
- const pale='#fff0c9';
+ const pale='#fff0c9',ink=bg;
+ // Original flat pictograms, optically balanced in a 60-unit tile.
+ // Solid silhouettes carry the meaning at small sizes; secondary marks
+ // provide detail without adding bevels, glows, or changing the tile itself.
+ const white='#fff',soft='#ffffffe0';
+ const fill=(d:string,color=white)=>path(d,color,false);
+ const stroke=(d:string,color=white,width=2.6)=>path(d,color,true,width);
+ const dot=(px:number,py:number,r=1.7,color=white)=>circle(px,py,r,color);
  switch(k){
- case 'gallery':rounded(13,16,34,29,5,'#fff');path('M16 41L26 28L33 35L40 30L44 41Z','#e67539',false);circle(38,23,3,'#e67539');break;
- case 'agenda':path('M15 17H45V45H15ZM15 25H45M22 13V20M38 13V20');path('M22 34H37M22 39H31',pale);break;
- case 'lens':rounded(12,21,36,24,6,'#fff');rounded(22,15,15,9,3,'#fff');circle(30,32,9,'#48566d');circle(30,32,5,'#c7d9eb');break;
- case 'sun':circle(30,30,10,pale);for(let i=0;i<8;i++){const a=i*Math.PI/4;path('M'+(30+15*Math.cos(a))+' '+(30+15*Math.sin(a))+'L'+(30+21*Math.cos(a))+' '+(30+21*Math.sin(a)));}break;
- case 'inbox':path('M14 20L19 15H41L46 20V44H14ZM14 32H24L27 36H33L36 32H46');break;
- case 'journal':path('M20 14H43V46H20Q15 46 15 41V19Q15 14 20 14ZM23 24H37M23 31H37M23 38H32');break;
- case 'route':path('M17 41C17 20 42 40 42 18',pale,true,3.6);circle(17,43,5,'#fff',true);circle(42,17,5,'#fff',true);break;
- case 'timer':circle(30,33,15,'#fff',true);path('M25 12H35M30 12V18M30 33L37 26');break;
- case 'tasks':path('M15 18H45V44H15ZM21 29L24 32L30 25M33 29H39M21 37L24 40L30 33M33 37H39');break;
- case 'sketch':path('M17 42L23 29L39 13L47 21L31 37ZM23 29L31 37M35 17L43 25');path('M14 47H43',pale);break;
- case 'library':path('M14 16H23V44H14ZM26 13H35V44H26ZM38 18L45 16L51 42L44 44Z');break;
- case 'radio':path('M15 24H45V43H15ZM20 24L43 14M32 30H40M32 35H40');circle(23,34,6,'#fff',true);break;
- case 'explore':path('M30 12L45 29L30 48L15 29Z');path('M30 20L36 29L30 39L24 29Z',pale,false);break;
- case 'record':circle(30,30,17,'#fff',true);rounded(23,23,14,14,4,pale);break;
- case 'storage':rounded(12,21,36,24,5,'#fff');rounded(12,16,16,11,3,'#fff');break;
- case 'controls':for(let i=0;i<3;i++){const y=19+i*11;path('M15 '+y+'H45');circle(23+(i%2)*13,y,4,pale);}break;
- case 'fitness':path('M11 32H20L25 19L32 41L37 29H49',pale,true,3.8);break;
- case 'market':path('M16 25H44L42 46H18ZM23 25V20Q30 10 37 20V25');break;
- case 'calc':path('M16 13H44V47H16ZM21 18H39V25H21');for(let i=0;i<6;i++)rounded(22+(i%3)*7,30+Math.floor(i/3)*8,4,4,1,'#fff');break;
- case 'arcade':path('M21 22H39Q47 22 49 37Q49 44 42 41L35 35H25L18 41Q11 44 11 37Q13 22 21 22ZM18 30H26M22 26V34');circle(38,29,2,pale);circle(43,33,2);break;
- case 'connect':circle(24,25,8,'#fff',true);circle(37,35,8,'#fff',true);path('M28 31L32 29',pale,true,3);break;
- case 'browse':circle(30,30,17,'#fff',true);path('M13 30H47M30 13Q17 30 30 47M30 13Q43 30 30 47');break;
- case 'chat':rounded(12,16,36,25,9,'#fff');path('M20 37L19 46L30 39Z','#fff',false);break;
- case 'beats':for(let i=0;i<5;i++){const a=[12,24,36,19,29][i];rounded(14+i*7,30-a/2,4,a,2,i===2?pale:'#fff');}break;
+ case 'gallery':
+  stroke('M13 24V42Q13 46 17 46H39',white,2.7);
+  rounded(19,14,28,27,4,white);
+  dot(39,21,3,ink);
+  fill('M22 36L29 27Q30 26 31 27L36 32L39 29Q40 28 41 29L44 33V38H22Z',ink);
+  break;
+ case 'agenda':
+  rounded(14,16,32,32,5,white);
+  rounded(14,16,32,10,5,pale);rounded(14,21,32,5,0,pale);
+  stroke('M22 13V20M38 13V20',white,3);
+  for(let y=0;y<3;y++)for(let x=0;x<3;x++)rounded(20+x*8,29+y*5.5,4.5,3.5,1,x===1&&y===1?ink:'#cf505f68');
+  break;
+ case 'lens':
+  fill('M12 23Q12 19 16 19H21L24 14H35L39 19H44Q48 19 48 23V40Q48 44 44 44H16Q12 44 12 40Z');
+  dot(30,31.5,10.2,ink);dot(30,31.5,7.4,'#dce8f2');dot(30,31.5,5.1,ink);dot(28.4,29.7,1.9,white);
+  rounded(40,23,4,2.7,1,ink);
+  break;
+ case 'sun':
+  dot(30,30,10.5,pale);
+  for(let i=0;i<8;i++){const a=i*Math.PI/4;stroke('M'+(30+15*Math.cos(a))+' '+(30+15*Math.sin(a))+'L'+(30+20*Math.cos(a))+' '+(30+20*Math.sin(a)),white,2.8);}
+  break;
+ case 'inbox':
+  fill('M14 22L20 15H40L46 22V41Q46 45 42 45H18Q14 45 14 41Z');
+  fill('M21 18H39L43 24H17Z',ink);
+  fill('M16 30H24L27 35H33L36 30H44V33H38L35 38H25L22 33H16Z',ink);
+  stroke('M25 25H35',ink,1.8);
+  break;
+ case 'journal':
+  rounded(16,12,30,36,4,white);rounded(16,12,6,36,3,pale);
+  for(let y=19;y<=41;y+=11){stroke('M13 '+y+'H20',white,2.6);}
+  stroke('M27 22H39M27 28H39M27 34H35',ink,2);
+  fill('M34 12H40V24L37 21L34 24Z',ink);
+  break;
+ case 'route':
+  stroke('M18 40C11 25 24 21 30 31S46 35 42 20',white,3.1);
+  dot(17,43,5,white);dot(17,43,2.1,ink);
+  fill('M42 11C37 11 34 15 34 19C34 24 42 30 42 30S50 24 50 19C50 15 47 11 42 11Z');
+  dot(42,18.5,3,ink);
+  break;
+ case 'timer':
+  stroke('M25 12H35M30 12V16M42 18L45 15',white,2.8);
+  circle(30,33,14.5,white,true);
+  for(let i=0;i<4;i++){const a=i*Math.PI/2;stroke('M'+(30+10.5*Math.cos(a))+' '+(33+10.5*Math.sin(a))+'L'+(30+12.1*Math.cos(a))+' '+(33+12.1*Math.sin(a)),soft,1.5);}
+  stroke('M30 23V33L36 36',pale,2.7);dot(30,33,1.8);
+  break;
+ case 'tasks':
+  rounded(14,16,32,31,4,white);
+  for(let i=0;i<3;i++){const y=23+i*8;stroke('M19 '+y+'L21.5 '+(y+2.5)+'L26 '+(y-2),ink,2.1);stroke('M30 '+y+'H40',ink,2.1);}
+  break;
+ case 'sketch':
+  fill('M15 34L35 14Q37 12 39 14L45 20Q47 22 45 24L25 44L13 47Z');
+  stroke('M32 17L42 27M17 33L27 43',ink,2.3);
+  fill('M14 44L19 46L13 47Z',ink);
+  stroke('M30 47H46',pale,2.5);
+  break;
+ case 'library':
+  rounded(13,15,9,30,2,white);rounded(24,12,10,33,2,pale);
+  fill('M36 17L43 14Q45 14 46 16L52 41Q53 43 51 44L44 46Q42 46 42 44Z');
+  stroke('M16 20H19M27 17H31M39 21L44 20M17 39H19M28 39H31',ink,1.7);
+  break;
+ case 'radio':
+  stroke('M19 22L42 13',white,2.4);dot(42,13,2);
+  rounded(12,22,36,23,5,white);dot(23,33.5,7.5,ink);
+  for(let y=30;y<=37;y+=3.5)stroke('M20 '+y+'H26',white,1.1);
+  rounded(34,27,9,6,1.4,ink);dot(38.5,38.5,2.8,ink);
+  break;
+ case 'explore':
+  circle(30,30,17,white,true);
+  fill('M36 18L33 33L18 39L25 25Z',pale);
+  fill('M36 18L33 33L27 29Z',white);
+  dot(30,29,1.7,ink);
+  for(let i=0;i<4;i++){const a=i*Math.PI/2;stroke('M'+(30+13*Math.cos(a))+' '+(30+13*Math.sin(a))+'L'+(30+15*Math.cos(a))+' '+(30+15*Math.sin(a)),white,1.5);}
+  break;
+ case 'record':
+  circle(30,30,17,white,true);
+  rounded(24,17,12,22,6,white);
+  stroke('M20 28V31Q20 43 30 43Q40 43 40 31V28M30 43V47M25 47H35',white,2.3);
+  for(let y=22;y<=30;y+=4)stroke('M27 '+y+'H29',ink,1.4);
+  break;
+ case 'storage':
+  fill('M12 20Q12 16 16 16H26L30 21H44Q48 21 48 25V40Q48 44 44 44H16Q12 44 12 40Z',soft);
+  fill('M15 24H45Q48 24 48 27V41Q48 44 44 44H16Q12 44 12 40V27Q12 24 15 24Z');
+  stroke('M19 31H31',ink,2);stroke('M19 36H26',ink,1.8);
+  break;
+ case 'controls':
+  for(let i=0;i<3;i++){const y=18+i*12,x=[25,38,21][i];stroke('M14 '+y+'H46',white,2.8);dot(x,y,5.1,white);dot(x,y,2.15,ink);}
+  break;
+ case 'fitness':
+  fill('M30 45L15 30C5 20 19 10 30 21C41 10 55 20 45 30Z');
+  stroke('M13 29H22L26 22L31 36L35 28H47',ink,2.4);
+  break;
+ case 'market':
+  fill('M16 23H44L42 43Q42 46 38 46H22Q18 46 18 43Z');
+  stroke('M23 23V19Q23 13 30 13Q37 13 37 19V23',white,2.7);
+  dot(23,28,1.6,ink);dot(37,28,1.6,ink);
+  stroke('M25 35H35',ink,2.2);
+  break;
+ case 'calc':
+  rounded(15,12,30,36,4,white);rounded(20,17,20,9,1.8,ink);
+  for(let i=0;i<6;i++)rounded(20+(i%3)*7,30+Math.floor(i/3)*7,5,5,1,ink);
+  break;
+ case 'arcade':
+  fill('M21 20H39Q46 20 48 28L51 38Q52 45 45 43L36 36H24L15 43Q8 45 9 38L12 28Q14 20 21 20Z');
+  stroke('M17 29H25M21 25V33',ink,2.6);
+  dot(38,26,2.2,ink);dot(43,31,2.2,ink);
+  stroke('M28 26H32',ink,1.6);
+  break;
+ case 'connect':
+  // A generic handset silhouette, with restrained incoming-signal detail.
+  fill('M16 15Q18 12 22 14L28 21Q30 23 27 26L24 29Q27 35 33 38L37 34Q39 32 42 34L48 40Q50 43 46 46Q40 51 30 44Q16 35 13 25Q11 19 16 15Z');
+  stroke('M34 14Q45 15 47 26M34 20Q40 21 41 26',white,2.2);
+  break;
+ case 'browse':
+  circle(30,30,17,white,true);
+  stroke('M13 30H47M17 21Q30 26 43 21M17 39Q30 34 43 39M30 13Q17 30 30 47M30 13Q43 30 30 47',white,1.9);
+  dot(30,30,2.4,pale);
+  break;
+ case 'chat':
+  fill('M19 15H41Q48 15 48 22V33Q48 40 41 40H27L18 46L19 40Q12 39 12 33V22Q12 15 19 15Z');
+  for(let i=0;i<3;i++)dot(22+i*8,27.5,2.4,ink);
+  break;
+ case 'beats':
+  fill('M25 17L45 13V36Q45 42 39 44Q33 45 32 40Q32 34 40 33V23L30 25V41Q30 47 24 48Q18 49 17 44Q17 38 25 37Z');
+  break;
  }
  c.restore();if(label)text(name,x+z/2,y+z+12,12.5,'#fff',600,83);
  }
