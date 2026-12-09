@@ -9,7 +9,7 @@
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "check:dist": "node scripts/check-dist.mjs",
-    "test:release": "node --experimental-strip-types --test scripts/check-dist.test.mjs scripts/fault-state.test.mjs scripts/bugs.test.mjs scripts/smg.test.mjs scripts/sound-bank.test.mjs scripts/drill.test.mjs scripts/saw.test.mjs scripts/bomb.test.mjs scripts/tesla.test.mjs scripts/extra-weapons.test.mjs scripts/i18n.test.mjs scripts/resolution.test.mjs scripts/muzzle-flash.test.mjs scripts/monetization.test.mjs scripts/weapon-scroll.test.mjs scripts/material-surface.test.mjs scripts/penetration.test.mjs scripts/scene-layers.test.mjs scripts/bug-burn.test.mjs"
+    "test:release": "node --experimental-strip-types --test scripts/check-dist.test.mjs scripts/fault-state.test.mjs scripts/bugs.test.mjs scripts/smg.test.mjs scripts/sound-bank.test.mjs scripts/drill.test.mjs scripts/saw.test.mjs scripts/bomb.test.mjs scripts/tesla.test.mjs scripts/extra-weapons.test.mjs scripts/i18n.test.mjs scripts/resolution.test.mjs scripts/muzzle-flash.test.mjs scripts/monetization.test.mjs scripts/weapon-scroll.test.mjs scripts/material-surface.test.mjs scripts/penetration.test.mjs scripts/scene-layers.test.mjs scripts/bug-burn.test.mjs scripts/bug-death.test.mjs"
   },
   "engines": {
     "node": ">=22.12.0"
