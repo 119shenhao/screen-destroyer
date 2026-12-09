@@ -90,3 +90,25 @@ test('laser drag joins grid cells and never creates the old hole or char layers'
  s.move(130,100);s.step(.05,.05,390,844,noop);
  for(let x=3;x<=13;x++){const c=s.cells.get(x+':10');assert.ok(c?.laserDepth>0);assert.equal(c.hole,0);assert.equal(c.burn,0);}
 });
+
+test('cold mist is a bounded pale transparent animated plume with a widening profile',async()=>{
+ const {renderColdMist,MIST_WIDTH:w,MIST_HEIGHT:h}=await import('../src/freeze-effects.ts');
+ const a=new Uint8ClampedArray(w*h*4),b=new Uint8ClampedArray(a.length);
+ renderColdMist(a,1,200);renderColdMist(b,1.1,200);assert.notDeepEqual(a,b);
+ const at=(x,y,k)=>a[(y*w+x)*4+k];
+ for(let y=0;y<h;y++){assert.equal(at(0,y,3),0);assert.equal(at(w-1,y,3),0);}
+ const column=x=>Array.from({length:h},(_,y)=>at(x,y,3)).filter(v=>v>30).length;
+ assert.ok(column(Math.floor(w*.65))>column(Math.floor(w*.07)));
+ let visible=0;for(let i=0;i<a.length;i+=4)if(a[i+3]>0){visible++;assert.ok(a[i]<=a[i+1]&&a[i+1]<=a[i+2]);assert.ok(a[i+3]<=222);}
+ assert.ok(visible>0);
+});
+test('freeze progresses from misty frost to dense ice, melts, shatters and resets',async()=>{
+ const {frostLevel}=await import('../src/freeze-effects.ts');
+ const s=new ExtraState();s.start('freeze',150,150,0,390,844,noop);s.step(0,0,390,844,noop);
+ const cell=s.cells.get('15:15'),first=frostLevel(cell.ice);assert.ok(first>0&&first<3);
+ for(let i=1;i<120;i++)s.step(i/60,1/60,390,844,noop);
+ assert.equal(frostLevel(cell.ice),8);assert.equal(cell.wet,0);assert.equal(cell.shattered,false);
+ s.stop();s.dose('flamethrower',150,150,.2,3);assert.ok(frostLevel(cell.ice)<8);assert.ok(cell.wet>0);
+ assert.ok(s.shatter(150,150)>0);assert.equal(frostLevel(cell.ice),0);assert.equal(cell.shattered,true);
+ s.reset();assert.equal(s.cells.size,0);
+});
