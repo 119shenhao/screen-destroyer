@@ -9,3 +9,5 @@
 - Run npm run test:release and npm run build; do not deploy if either fails. Verify CI outcomes and report unverified steps. Never bypass the asset check; it is not a substitute for reviewing client-side code and secrets.
 - Keep game logic and rendering separate; keep screenshot/recording tools modular. Browser testing and screenshot automation must be verified before claiming they work.
 - Client-side JavaScript can be inspected; never embed secrets there. Noindex is not access control.
+
+- Mandatory weapon contract: before adding or modifying any destructive weapon, read docs/WEAPON_DAMAGE_RULES.md. All current and future weapons must obey the five local material stages, irreversible cross-weapon depth inheritance, deepest-material render priority, material-appropriate particles and NEW reset. Add cross-weapon regression coverage and do not waive the contract to satisfy legacy tests. This contract supersedes conflicting older weapon-specific notes.
