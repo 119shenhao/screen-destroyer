@@ -88,6 +88,32 @@ jobs:
               assert.equal(response.status(),200);
               await page.waitForSelector('#game[data-ready="true"][data-version="0.27.11"]',{timeout:20000});
               const game=page.locator('#game');
+              // Verify onboarding before the longer screenshot/gameplay checks.
+              {
+                const strip=page.locator('.weapon-strip'),row=page.locator('.weapon-row'),prev=page.locator('#weapon-scroll-left'),next=page.locator('#weapon-scroll-right');
+                await page.waitForFunction(()=>document.querySelector('.weapon-strip').dataset.hint==='done',{},{timeout:10000});
+                assert(Number(await strip.getAttribute('data-hint-peak'))>=25,'First-use nudge should visibly move');
+                assert.equal(await row.evaluate(e=>e.scrollLeft),0);
+                assert(await next.isVisible());assert(!(await prev.isVisible()));
+                await next.click();
+                await page.waitForFunction(()=>document.querySelector('.weapon-row').scrollLeft>=150);
+                assert(await prev.isVisible());
+                const progress=await page.locator('.weapon-scroll-thumb').evaluate(e=>parseFloat(e.style.left));
+                assert(progress>0);
+                await page.emulateMedia({reducedMotion:'reduce'});
+                await row.evaluate(e=>e.scrollLeft=e.scrollWidth);
+                await page.waitForFunction(()=>document.querySelector('#weapon-scroll-right').hidden);
+                assert(await prev.isVisible());
+                await prev.click();await page.waitForFunction(()=>!document.querySelector('#weapon-scroll-right').hidden);
+                await row.evaluate(e=>e.scrollLeft=0);
+                await page.waitForFunction(()=>document.querySelector('#weapon-scroll-left').hidden);
+                await page.emulateMedia({reducedMotion:'no-preference'});
+                await page.reload({waitUntil:'networkidle'});
+                await page.waitForSelector('#game[data-ready="true"]');
+                assert.equal(await strip.getAttribute('data-hint'),'seen');
+                assert.equal(await row.evaluate(e=>e.scrollLeft),0);
+                console.log('WEAPON_SCROLL_HINT: passed');
+              }
               // Keep this regression in a lexical block: no collisions with gameplay variables.
               {
                 const neon=page.locator('.dock-neon'),flow=page.locator('.dock-flow-canvas');

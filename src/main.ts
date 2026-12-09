@@ -1,6 +1,7 @@
 import {AppBridge} from './app-bridge';
 import {setupMonetization} from './monetization';
 import {initDockNeon} from './dock-neon';
+import {initWeaponScroll} from './weapon-scroll';
 import {Damage} from './damage';
 import {initLocale,t,formatNumber,type Key} from './i18n';
 import {renderer} from './render';
@@ -25,6 +26,7 @@ function menu(open:boolean){nav.hidden=!open;tools.setAttribute('aria-expanded',
 tools.addEventListener('click',()=>menu(nav.hidden));
 const d=new Damage();let enabled=true,vibration=true,frame=0;
 initLocale();
+initWeaponScroll(nav);
 function vibrate(ms:number){if(vibration)AppBridge.vibrate(ms);}
 const pending=new Set<number>();
 let shotStage=0,shotHits=0,shotTime=-10,drillStage=0,drillHits=0,sawStage=0,sawHits=0,teslaStage=0,teslaHits=0,extraStage=0,extraHits=0;

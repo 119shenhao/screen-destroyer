@@ -40,3 +40,5 @@
 - V0.27.11：muzzle-flash.ts 共享虚拟枪口闪光绘制，枪身局部坐标系定位，独立参数控制视觉大小与时长。
 
 - src/bug-electric-smoke.ts：电击与热致死共享的世界空间有界烟粒子、缓存烟雾纹理；BugScene 按死亡原因继承尸体烟源，main 以10Hz收集真实燃烧点并按虫体最强接触聚合热伤，独立于烟雾绘制。
+
+- src/weapon-scroll.ts：独立的原生横向滚动增强；ResizeObserver、scroll与菜单可见性事件更新箭头及进度条，仅首次提示短时RAF，非永久动画；不改变武器选择/付费逻辑。
