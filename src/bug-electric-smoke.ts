@@ -1,7 +1,8 @@
-// Small, world-space smoke wisps from electrically overheated insects.
+// Shared world-space smoke wisps from electrically or thermally overheated insects.
 export const ELECTRIC_SMOKE_THRESHOLD=.55,ELECTRIC_CORPSE_SMOKE=2.8,MAX_ELECTRIC_SMOKE=128;
 const clamp=(n:number)=>Math.max(0,Math.min(1,n));
 export function livingSmokeStrength(dose:number){return clamp((dose-ELECTRIC_SMOKE_THRESHOLD)/(1-ELECTRIC_SMOKE_THRESHOLD));}
+export function thermalSmokeStrength(thermal:number){return livingSmokeStrength(thermal/1.4);}
 export function corpseSmokeStrength(age:number){return clamp(1-age/ELECTRIC_CORPSE_SMOKE);}
 type Puff={x:number;y:number;vx:number;vy:number;age:number;life:number;radius:number;spin:number;angle:number;seed:number;opacity:number};
 export class ElectricSmokeField{

@@ -152,5 +152,6 @@ export function createDrill(game:HTMLElement,nav:HTMLElement){
  }
  let previousDraw=0;
  function reset(){state.reset();held=false;spin=0;material=0;particles=[];smoke=[];fire.reset();hot.clear();previous=0;glassBurst=false;nextGlass=0;fireVolume=0;}
- return {state,button,setActive,start,stop,aim,step,draw,reset,get active(){return active;},get held(){return held;},get material(){return material;},get glassBurst(){return glassBurst;},get fireVolume(){return fireVolume;},get spin(){return spin;},get animating(){return held||spin>.001||particles.length>0||hot.size>0||smoke.length>0||fire.particles.length>0;}};
+ function burnSources(t:number){const w=game.clientWidth,h=game.clientHeight,s=Math.min(w/390,h/350),out:{x:number;y:number;radius:number;strength:number}[]=[];for(const [b,hp] of hot)if(hp.fireUntil>t)out.push({x:b.x*w,y:b.y*h,radius:19*s,strength:clamp((hp.fireUntil-t)/.7,0,1)});return out;}
+ return {state,button,setActive,start,stop,aim,step,draw,reset,burnSources,get active(){return active;},get held(){return held;},get material(){return material;},get glassBurst(){return glassBurst;},get fireVolume(){return fireVolume;},get spin(){return spin;},get animating(){return held||spin>.001||particles.length>0||hot.size>0||smoke.length>0||fire.particles.length>0;}};
 }

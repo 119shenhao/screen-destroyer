@@ -69,12 +69,38 @@ test('Tesla smoke begins before lethal contact and continues from corpse after d
  assert.equal(s.electricSmoke.puffs.length,0);assert.equal(s.squashed,1);
  s.reset();assert.equal(s.electricSmoke.puffs.length,0);
 });
-test('electric smoke stays bounded and other weapon deaths do not start electrical smoke',async()=>{
+test('shared smoke stays bounded and acid deaths do not start thermal or electrical smoke',async()=>{
  const {ElectricSmokeField,MAX_ELECTRIC_SMOKE}=await import('../src/bug-electric-smoke.ts');
  const f=new ElectricSmokeField(),sources=Array.from({length:300},()=>({}));
  for(const source of sources)f.emit(source,100,100,36,1,.05,()=>.5);
  assert.equal(f.puffs.length,MAX_ELECTRIC_SMOKE);const y=f.puffs[0].y;f.step(.05);assert.ok(f.puffs[0].y<y);f.reset();assert.equal(f.puffs.length,0);
  const s=new BugScene(),b=s.place(100,200,390,844);
- for(let i=0;i<8;i++)s.field('laser',100,200,22,.25);
- assert.equal(b.dead,true);s.advance(.05,390,844);assert.equal(s.electricSmoke.puffs.length,0);assert.equal(s.marks[0].electricalSmoke,false);
+ for(let i=0;i<8;i++)s.field('acid',100,200,22,.25);
+ assert.equal(b.dead,true);s.advance(.05,390,844);assert.equal(s.electricSmoke.puffs.length,0);assert.equal(s.marks[0].electricalSmoke,false);assert.equal(s.marks[0].thermalSmoke,false);
+});
+
+test('fire and laser heat cause smoke before death and a lingering smoke source on the corpse',async()=>{
+ const {thermalSmokeStrength}=await import('../src/bug-electric-smoke.ts');
+ assert.equal(thermalSmokeStrength(.2),0);assert.ok(thermalSmokeStrength(1.1)>0);
+ for(const kind of ['flamethrower','laser']){
+  const s=new BugScene(),b=s.place(100,200,390,844);
+  while((b.thermal??0)<.9)s.field(kind,100,200,24,.12);
+  assert.equal(!!b.dead,false);for(let i=0;i<5;i++)s.advance(.025,390,844);
+  assert.ok(s.electricSmoke.puffs.length>0);
+  for(let i=0;i<20&&!b.dead;i++)s.field(kind,b.x,b.y,24,.12);
+  assert.ok(b.dead&&b.thermalDeath);assert.equal(s.squashed,1);s.advance(.05,390,844);
+  assert.ok(s.marks[0].thermalSmoke);assert.equal(s.marks[0].electricalSmoke,false);
+  for(let i=0;i<30;i++)s.advance(.05,390,844);assert.ok(s.electricSmoke.puffs.length>0);
+  for(let i=0;i<100;i++)s.advance(.05,390,844);assert.equal(s.electricSmoke.puffs.length,0);assert.equal(s.squashed,1);
+ }
+});
+test('overlapping real fire sources apply a single strongest thermal dose, not smoke-only damage',()=>{
+ const s=new BugScene(),b=s.place(100,200,390,844),far=s.place(300,500,390,844);
+ const source={x:100,y:200,radius:19,strength:1};
+ assert.equal(s.burnSources([{...source,strength:0}],.085),0);
+ assert.equal(s.burnSources(Array.from({length:20},()=>source),.085),1);
+ assert.ok(Math.abs(b.thermal-.085*1.25)<1e-8);assert.equal(far.thermal,undefined);
+ for(let i=0;i<20&&!b.dead;i++)s.burnSources([source],.085);
+ assert.equal(b.thermalDeath,true);s.advance(.05,390,844);assert.ok(s.marks[0].thermalSmoke);
+ s.reset();assert.equal(s.electricSmoke.puffs.length,0);
 });
