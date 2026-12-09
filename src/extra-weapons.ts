@@ -4,7 +4,7 @@ import {LaserScars,laserLevel,LASER_SUPPORT,LASER_MAX_DEPTH} from './laser-scars
 import {makeBoard} from './board.ts';
 import {thermalStage,thermalWeight,paintThermalDamage,THERMAL_SUPPORT} from './thermal-damage.ts';
 import {FlameJet} from './flame-jet.ts';
-import {paintMuzzleFlash,muzzleFlashAlpha} from './muzzle-flash.ts';
+import {paintShotgunFlash,muzzleFlashAlpha,SHOTGUN_FLASH_DURATION} from './muzzle-flash.ts';
 import {paintBulletHole,type BulletHole} from './bullet-hole.ts';
 import {renderRatio,renderSize} from './resolution.ts';
 import {FireField,type FireSource} from './fire-particles.ts';
@@ -143,8 +143,8 @@ function shotgunModel(c:CanvasRenderingContext2D,x:number,y:number,a:number,reco
  for(let i=0;i<8;i++){c.fillStyle='#1c252b';c.fillRect(-75+i*4.5,3,2,9);}
  c.fillStyle='#152028';c.fillRect(-4,-10,4,11);c.fillStyle='#a6b5be';c.fillRect(-4,-10,4,1);
  c.fillStyle='#353f46';c.fillRect(-12,-13,4,4);c.fillRect(-120,-14,7,3);
- // The shared flash is drawn in the exact same rotated/recoiling coordinate system as the barrel.
- paintMuzzleFlash(c,flashAge,flashSeed,1.18,.07);
+ // A directed fan of flame in the recoiling barrel's local coordinates.
+ paintShotgunFlash(c,flashAge,flashSeed);
  c.restore();
 }
 function metal(c:CanvasRenderingContext2D,x:number,y:number,a:number,mode:ExtraMode){
@@ -221,7 +221,7 @@ export function createExtras(game:HTMLElement,nav:HTMLElement){
   if(active==='shotgun')shotgunModel(g,tip.x,tip.y,angle,Math.max(0,1-(t-state.flash)/.16)*8,t-state.flash,shotgunFlashSeed);
   else if(active)metal(g,tip.x,tip.y,angle,active);
   if(state.held&&active==='laser'){line(g,tip.x,tip.y,a.x,a.y,'rgba(255,31,14,.25)',9);line(g,tip.x,tip.y,a.x,a.y,'#ff7056',2.4);line(g,tip.x,tip.y,a.x,a.y,'#fff5db',.85);glow(g,a.x,a.y,15,'#fff0a7');}
-  effect.dataset.muzzleFlash=String(active==='shotgun'&&muzzleFlashAlpha(t-state.flash,.07)>0);
+  effect.dataset.muzzleStyle=active==='shotgun'?'forward-fan':'';effect.dataset.muzzleFlash=String(active==='shotgun'&&muzzleFlashAlpha(t-state.flash,SHOTGUN_FLASH_DURATION)>0);
   if(state.held&&active==='flamethrower')flameJet.draw(g,tip.x,tip.y,a.x,a.y,t);
   if(state.held&&active==='freeze')coldMist.draw(g,tip.x,tip.y,a.x,a.y,t);
   if(state.held&&active==='acid')acidEffects.drawJet(g,tip.x,tip.y,a.x,a.y,t);
@@ -249,5 +249,13 @@ export function createExtras(game:HTMLElement,nav:HTMLElement){
   }else lastTime=0;
   damage.dataset.cells=String(state.cells.size);damage.dataset.stage=String(state.stage);effect.dataset.held=String(state.held);effect.dataset.mode=active??'';effect.dataset.particles=String(particles.length+fire.particles.length);effect.dataset.fires=String(sources.length);effect.dataset.acidPools=String(state.pools.length);effect.dataset.acidDraws=String(liquidCells.size);
  }
- return {state,buttons,get active(){return active;},get animating(){return state.animating||state.dirty.size>0||particles.length>0||fire.particles.length>0||fireVisible||last-state.flash<.15;},setActive(mode?:ExtraMode){active=mode;for(const b of buttons)b.setAttribute('aria-pressed',String(b.id===mode));},start,step,draw,aim(x:number,y:number){state.move(x*390,y*H());},stop(){state.stop();},shatter(x:number,y:number){const n=state.shatter(x*390,y*H());if(n)emit(x*390,y*H(),'ice',Math.min(34,n*4));return n;},reset(){state.reset();particles=[];fire.reset();flameJet.reset();coldMist.reset();fc.setTransform(1,0,0,1,0,0);fc.clearRect(0,0,flames.width,flames.height);fireVisible=false;last=lastTime=nextVapor=0;lastPaint=-Infinity;seen=-1;}};
+ // Sample the visibly burning jet, not its smoke, in the same coordinates as its renderer.
+ function jetBurnSources(){
+  if(active!=='flamethrower'||!state.held)return [];
+  const a=state.aim,tip={x:a.x>195?66:324,y:Math.max(45,H()-87)},d=Math.hypot(a.x-tip.x,a.y-tip.y),s=scale();
+  if(d<1)return [];
+  const steps=Math.min(48,Math.max(1,Math.ceil(d/12))),half=clamp(13+d*.085,16,38);
+  return Array.from({length:steps},(_,i)=>{const u=(i+.5)/steps;return {x:(tip.x+(a.x-tip.x)*u)*s,y:(tip.y+(a.y-tip.y)*u)*s,radius:Math.max(5,half*(.12+.62*Math.pow(u,.64)))*s,strength:.65};});
+ }
+ return {state,buttons,jetBurnSources,get active(){return active;},get animating(){return state.animating||state.dirty.size>0||particles.length>0||fire.particles.length>0||fireVisible||last-state.flash<.15;},setActive(mode?:ExtraMode){active=mode;for(const b of buttons)b.setAttribute('aria-pressed',String(b.id===mode));},start,step,draw,aim(x:number,y:number){state.move(x*390,y*H());},stop(){state.stop();},shatter(x:number,y:number){const n=state.shatter(x*390,y*H());if(n)emit(x*390,y*H(),'ice',Math.min(34,n*4));return n;},reset(){state.reset();particles=[];fire.reset();flameJet.reset();coldMist.reset();fc.setTransform(1,0,0,1,0,0);fc.clearRect(0,0,flames.width,flames.height);fireVisible=false;last=lastTime=nextVapor=0;lastPaint=-Infinity;seen=-1;}};
 }

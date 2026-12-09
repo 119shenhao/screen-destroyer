@@ -177,7 +177,7 @@ try{
    if(saw.glassBurst&&audio.state==='running'&&!document.hidden)audio.play('drill-shards',.76);
   }
   if(t>=nextBurnContact){nextBurnContact=t+.10;const scale=game.clientWidth/390;
-   const fires=[...drill.burnSources(t),...saw.burnSources(t),...extra.state.fireSources(t,scale).map(f=>({x:f.x,y:f.y,radius:19*scale,strength:f.fade??1}))];
+   const fires=[...drill.burnSources(t),...saw.burnSources(t),...extra.jetBurnSources(),...extra.state.fireSources(t,scale).map(f=>({x:f.x,y:f.y,radius:19*scale,strength:f.fade??1}))];
    if(fires.length)bugs.burnSources(fires,.085);
   }
   game.dataset.sawMotorAudio=String(audio.isLooping('saw-motor'));
