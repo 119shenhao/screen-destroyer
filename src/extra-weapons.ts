@@ -1,3 +1,4 @@
+import {FlameJet} from './flame-jet.ts';
 import {paintMuzzleFlash,muzzleFlashAlpha} from './muzzle-flash.ts';
 import {paintBulletHole,type BulletHole} from './bullet-hole.ts';
 import {renderRatio,renderSize} from './resolution.ts';
@@ -129,7 +130,7 @@ function metal(c:CanvasRenderingContext2D,x:number,y:number,a:number,mode:ExtraM
 export function createExtras(game:HTMLElement,nav:HTMLElement){
  const state=new ExtraState(),buttons=EXTRA_MODES.map(id=>nav.querySelector<HTMLButtonElement>('#'+id)!);
  const layer=(id:string,z:string)=>{const c=document.createElement('canvas');c.id=id;c.setAttribute('aria-hidden','true');Object.assign(c.style,{pointerEvents:'none',zIndex:z});game.append(c);return c;};
- const damage=layer('extra-damage','0'),pellets=layer('shotgun-damage','0'),flames=layer('extra-flames','1'),effect=layer('extra-overlay','1'),dc=damage.getContext('2d')!,fc=flames.getContext('2d')!,g=effect.getContext('2d')!,fire=new FireField();
+ const damage=layer('extra-damage','0'),pellets=layer('shotgun-damage','0'),flames=layer('extra-flames','1'),effect=layer('extra-overlay','1'),dc=damage.getContext('2d')!,fc=flames.getContext('2d')!,g=effect.getContext('2d')!,fire=new FireField(),flameJet=new FlameJet();
  const pc=pellets.getContext('2d')!;let pelletPainted=0;
  pellets.dataset.holes='0';pellets.style.display='none';
  function drawPellets(w:number,h:number){
@@ -194,9 +195,10 @@ export function createExtras(game:HTMLElement,nav:HTMLElement){
   else if(active)metal(g,tip.x,tip.y,angle,active);
   if(state.held&&active==='laser'){line(g,tip.x,tip.y,a.x,a.y,'rgba(255,31,14,.25)',9);line(g,tip.x,tip.y,a.x,a.y,'#ff7056',2.4);line(g,tip.x,tip.y,a.x,a.y,'#fff5db',.85);glow(g,a.x,a.y,15,'#fff0a7');}
   effect.dataset.muzzleFlash=String(active==='shotgun'&&muzzleFlashAlpha(t-state.flash,.07)>0);
-  if(state.held&&active&&(active==='flamethrower'||active==='freeze'||active==='acid')){
+  if(state.held&&active==='flamethrower')flameJet.draw(g,tip.x,tip.y,a.x,a.y,t);
+  if(state.held&&(active==='freeze'||active==='acid')){
    const ang=Math.atan2(a.y-tip.y,a.x-tip.x),d=Math.hypot(a.x-tip.x,a.y-tip.y);
-   for(let i=0;i<22;i++){const u=((t*(active==='flamethrower'?2.7:1.9)+i/22)%1),spread=Math.sin(i*2.4+t*14)*u*17,x=tip.x+Math.cos(ang)*d*u-Math.sin(ang)*spread,y=tip.y+Math.sin(ang)*d*u+Math.cos(ang)*spread;if(active==='acid')stamp(g,acidJet,x,y,3+u*5);else glow(g,x,y,active==='flamethrower'?7+u*11:3+u*5,active==='flamethrower'?'rgba(255,143,45,.52)':'rgba(199,241,255,.66)');}
+   for(let i=0;i<22;i++){const u=((t*1.9+i/22)%1),spread=Math.sin(i*2.4+t*14)*u*17,x=tip.x+Math.cos(ang)*d*u-Math.sin(ang)*spread,y=tip.y+Math.sin(ang)*d*u+Math.cos(ang)*spread;if(active==='acid')stamp(g,acidJet,x,y,3+u*5);else glow(g,x,y,3+u*5,'rgba(199,241,255,.66)');}
   }
   for(const c of state.dynamic)if(c.heat>.1){g.globalAlpha=c.heat;g.drawImage(heatSprite,c.x-8,c.y-8,16,16);}g.globalAlpha=1;
   const liquidCells=new Set<string>();
@@ -214,5 +216,5 @@ export function createExtras(game:HTMLElement,nav:HTMLElement){
   }else lastTime=0;
   damage.dataset.cells=String(state.cells.size);damage.dataset.stage=String(state.stage);effect.dataset.held=String(state.held);effect.dataset.mode=active??'';effect.dataset.particles=String(particles.length+fire.particles.length);effect.dataset.fires=String(sources.length);effect.dataset.acidPools=String(state.pools.length);effect.dataset.acidDraws=String(liquidCells.size);
  }
- return {state,buttons,get active(){return active;},get animating(){return state.animating||state.dirty.size>0||particles.length>0||fire.particles.length>0||fireVisible||last-state.flash<.15;},setActive(mode?:ExtraMode){active=mode;for(const b of buttons)b.setAttribute('aria-pressed',String(b.id===mode));},start,step,draw,aim(x:number,y:number){state.move(x*390,y*H());},stop(){state.stop();},shatter(x:number,y:number){const n=state.shatter(x*390,y*H());if(n)emit(x*390,y*H(),'ice',Math.min(34,n*4));return n;},reset(){state.reset();particles=[];fire.reset();fc.setTransform(1,0,0,1,0,0);fc.clearRect(0,0,flames.width,flames.height);fireVisible=false;last=lastTime=nextVapor=0;lastPaint=-Infinity;seen=-1;}};
+ return {state,buttons,get active(){return active;},get animating(){return state.animating||state.dirty.size>0||particles.length>0||fire.particles.length>0||fireVisible||last-state.flash<.15;},setActive(mode?:ExtraMode){active=mode;for(const b of buttons)b.setAttribute('aria-pressed',String(b.id===mode));},start,step,draw,aim(x:number,y:number){state.move(x*390,y*H());},stop(){state.stop();},shatter(x:number,y:number){const n=state.shatter(x*390,y*H());if(n)emit(x*390,y*H(),'ice',Math.min(34,n*4));return n;},reset(){state.reset();particles=[];fire.reset();flameJet.reset();fc.setTransform(1,0,0,1,0,0);fc.clearRect(0,0,flames.width,flames.height);fireVisible=false;last=lastTime=nextVapor=0;lastPaint=-Infinity;seen=-1;}};
 }

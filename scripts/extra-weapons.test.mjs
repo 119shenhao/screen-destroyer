@@ -35,3 +35,16 @@ test('overlapping acid pools aggregate damage and contact instead of per-drop ev
  assert.ok(hits<=12,'one grouped contact per 100ms');assert.ok(s.cells.get('10:84').acid>.8);
  s.reset();assert.equal(s.pools.length,0);assert.equal(s.animating,false);
 });
+
+test('directional fire jet has bounded transparent turbulent raster and a hot root',async()=>{
+ const {renderFlameJet,JET_WIDTH:w,JET_HEIGHT:h}=await import('../src/flame-jet.ts');
+ const a=new Uint8ClampedArray(w*h*4),b=new Uint8ClampedArray(a.length);
+ renderFlameJet(a,1,220);renderFlameJet(b,1.09,220);
+ assert.notDeepEqual(a,b);
+ const pixel=(x,y,k)=>a[(y*w+x)*4+k];
+ for(let y=0;y<h;y++){assert.equal(pixel(0,y,3),0);assert.equal(pixel(w-1,y,3),0);}
+ const column=x=>Array.from({length:h},(_,y)=>pixel(x,y,3)).filter(v=>v>60).length;
+ assert.ok(column(Math.floor(w*.60))>column(Math.floor(w*.08)));
+ assert.ok(pixel(Math.floor(w*.12),Math.floor(h/2),0)>200);
+ assert.ok(a.some((v,i)=>i%4===3&&v>150));
+});
