@@ -67,7 +67,7 @@ test('other weapons do not accumulate flame penetration',()=>{
  assert.equal(s.cells.get('10:10').thermalDepth,0);assert.equal(s.cells.get('12:10').thermalDepth,0);
 });
 
-test('laser immediately leaves dry black ablation and never makes glass, board or fire',async()=>{
+test('laser immediately leaves dry black ablation; native cell does not create unrelated glass or fire effects',async()=>{
  const {laserLevel,laserRadius,LASER_MAX_DEPTH}=await import('../src/laser-scars.ts');
  const s=new ExtraState();s.start('laser',150,150,0,390,844,noop);s.step(0,0,390,844,noop);
  const c=s.cells.get('15:15'),first=c.laserDepth;

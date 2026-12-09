@@ -43,3 +43,19 @@ test('shotgun does not create holes in removed glass, while all pellets still co
  e.materialAt=()=>0;e.start('shotgun',195,300,2,390,840,()=>hits++);assert.equal(e.pelletHoles.length,8);assert.equal(hits,16);
  e.materialAt=()=>4;const before=e.cells.size;e.dose('flamethrower',80,100,.3,3);assert.equal(e.cells.size,before);
 });
+
+test('native weapon material cores progress from display to board to void',()=>{
+ const e=new ExtraState(),f=new MaterialField();
+ e.dose('laser',100,100,.25,0);f.replace('extra',extraMaterials(e));assert.equal(f.at(100,100),2);
+ e.dose('laser',100,100,.8,.1);f.replace('extra',extraMaterials(e));assert.equal(f.at(100,100),3);
+ e.dose('laser',100,100,.8,.2);f.replace('extra',extraMaterials(e));assert.equal(f.at(100,100),4);
+ e.dose('acid',200,200,.3,0);f.replace('extra',extraMaterials(e));assert.equal(f.at(200,200),2);
+ e.dose('acid',200,200,.3,.1);f.replace('extra',extraMaterials(e));assert.equal(f.at(200,200),3);
+ e.dose('acid',200,200,.4,.2);f.replace('extra',extraMaterials(e));assert.equal(f.at(200,200),4);
+ const cold=e.cell(300,300);for(let i=0;i<9;i++)e.dose('freeze',300,300,.16,i*.09);
+ assert.equal(f.at(300,300),0);assert.ok(cold.ice>.68);
+ for(let i=0;i<50;i++)e.dose('freeze',300,300,.16,1+i*.09);
+ f.replace('extra',extraMaterials(e));assert.equal(f.at(300,300),4);
+ const d=new Damage();for(let i=0;i<7;i++)d.strike(.5,.5,390,840,i);
+ f.replace('impact',impactMaterials(d,840));assert.equal(f.at(195,420),4);
+});

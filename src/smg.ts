@@ -14,11 +14,11 @@ type Fleck={x:number;y:number;vx:number;vy:number;size:number;angle:number;spin:
 export class ShotDamage{
  holes:Hole[]=[];shots=0;revision=0;stage=0;
  private id=1000000;
- impact(x:number,y:number,_w:number,_h:number){
+ impact(x:number,y:number,_w:number,_h:number,glass=true,depth?:number){
   x=clamp(x,0,1);y=clamp(y,0,1);
   // Each arcade hit leaves its own persistent mark, including overlapping marks.
   const hit={id:this.id++,x,y,seed:Math.random()};
-  this.holes.push(hit);this.shots++;this.revision++;this.stage=Math.min(2,this.shots);return hit;
+  if(glass)this.holes.push(hit);this.shots++;this.revision++;this.stage=Math.max(this.stage,depth??Math.min(2,this.shots));return hit;
  }
  reset(){this.holes=[];this.shots=0;this.stage=0;this.revision++;this.id=1000000;}
 }

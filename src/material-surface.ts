@@ -6,6 +6,8 @@ import {thermalStage} from './thermal-damage.ts';
 import {acidStage} from './acid-effects.ts';
 import {makeBoard} from './board.ts';
 import {renderSize} from './resolution.ts';
+import {PenetrationState,type PenetrationTool} from './penetration.ts';
+import {freezeStressStage} from './extra-weapons.ts';
 import type {Damage} from './damage';
 import type {DrillDamage} from './drill';
 import type {SawDamage} from './saw';
@@ -38,6 +40,7 @@ export function impactMaterials(d:Damage,H:number):MaterialPatch[]{
   if(n>=4&&!d.blastSlots[i]){
    const r=rng(Math.floor(seed*193573)),radius=8.5+(n-4)*1.6;
    out.push(patch('impact-board:'+i,3,radial(x,y,34,()=>radius*(.79+r()*.37),.84)));
+   if(n>=7){const rv=rng(Math.floor(seed*193573));out.push(patch('impact-void:'+i,4,radial(x,y,34,()=>radius*(.44+(n-7)*.10)*(.79+rv()*.37),.84),'#030405'));}
   }
  }
  return out;
@@ -73,10 +76,31 @@ export function extraMaterials(d:ExtraState):MaterialPatch[]{
   if(level>=2)out.push(patch('thermal:'+key,2,thermal(10.7),'#14151b'));
   if(level>=3)out.push(patch('thermal-board:'+key,3,thermal(7.9)));
   if(level>=4)out.push(patch('thermal-void:'+key,4,thermal(6.5)));
-  if(c.laserDepth>0)out.push(patch('laser:'+key,2,radial(c.x,c.y,32,()=>laserRadius(laserLevel(c.laserDepth))),'#040405'));
+  if(c.laserDepth>0){
+   const r=laserRadius(laserLevel(c.laserDepth));
+   out.push(patch('laser:'+key,2,radial(c.x,c.y,32,()=>r),'#040405'));
+   if(c.laserDepth>=1)out.push(patch('laser-board:'+key,3,radial(c.x,c.y,32,()=>r*.65)));
+   if(c.laserDepth>=1.75)out.push(patch('laser-void:'+key,4,radial(c.x,c.y,32,()=>r*.38),'#030405'));
+  }
   const acid=acidStage(c.acid);
-  if(acid>=3){const r=rng(Math.floor(c.seed*19331)),shift=r()*TAU;out.push(patch('acid:'+key,acid===4?4:2,radial(c.x,c.y,18,()=>(acid===4?5.3:5.9)*(.77+r()*.38),1.12,shift),acid===4?'#070b08':'#242f15'));}
+  const acidShape=(radius:number)=>{const r=rng(Math.floor(c.seed*19331)),shift=r()*TAU;return radial(c.x,c.y,18,()=>radius*(.77+r()*.38),1.12,shift);};
+  if(acid>=2)out.push(patch('acid:'+key,2,acidShape(acid>=3?7.6:4.8),'#242f15'));
+  if(acid>=3)out.push(patch('acid-board:'+key,3,acidShape(5.9)));
+  if(acid>=4)out.push(patch('acid-void:'+key,4,acidShape(3.8),'#070b08'));
+  const cold=freezeStressStage(c.coldDepth);
+  if(cold>=2)out.push(patch('cold:'+key,2,thermal(9),'#121b27'));
+  if(cold>=3)out.push(patch('cold-board:'+key,3,thermal(6.2)));
+  if(cold>=4)out.push(patch('cold-void:'+key,4,thermal(3.6),'#030509'));
   if(c.hole>.8)out.push(patch('old-board:'+key,3,radial(c.x,c.y,4,()=>4.1,1,Math.PI/4)));
+ }
+ return out;
+}
+export function penetrationMaterials(state:PenetrationState):MaterialPatch[]{
+ const out:MaterialPatch[]=[];
+ for(const c of state.cells.values())for(const depth of [2,3,4] as const){
+  const radius=c.cores[depth-2];if(!radius)continue;
+  const rand=rng(Math.floor(c.seed*4294967295)),shift=rand()*TAU;
+  out.push(patch('penetration:'+c.id+':'+depth,depth,radial(c.x,c.y,20,()=>radius*(.83+rand()*.31),.92,shift),depth===2?'#080a10':depth===4?'#030405':undefined));
  }
  return out;
 }
@@ -115,17 +139,17 @@ export class MaterialField{
  inTile(key:string){return this.tiles.get(key)??[];}
 }
 export function createMaterialSurface(game:HTMLElement,d:Damage,drill:DrillDamage,saw:SawDamage,extra:ExtraState){
- const field=new MaterialField(),layer=document.createElement('canvas');
+ const field=new MaterialField(),progress=new PenetrationState(),layer=document.createElement('canvas');
  layer.id='material-cores';layer.setAttribute('aria-hidden','true');Object.assign(layer.style,{pointerEvents:'none',zIndex:'0'});game.append(layer);
- const ctx=layer.getContext('2d')!;let H=0,rev=[-1,-1,-1,-1],board:HTMLCanvasElement|undefined;
+ const ctx=layer.getContext('2d')!;let H=0,rev=[-1,-1,-1,-1,-1],board:HTMLCanvasElement|undefined;
  function sync(){
   const nextH=game.clientHeight/Math.max(1,game.clientWidth)*390,changed=H!==nextH;H=nextH;
-  const list=[d.revision,drill.revision,saw.revision,extra.revision],sources=['impact','drill','saw','extra'];
-  const build=[()=>impactMaterials(d,H),()=>drillMaterials(drill,H),()=>sawMaterials(saw,H),()=>extraMaterials(extra)];
+  const list=[d.revision,drill.revision,saw.revision,extra.revision,progress.revision],sources=['impact','drill','saw','extra','penetration'];
+  const build=[()=>impactMaterials(d,H),()=>drillMaterials(drill,H),()=>sawMaterials(saw,H),()=>extraMaterials(extra),()=>penetrationMaterials(progress)];
   for(let i=0;i<list.length;i++)if(changed||rev[i]!==list[i]){field.replace(sources[i],build[i]());rev[i]=list[i];}
  }
  function draw(){
-  sync();if(!field.count){if(layer.width!==1||layer.height!==1){layer.width=1;layer.height=1;}field.dirty.clear();layer.style.display='none';layer.dataset.cores='0';board=undefined;return;}layer.style.display='block';const {width:w,height:h}=renderSize(game.clientWidth,game.clientHeight,'detail'),s=w/390;
+  sync();layer.dataset.penetrationStage=String(progress.stage);if(!field.count){if(layer.width!==1||layer.height!==1){layer.width=1;layer.height=1;}field.dirty.clear();layer.style.display='none';layer.dataset.cores='0';board=undefined;return;}layer.style.display='block';const {width:w,height:h}=renderSize(game.clientWidth,game.clientHeight,'detail'),s=w/390;
   if(layer.width!==w||layer.height!==h){layer.width=w;layer.height=h;board=undefined;for(const key of field.keys())field.dirty.add(key);}
   if(!field.dirty.size){layer.dataset.cores=String(field.count);return;}
   ctx.setTransform(s,0,0,s,0,0);
@@ -146,7 +170,7 @@ export function createMaterialSurface(game:HTMLElement,d:Damage,drill:DrillDamag
    }
    ctx.restore();
   }
-  field.dirty.clear();layer.dataset.cores=String(field.count);
+  field.dirty.clear();layer.dataset.cores=String(field.count);layer.dataset.penetrationStage=String(progress.stage);
  }
- return {sync,draw,at:(x:number,y:number,exclude='')=>field.at(x*390,y*H,exclude),atLogical:(x:number,y:number)=>field.at(x,y)};
+ return {sync,draw,progress,hit:(x:number,y:number,tool:PenetrationTool)=>progress.hit(x*390,y*H,tool,field.at(x*390,y*H)),at:(x:number,y:number,exclude='')=>field.at(x*390,y*H,exclude),atLogical:(x:number,y:number)=>field.at(x,y)};
 }

@@ -138,6 +138,16 @@ jobs:
                   await materialPage.waitForFunction(()=>Number(document.querySelector('#material-cores').dataset.cores)>0);
                   await choose('smg');await materialPage.touchscreen.tap(...point);await materialPage.waitForTimeout(200);assert.equal(await count(),'0');
                   await clear();await materialPage.waitForFunction(()=>document.querySelector('#material-cores').dataset.cores==='0');
+                  await choose('smg');
+                  await materialPage.evaluate(()=>{const layer=document.querySelector('#material-cores');window.penetrationStages=[];new MutationObserver(()=>{window.penetrationStages.push(Number(layer.dataset.penetrationStage));}).observe(layer,{attributes:true,attributeFilter:['data-penetration-stage']});});
+                  await materialPage.mouse.move(...point);await materialPage.mouse.down();
+                  await materialPage.waitForFunction(()=>document.querySelector('#material-cores').dataset.penetrationStage==='4',{},{timeout:12000});
+                  await materialPage.mouse.up();
+                  const visited=await materialPage.evaluate(()=>window.penetrationStages);
+                  for(const stage of [1,2,3,4])assert(visited.includes(stage),'Gun must visit material stage '+stage);
+                  const holes=Number(await count()),shots=Number(await materialPage.locator('#shot-damage').getAttribute('data-shots'));
+                  assert(shots>holes&&holes>0,'Deep shots no longer make glass holes');
+                  await clear();await materialPage.waitForFunction(()=>document.querySelector('#material-cores').dataset.penetrationStage==='0'&&document.querySelector('#material-cores').dataset.cores==='0');
                   console.log('CROSS_WEAPON_MATERIAL: passed');
                 }finally{await materialPage.close();}
               }
@@ -556,8 +566,8 @@ jobs:
               assert.equal(await game.getAttribute('data-audio-cached'),'52');
               assert(Number(await game.getAttribute('data-audio-played'))>=5);
               await page.waitForTimeout(400);assert.equal(Number(await gun.getAttribute('data-shots')),fired);
-              assert(Number(await shots.getAttribute('data-holes'))>=6);
-              assert.equal(await shots.getAttribute('data-holes'),await shots.getAttribute('data-shots'));
+              assert(Number(await shots.getAttribute('data-holes'))>=1);
+              assert(Number(await shots.getAttribute('data-holes'))<=Number(await shots.getAttribute('data-shots')),'Only hits on remaining glass generate holes');
               await page.waitForFunction(()=>{const g=document.querySelector('#smg-overlay');return g?.dataset.crosshair==='false'&&g.dataset.crosshairFlash==='0.000';},{},{timeout:5000});
               assert.equal(await page.locator('#display-faults').getAttribute('data-lines'),'[]');
               await page.screenshot({path:'preview/smg-damage.png'});
@@ -673,7 +683,7 @@ jobs:
                   assert.equal(await page.locator('#extra-damage').getAttribute('data-cells'),'0','Pellets use only the shared irregular glass painter');
                   await page.mouse.up();
                   await page.mouse.click(180,360);
-                  await page.waitForFunction(()=>document.querySelector('#shotgun-damage').dataset.holes==='16');
+                  await page.waitForFunction(()=>Number(document.querySelector('#shotgun-damage').dataset.holes)>8);assert(Number(await page.locator('#shotgun-damage').getAttribute('data-holes'))<=16);
                 }else await page.waitForFunction(()=>Number(document.querySelector('#extra-damage').dataset.cells)>0,{},{timeout:8000});
                 await page.screenshot({path:'preview/extra-'+id+'.png'});
                 await page.mouse.up();
