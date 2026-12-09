@@ -2,9 +2,9 @@ import {getLocale,t,type Key} from './i18n';
 import {monetizationText} from './locales/monetization';
 import {WeaponAccess,readPrice} from './weapon-access';
 type Bridge={isAllWeaponsOwned():boolean;isBillingReady():boolean;queryProductPrices():void;purchaseUnlockAll():void;restoreUnlockAll():void;showRewardedAd(weapon:string,requestId:string):void;prepareRewardedAd():void};
-type NativeWindow=Window & {jsbridge_android?:Bridge;fromAndroid_GooglePlayProductsInfo?:(s:string)=>void;fromAndroid_GooglePlayResult?:(s:string)=>void;fromAndroid_UnlockAllRestoreResult?:(s:string)=>void;fromAndroid_RewardedResult?:(s:string)=>void;fromAndroid_BillingReady?:()=>void};
+type NativeWindow=Window & {jsbridge_android?:Bridge;jsbridge_ios?:Bridge;fromiOS_ProductPrice?:(s:string)=>void;fromiOS_PurchaseResult?:(s:string)=>void;fromiOS_RestoreResult?:(s:string)=>void;fromiOS_RewardedResult?:(s:string)=>void;fromiOS_BillingReady?:()=>void;fromAndroid_GooglePlayProductsInfo?:(s:string)=>void;fromAndroid_GooglePlayResult?:(s:string)=>void;fromAndroid_UnlockAllRestoreResult?:(s:string)=>void;fromAndroid_RewardedResult?:(s:string)=>void;fromAndroid_BillingReady?:()=>void};
 export function setupMonetization(select:(id:string)=>void,stop:()=>void){
- const w=window as NativeWindow,bridge=w.jsbridge_android;
+ const w=window as NativeWindow,bridge=w.jsbridge_android??w.jsbridge_ios;
  // Public browser preview stays free; native shell enforces weapon access.
  if(!bridge)return {choose:select};
  const access=new WeaponAccess(true);
@@ -36,6 +36,11 @@ export function setupMonetization(select:(id:string)=>void,stop:()=>void){
  w.fromAndroid_GooglePlayResult=s=>{if(busy==='buy'){clearBusy();const r=parse(s);notice=r?.code===0&&readOwned()?7:r?.code===1?-1:6;}finishOwned();};
  w.fromAndroid_UnlockAllRestoreResult=s=>{if(busy==='restore'){clearBusy();const r=parse(s);notice=r?.success==='1'||r?.success===true?7:r?.code==='not_found'?9:6;}finishOwned();};
  w.fromAndroid_RewardedResult=s=>{const r=parse(s);if(busy!=='ad'||r?.requestId!==requestId||r?.weapon!==target)return;clearBusy();if(r.earned===true){const id=target;access.reward(id);dialog.close();target='';refresh();select(id);}else{notice=6;refresh();}try{bridge.prepareRewardedAd();}catch{}};
+ w.fromiOS_ProductPrice=w.fromAndroid_GooglePlayProductsInfo;
+ w.fromiOS_PurchaseResult=w.fromAndroid_GooglePlayResult;
+ w.fromiOS_RestoreResult=w.fromAndroid_UnlockAllRestoreResult;
+ w.fromiOS_RewardedResult=w.fromAndroid_RewardedResult;
+ w.fromiOS_BillingReady=w.fromAndroid_BillingReady;
  ad.onclick=()=>{if(isBusy()||!target||access.canUse(target))return;startBusy('ad');requestId=String(++seq)+'-'+Date.now();try{bridge.showRewardedAd(target,requestId);}catch{clearBusy();notice=6;refresh();}};
  buy.onclick=()=>{if(isBusy()||access.owned||!price)return;startBusy('buy');try{bridge.purchaseUnlockAll();}catch{clearBusy();notice=6;refresh();}};
  retry.onclick=()=>{retries=0;fetchPrice();};

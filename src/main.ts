@@ -24,7 +24,7 @@ function menu(open:boolean){nav.hidden=!open;tools.setAttribute('aria-expanded',
 tools.addEventListener('click',()=>menu(nav.hidden));
 const d=new Damage();let enabled=true,vibration=true,frame=0;
 initLocale();
-function vibrate(ms:number){if(vibration)navigator.vibrate?.(ms);}
+function vibrate(ms:number){if(!vibration)return;const ios=(window as Window & {jsbridge_ios?:{vibrate(ms:number):void}}).jsbridge_ios;if(ios){try{ios.vibrate(ms);}catch{}return;}navigator.vibrate?.(ms);}
 const pending=new Set<number>();
 let shotStage=0,shotHits=0,shotTime=-10,drillStage=0,drillHits=0,sawStage=0,sawHits=0,teslaStage=0,teslaHits=0,extraStage=0,extraHits=0;
 const TAU=Math.PI*2;
