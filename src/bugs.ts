@@ -1,3 +1,4 @@
+import {chargeElectric,advanceElectric,releaseElectric,electricMobility,electricPower,paintBodyElectric,type ElectricState} from './bug-electric.ts';
 import {FrostSurface} from './freeze-effects.ts';
 import {renderRatio,renderSize} from './resolution.ts';
 // Persistent crawling insects, independent of selected tool. Coordinates are CSS pixels.
@@ -9,7 +10,7 @@ export const palettes=[
  {name:'reddish',light:'#b26a41',mid:'#803c24',dark:'#4b2318',edge:'#2b170e',shield:'#c78b56',leg:'#a76039'}
 ] as const;
 type Flight={z:number;vz:number;vx:number;vy:number;spin:number;roll:number;bounces:number;blast?:boolean;limbTime?:number;limbSeed?:number};
-export type Bug={x:number;y:number;angle:number;turn:number;speed:number;size:number;phase:number;flee:number;fear?:number;escapeAngle?:number;palette:number;pause:number;untilPause:number;shape:number;antenna:number;dead?:boolean;cold?:number;thermal?:number;acidCoat?:number;acidTime?:number;acidDamage?:number;electric?:{dose:number;stun:number};air?:Flight;damage?:number[];injury?:{remaining:number;total:number;headless:boolean;steer:number;nextTurn:number}};
+export type Bug={x:number;y:number;angle:number;turn:number;speed:number;size:number;phase:number;flee:number;fear?:number;escapeAngle?:number;palette:number;pause:number;untilPause:number;shape:number;antenna:number;dead?:boolean;cold?:number;thermal?:number;acidCoat?:number;acidTime?:number;acidDamage?:number;electric?:ElectricState;air?:Flight;damage?:number[];injury?:{remaining:number;total:number;headless:boolean;steer:number;nextTurn:number}};
 type Spray={angle:number;distance:number;radius:number;stretch:number;duration:number;spin:number;rotation:number;kind:'drop'|'shell'|'leg';tone:number;ballistic?:boolean;startHeight?:number};
 type Mark={x:number;y:number;angle:number;size:number;age:number;palette:number;pattern:number;spray:Spray[];rim:number[];flatten:number;shift:number;body:'full'|'head'|'stain'|'collapse';headless:boolean;lostLegs:number[]};
 const TAU=Math.PI*2;
@@ -47,8 +48,8 @@ export function crawlCapacity(b:Bug){
 }
 export function crawlDrive(b:Bug){
  if(b.dead||((b.electric?.stun??0)>0))return 0;
- const panic=panicLevel(b),stop=b.injury?clamp(b.injury.remaining/.85,0,1):1;
- return b.speed*(1+2.1*panic)*crawlCapacity(b)*stop*coldMotion(b.cold??0)*acidMobility(b);
+ const recovery=electricMobility(b.electric),panic=recovery<1?0:panicLevel(b),stop=b.injury?clamp(b.injury.remaining/.85,0,1):1;
+ return b.speed*(1+2.1*panic)*crawlCapacity(b)*stop*coldMotion(b.cold??0)*acidMobility(b)*recovery;
 }
 export function frightenBug(b:Bug,x:number,y:number,radius=13,direct=false,random:()=>number=Math.random){
  if(b.dead)return false;
@@ -79,8 +80,9 @@ export function airborneEnergy(b:Bug){
 }
 export function limbMotion(b:Bug){
  if(b.dead)return 0;
- if(b.air?.blast)return airborneEnergy(b)*(.65+.55*panicLevel(b))*coldMotion(b.cold??0);
- return coldMotion(b.cold??0);
+ if((b.electric?.stun??0)>0)return .18*coldMotion(b.cold??0);
+ if(b.air?.blast)return airborneEnergy(b)*(.65+.55*panicLevel(b))*coldMotion(b.cold??0)*electricMobility(b.electric);
+ return coldMotion(b.cold??0)*electricMobility(b.electric);
 }
 // Independent, continuous, seeded strokes in body-local coordinates. No
 // frame-by-frame random jitter and no feedback into x/y, spin or velocity.
@@ -104,7 +106,7 @@ export function airborneLimbPose(b:Bug,k:number){
  const gate=.5+.5*Math.sin(t*(2.8+1.7*Math.abs(Math.sin(seed)))+seed*1.37);
  const threshold=(1-strength)*.78;
  const envelope=clamp((gate-threshold)/.24,0,1);
- const activity=strength*(.65+.65*panic)*(strength+(1-strength)*envelope)*coldMotion(b.cold??0);
+ const activity=strength*(.65+.65*panic)*(strength+(1-strength)*envelope)*coldMotion(b.cold??0)*electricMobility(b.electric);
  return {swing:clamp(lag+activity*(Math.sin(phase)+.22*Math.sin(phase*1.73+seed)),-1.5,1.5),
   flex:clamp(lag*.65+activity*Math.sin(phase+.95),-1.3,1.3)};
 }
@@ -222,12 +224,11 @@ function advanceFlight(b:Bug,dt:number,w:number,h:number){
   else{a.vz=0;a.spin*=.25;if(Math.hypot(a.vx,a.vy)<12){if(!b.dead&&!a.blast)b.angle=Math.atan2(a.vy,a.vx);b.air=undefined;if(panicLevel(b)>0)b.flee=Math.max(b.flee,1.8);}}
  }
 }
-export function electrocuteBug(b:Bug,x:number,y:number,scale=1){
+export function electrocuteBug(b:Bug,x:number,y:number,scale=1,random:()=>number=Math.random){
  if(b.dead)return false;
  const distance=Math.hypot(b.x-x,visualY(b)-y)/Math.max(.1,scale);
  if(distance>=52)return false;
- const strength=1-distance/52,e=b.electric??{dose:0,stun:0};b.electric=e;
- e.dose+=.105*strength*clamp(34/b.size,.65,1.5);e.stun=Math.max(e.stun,.19+.23*strength);
+ const strength=1-distance/52,e=chargeElectric(b.electric,strength,clamp(34/b.size,.65,1.5),random);b.electric=e;
  frightenBug(b,x,y,13*scale,true);
  if(e.dose>=1)killBug(b);
  return true;
@@ -237,9 +238,10 @@ export function advanceBug(b:Bug,dt:number,w:number,h:number){
  if(b.dead){if(b.air)advanceFlight(b,dt,w,h);return;}
  // Residual liquid travels with the insect and damages it even outside the spray.
  if((b.acidTime??0)>0){const active=Math.min(dt,b.acidTime??0),coat=b.acidCoat??0;b.acidDamage=(b.acidDamage??0)+active*.58*coat;b.acidTime=Math.max(0,(b.acidTime??0)-active);b.acidCoat=b.acidTime>0?Math.max(0,coat*(b.acidTime/(b.acidTime+active))):0;if((b.acidDamage??0)>=BUG_ACID_FATAL){killBug(b);if(b.air)advanceFlight(b,dt,w,h);return;}}
+ if(b.electric)advanceElectric(b.electric,dt);
  if(b.cold){b.cold=Math.max(0,b.cold-dt*.055);if(b.cold>=.92&&!b.air)return;}
  if(b.thermal)b.thermal=Math.max(0,b.thermal-dt*.025);
- if(b.electric){b.electric.stun=Math.max(0,b.electric.stun-dt);b.electric.dose=Math.max(0,b.electric.dose-dt*.08);if(b.electric.stun>0&&!b.air){if(b.injury){b.injury.remaining=Math.max(0,b.injury.remaining-dt);if(b.injury.remaining<=0){killBug(b);return;}}b.phase+=dt*100;b.angle+=Math.sin(b.phase*1.7)*dt*2.1;return;}}
+ if((b.electric?.stun??0)>0&&!b.air){if(b.injury){b.injury.remaining=Math.max(0,b.injury.remaining-dt);if(b.injury.remaining<=0){killBug(b);return;}}b.phase+=dt*100;return;}
  b.flee=Math.max(0,b.flee-dt*(b.air?.z? .28:1));
  if(b.air){if(b.injury){b.injury.remaining=Math.max(0,b.injury.remaining-dt);if(b.injury.remaining<=0)killBug(b);}advanceFlight(b,dt,w,h);return;}
  if(b.injury){
@@ -257,7 +259,7 @@ export function advanceBug(b:Bug,dt:number,w:number,h:number){
   const x=b.x+Math.cos(b.angle)*speed*dt,y=b.y+Math.sin(b.angle)*speed*dt;
   if(x<mx||x>w-mx)b.angle=Math.PI-b.angle+rand(-.22,.22);
   if(y<my||y>h-my)b.angle=-b.angle+rand(-.22,.22);
-  b.x=clamp(x,mx,w-mx);b.y=clamp(y,my,h-my);b.phase+=dt*(18+28*panic)*stop*Math.max(.28,mobility)*(.75+.25*energy)*coldMotion(b.cold??0);
+  b.x=clamp(x,mx,w-mx);b.y=clamp(y,my,h-my);b.phase+=dt*(18+28*panic)*stop*Math.max(.28,mobility)*(.75+.25*energy)*coldMotion(b.cold??0)*electricMobility(b.electric);
   return;
  }
  if(b.flee>0){b.pause=0;b.untilPause=Math.max(b.untilPause,1);}else{if(b.pause>0){b.pause=Math.max(0,b.pause-dt);return;}b.untilPause-=dt;if(b.untilPause<=0){b.pause=rand(.12,.55);b.untilPause=rand(1.1,4.8);return;}}
@@ -270,7 +272,7 @@ export function advanceBug(b:Bug,dt:number,w:number,h:number){
   if(panicLevel(b)>.1&&b.escapeAngle!==undefined){const diff=Math.atan2(Math.sin(b.escapeAngle-b.angle),Math.cos(b.escapeAngle-b.angle));b.angle+=clamp(diff,-4*dt,4*dt)*panicLevel(b);}
  }
  const speed=crawlDrive(b)*(.83+.17*Math.sin(b.phase*.31));
- b.x=clamp(b.x+Math.cos(b.angle)*speed*dt,Math.min(m,cx),Math.max(w-m,cx));b.y=clamp(b.y+Math.sin(b.angle)*speed*dt,Math.min(m,cy),Math.max(h-m,cy));b.phase+=dt*(19+27*panicLevel(b))*coldMotion(b.cold??0);
+ b.x=clamp(b.x+Math.cos(b.angle)*speed*dt,Math.min(m,cx),Math.max(w-m,cx));b.y=clamp(b.y+Math.sin(b.angle)*speed*dt,Math.min(m,cy),Math.max(h-m,cy));b.phase+=dt*(19+27*panicLevel(b))*coldMotion(b.cold??0)*electricMobility(b.electric);
 }
 function ellipse(c:CanvasRenderingContext2D,x:number,y:number,rx:number,ry:number,fill:string|CanvasGradient){
  c.beginPath();c.ellipse(x,y,rx,ry,0,0,TAU);c.fillStyle=fill;c.fill();
@@ -279,7 +281,7 @@ function drawBug(c:CanvasRenderingContext2D,b:Bug){
  const z=b.air?.z??0,scale=b.size/36;
  c.save();c.translate(b.x+1.5+z*.20,b.y+2.5+z*.16);c.rotate(b.angle);c.scale(scale*(1+z*.006),scale*b.shape*(1+z*.006));
  c.globalAlpha=.29/(1+z*.017);c.shadowColor='rgba(0,0,0,.4)';c.shadowBlur=z*.13;ellipse(c,0,0,17,8,'#000');c.restore();
- c.save();c.translate(b.x,visualY(b));c.rotate(b.angle+(b.injury&&!b.dead&&!b.air?.blast?Math.sin(b.phase*1.3)*.09*limbMotion(b):0));
+ c.save();c.translate(b.x,visualY(b));c.rotate(b.angle+((b.electric?.stun??0)>0?Math.sin((b.electric?.clock??0)*72)*.045:0)+(b.injury&&!b.dead&&!b.air?.blast?Math.sin(b.phase*1.3)*.09*limbMotion(b):0));
  const tilt=b.air?1-.30*Math.abs(Math.sin(b.air.blast?b.air.roll:b.phase*.23+b.air.roll))*Math.min(1,z/8):1;
  c.scale(scale*liftScale(b),scale*b.shape*liftScale(b)*tilt);const cold=b.cold??0,p=frozenPalette(b.palette,cold);
  c.lineCap='round';c.lineJoin='round';
@@ -324,6 +326,7 @@ function drawBug(c:CanvasRenderingContext2D,b:Bug){
   // Frosted shell contour without a painted-on symbol.
   if(cold>.55){c.globalAlpha=(cold-.55)/.45*.65;c.strokeStyle='#e8f7ff';c.lineWidth=.55;for(const [x,y,rx,ry] of parts){c.beginPath();c.ellipse(x,y,rx,ry,0,Math.PI*1.05,Math.PI*1.83);c.stroke();}}
  }
+ if(!b.dead&&b.electric&&electricPower(b.electric)>0)paintBodyElectric(c,b.electric,!!b.injury?.headless,[3,4,5,6,7,8].filter(k=>lost(b,k)));
  c.restore();
 }
 // Sample all variation once per impact. Landed drops never jitter between frames.
@@ -453,7 +456,8 @@ export class BugScene{
    else{frightenBug(b,x,y,radius,true);b.cold=Math.max(0,(b.cold??0)-dose*2);b.thermal=(b.thermal??0)+dose*(kind==='laser'?2:1.25);if(b.thermal>=1.4){killBug(b);this.squashed++;}}
   }return affected;
  }
- electrocute(x:number,y:number,scale=1){let affected=0;for(const b of this.bugs){if(electrocuteBug(b,x,y,scale)){affected++;if(b.dead)this.squashed++;}}return affected;}
+ electrocute(x:number,y:number,scale=1){let affected=0;for(const b of this.bugs){if(electrocuteBug(b,x,y,scale)){affected++;if(b.dead)this.squashed++;}else releaseElectric(b.electric);}return affected;}
+ releaseElectric(){for(const b of this.bugs)releaseElectric(b.electric);}
  blast(x:number,y:number,scale=1,random:()=>number=Math.random){
   let affected=0;
   for(let i=this.bugs.length-1;i>=0;i--){
@@ -499,7 +503,7 @@ export function createBugMode(game:HTMLElement,nav:HTMLElement){
   if(overlay.width!==pw||overlay.height!==ph){overlay.width=pw;overlay.height=ph;}
   c?.setTransform(ratio,0,0,ratio,0,0);
  }
- function report(){overlay.dataset.active=String(scene.bugs.length);overlay.dataset.squashed=String(scene.squashed);overlay.dataset.deadAirborne=String(scene.bugs.filter(b=>b.dead&&b.air).length);overlay.dataset.strikes=String(scene.strikes);overlay.dataset.stunned=String(scene.bugs.filter(b=>!b.dead&&(b.electric?.stun??0)>0).length);overlay.dataset.shocks=String(scene.shocks);overlay.dataset.airborne=String(scene.bugs.filter(b=>b.air&&b.air.z>.5).length);overlay.dataset.injured=String(scene.bugs.filter(b=>b.injury).length);overlay.dataset.headless=String(scene.bugs.filter(b=>b.injury?.headless).length);overlay.dataset.spray=String(scene.marks.reduce((n,m)=>n+m.spray.filter(f=>f.kind==='drop').length,0));overlay.dataset.fragments=String(scene.marks.reduce((n,m)=>n+m.spray.filter(f=>f.kind!=='drop').length,0));overlay.dataset.bursts=JSON.stringify(scene.marks.map(m=>({pattern:m.pattern,age:m.age,drops:m.spray.filter(f=>f.kind==='drop').length,fragments:m.spray.filter(f=>f.kind!=='drop').length})));overlay.dataset.targets=JSON.stringify(scene.bugs.map(b=>[Math.round(b.x),Math.round(visualY(b))]));overlay.dataset.variants=JSON.stringify(scene.bugs.map(b=>({size:b.size,color:palettes[b.palette].name,dead:!!b.dead,limbMotion:limbMotion(b),injured:!!b.injury,headless:!!b.injury?.headless,angle:b.angle,shape:b.shape,height:b.air?.z??0,panic:panicLevel(b),capacity:crawlCapacity(b),drive:crawlDrive(b),baseSpeed:b.speed,ground:[b.x,b.y],damage:b.damage??Array(9).fill(0)})));if(selected)game.dataset.mode='bugs';else if(!game.dataset.mode||game.dataset.mode==='bugs')game.dataset.mode='hammer';}
+ function report(){overlay.dataset.active=String(scene.bugs.length);overlay.dataset.squashed=String(scene.squashed);overlay.dataset.deadAirborne=String(scene.bugs.filter(b=>b.dead&&b.air).length);overlay.dataset.strikes=String(scene.strikes);overlay.dataset.stunned=String(scene.bugs.filter(b=>!b.dead&&(b.electric?.stun??0)>0).length);overlay.dataset.charged=String(scene.bugs.filter(b=>!b.dead&&electricPower(b.electric)>0).length);overlay.dataset.shocks=String(scene.shocks);overlay.dataset.airborne=String(scene.bugs.filter(b=>b.air&&b.air.z>.5).length);overlay.dataset.injured=String(scene.bugs.filter(b=>b.injury).length);overlay.dataset.headless=String(scene.bugs.filter(b=>b.injury?.headless).length);overlay.dataset.spray=String(scene.marks.reduce((n,m)=>n+m.spray.filter(f=>f.kind==='drop').length,0));overlay.dataset.fragments=String(scene.marks.reduce((n,m)=>n+m.spray.filter(f=>f.kind!=='drop').length,0));overlay.dataset.bursts=JSON.stringify(scene.marks.map(m=>({pattern:m.pattern,age:m.age,drops:m.spray.filter(f=>f.kind==='drop').length,fragments:m.spray.filter(f=>f.kind!=='drop').length})));overlay.dataset.targets=JSON.stringify(scene.bugs.map(b=>[Math.round(b.x),Math.round(visualY(b))]));overlay.dataset.variants=JSON.stringify(scene.bugs.map(b=>({size:b.size,color:palettes[b.palette].name,dead:!!b.dead,limbMotion:limbMotion(b),injured:!!b.injury,headless:!!b.injury?.headless,angle:b.angle,shape:b.shape,height:b.air?.z??0,panic:panicLevel(b),capacity:crawlCapacity(b),drive:crawlDrive(b),baseSpeed:b.speed,ground:[b.x,b.y],electricAfter:b.electric?.after??0,electricPower:electricPower(b.electric),electricMobility:electricMobility(b.electric),damage:b.damage??Array(9).fill(0)})));if(selected)game.dataset.mode='bugs';else if(!game.dataset.mode||game.dataset.mode==='bugs')game.dataset.mode='hammer';}
  function visibility(on:boolean){overlay.hidden=!on;overlay.style.display=on?'block':'none';}
  function wake(){if(!frame&&c){visibility(true);last=0;frame=requestAnimationFrame(tick);}}
  function reset(){cancelAnimationFrame(frame);frame=0;last=0;scene.reset();c?.clearRect(0,0,w,h);visibility(false);report();}
@@ -521,5 +525,5 @@ export function createBugMode(game:HTMLElement,nav:HTMLElement){
  function electrocute(x:number,y:number){resize();const affected=scene.electrocute(x,y,w/390);report();if(affected)wake();return affected;}
  function blast(x:number,y:number){resize();const affected=scene.blast(x,y,w/390);report();if(affected||scene.bugs.some(b=>b.air))wake();return affected;}
  resize();if(c){scene.start(w,h);if(scene.bugs.length)wake();}
- report();return {button,hammer,setActive,place,strike,blast,electrocute,field,reset,get active(){return selected;},get impactStrength(){return scene.lastImpact;}};
+ report();return {button,hammer,setActive,place,strike,blast,electrocute,releaseElectric(){scene.releaseElectric();report();},field,reset,get active(){return selected;},get impactStrength(){return scene.lastImpact;}};
 }

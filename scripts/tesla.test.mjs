@@ -20,3 +20,34 @@ test('repeated electrical contact kills once and leaves ballistic velocity uncha
  for(let i=0;i<20;i++)s.electrocute(200,400-20*.78,1);
  assert(b.dead);assert.equal(s.squashed,1);assert.deepEqual(b.air,a);for(let i=0;i<200;i++)s.advance(.016,390,844);assert.equal(s.squashed,1);assert.equal(s.bugs.length,0);
 });
+
+test('direct contact immobilizes the insect and release starts a random 1–2 second decaying charge',async()=>{
+ const {electricMobility,electricPower,releaseElectric}=await import('../src/bug-electric.ts');
+ const b=spawnBug(390,844,4,0,{x:200,y:400});b.size=48;
+ electrocuteBug(b,200,400,1,()=>.65);
+ assert.equal(b.electric.duration,1.65);const pos=[b.x,b.y,b.angle];
+ for(let i=0;i<8;i++){advanceBug(b,.01,390,844);assert.deepEqual([b.x,b.y,b.angle],pos);}
+ assert.equal(electricMobility(b.electric),0);assert.equal(electricPower(b.electric),1);
+ releaseElectric(b.electric);assert.equal(b.electric.after,1.65);assert.ok(crawlDrive(b)>0&&crawlDrive(b)<b.speed);
+ const speed=electricMobility(b.electric),power=electricPower(b.electric);
+ for(let i=0;i<16;i++)advanceBug(b,.05,390,844);
+ assert.ok(electricMobility(b.electric)>speed);assert.ok(electricPower(b.electric)<power);assert.ok(electricPower(b.electric)>0);
+ for(let i=0;i<20;i++)advanceBug(b,.05,390,844);
+ assert.equal(electricPower(b.electric),0);assert.equal(electricMobility(b.electric),1);
+});
+test('repeated contact refreshes charge, moving aim away releases it, and timers run on frozen bugs',async()=>{
+ const {electricPower}=await import('../src/bug-electric.ts');
+ const s=new BugScene(),b=s.place(200,400,390,844);b.size=48;b.cold=1;
+ s.electrocute(200,400,1);const duration=b.electric.duration;
+ assert.ok(duration>=1&&duration<=2);
+ s.advance(.05,390,844);s.electrocute(200,400,1);assert.equal(b.electric.after,duration);
+ s.electrocute(20,20,1);assert.equal(b.electric.stun,0);
+ for(let i=0;i<42;i++)s.advance(.05,390,844);assert.equal(electricPower(b.electric),0);
+ s.reset();assert.equal(s.bugs.length,0);
+});
+test('body arcs stay local, seeded, bounded and change over time',async()=>{
+ const {bodyArcPaths}=await import('../src/bug-electric.ts');
+ const a=bodyArcPaths(97,1),b=bodyArcPaths(97,1.01),c=bodyArcPaths(97,1.2);
+ assert.deepEqual(a,b);assert.notDeepEqual(a,c);assert.ok(a.length>0&&a.length<=4);
+ assert.ok(a.flat().every(p=>Math.abs(p.x)<25&&Math.abs(p.y)<23));
+});
