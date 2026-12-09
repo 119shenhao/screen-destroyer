@@ -11,13 +11,14 @@ export type Bore={x:number;y:number;depth:number;seed:number;level:number};
 export function drillStage(depth:number){return depth>=1.5?4:depth>=.8?3:depth>=.3?2:depth>0?1:0;}
 export class DrillDamage{
  holes:Bore[]=[];revision=0;stage=0;private dirty=new Set<Bore>();
- contact(x:number,y:number,w:number,h:number,dt:number){
+ contact(x:number,y:number,w:number,h:number,dt:number,material=0){
+  if(material>=4)return;
   x=clamp(x,0,1);y=clamp(y,0,1);if(dt<=0||!w||!h)return;
   const radius=10*w/390;
   let hole:Bore|undefined,best=radius;
   for(const a of this.holes){const dist=Math.hypot((a.x-x)*w,(a.y-y)*h);if(dist<best){best=dist;hole=a;}}
   if(!hole){if(this.holes.length>=1200)return;hole={x,y,depth:0,seed:Math.random(),level:0};this.holes.push(hole);}
-  const before=hole.level;hole.depth=Math.min(3.1,hole.depth+Math.min(.12,dt));hole.level=Math.floor(hole.depth*20)+1;
+  const before=hole.level;hole.depth=Math.max(hole.depth,material>=3?1.5:material>=2?.8:0);hole.depth=Math.min(3.1,hole.depth+Math.min(.12,dt));hole.level=Math.floor(hole.depth*20)+1;
   this.stage=Math.max(this.stage,drillStage(hole.depth));
   if(before!==hole.level){this.dirty.add(hole);this.revision++;}
   return hole;
@@ -73,17 +74,18 @@ export function createDrill(game:HTMLElement,nav:HTMLElement){
  function setActive(on:boolean){active=on;button.setAttribute('aria-pressed',String(on));if(!on){held=false;spin=0;}else{side='right';x=.5;y=.35;}}
  function start(nx:number,ny:number,t:number){aim(nx,ny);held=true;lastX=x;lastY=y;previous=t;material=0;nextGlass=t;glassBurst=false;}
  function stop(){held=false;}
- function step(t:number,hitBug:(x:number,y:number)=>boolean){
+ function step(t:number,hitBug:(x:number,y:number)=>boolean,materialAt:(x:number,y:number)=>number=()=>0){
   glassBurst=false;
   const dt=previous?clamp(t-previous,0,.05):0;previous=t;
   spin=clamp(spin+dt*(held?6:-5),0,1);phase=(phase+dt*spin*TAU*28)%TAU;
   if(!held||!active)return;
   const w=game.clientWidth,h=game.clientHeight,dist=Math.hypot((x-lastX)*w,(y-lastY)*h),steps=Math.min(30,Math.max(1,Math.ceil(dist/(8*w/390))));
   if(!hitBug(x*w,y*h)){
-   for(let j=1;j<=steps;j++){const f=j/steps,b=state.contact(lastX+(x-lastX)*f,lastY+(y-lastY)*f,w,h,dt/steps);if(b){material=drillStage(b.depth);heat(b,t);}}
+   material=0;
+   for(let j=1;j<=steps;j++){const f=j/steps,nx=lastX+(x-lastX)*f,ny=lastY+(y-lastY)*f,b=state.contact(nx,ny,w,h,dt/steps,materialAt(nx,ny));if(b){material=drillStage(b.depth);heat(b,t);}else if(j===steps)material=0;}
   }else material=5;
   lastX=x;lastY=y;
-  const emitted=dt>0?Math.min(5,Math.ceil(dt*110)):0;
+  const emitted=dt>0&&material>0?Math.min(5,Math.ceil(dt*110)):0;
   if(drillGlassBurst(material,emitted,t,nextGlass)){glassBurst=true;nextGlass=t+.065+Math.random()*.045;}
   const glass=material===1||material===2,spread=Math.random()*TAU,s=Math.min(w/390,h/350);
   for(let j=0;j<emitted;j++){

@@ -1,0 +1,45 @@
+import test from 'node:test';import assert from 'node:assert/strict';
+import {MaterialField,impactMaterials,drillMaterials,sawMaterials,extraMaterials} from '../src/material-surface.ts';
+import {Damage} from '../src/damage.ts';
+import {DrillDamage} from '../src/drill.ts';
+import {SawDamage} from '../src/saw.ts';
+import {ExtraState} from '../src/extra-weapons.ts';
+test('blast and hammer cores use irregular local shapes and preserve other areas',()=>{
+ const d=new Damage();d.strike(.5,.5,390,844,1,true);
+ const f=new MaterialField();f.replace('impact',impactMaterials(d,844));
+ assert.equal(f.at(195,422),2);assert.equal(f.at(20,20),0);assert.ok(f.dirty.size>0);
+ d.reset();f.replace('impact',impactMaterials(d,844));assert.equal(f.at(195,422),0);
+});
+test('deepest material wins regardless of weapon update order and reset clears all',()=>{
+ const d=new Damage(),drill=new DrillDamage(),saw=new SawDamage(),extra=new ExtraState(),f=new MaterialField();
+ d.strike(.5,.5,390,840,1,true);
+ for(let i=0;i<17;i++)drill.contact(.5,.5,390,840,.1);
+ f.replace('drill',drillMaterials(drill,840));f.replace('impact',impactMaterials(d,840));assert.equal(f.at(195,420),3);
+ for(let i=0;i<12;i++)drill.contact(.5,.5,390,840,.1);
+ f.replace('drill',drillMaterials(drill,840));assert.equal(f.at(195,420),4);
+ saw.contact(.5,.5,.5,.5,390,840,.05,1,true);
+ f.replace('saw',sawMaterials(saw,840));extra.dose('laser',195,420,.25,1);f.replace('extra',extraMaterials(extra));
+ assert.equal(f.at(195,420),4);assert.equal(f.at(20,20),0);
+ d.reset();drill.reset();saw.reset();extra.reset();
+ f.replace('impact',impactMaterials(d,840));f.replace('drill',drillMaterials(drill,840));f.replace('saw',sawMaterials(saw,840));f.replace('extra',extraMaterials(extra));assert.equal(f.count,0);assert.equal(f.at(195,420),0);
+});
+test('laser, thermal and acid each contribute independent material cores',()=>{
+ const e=new ExtraState(),f=new MaterialField();e.dose('laser',80,100,.25,0);e.dose('flamethrower',160,200,3,0);e.dose('acid',250,300,1,0);f.replace('extra',extraMaterials(e));
+ assert.equal(f.at(80,100),2);assert.equal(f.at(160,200),4);assert.equal(f.at(250,300),4);assert.equal(f.at(340,400),0);
+ f.dirty.clear();f.replace('extra',extraMaterials(e));assert.equal(f.dirty.size,0);
+});
+
+test('foreign material floors advance drill and saw without restoring missing glass',()=>{
+ const drill=new DrillDamage(),saw=new SawDamage();
+ assert.ok(drill.contact(.5,.5,390,840,.05,2).depth>=.8);
+ assert.ok(drill.contact(.6,.6,390,840,.05,3).depth>=1.5);
+ assert.equal(drill.contact(.2,.2,390,840,.05,4),undefined);
+ const cut=saw.contact(.5,.5,.5,.5,390,840,.05,1,false,()=>2);assert.ok(cut.every(c=>c.stage>=2));
+ assert.equal(saw.contact(.3,.3,.3,.3,390,840,.05,1,false,()=>4).length,0);
+});
+test('shotgun does not create holes in removed glass, while all pellets still contact bugs',()=>{
+ const e=new ExtraState();e.materialAt=()=>2;let hits=0;
+ e.start('shotgun',195,300,1,390,840,()=>hits++);assert.equal(e.pelletHoles.length,0);assert.equal(hits,8);
+ e.materialAt=()=>0;e.start('shotgun',195,300,2,390,840,()=>hits++);assert.equal(e.pelletHoles.length,8);assert.equal(hits,16);
+ e.materialAt=()=>4;const before=e.cells.size;e.dose('flamethrower',80,100,.3,3);assert.equal(e.cells.size,before);
+});

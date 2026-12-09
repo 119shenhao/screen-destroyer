@@ -114,6 +114,33 @@ jobs:
                 assert.equal(await row.evaluate(e=>e.scrollLeft),0);
                 console.log('WEAPON_SCROLL_HINT: passed');
               }
+              // Isolated cross-weapon regression: test both orders on the same point.
+              {
+                const materialPage=await browser.newPage({viewport:{width:390,height:844},deviceScaleFactor:1,isMobile:true,hasTouch:true,locale:'en-US',reducedMotion:'reduce'});
+                try{
+                  await materialPage.goto(page.url(),{waitUntil:'networkidle'});
+                  await materialPage.waitForSelector('#game[data-ready="true"]');
+                  const choose=async id=>{if(!(await materialPage.locator('#tool-menu').isVisible()))await materialPage.locator('#tools').click();await materialPage.locator('#'+id).click();};
+                  const clear=async()=>{if(!(await materialPage.locator('#tool-menu').isVisible()))await materialPage.locator('#tools').click();await materialPage.locator('#repair').click();};
+                  const count=()=>materialPage.locator('#shot-damage').getAttribute('data-holes');
+                  const point=[195,310];
+                  await clear();await choose('smg');await materialPage.touchscreen.tap(...point);
+                  await materialPage.waitForFunction(()=>Number(document.querySelector('#shot-damage').dataset.holes)>=1);
+                  const previous=await count();
+                  await choose('bomb');await materialPage.touchscreen.tap(...point);
+                  await materialPage.waitForFunction(()=>Number(document.querySelector('#material-cores').dataset.cores)>0);
+                  const pixel=await materialPage.locator('#material-cores').evaluate((c,p)=>Array.from(c.getContext('2d').getImageData(Math.round(p[0]*c.width/c.clientWidth),Math.round(p[1]*c.height/c.clientHeight),1,1).data),point);
+                  assert(pixel[3]===255&&Math.max(...pixel.slice(0,3))<25,'Dead LCD must cover old shot');
+                  await choose('smg');await materialPage.touchscreen.tap(...point);await materialPage.waitForTimeout(200);
+                  assert.equal(await count(),previous,'Shot after bomb must not generate glass hole');
+                  await materialPage.touchscreen.tap(45,150);await materialPage.waitForFunction(n=>Number(document.querySelector('#shot-damage').dataset.holes)>n,Number(previous));
+                  await clear();await choose('bomb');await materialPage.touchscreen.tap(...point);
+                  await materialPage.waitForFunction(()=>Number(document.querySelector('#material-cores').dataset.cores)>0);
+                  await choose('smg');await materialPage.touchscreen.tap(...point);await materialPage.waitForTimeout(200);assert.equal(await count(),'0');
+                  await clear();await materialPage.waitForFunction(()=>document.querySelector('#material-cores').dataset.cores==='0');
+                  console.log('CROSS_WEAPON_MATERIAL: passed');
+                }finally{await materialPage.close();}
+              }
               // Keep this regression in a lexical block: no collisions with gameplay variables.
               {
                 const neon=page.locator('.dock-neon'),flow=page.locator('.dock-flow-canvas');

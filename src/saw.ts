@@ -18,7 +18,7 @@ export class SawDamage{
  reset(){this.cells.clear();this.lines=[];this.stage=0;this.lastFault=-10;this.revision++;this.dirty.clear();this.full=true;}
  takeDirty(){const d=[...this.dirty];this.dirty.clear();return d;}
  private mark(c:Cut){for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++)this.dirty.add(Math.floor(c.x/64)+i+','+(Math.floor(c.y/64)+j));this.revision++;}
- contact(ax:number,ay:number,bx:number,by:number,w:number,h:number,dt:number,t:number,through=false){
+ contact(ax:number,ay:number,bx:number,by:number,w:number,h:number,dt:number,t:number,through=false,materialAt:(x:number,y:number)=>number=()=>0){
   if(w<=0||h<=0||dt<=0)return [] as Cut[];
   if(!this.count)this.H=h/w*390;
   const X=clamp(ax,0,1)*390,Y=clamp(ay,0,1)*this.H,U=clamp(bx,0,1)*390,V=clamp(by,0,1)*this.H;
@@ -27,9 +27,11 @@ export class SawDamage{
   for(let j=0;j<=steps;j++){
    const x=X+(U-X)*j/steps,y=Y+(V-Y)*j/steps,ix=Math.round(x/CELL),iy=Math.round(y/CELL),key=ix+','+iy;
    if(seen.has(key))continue;seen.add(key);
+   const material=materialAt(ix*CELL/390,iy*CELL/this.H);if(material>=4)continue;
    let c=this.cells.get(key);
    if(!c){if(this.count>=MAX_CELLS)continue;c={ix,iy,x:ix*CELL,y:iy*CELL,depth:0,stage:0,angle:angle??0,seed:Math.random()};this.cells.set(key,c);}
    const old=c.stage;
+   c.depth=Math.max(c.depth,material>=3?1:material>=2?.4:0);
    c.depth=through?Math.max(c.depth,2.2):Math.min(2.5,c.depth+Math.max(.008,Math.min(.05,dt)*Math.min(1,CELL/Math.max(CELL,dist))));
    c.stage=sawStage(c.depth);if(angle!==undefined&&old===0)c.angle=angle;
    this.stage=Math.max(this.stage,c.stage);if(old!==c.stage)this.mark(c);
@@ -50,13 +52,13 @@ export class SawDamage{
 export class SawStroke{
  carry=false;private overload=0;
  reset(){this.carry=false;this.overload=0;}
- contact(d: SawDamage,ax:number,ay:number,bx:number,by:number,w:number,h:number,dt:number,t:number,speed:number){
+ contact(d: SawDamage,ax:number,ay:number,bx:number,by:number,w:number,h:number,dt:number,t:number,speed:number,materialAt:(x:number,y:number)=>number=()=>0){
   if(speed>SAW_FAST)this.reset();
   else if(this.carry){
    this.overload=speed>SAW_SLOW?this.overload+Math.max(0,dt):Math.max(0,this.overload-dt*2);
    if(this.overload>=.18)this.reset();
   }
-  const cuts=d.contact(ax,ay,bx,by,w,h,dt,t,this.carry);
+  const cuts=d.contact(ax,ay,bx,by,w,h,dt,t,this.carry,materialAt);
   const tip=cuts[cuts.length-1];
   if(speed<=SAW_SLOW&&tip?.stage===4&&Math.round(bx*390/CELL)===tip.ix&&Math.round(by*d.H/CELL)===tip.iy)this.carry=true;
   return cuts;
@@ -122,7 +124,7 @@ export function createSaw(game:HTMLElement,nav:HTMLElement){
   a.smoke=Math.max(a.smoke,t+(cut.stage===4?5:2.4));if(cut.stage===4)a.fire=t+3.5;
   return key;
  }
- function step(t:number,hitBug:(x:number,y:number)=>boolean){
+ function step(t:number,hitBug:(x:number,y:number)=>boolean,materialAt:(x:number,y:number)=>number=()=>0){
   glassBurst=false;const dt=last?clamp(t-last,0,.05):0;last=t;
   spin=clamp(spin+dt*(held?5:-4.5),0,1);phase=(phase+dt*spin*200)%10000;
   if(!held||!active||dt<=0)return;
@@ -131,14 +133,14 @@ export function createSaw(game:HTMLElement,nav:HTMLElement){
   const speed=pendingFast?Math.max(SAW_FAST+1,inputSpeed):t-lastMotion<.10?inputSpeed:0;pendingFast=false;
   const hit=hitBug(x*w,y*h);tipHot='';
   if(hit){material=5;stroke.reset();}else{
-   const cuts=stroke.contact(state,lx,ly,x,y,w,h,dt,t,speed);
+   const cuts=stroke.contact(state,lx,ly,x,y,w,h,dt,t,speed,materialAt);
    if(cuts.length){material=cuts[cuts.length-1].stage;for(const cut of cuts)heat(cut,t);
     const tip=cuts[cuts.length-1];if(tip.stage===4)tipHot=heat(tip,t)??'';
-   }else stroke.reset();
+   }else{material=0;stroke.reset();}
   }
   lx=x;ly=y;
   if(material===1&&t>=nextGlass){glassBurst=true;nextGlass=t+.075;}
-  const emitted=Math.min(6,Math.ceil(dt*125));
+  const emitted=material>0?Math.min(6,Math.ceil(dt*125)):0;
   // The return run of the chain carries debris toward the motor; the wider spray clears the touch point.
   const baseX=x>.5?0:w,baseY=h,throwAngle=Math.atan2(baseY-y*h,baseX-x*w)-.55;
   for(let i=0;i<emitted;i++){

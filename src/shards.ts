@@ -46,7 +46,7 @@ export function shardOverlay(screen:HTMLCanvasElement){
   if(d.hits===0){particles=[];seen=d.revision;layer.dataset.active='0';layer.dataset.bursts='[]';return;}
   particles=particles.filter(p=>t-p.born<p.life);
   // Events are captured at actual contact, including multiple taps between frames.
-  for(const burst of d.bursts)if(burst.revision>seen)emit(burst.x,burst.y,burst.strength,burst.time,burst.revision,burst.blast);
+  for(const burst of d.bursts)if(burst.revision>seen&&burst.glass!==false)emit(burst.x,burst.y,burst.strength,burst.time,burst.revision,burst.blast);
   seen=d.revision;
   particles=particles.filter(p=>t-p.born<p.life);
   const s=w/390,logicalH=h/s;
