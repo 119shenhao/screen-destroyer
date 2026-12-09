@@ -125,3 +125,22 @@ test('stationary freeze is circular, symmetric and never saturates its perimeter
  for(let i=0;i<1200;i++)off.step(i/60,1/60,390,844,noop);
  for(const c of off.cells.values())assert.ok(c.ice<=frostWeight(Math.hypot(c.x-154,c.y-156))+1e-8);
 });
+
+test('acid impact forms a broad persistent pitted area and through holes with a dry reset',async()=>{
+ const {acidStage,acidWeight}=await import('../src/acid-effects.ts');
+ const s=new ExtraState();s.start('acid',150,150,0,390,844,noop);s.step(0,0,390,844,noop);
+ const c=s.cells.get('15:15');assert.ok(c.acid>0);assert.ok(s.cells.size>1);assert.ok(c.acid>s.cells.get('16:15').acid);
+ assert.equal(acidWeight(18),0);assert.ok(acidWeight(10)>acidWeight(15));
+ for(let i=1;i<180;i++)s.step(i/60,1/60,390,844,noop);
+ assert.equal(acidStage(c.acid),4);assert.equal(c.thermalDepth,0);assert.equal(c.laserDepth,0);assert.equal(c.shattered,false);
+ s.stop();for(let i=180;i<420;i++)s.step(i/60,1/60,390,844,noop);
+ assert.equal(s.pools.length,0);assert.equal(acidStage(c.acid),4);assert.equal(s.animating,false);
+ s.reset();assert.equal(s.cells.size,0);
+});
+test('acid jet profile is continuous, widening, and time-varying without unbounded particles',async()=>{
+ const {acidJetProfile,ACID_DROPLETS}=await import('../src/acid-effects.ts');
+ assert.equal(ACID_DROPLETS,16);assert.equal(acidJetProfile(0,1).offset,0);
+ assert.ok(acidJetProfile(1,1).width>acidJetProfile(0,1).width);
+ assert.notDeepEqual(acidJetProfile(.7,1),acidJetProfile(.7,1.1));
+ for(let i=0;i<=100;i++){const p=acidJetProfile(i/100,1);assert.ok(Math.abs(p.offset)<=3.6&&p.width>=3&&p.width<=9);}
+});

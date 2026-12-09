@@ -1,3 +1,4 @@
+import {AcidEffects,acidStage,acidLevel,acidWeight,ACID_IMPACT_RADIUS,ACID_SUPPORT} from './acid-effects.ts';
 import {ColdMist,FrostSurface,frostLevel,frostWeight,FREEZE_CONTACT_RADIUS,paintBrokenFrost} from './freeze-effects.ts';
 import {LaserScars,laserLevel,LASER_SUPPORT,LASER_MAX_DEPTH} from './laser-scars.ts';
 import {makeBoard} from './board.ts';
@@ -22,8 +23,8 @@ export const GRID=10,MAX_CELLS=1800,DAMAGE_TILE=64,MAX_FIRE_SOURCES=8,MAX_ACID_P
 export class ExtraState{
  cells=new Map<string,Cell>();readonly pelletHoles:BulletHole[]=[];private pelletId=0;pools:Pool[]=[];private acidPending=new Map<string,AcidDose>();private nextAcid=0;private nextPool=0;readonly dynamic=new Set<Cell>();readonly dirty=new Set<string>();full=true;stage=0;revision=0;hits=0;held=false;mode?:ExtraMode;aim:Point={x:195,y:150};last:Point={x:195,y:150};next=0;flash=-10;
  // Quantize only the paint signature; physics keeps its full precision.
- private visual(c:Cell){return [thermalStage(c.thermalDepth),laserLevel(c.laserDepth),Math.floor(c.burn*12),frostLevel(c.ice),Math.floor(c.acid*12),Math.floor(c.hole*12),Math.floor(c.wet*6),c.shattered?1:0,c.burn>.66?1:0,c.acid>.64?1:0,c.hole>.8?1:0].join(':');}
- private mark(c:Cell){const pad=c.thermalDepth>0?THERMAL_SUPPORT:c.laserDepth>0?LASER_SUPPORT:15;for(let x=Math.floor((c.x-pad)/DAMAGE_TILE);x<=Math.floor((c.x+pad)/DAMAGE_TILE);x++)for(let y=Math.floor((c.y-pad)/DAMAGE_TILE);y<=Math.floor((c.y+pad)/DAMAGE_TILE);y++)this.dirty.add(x+':'+y);this.revision++;}
+ private visual(c:Cell){return [thermalStage(c.thermalDepth),laserLevel(c.laserDepth),Math.floor(c.burn*12),frostLevel(c.ice),acidLevel(c.acid),acidStage(c.acid),Math.floor(c.hole*12),Math.floor(c.wet*6),c.shattered?1:0,c.burn>.66?1:0,c.acid>.64?1:0,c.hole>.8?1:0].join(':');}
+ private mark(c:Cell){const pad=Math.max(c.thermalDepth>0?THERMAL_SUPPORT:15,c.laserDepth>0?LASER_SUPPORT:15,c.acid>0?ACID_SUPPORT:15);for(let x=Math.floor((c.x-pad)/DAMAGE_TILE);x<=Math.floor((c.x+pad)/DAMAGE_TILE);x++)for(let y=Math.floor((c.y-pad)/DAMAGE_TILE);y<=Math.floor((c.y+pad)/DAMAGE_TILE);y++)this.dirty.add(x+':'+y);this.revision++;}
  private track(c:Cell,t:number){if(c.heat>0||c.wet>0||c.fireUntil>t)this.dynamic.add(c);else this.dynamic.delete(c);}
  takeDirty(){const out=[...this.dirty];this.dirty.clear();return out;}
  fireSources(t:number,scale:number):FireSource[]{
@@ -40,10 +41,10 @@ export class ExtraState{
  dose(kind:FieldMode,x:number,y:number,amount:number,t:number,weight=1){
   const c=this.cell(x,y);if(!c)return;const before=this.visual(c);
   if(kind==='freeze'){c.heat=Math.max(0,c.heat-amount);c.fireUntil=Math.min(c.fireUntil,t);c.ice=Math.max(c.ice,Math.min(weight,c.ice+amount*weight));c.wet=0;c.shattered=false;}
-  else if(kind==='acid'){c.acid=clamp(c.acid+amount*(1+c.heat*.4),0,1);c.hole=Math.max(c.hole,clamp((c.acid-.45)*1.8,0,1));}
+  else if(kind==='acid'){c.acid=clamp(c.acid+amount*(1+c.heat*.4),0,1);}
   else if(kind==='laser'){c.laserDepth=Math.min(LASER_MAX_DEPTH,c.laserDepth+amount);c.ice=0;c.wet=0;c.shattered=false;c.heat=clamp(c.heat+amount,0,1);}
   else {const melt=Math.min(c.ice,amount*1.4);c.ice-=melt;c.wet=clamp(c.wet+melt,0,1);c.heat=clamp(c.heat+amount,0,1);c.burn=clamp(c.burn+amount*.32,0,1);c.thermalDepth=Math.min(3.2,c.thermalDepth+amount*weight);if(c.heat>.55){if(c.fireUntil<=t){c.spread=2;c.spreadAt=t+.45;}c.fireUntil=Math.max(c.fireUntil,t+2.8);}}
-  this.stage=Math.max(this.stage,thermalStage(c.thermalDepth),c.laserDepth>=1.75?4:c.laserDepth>0?3:0,c.hole>.8?4:c.hole>.18||c.burn>.45||c.acid>.65?3:1);if(before!==this.visual(c))this.mark(c);this.track(c,t);
+  this.stage=Math.max(this.stage,acidStage(c.acid),thermalStage(c.thermalDepth),c.laserDepth>=1.75?4:c.laserDepth>0?3:0,c.hole>.8?4:c.hole>.18||c.burn>.45||c.acid>.65?3:1);if(before!==this.visual(c))this.mark(c);this.track(c,t);
  }
  shatter(x:number,y:number,r=28){let n=0;for(const c of this.cells.values())if(c.ice>.45&&Math.hypot(c.x-x,c.y-y)<r){c.ice=0;c.shattered=true;c.hole=Math.max(c.hole,.22);this.mark(c);n++;}if(n){this.stage=Math.max(this.stage,2);}return n;}
  start(mode:ExtraMode,x:number,y:number,t:number,w:number,h:number,hit:Hit){
@@ -58,11 +59,12 @@ export class ExtraState{
   if(this.held&&this.mode&&this.mode!=='shotgun'&&t>=this.next){
    const mode=this.mode,interval=mode==='laser'?.045:.09;this.next=t+interval;this.hits++;
    const {x,y}=this.aim,dx=x-this.last.x,dy=y-this.last.y,steps=Math.min(32,Math.max(1,Math.ceil(Math.hypot(dx,dy)/7)));
-   const touched=new Set<string>(),freezeContacts=new Map<string,{x:number;y:number;weight:number}>();
+   const touched=new Set<string>(),freezeContacts=new Map<string,{x:number;y:number;weight:number}>(),acidContacts=new Map<string,{x:number;y:number;weight:number}>();
    for(let i=1;i<=steps;i++){const px=this.last.x+dx*i/steps,py=this.last.y+dy*i/steps;
     if(mode==='laser'){const key=this.key(px,py);if(!touched.has(key)){touched.add(key);this.dose(mode,px,py,.25,t);}}
     else if(mode==='acid'){
-     const key=this.key(px,py);if(!touched.has(key)){touched.add(key);this.dose(mode,px,py,.12,t);}
+     const r=ACID_IMPACT_RADIUS;
+     for(let gx=Math.ceil(Math.max(0,px-r)/GRID)*GRID;gx<=Math.min(w,px+r);gx+=GRID)for(let gy=Math.ceil(Math.max(0,py-r)/GRID)*GRID;gy<=Math.min(h,py+r);gy+=GRID){const weight=acidWeight(Math.hypot(gx-px,gy-py));if(weight<=0)continue;const key=this.key(gx,gy),old=acidContacts.get(key);if(!old||weight>old.weight)acidContacts.set(key,{x:gx,y:gy,weight});}
      if(i===steps&&t>=this.nextPool){this.nextPool=t+.12;if(this.pools.length>=MAX_ACID_POOLS)this.pools.shift();this.pools.push({x:px,y:py,vx:(Math.random()-.5)*28,vy:10+Math.random()*18,life:3,expires:t+3});}
     }
     else if(mode==='freeze'){
@@ -75,6 +77,7 @@ export class ExtraState{
     }
     else {const r=30;for(let ix=-r;ix<=r;ix+=GRID)for(let iy=-r;iy<=r;iy+=GRID)if(Math.hypot(ix,iy)<=r&&px+ix>=0&&px+ix<=w&&py+iy>=0&&py+iy<=h){const key=this.key(px+ix,py+iy);if(!touched.has(key)){touched.add(key);this.dose(mode,px+ix,py+iy,.13,t,thermalWeight(Math.hypot(ix,iy)));}}}
    }
+   for(const q of acidContacts.values())this.dose('acid',q.x,q.y,.22*q.weight,t);
    for(const q of freezeContacts.values())this.dose('freeze',q.x,q.y,.16*q.weight,t,q.weight);
    hit(mode,x,y,mode==='laser'?8:mode==='acid'?16:mode==='freeze'?32:42,mode==='laser'?.22:.12);this.last={x,y};
   }
@@ -144,7 +147,7 @@ function metal(c:CanvasRenderingContext2D,x:number,y:number,a:number,mode:ExtraM
 export function createExtras(game:HTMLElement,nav:HTMLElement){
  const state=new ExtraState(),buttons=EXTRA_MODES.map(id=>nav.querySelector<HTMLButtonElement>('#'+id)!);
  const layer=(id:string,z:string)=>{const c=document.createElement('canvas');c.id=id;c.setAttribute('aria-hidden','true');Object.assign(c.style,{pointerEvents:'none',zIndex:z});game.append(c);return c;};
- const damage=layer('extra-damage','0'),pellets=layer('shotgun-damage','0'),flames=layer('extra-flames','1'),effect=layer('extra-overlay','1'),dc=damage.getContext('2d')!,fc=flames.getContext('2d')!,g=effect.getContext('2d')!,fire=new FireField(),flameJet=new FlameJet(),laserScars=new LaserScars(),coldMist=new ColdMist(),frostSurface=new FrostSurface();
+ const damage=layer('extra-damage','0'),pellets=layer('shotgun-damage','0'),flames=layer('extra-flames','1'),effect=layer('extra-overlay','1'),dc=damage.getContext('2d')!,fc=flames.getContext('2d')!,g=effect.getContext('2d')!,fire=new FireField(),flameJet=new FlameJet(),laserScars=new LaserScars(),coldMist=new ColdMist(),frostSurface=new FrostSurface(),acidEffects=new AcidEffects();
  const pc=pellets.getContext('2d')!;let pelletPainted=0;
  pellets.dataset.holes='0';pellets.style.display='none';
  function drawPellets(w:number,h:number){
@@ -160,7 +163,7 @@ export function createExtras(game:HTMLElement,nav:HTMLElement){
  let shotgunFlashSeed=.5,thermalBoard:HTMLCanvasElement|undefined;
  let active:ExtraMode|undefined,seen=-1,last=0,particles:Particle[]=[],lastTime=0,nextVapor=0,fireVisible=false,lastPaint=-Infinity;
  const sprite=(color:string)=>{const cv=document.createElement('canvas');cv.width=cv.height=48;glow(cv.getContext('2d')!,24,24,24,color);return cv;};
- const heatSprite=sprite('rgba(255,101,20,.7)'),acidScar=sprite('rgba(77,115,26,.8)'),acidLiquid=sprite('rgba(162,203,59,.62)'),acidJet=sprite('rgba(162,205,63,.75)'),steamSprite=sprite('rgba(226,242,250,.34)'),smokeSprite=sprite('rgba(81,75,69,.32)');
+ const heatSprite=sprite('rgba(255,101,20,.7)'),steamSprite=sprite('rgba(226,242,250,.34)'),smokeSprite=sprite('rgba(81,75,69,.32)');
  function stamp(c:CanvasRenderingContext2D,img:HTMLCanvasElement,x:number,y:number,r:number,alpha=1){c.globalAlpha=alpha;c.drawImage(img,x-r,y-r,r*2,r*2);c.globalAlpha=1;}
  const scale=()=>Math.max(.01,game.clientWidth/390),H=()=>game.clientHeight/scale();
  function emit(x:number,y:number,kind:Particle['kind'],n:number){for(let i=0;i<n&&particles.length<240;i++){const a=Math.random()*TAU,s=35+Math.random()*125;particles.push({x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s-20,age:0,life:kind==='smoke'||kind==='steam'?1.1:.25+Math.random()*.5,size:kind==='smoke'||kind==='steam'?9+Math.random()*8:1+Math.random()*3,kind});}}
@@ -179,14 +182,13 @@ export function createExtras(game:HTMLElement,nav:HTMLElement){
    function paint(c:Cell){
     const {x,y}=c;
     if(c.burn>.015)glow(dc,x,y,8+c.burn*6,'rgba(28,13,8,'+Math.min(.96,c.burn*1.5)+')');
-    if(c.acid>.02){stamp(dc,acidScar,x,y,11,c.acid);if(c.acid>.64)for(let i=0;i<3;i++)circle(dc,x+Math.sin(c.seed+i*4)*6,y+Math.cos(c.seed+i*3)*5,1.1,'#263c15');}
     if(c.hole>.05){circle(dc,x,y,2+c.hole*5,'#10121a');if(c.hole>.8){dc.fillStyle='#274d3b';dc.fillRect(x-3,y-3,6,6);line(dc,x-3,y,x+3,y,'#b29c5a',.7);}}
     if(c.shattered)paintBrokenFrost(dc,x,y,c.seed);
     if(c.wet>.05)glow(dc,x,y,8,'rgba(145,199,234,'+c.wet*.32+')');
    }
    const paintThermal=(cells:Cell[])=>paintThermalDamage(dc,cells,()=>thermalBoard??(thermalBoard=makeBoard(W,HH,s)),390,hh);
    const dirty=state.takeDirty();
-   if(state.full){dc.clearRect(0,0,390,hh);const all=[...state.cells.values()].sort((a,b)=>a.y-b.y||a.x-b.x);for(const c of all)paint(c);paintThermal(all);laserScars.draw(dc,all);frostSurface.draw(dc,all);state.full=false;painted=state.cells.size;}
+   if(state.full){dc.clearRect(0,0,390,hh);const all=[...state.cells.values()].sort((a,b)=>a.y-b.y||a.x-b.x);for(const c of all)paint(c);acidEffects.drawScars(dc,all);paintThermal(all);laserScars.draw(dc,all);frostSurface.draw(dc,all);state.full=false;painted=state.cells.size;}
    else for(const key of dirty){
     const [tx,ty]=key.split(':').map(Number),x=tx*DAMAGE_TILE,y=ty*DAMAGE_TILE;
     if(x>=390||y>=hh||x+DAMAGE_TILE<=0||y+DAMAGE_TILE<=0)continue;
@@ -197,10 +199,10 @@ export function createExtras(game:HTMLElement,nav:HTMLElement){
     for(let ix=Math.ceil((x-THERMAL_SUPPORT)/GRID);ix<=Math.floor((x+DAMAGE_TILE+THERMAL_SUPPORT)/GRID);ix++)for(let iy=Math.ceil((y-THERMAL_SUPPORT)/GRID);iy<=Math.floor((y+DAMAGE_TILE+THERMAL_SUPPORT)/GRID);iy++){const c=state.cells.get(ix+':'+iy);if(c)near.push(c);}
     near.sort((a,b)=>a.y-b.y||a.x-b.x);
     for(const c of near){paint(c);painted++;}
-    paintThermal(near);laserScars.draw(dc,near);frostSurface.draw(dc,near);dc.restore();
+    acidEffects.drawScars(dc,near);paintThermal(near);laserScars.draw(dc,near);frostSurface.draw(dc,near);dc.restore();
    }
    seen=state.revision;
-   let exposed=0,through=0,lasered=0,frozen=0;for(const c of state.cells.values()){if(c.ice>0)frozen++;if(c.laserDepth>0)lasered++;const level=thermalStage(c.thermalDepth);if(level===3)exposed++;if(level===4)through++;}damage.dataset.thermalBoard=String(exposed);damage.dataset.thermalHoles=String(through);damage.dataset.laserCells=String(lasered);damage.dataset.frostCells=String(frozen);
+   let exposed=0,through=0,lasered=0,frozen=0,acidHoles=0;for(const c of state.cells.values()){if(acidStage(c.acid)===4)acidHoles++;if(c.ice>0)frozen++;if(c.laserDepth>0)lasered++;const level=thermalStage(c.thermalDepth);if(level===3)exposed++;if(level===4)through++;}damage.dataset.thermalBoard=String(exposed);damage.dataset.thermalHoles=String(through);damage.dataset.laserCells=String(lasered);damage.dataset.frostCells=String(frozen);damage.dataset.acidHoles=String(acidHoles);
   }
   damage.dataset.paintCells=String(painted);
   g.setTransform(s,0,0,s,0,0);g.clearRect(0,0,390,hh);
@@ -212,14 +214,11 @@ export function createExtras(game:HTMLElement,nav:HTMLElement){
   effect.dataset.muzzleFlash=String(active==='shotgun'&&muzzleFlashAlpha(t-state.flash,.07)>0);
   if(state.held&&active==='flamethrower')flameJet.draw(g,tip.x,tip.y,a.x,a.y,t);
   if(state.held&&active==='freeze')coldMist.draw(g,tip.x,tip.y,a.x,a.y,t);
-  if(state.held&&active==='acid'){
-   const ang=Math.atan2(a.y-tip.y,a.x-tip.x),d=Math.hypot(a.x-tip.x,a.y-tip.y);
-   for(let i=0;i<22;i++){const u=((t*1.9+i/22)%1),spread=Math.sin(i*2.4+t*14)*u*17,x=tip.x+Math.cos(ang)*d*u-Math.sin(ang)*spread,y=tip.y+Math.sin(ang)*d*u+Math.cos(ang)*spread;stamp(g,acidJet,x,y,3+u*5);}
-  }
+  if(state.held&&active==='acid'){acidEffects.drawJet(g,tip.x,tip.y,a.x,a.y,t);acidEffects.drawPool(g,a.x,a.y,.88,t,Math.round(a.x+a.y*3),true);}
   for(const c of state.dynamic)if(c.heat>.1&&(c.laserDepth===0||c.thermalDepth>0||c.fireUntil>t)){g.globalAlpha=c.heat;g.drawImage(heatSprite,c.x-8,c.y-8,16,16);}g.globalAlpha=1;
   const liquidCells=new Set<string>();
-  for(const p of state.pools){const key=Math.round(p.x/8)+':'+Math.round(p.y/8);if(liquidCells.has(key))continue;liquidCells.add(key);const fade=clamp(p.life/.35,0,1);stamp(g,acidLiquid,p.x,p.y,8,fade);g.globalAlpha=fade;circle(g,p.x+Math.sin(t*14+p.x)*3,p.y-2,1.4,'#e7f5a6');g.globalAlpha=1;}
-  for(const p of particles){g.globalAlpha=clamp(1-p.age/p.life,0,1);if(p.kind==='glass'){g.save();g.translate(p.x,p.y);g.rotate(p.age*5);paintGlassFleck(g,p.size);g.restore();}else if(p.kind==='smoke'||p.kind==='steam'){const rad=p.size*(1+p.age);g.drawImage(p.kind==='steam'?steamSprite:smokeSprite,p.x-rad,p.y-rad,rad*2,rad*2);}else if(p.kind==='spark')line(g,p.x,p.y,p.x-p.vx*.03,p.y-p.vy*.03,'#ffd492',1.1);else if(p.kind==='ice'){g.save();g.translate(p.x,p.y);g.rotate(p.age*4+p.vx*.02);paintGlassFleck(g,p.size);g.restore();}else circle(g,p.x,p.y,p.size,'#acd75b');}g.globalAlpha=1;
+  for(const p of state.pools){const key=Math.round(p.x/8)+':'+Math.round(p.y/8);if(liquidCells.has(key))continue;liquidCells.add(key);const fade=clamp(p.life/.35,0,1);acidEffects.drawPool(g,p.x,p.y,fade,t,Math.round(p.expires*137));}
+  for(const p of particles){g.globalAlpha=clamp(1-p.age/p.life,0,1);if(p.kind==='glass'){g.save();g.translate(p.x,p.y);g.rotate(p.age*5);paintGlassFleck(g,p.size);g.restore();}else if(p.kind==='smoke'||p.kind==='steam'){const rad=p.size*(1+p.age);g.drawImage(p.kind==='steam'?steamSprite:smokeSprite,p.x-rad,p.y-rad,rad*2,rad*2);}else if(p.kind==='spark')line(g,p.x,p.y,p.x-p.vx*.03,p.y-p.vy*.03,'#ffd492',1.1);else if(p.kind==='ice'){g.save();g.translate(p.x,p.y);g.rotate(p.age*4+p.vx*.02);paintGlassFleck(g,p.size);g.restore();}else acidEffects.drawDrop(g,p.x,p.y,p.size,p.vx,p.vy);}g.globalAlpha=1;
   const sources=state.fireSources(t,scale());
   // The expensive scalar field runs at 24Hz on its own retained layer.
   // Input, spray, smoke and all other effects keep the regular animation cadence.
