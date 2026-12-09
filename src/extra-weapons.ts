@@ -1,4 +1,4 @@
-import {AcidEffects,acidStage,acidLevel,acidWeight,ACID_IMPACT_RADIUS,ACID_SUPPORT} from './acid-effects.ts';
+import {AcidEffects,acidStage,acidLevel,acidWeight,ACID_IMPACT_RADIUS,ACID_SUPPORT,ACID_POOL_LIFE,ACID_SETTLE_TIME,acidRunoffFade} from './acid-effects.ts';
 import {ColdMist,FrostSurface,frostLevel,frostWeight,FREEZE_CONTACT_RADIUS,paintBrokenFrost} from './freeze-effects.ts';
 import {LaserScars,laserLevel,LASER_SUPPORT,LASER_MAX_DEPTH} from './laser-scars.ts';
 import {makeBoard} from './board.ts';
@@ -15,7 +15,7 @@ export type FieldMode='laser'|'flamethrower'|'freeze'|'acid';
 type Point={x:number;y:number};
 type Cell=Point&{heat:number;thermalDepth:number;laserDepth:number;ice:number;acid:number;burn:number;wet:number;seed:number;fireUntil:number;hole:number;shattered:boolean;spread:number;spreadAt:number};
 type Particle=Point&{vx:number;vy:number;age:number;life:number;size:number;kind:'spark'|'ice'|'acid'|'glass'|'smoke'|'steam'};
-type Pool=Point&{vx:number;vy:number;life:number;expires:number};
+type Pool=Point&{vx:number;vy:number;life:number;expires:number;born?:number;ox?:number;oy?:number;seed?:number};
 type AcidDose=Point&{amount:number};
 type Hit=(kind:ExtraMode,x:number,y:number,radius:number,amount:number)=>void;
 const TAU=Math.PI*2,clamp=(v:number,a:number,b:number)=>Math.max(a,Math.min(b,v));
@@ -65,7 +65,7 @@ export class ExtraState{
     else if(mode==='acid'){
      const r=ACID_IMPACT_RADIUS;
      for(let gx=Math.ceil(Math.max(0,px-r)/GRID)*GRID;gx<=Math.min(w,px+r);gx+=GRID)for(let gy=Math.ceil(Math.max(0,py-r)/GRID)*GRID;gy<=Math.min(h,py+r);gy+=GRID){const weight=acidWeight(Math.hypot(gx-px,gy-py));if(weight<=0)continue;const key=this.key(gx,gy),old=acidContacts.get(key);if(!old||weight>old.weight)acidContacts.set(key,{x:gx,y:gy,weight});}
-     if(i===steps&&t>=this.nextPool){this.nextPool=t+.12;if(this.pools.length>=MAX_ACID_POOLS)this.pools.shift();this.pools.push({x:px,y:py,vx:(Math.random()-.5)*28,vy:10+Math.random()*18,life:3,expires:t+3});}
+     if(i===steps&&t>=this.nextPool){this.nextPool=t+.12;if(this.pools.length>=MAX_ACID_POOLS)this.pools.shift();this.pools.push({x:px,y:py,ox:px,oy:py,born:t,seed:Math.random()*10000,vx:(Math.random()-.5)*9,vy:0,life:ACID_POOL_LIFE,expires:t+ACID_POOL_LIFE});}
     }
     else if(mode==='freeze'){
      // Sample actual grid centers against the real aim, not a shifted stencil.
@@ -79,13 +79,16 @@ export class ExtraState{
    }
    for(const q of acidContacts.values())this.dose('acid',q.x,q.y,.22*q.weight,t);
    for(const q of freezeContacts.values())this.dose('freeze',q.x,q.y,.16*q.weight,t,q.weight);
-   hit(mode,x,y,mode==='laser'?8:mode==='acid'?16:mode==='freeze'?32:42,mode==='laser'?.22:.12);this.last={x,y};
+   hit(mode,x,y,mode==='laser'?8:mode==='acid'?22:mode==='freeze'?32:42,mode==='laser'?.22:mode==='acid'?.25:.12);this.last={x,y};
   }
   // Keep smooth falling droplets but batch expensive corrosion and insect contacts at 10Hz.
   // One accumulated dose per damage cell, including overlapping liquid at the bottom.
   for(const p of this.pools){
    p.life=Math.max(0,p.expires-t);if(p.life<=0)continue;
-   p.vy=Math.min(62,p.vy+dt*22);p.x=clamp(p.x+p.vx*dt,0,w);p.y=clamp(p.y+p.vy*dt,0,h);
+   const age=p.born===undefined?ACID_SETTLE_TIME+1:t-p.born;
+   if(age>=ACID_SETTLE_TIME){p.vy=Math.min(49,p.vy+dt*31);p.x=clamp(p.x+p.vx*dt,0,w);p.y=clamp(p.y+p.vy*dt,0,h);}
+   // Initially a wet contact patch, later a gravity-driven rivulet.
+
    const key=this.key(p.x,p.y),old=this.acidPending.get(key);
    if(old)old.amount+=dt*.85;else this.acidPending.set(key,{x:p.x,y:p.y,amount:dt*.85});
   }
@@ -169,8 +172,8 @@ export function createExtras(game:HTMLElement,nav:HTMLElement){
  function emit(x:number,y:number,kind:Particle['kind'],n:number){for(let i=0;i<n&&particles.length<240;i++){const a=Math.random()*TAU,s=35+Math.random()*125;particles.push({x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s-20,age:0,life:kind==='smoke'||kind==='steam'?1.1:.25+Math.random()*.5,size:kind==='smoke'||kind==='steam'?9+Math.random()*8:1+Math.random()*3,kind});}}
  function hitWrap(hit:Hit):Hit{return (kind,x,y,r,n)=>{hit(kind,x*scale(),y*scale(),r*scale(),n);if(kind==='shotgun')emit(x,y,'glass',4);};}
  function start(x:number,y:number,t:number,hit:Hit){if(!active)return;state.start(active,x*390,y*H(),t,390,H(),hitWrap(hit));if(active==='shotgun'){shotgunFlashSeed=Math.random();emit(x*390,y*H(),'smoke',9);}}
- function step(t:number,hit:Hit){const dt=last?clamp(t-last,0,.05):0;last=t;const before=state.hits;state.step(t,dt,390,H(),hitWrap(hit));if(state.held&&state.mode&&state.hits!==before){const a=state.aim;if(state.mode!=='laser'&&state.mode!=='freeze'){emit(a.x,a.y,state.mode==='acid'?'acid':'smoke',state.mode==='flamethrower'?2:7);if([...state.dynamic].some(c=>c.wet>.05&&Math.hypot(c.x-a.x,c.y-a.y)<18))emit(a.x,a.y,'steam',2);}}
- if(t>=nextVapor&&state.pools.length){nextVapor=t+.17;const p=state.pools[Math.floor(Math.random()*state.pools.length)];emit(p.x,p.y,'steam',2);}
+ function step(t:number,hit:Hit){const dt=last?clamp(t-last,0,.05):0;last=t;const before=state.hits;state.step(t,dt,390,H(),hitWrap(hit));if(state.held&&state.mode&&state.hits!==before){const a=state.aim;if(state.mode==='flamethrower'){emit(a.x,a.y,'smoke',2);if([...state.dynamic].some(c=>c.wet>.05&&Math.hypot(c.x-a.x,c.y-a.y)<18))emit(a.x,a.y,'steam',2);}}
+ if(t>=nextVapor&&state.pools.length){nextVapor=t+.24;const p=state.pools[Math.floor(Math.random()*state.pools.length)];emit(p.x,p.y,'steam',1);}
  for(const p of particles){p.age+=dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=(p.kind==='smoke'||p.kind==='steam'?-65:150)*dt;}particles=particles.filter(p=>p.age<p.life);}
  function draw(t:number){
   const w=game.clientWidth,h=game.clientHeight,r=renderRatio(w,h,'soft'),W=Math.round(w*r),HH=Math.round(h*r);if(!W||!HH)return;
@@ -214,10 +217,18 @@ export function createExtras(game:HTMLElement,nav:HTMLElement){
   effect.dataset.muzzleFlash=String(active==='shotgun'&&muzzleFlashAlpha(t-state.flash,.07)>0);
   if(state.held&&active==='flamethrower')flameJet.draw(g,tip.x,tip.y,a.x,a.y,t);
   if(state.held&&active==='freeze')coldMist.draw(g,tip.x,tip.y,a.x,a.y,t);
-  if(state.held&&active==='acid'){acidEffects.drawJet(g,tip.x,tip.y,a.x,a.y,t);acidEffects.drawPool(g,a.x,a.y,.88,t,Math.round(a.x+a.y*3),true);}
+  if(state.held&&active==='acid')acidEffects.drawJet(g,tip.x,tip.y,a.x,a.y,t);
   for(const c of state.dynamic)if(c.heat>.1&&(c.laserDepth===0||c.thermalDepth>0||c.fireUntil>t)){g.globalAlpha=c.heat;g.drawImage(heatSprite,c.x-8,c.y-8,16,16);}g.globalAlpha=1;
   const liquidCells=new Set<string>();
-  for(const p of state.pools){const key=Math.round(p.x/8)+':'+Math.round(p.y/8);if(liquidCells.has(key))continue;liquidCells.add(key);const fade=clamp(p.life/.35,0,1);acidEffects.drawPool(g,p.x,p.y,fade,t,Math.round(p.expires*137));}
+  // Youngest wet contact wins within a small region; the rest still drive the
+  // batched physics. Splash uses analytic flight curves, not extra damage cells.
+  let splashCount=0;
+  for(let i=state.pools.length-1;i>=0;i--){const p=state.pools[i],age=Math.max(0,t-(p.born??p.expires-ACID_POOL_LIFE)),seed=p.seed??Math.round(p.expires*137);
+   if(age<.42&&splashCount<4){acidEffects.drawSplash(g,p.ox??p.x,p.oy??p.y,age,seed);splashCount++;}
+   const key=Math.round(p.x/8)+':'+Math.round(p.y/8);if(liquidCells.has(key))continue;liquidCells.add(key);
+   const fade=acidRunoffFade(p.life);
+   acidEffects.drawRunoff(g,p.x,p.y,p.ox??p.x,p.oy??p.y,age,fade,t,seed);
+  }
   for(const p of particles){g.globalAlpha=clamp(1-p.age/p.life,0,1);if(p.kind==='glass'){g.save();g.translate(p.x,p.y);g.rotate(p.age*5);paintGlassFleck(g,p.size);g.restore();}else if(p.kind==='smoke'||p.kind==='steam'){const rad=p.size*(1+p.age);g.drawImage(p.kind==='steam'?steamSprite:smokeSprite,p.x-rad,p.y-rad,rad*2,rad*2);}else if(p.kind==='spark')line(g,p.x,p.y,p.x-p.vx*.03,p.y-p.vy*.03,'#ffd492',1.1);else if(p.kind==='ice'){g.save();g.translate(p.x,p.y);g.rotate(p.age*4+p.vx*.02);paintGlassFleck(g,p.size);g.restore();}else acidEffects.drawDrop(g,p.x,p.y,p.size,p.vx,p.vy);}g.globalAlpha=1;
   const sources=state.fireSources(t,scale());
   // The expensive scalar field runs at 24Hz on its own retained layer.

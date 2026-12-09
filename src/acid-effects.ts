@@ -1,7 +1,9 @@
 // Fictional corrosive liquid: bounded visual work, separate from thermal damage.
 const TAU=Math.PI*2;
 const clamp=(v:number)=>Math.max(0,Math.min(1,v));
-export const ACID_IMPACT_RADIUS=18,ACID_SUPPORT=22,ACID_DROPLETS=16;
+export const ACID_IMPACT_RADIUS=18,ACID_SUPPORT=22,ACID_DROPLETS=16,ACID_POOL_LIFE=3.5,ACID_SETTLE_TIME=.24,ACID_SPLASH_COUNT=12;
+export function acidRunoffFade(life:number){const f=clamp(life/.95);return f*f*(3-2*f);}
+export function acidSplashPose(i:number,age:number,seed:number){const rand=rng(Math.floor(seed)*173+i*7919),a=i*TAU/ACID_SPLASH_COUNT+(rand()-.5)*.65,speed=65+rand()*100,life=.24+rand()*.17;const t=Math.max(0,Math.min(age,life)),drag=(1-Math.exp(-5*t))/5;return {x:Math.cos(a)*speed*drag,y:Math.sin(a)*speed*drag+95*t*t,vx:Math.cos(a)*speed*Math.exp(-5*t),vy:Math.sin(a)*speed*Math.exp(-5*t)+190*t,size:1.25+rand()*1.9,alpha:age<0||age>=life?0:clamp((life-age)/.11)};}
 export function acidWeight(d:number){const f=clamp(1-d/ACID_IMPACT_RADIUS);return f*f*(3-2*f);}
 export function acidStage(v:number){return v>=.88?4:v>=.56?3:v>=.28?2:v>0?1:0;}
 export function acidLevel(v:number){return v>0?Math.min(8,Math.ceil(v*8)):0;}
@@ -92,6 +94,28 @@ export class AcidEffects{
    const px=x+Math.cos(a)*d,py=y+Math.sin(a)*d-u*2;c.globalAlpha=fade*(1-u*.65);c.beginPath();c.arc(px,py,r,0,TAU);c.fillStyle='rgba(34,57,13,.65)';c.fill();c.beginPath();c.arc(px,py,r,Math.PI,Math.PI*1.8);c.strokeStyle='#edf6c1';c.lineWidth=.7;c.stroke();
   }
   c.restore();
+ }
+ drawSplash(c:CanvasRenderingContext2D,x:number,y:number,age:number,seed:number){
+  // An expanding, irregular thin liquid sheet breaks into distinct droplets.
+  const u=clamp(age/.17);
+  if(age<.20){const r=4+20*Math.pow(u,.60);c.save();c.globalAlpha=(1-u*.75)*.85;c.beginPath();outline(c,x,y,r,Math.floor(seed),.90);c.fillStyle='rgba(143,187,55,.43)';c.fill();c.strokeStyle='rgba(230,244,172,.90)';c.lineWidth=1.2;c.stroke();c.restore();}
+  for(let i=0;i<ACID_SPLASH_COUNT;i++){const p=acidSplashPose(i,age,seed);if(p.alpha<=0)continue;c.save();c.globalAlpha=p.alpha;this.drawDrop(c,x+p.x,y+p.y,p.size,p.vx,p.vy);c.restore();}
+ }
+ drawRunoff(c:CanvasRenderingContext2D,x:number,y:number,ox:number,oy:number,age:number,fade:number,t:number,seed:number){
+  if(fade<=0)return;
+  c.save();c.globalAlpha=fade;
+  // Keep the original contact wet while the bulk starts moving down.
+  const film=clamp(1-Math.max(0,age-.3)/1.05);
+  if(film>0){c.save();c.globalAlpha=fade*film*.86;c.beginPath();outline(c,ox,oy,12+5*clamp(age/.16),Math.floor(seed),.91);c.fillStyle='rgba(126,163,42,.74)';c.fill();c.strokeStyle='rgba(226,239,157,.76)';c.lineWidth=.9;c.stroke();c.restore();}
+  if(age>=ACID_SETTLE_TIME){
+   const length=Math.min(28,Math.max(0,y-oy)),top=y-length,side=Math.sin(seed)*2,headX=x+side;
+   c.lineCap='round';c.beginPath();c.moveTo(headX,top);c.quadraticCurveTo(x-side,top+length*.55,x,y);
+   c.strokeStyle='rgba(62,90,22,.67)';c.lineWidth=5.5;c.stroke();c.strokeStyle='rgba(161,199,71,.76)';c.lineWidth=3.4;c.stroke();
+   c.beginPath();c.moveTo(headX-.8,top+1);c.quadraticCurveTo(x-side-.8,top+length*.55,x-.8,y);c.strokeStyle='rgba(237,245,178,.75)';c.lineWidth=.75;c.stroke();
+   c.drawImage(this.getDrop(),x-4.4,y-6,8.8,13.5);
+  }
+  c.restore();
+  if(age<.8)this.drawPool(c,ox,oy,fade*.36*(1-age/.8),t,seed,true);
  }
  drawDrop(c:CanvasRenderingContext2D,x:number,y:number,size:number,vx:number,vy:number){
   c.save();c.translate(x,y);c.rotate(Math.atan2(vy,vx)-Math.PI/2);c.drawImage(this.getDrop(),-size*.65,-size,size*1.3,size*2);c.restore();

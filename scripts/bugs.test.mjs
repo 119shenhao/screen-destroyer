@@ -304,3 +304,21 @@ test('frozen bug gradually gains an all-body cold palette and stops moving then 
  for(let i=0;i<100;i++)advanceBug(b,.05,390,844);assert.ok(b.cold<.92);assert.ok(limbMotion(b)>0);
  scene.reset();assert.equal(scene.bugs.length,0);
 });
+
+test('acid direct hits are stronger, residual coating causes damage after leaving and expires',()=>{
+ const scene=new BugScene(),b=scene.place(100,200,390,844);
+ scene.field('acid',100,200,22,.25);const before=b.acidDamage;assert.ok(before>.25);assert.ok(b.acidCoat>0);
+ b.x=300;b.y=500;for(let i=0;i<20;i++)scene.advance(.05,390,844);assert.ok(b.acidDamage>before);assert.ok(b.acidTime>0);
+ for(let i=0;i<60;i++)scene.advance(.05,390,844);assert.equal(b.acidTime,0);assert.equal(b.acidCoat,0);assert.equal(!!b.dead,false);
+ const final=b.acidDamage;scene.advance(.05,390,844);assert.equal(b.acidDamage,final);
+});
+test('sustained centered acid kills rapidly, partial exposure can kill after release, death counted once',()=>{
+ const s=new BugScene(),b=s.place(100,200,390,844);
+ for(let i=0;i<8&&!b.dead;i++){s.field('acid',b.x,b.y,22,.25);s.advance(.05,390,844);}
+ assert.equal(b.dead,true);assert.equal(s.squashed,1);s.advance(.05,390,844);assert.equal(s.squashed,1);
+ const q=new BugScene(),c=q.place(100,200,390,844);
+ for(let i=0;i<4;i++)q.field('acid',100,200,22,.25);
+ assert.equal(!!c.dead,false);c.x=310;c.y=650;
+ for(let i=0;i<80;i++)q.advance(.05,390,844);
+ assert.equal(c.dead,true);assert.equal(q.squashed,1);q.reset();assert.equal(q.bugs.length,0);
+});

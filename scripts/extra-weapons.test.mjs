@@ -5,7 +5,7 @@ const noop=()=>{};
 test('five tools, cumulative thermal damage and cooling',()=>{const s=new ExtraState();assert.equal(EXTRA_MODES.length,5);for(let i=0;i<9;i++)s.dose('laser',100,100,.25,i*.05);assert.equal(s.stage,4);s.step(1,.05,390,844,noop);assert.ok(s.cells.get('10:10').heat<1);});
 test('freeze shatters and heat melts ice',()=>{const s=new ExtraState();s.dose('freeze',100,100,1,0);s.dose('flamethrower',100,100,.3,0);assert.ok(s.cells.get('10:10').ice<1);assert.ok(s.shatter(100,100)>0);assert.equal(s.cells.get('10:10').ice,0);});
 test('shotgun creates independent pellet impacts; reset clears everything',()=>{const s=new ExtraState();let n=0;s.start('shotgun',150,150,0,390,844,()=>n++);assert.equal(n,8);assert.equal(s.pelletHoles.length,8);assert.equal(s.cells.size,0);const first=s.pelletHoles.map(h=>({...h}));assert.equal(new Set(first.map(h=>h.id)).size,8);assert.ok(first.every(h=>h.x>=0&&h.x<=1&&h.y>=0&&h.y<=1));s.start('shotgun',150,150,.5,390,844,noop);assert.equal(s.pelletHoles.length,16);assert.deepEqual(s.pelletHoles.slice(0,8),first);assert.equal(s.held,false);s.reset();assert.equal(s.pelletHoles.length,0);assert.equal(s.cells.size,0);assert.equal(s.stage,0);});
-test('acid flows after release',()=>{const s=new ExtraState();s.start('acid',150,150,0,390,844,noop);s.step(0,.03,390,844,noop);s.stop();const y=s.pools[0].y;s.step(.1,.05,390,844,noop);assert.ok(s.pools[0].y>y);assert.ok(s.cells.size<=MAX_CELLS);});
+test('acid first settles then flows after release',()=>{const s=new ExtraState();s.start('acid',150,150,0,390,844,noop);s.step(0,.03,390,844,noop);s.stop();const y=s.pools[0].y;s.step(.1,.05,390,844,noop);assert.equal(s.pools[0].y,y);s.step(.3,.05,390,844,noop);assert.ok(s.pools[0].y>y);assert.ok(s.cells.size<=MAX_CELLS);});
 test('flame sites expire and freezing extinguishes them',()=>{const s=new ExtraState();s.dose('flamethrower',100,100,1,1);assert.ok(s.cells.get('10:10').fireUntil>1);s.dose('freeze',100,100,1,2);assert.equal(s.cells.get('10:10').fireUntil,2);});
 
 test('flame spreads after release but only to a limited number of cells',()=>{const s=new ExtraState();s.dose('flamethrower',150,150,1,0);s.step(.5,.05,390,844,noop);assert.ok(s.cells.size>1);for(let i=0;i<140;i++)s.step(.55+i*.05,.05,390,844,noop);assert.ok(s.cells.size<=3);assert.ok([...s.cells.values()].every(c=>c.fireUntil<8));});
@@ -143,4 +143,13 @@ test('acid jet profile is continuous, widening, and time-varying without unbound
  assert.ok(acidJetProfile(1,1).width>acidJetProfile(0,1).width);
  assert.notDeepEqual(acidJetProfile(.7,1),acidJetProfile(.7,1.1));
  for(let i=0;i<=100;i++){const p=acidJetProfile(i/100,1);assert.ok(Math.abs(p.offset)<=3.6&&p.width>=3&&p.width<=9);}
+});
+
+test('acid splash spreads outward, falls, fades and keeps a finite runoff lifetime',async()=>{
+ const {acidSplashPose,acidRunoffFade,ACID_POOL_LIFE,ACID_SPLASH_COUNT}=await import('../src/acid-effects.ts');
+ const first=acidSplashPose(0,0,7),later=acidSplashPose(0,.12,7);assert.equal(first.x,0);assert.ok(Math.hypot(later.x,later.y)>5);assert.equal(ACID_SPLASH_COUNT,12);assert.equal(acidSplashPose(0,.5,7).alpha,0);
+ assert.equal(acidRunoffFade(0),0);assert.ok(acidRunoffFade(.2)<acidRunoffFade(.6));
+ const s=new ExtraState();s.start('acid',150,150,0,390,844,noop);s.step(0,.03,390,844,noop);s.stop();assert.equal(s.pools[0].expires,ACID_POOL_LIFE);
+ let contacts=0;for(let i=1;i<240;i++)s.step(i/60,1/60,390,844,()=>contacts++);
+ assert.ok(contacts>0);assert.equal(s.pools.length,0);assert.equal(s.animating,false);
 });

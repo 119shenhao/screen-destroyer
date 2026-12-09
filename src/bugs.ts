@@ -9,7 +9,7 @@ export const palettes=[
  {name:'reddish',light:'#b26a41',mid:'#803c24',dark:'#4b2318',edge:'#2b170e',shield:'#c78b56',leg:'#a76039'}
 ] as const;
 type Flight={z:number;vz:number;vx:number;vy:number;spin:number;roll:number;bounces:number;blast?:boolean;limbTime?:number;limbSeed?:number};
-export type Bug={x:number;y:number;angle:number;turn:number;speed:number;size:number;phase:number;flee:number;fear?:number;escapeAngle?:number;palette:number;pause:number;untilPause:number;shape:number;antenna:number;dead?:boolean;cold?:number;thermal?:number;electric?:{dose:number;stun:number};air?:Flight;damage?:number[];injury?:{remaining:number;total:number;headless:boolean;steer:number;nextTurn:number}};
+export type Bug={x:number;y:number;angle:number;turn:number;speed:number;size:number;phase:number;flee:number;fear?:number;escapeAngle?:number;palette:number;pause:number;untilPause:number;shape:number;antenna:number;dead?:boolean;cold?:number;thermal?:number;acidCoat?:number;acidTime?:number;acidDamage?:number;electric?:{dose:number;stun:number};air?:Flight;damage?:number[];injury?:{remaining:number;total:number;headless:boolean;steer:number;nextTurn:number}};
 type Spray={angle:number;distance:number;radius:number;stretch:number;duration:number;spin:number;rotation:number;kind:'drop'|'shell'|'leg';tone:number;ballistic?:boolean;startHeight?:number};
 type Mark={x:number;y:number;angle:number;size:number;age:number;palette:number;pattern:number;spray:Spray[];rim:number[];flatten:number;shift:number;body:'full'|'head'|'stain'|'collapse';headless:boolean;lostLegs:number[]};
 const TAU=Math.PI*2;
@@ -19,6 +19,8 @@ const insectFrost=new FrostSurface();
 const coldPaletteCache=new Map<number,{name:string;light:string;mid:string;dark:string;edge:string;shield:string;leg:string}>();
 function tintHex(a:string,b:string,f:number){const x=parseInt(a.slice(1),16),y=parseInt(b.slice(1),16);const mix=(shift:number)=>Math.round(((x>>shift)&255)*(1-f)+((y>>shift)&255)*f);return '#'+((mix(16)<<16)|(mix(8)<<8)|mix(0)).toString(16).padStart(6,'0');}
 export function frozenPalette(index:number,cold:number){const p=palettes[index],level=Math.round(clamp(cold,0,1)*16);if(!level)return p;const key=index*17+level;let result=coldPaletteCache.get(key);if(result)return result;const f=Math.pow(level/16,.82);result={name:p.name,light:tintHex(p.light,'#f1f9fc',f),mid:tintHex(p.mid,'#c8e3ef',f),dark:tintHex(p.dark,'#a3c6d7',f),edge:tintHex(p.edge,'#789eb3',f),shield:tintHex(p.shield,'#f4fbff',f),leg:tintHex(p.leg,'#d8eff8',f)};coldPaletteCache.set(key,result);return result;}
+export const BUG_ACID_DURATION=2.8,BUG_ACID_FATAL=1.4;
+export function acidMobility(b:Bug){return clamp(1-(b.acidDamage??0)*.42-(b.acidCoat??0)*.20,.24,1);}
 export function coldMotion(cold:number){return cold>=.92?0:Math.pow(Math.max(0,1-cold/.92),1.2);}
 const bands=[[17,23],[24,30],[31,36],[37,42],[43,49]] as const;
 export function spawnBug(w:number,h:number,band=Math.floor(rand(0,bands.length)),palette=Math.floor(rand(0,palettes.length)),point?:{x:number;y:number}):Bug{
@@ -46,7 +48,7 @@ export function crawlCapacity(b:Bug){
 export function crawlDrive(b:Bug){
  if(b.dead||((b.electric?.stun??0)>0))return 0;
  const panic=panicLevel(b),stop=b.injury?clamp(b.injury.remaining/.85,0,1):1;
- return b.speed*(1+2.1*panic)*crawlCapacity(b)*stop*coldMotion(b.cold??0);
+ return b.speed*(1+2.1*panic)*crawlCapacity(b)*stop*coldMotion(b.cold??0)*acidMobility(b);
 }
 export function frightenBug(b:Bug,x:number,y:number,radius=13,direct=false,random:()=>number=Math.random){
  if(b.dead)return false;
@@ -233,6 +235,8 @@ export function electrocuteBug(b:Bug,x:number,y:number,scale=1){
 export function advanceBug(b:Bug,dt:number,w:number,h:number){
  dt=clamp(dt,0,.05);
  if(b.dead){if(b.air)advanceFlight(b,dt,w,h);return;}
+ // Residual liquid travels with the insect and damages it even outside the spray.
+ if((b.acidTime??0)>0){const active=Math.min(dt,b.acidTime??0),coat=b.acidCoat??0;b.acidDamage=(b.acidDamage??0)+active*.58*coat;b.acidTime=Math.max(0,(b.acidTime??0)-active);b.acidCoat=b.acidTime>0?Math.max(0,coat*(b.acidTime/(b.acidTime+active))):0;if((b.acidDamage??0)>=BUG_ACID_FATAL){killBug(b);if(b.air)advanceFlight(b,dt,w,h);return;}}
  if(b.cold){b.cold=Math.max(0,b.cold-dt*.055);if(b.cold>=.92&&!b.air)return;}
  if(b.thermal)b.thermal=Math.max(0,b.thermal-dt*.025);
  if(b.electric){b.electric.stun=Math.max(0,b.electric.stun-dt);b.electric.dose=Math.max(0,b.electric.dose-dt*.08);if(b.electric.stun>0&&!b.air){if(b.injury){b.injury.remaining=Math.max(0,b.injury.remaining-dt);if(b.injury.remaining<=0){killBug(b);return;}}b.phase+=dt*100;b.angle+=Math.sin(b.phase*1.7)*dt*2.1;return;}}
@@ -311,6 +315,8 @@ function drawBug(c:CanvasRenderingContext2D,b:Bug){
  c.strokeStyle=p.edge;c.lineWidth=.8;c.beginPath();c.moveTo(3,0);c.quadraticCurveTo(-7,.6,-16,0);c.stroke();
  c.strokeStyle=p.shield;c.globalAlpha=.24;c.lineWidth=.55;
  for(const side of [-1,1])for(let i=0;i<4;i++){c.beginPath();c.moveTo(-1-i*3,side*1.5);c.lineTo(-5-i*2.7,side*5.2);c.stroke();}
+ const coat=b.acidCoat??0;
+ if(coat>.025){c.save();c.globalAlpha=coat*.75;ellipse(c,-4,0,12*(1-damageOf(b,2)*.35),6.2*(1-damageOf(b,2)*.45),'#879b40');ellipse(c,8,0,5.5,5.5,'#a4b64f');c.globalAlpha=coat*.7;c.strokeStyle='#e6edac';c.lineWidth=.65;c.beginPath();c.moveTo(-13,-3);c.quadraticCurveTo(-6,-6,1,-3);c.stroke();c.restore();}
  if(cold>.05){
   const parts:[number,number,number,number][]=[[-4,0,13*(1-damageOf(b,2)*.35),7.2*(1-damageOf(b,2)*.45)],[8,0,(b.injury?.headless?5.2:7)*(1-damageOf(b,1)*.18),6.7*(1-damageOf(b,1)*.42)]];
   if(!b.injury?.headless)parts.push([14,0,4.4,3.8]);
@@ -443,7 +449,8 @@ export class BugScene{
   let affected=0;
   for(const b of this.bugs){if(b.dead)continue;const d=Math.hypot(b.x-x,visualY(b)-y);if(d>radius+b.size*.3)continue;affected++;const dose=amount*Math.max(.18,1-d/(radius+b.size*.3));
    if(kind==='freeze'){b.cold=clamp((b.cold??0)+dose*1.6,0,1);b.thermal=Math.max(0,(b.thermal??0)-dose*.5);}
-   else{frightenBug(b,x,y,radius,true);b.cold=Math.max(0,(b.cold??0)-dose*2);b.thermal=(b.thermal??0)+dose*(kind==='laser'?2:kind==='acid'?1.1:1.25);if(b.thermal>=1.4){killBug(b);this.squashed++;}}
+   else if(kind==='acid'){frightenBug(b,x,y,radius,true);b.acidCoat=clamp((b.acidCoat??0)+dose*1.8,0,1);b.acidTime=BUG_ACID_DURATION;b.acidDamage=(b.acidDamage??0)+dose*1.05;if(b.acidDamage>=BUG_ACID_FATAL&&killBug(b))this.squashed++;}
+   else{frightenBug(b,x,y,radius,true);b.cold=Math.max(0,(b.cold??0)-dose*2);b.thermal=(b.thermal??0)+dose*(kind==='laser'?2:1.25);if(b.thermal>=1.4){killBug(b);this.squashed++;}}
   }return affected;
  }
  electrocute(x:number,y:number,scale=1){let affected=0;for(const b of this.bugs){if(electrocuteBug(b,x,y,scale)){affected++;if(b.dead)this.squashed++;}}return affected;}
