@@ -11,3 +11,5 @@
 - Client-side JavaScript can be inspected; never embed secrets there. Noindex is not access control.
 
 - Mandatory weapon contract: before adding or modifying any destructive weapon, read docs/WEAPON_DAMAGE_RULES.md. All current and future weapons must obey the five local material stages, irreversible cross-weapon depth inheritance, deepest-material render priority, material-appropriate particles and NEW reset. Add cross-weapon regression coverage and do not waive the contract to satisfy legacy tests. This contract supersedes conflicting older weapon-specific notes.
+
+- Scene stacking contract: register every new screen-local canvas in src/scene-layers.ts and apply explicit z-order, never depend on insertion order. Persistent material layers must stay behind physical objects, bugs and live effects; viewport debris stays below the fixed UI. Test mixed-weapon overlap and pointer pass-through. See docs/WEAPON_DAMAGE_RULES.md section 6.

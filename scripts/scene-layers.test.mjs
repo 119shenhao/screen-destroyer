@@ -1,0 +1,24 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {SCENE_LAYERS as z,VIEWPORT_LAYERS as v,applySceneLayers} from '../src/scene-layers.ts';
+const materials=['screen','fracture-overlay','internal-board','shot-damage','drill-damage','saw-damage','display-faults','tesla-damage','extra-damage','shotgun-damage','material-cores'];
+const objects=['extra-flames','bug-overlay','impact-overlay','smg-overlay','drill-overlay','saw-overlay','tesla-overlay','extra-overlay','bomb-overlay'];
+test('all persistent screen damage stays below every live object and effect',()=>{
+ assert.equal(Object.keys(z).length,materials.length+objects.length);
+ for(const id of materials)for(const obj of objects)assert.ok(z[id]<z[obj],id+' must not occlude '+obj);
+ for(const id of materials.filter(id=>id!=='material-cores'))assert.ok(z[id]<z['material-cores']);
+ assert.ok(z['bomb-overlay']>z['extra-overlay']);
+ assert.ok(z['impact-overlay']>z['bug-overlay']);
+ assert.ok(v.scene<v.shards&&v.shards<v.dock);
+});
+test('explicit z order overrides legacy inline values, independent of DOM creation order',()=>{
+ const layers=Object.keys(z).reverse().map(id=>({id,style:{zIndex:'0',pointerEvents:id==='screen'?'auto':'auto'}}));
+ const game={style:{},querySelectorAll:()=>layers};
+ const shards={style:{}},dock={style:{}};
+ const old=globalThis.document;
+ globalThis.document={querySelector:id=>id==='#glass-shards'?shards:id==='#tool-dock'?dock:null};
+ try{applySceneLayers(game);}finally{if(old===undefined)delete globalThis.document;else globalThis.document=old;}
+ for(const layer of layers){assert.equal(layer.style.zIndex,String(z[layer.id]));assert.equal(layer.style.pointerEvents,layer.id==='screen'?'auto':'none');}
+ assert.equal(game.style.isolation,'isolate');assert.equal(game.style.zIndex,'0');
+ assert.equal(shards.style.zIndex,String(v.shards));assert.equal(dock.style.zIndex,String(v.dock));
+});

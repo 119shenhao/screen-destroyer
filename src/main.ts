@@ -4,6 +4,7 @@ import {initDockNeon} from './dock-neon';
 import {initWeaponScroll} from './weapon-scroll';
 import {Damage} from './damage';
 import {createMaterialSurface} from './material-surface';
+import {applySceneLayers} from './scene-layers';
 import {initLocale,t,formatNumber,type Key} from './i18n';
 import {renderer} from './render';
 import {createBugMode} from './bugs';
@@ -107,6 +108,7 @@ try{
  const draw=renderer(canvas,()=>customPhoto);game.dataset.background='default';
  const bugs=createBugMode(game,nav),gun=createSMG(game,nav),drill=createDrill(game,nav),saw=createSaw(game,nav),bomb=createBomb(game,nav),tesla=createTesla(game,nav),extra=createExtras(game,nav);
  const surface=createMaterialSurface(game,d,drill.state,saw.state,extra.state);
+ applySceneLayers(game);
  const materialAt=(x:number,y:number)=>surface.at(x,y);
  extra.state.materialAt=(x,y)=>surface.atLogical(x,y);
  extra.state.pelletImpact=(x,y)=>surface.hit(x/390,y/(game.clientHeight/Math.max(1,game.clientWidth)*390),'shotgun');

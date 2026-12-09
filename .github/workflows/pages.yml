@@ -88,6 +88,27 @@ jobs:
               assert.equal(response.status(),200);
               await page.waitForSelector('#game[data-ready="true"][data-version="0.27.11"]',{timeout:20000});
               const game=page.locator('#game');
+              // Every live scene canvas must be above every permanent damage canvas,
+              // including while the screen is transformed by the impact shake.
+              {
+                const scene=await page.evaluate(()=>{
+                  const game=document.querySelector('#game'),z=id=>Number(getComputedStyle(document.getElementById(id)).zIndex);
+                  const read=()=>({layers:[...game.querySelectorAll(':scope > canvas')].map(e=>({id:e.id,z:z(e.id),pointer:getComputedStyle(e).pointerEvents})),isolation:getComputedStyle(game).isolation,root:z('game'),shards:z('glass-shards'),dock:z('tool-dock')});
+                  const before=read(),old=game.style.transform;
+                  game.style.transform='translate(2px,3px) scale(1.01)';const after=read();game.style.transform=old;
+                  return {before,after};
+                });
+                const permanent=['screen','fracture-overlay','internal-board','shot-damage','drill-damage','saw-damage','display-faults','tesla-damage','extra-damage','shotgun-damage','material-cores'];
+                const live=['extra-flames','bug-overlay','impact-overlay','smg-overlay','drill-overlay','saw-overlay','tesla-overlay','extra-overlay','bomb-overlay'];
+                for(const s of [scene.before,scene.after]){
+                  assert.equal(s.isolation,'isolate');assert(s.root<s.shards&&s.shards<s.dock);
+                  assert.equal(s.layers.length,permanent.length+live.length);
+                  const map=Object.fromEntries(s.layers.map(e=>[e.id,e]));
+                  for(const id of permanent)for(const obj of live)assert(map[id].z<map[obj].z,id+' occludes '+obj);
+                  for(const item of s.layers)if(item.id!=='screen')assert.equal(item.pointer,'none');
+                }
+                console.log('SCENE_LAYER_ORDER: passed');
+              }
               // Verify onboarding before the longer screenshot/gameplay checks.
               {
                 const strip=page.locator('.weapon-strip'),row=page.locator('.weapon-row'),prev=page.locator('#weapon-scroll-left'),next=page.locator('#weapon-scroll-right');
@@ -148,6 +169,28 @@ jobs:
                   const holes=Number(await count()),shots=Number(await materialPage.locator('#shot-damage').getAttribute('data-shots'));
                   assert(shots>holes&&holes>0,'Deep shots no longer make glass holes');
                   await clear();await materialPage.waitForFunction(()=>document.querySelector('#material-cores').dataset.penetrationStage==='0'&&document.querySelector('#material-cores').dataset.cores==='0');
+                  // Reproduce a physical bomb placed on a fully black LCD region.
+                  await choose('bomb');await materialPage.touchscreen.tap(...point);
+                  await materialPage.waitForFunction(()=>document.querySelector('#bomb-overlay').dataset.explosions==='1'&&document.querySelector('#bomb-overlay').dataset.blasts==='0'&&!document.querySelector('#game').style.transform);
+                  await materialPage.touchscreen.tap(...point);
+                  await materialPage.waitForFunction(()=>document.querySelector('#bomb-overlay').dataset.pending==='1');
+                  await materialPage.waitForTimeout(120);
+                  const expected=await materialPage.evaluate(p=>{
+                    const b=document.querySelector('#bomb-overlay'),m=document.querySelector('#material-cores'),r=b.getBoundingClientRect(),x=p[0]-8,y=p[1]-10;
+                    const pixel=(c)=>Array.from(c.getContext('2d').getImageData(Math.round((x-r.left)*c.width/r.width),Math.round((y-r.top)*c.height/r.height),1,1).data);
+                    return {x,y,bomb:pixel(b),material:pixel(m)};
+                  },point);
+                  assert(expected.bomb[3]>240&&expected.material[3]>240,'Test requires overlapping opaque bomb and material');
+                  assert(expected.bomb[0]>expected.material[0]+25,'Bomb highlight must differ from black core');
+                  const shot=await materialPage.screenshot({path:'preview/bomb-over-black-display.png'});
+                  const actual=await materialPage.evaluate(async ({png,x,y})=>{
+                    const im=new Image();im.src='data:image/png;base64,'+png;await im.decode();
+                    const c=document.createElement('canvas');c.width=im.width;c.height=im.height;const ctx=c.getContext('2d');ctx.drawImage(im,0,0);
+                    return Array.from(ctx.getImageData(x,y,1,1).data);
+                  },{png:shot.toString('base64'),x:expected.x,y:expected.y});
+                  assert(Math.abs(actual[0]-expected.bomb[0])<35&&actual[0]>expected.material[0]+20,'Bomb must visibly cover black damage in composited screenshot');
+                  console.log('BOMB_OVER_MATERIAL: passed');
+                  await clear();
                   console.log('CROSS_WEAPON_MATERIAL: passed');
                 }finally{await materialPage.close();}
               }
