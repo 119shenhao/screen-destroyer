@@ -115,7 +115,7 @@ try{
   game.dataset.mode=mode;menu(mode==='bugs');render();
  }
  const monetization=setupMonetization(id=>select(id as Parameters<typeof select>[0]),stopFire);
- bugs.button.addEventListener('click',()=>monetization.choose('bugs'));
+ bugs.button.addEventListener('click',()=>{if(bugs.active){bugs.placeRandom();return;}monetization.choose('bugs');});
  bugs.hammer.addEventListener('click',()=>monetization.choose('hammer'));
  gun.button.addEventListener('click',()=>monetization.choose('smg'));
  drill.button.addEventListener('click',()=>monetization.choose('drill'));

@@ -412,10 +412,17 @@ export class BugScene{
   const colors=shuffleFive();
   this.bugs.push(spawnBug(w,h,4,colors[0],{x:w*.28,y:h*.36}),spawnBug(w,h,0,colors[1],{x:w*.72,y:h*.65}));
  }
- place(x:number,y:number,w:number,h:number){
+ private add(w:number,h:number,point?:{x:number;y:number}){
   if(!this.sizes.length)this.sizes=shuffleFive();
   if(!this.colors.length)this.colors=shuffleFive();
-  const b=spawnBug(w,h,this.sizes.pop()!,this.colors.pop()!,{x,y});this.bugs.push(b);return b;
+  const b=spawnBug(w,h,this.sizes.pop()!,this.colors.pop()!,point);this.bugs.push(b);return b;
+ }
+ place(x:number,y:number,w:number,h:number){return this.add(w,h,{x,y});}
+ placeRandom(w:number,h:number,visibleHeight=h){
+  if(w<=0||h<=0||visibleHeight<=0)return;
+  // Same size/color rotation as manual placement; keep the initial insect
+  // inside the visible screen rather than underneath the open tool menu.
+  return this.add(w,Math.min(h,visibleHeight));
  }
  strike(x:number,y:number,random:()=>number=Math.random,radius=13,weapon:'hammer'|'smg'|'drill'='hammer'){
   let hit=-1,best=Infinity;
@@ -539,11 +546,12 @@ export function createBugMode(game:HTMLElement,nav:HTMLElement){
   report();
  }
  function place(x:number,y:number){if(!c)return;resize();scene.place(x,y,w,h);report();wake();}
+ function placeRandom(){if(!c||!selected)return;resize();const r=game.getBoundingClientRect(),dock=nav.getBoundingClientRect();const visible=nav.hidden?h:Math.max(0,Math.min(h,(dock.top-r.top)*h/Math.max(1,r.height)));const b=scene.placeRandom(w,h,visible);if(b){report();wake();}return b;}
  function strike(x:number,y:number,weapon:'hammer'|'smg'|'drill'='hammer'){resize();const hit=scene.strike(x,y,Math.random,(weapon==='smg'?4.5:weapon==='drill'?6:13)*w/390,weapon);report();if(hit||scene.bugs.some(b=>b.air))wake();return hit;}
  function field(kind:'laser'|'flamethrower'|'freeze'|'acid',x:number,y:number,radius:number,amount:number){resize();const n=scene.field(kind,x,y,radius,amount);if(n){report();wake();}return n;}
  function burnSources(sources:readonly BurnContact[],amount:number){resize();const n=scene.burnSources(sources,amount);if(n){report();wake();}return n;}
  function electrocute(x:number,y:number){resize();const affected=scene.electrocute(x,y,w/390);report();if(affected)wake();return affected;}
  function blast(x:number,y:number){resize();const affected=scene.blast(x,y,w/390);report();if(affected||scene.bugs.some(b=>b.air))wake();return affected;}
  resize();if(c){scene.start(w,h);if(scene.bugs.length)wake();}
- report();return {button,hammer,setActive,place,strike,blast,burnSources,electrocute,releaseElectric(){scene.releaseElectric();report();},field,reset,get active(){return selected;},get impactStrength(){return scene.lastImpact;}};
+ report();return {button,hammer,setActive,place,placeRandom,strike,blast,burnSources,electrocute,releaseElectric(){scene.releaseElectric();report();},field,reset,get active(){return selected;},get impactStrength(){return scene.lastImpact;}};
 }

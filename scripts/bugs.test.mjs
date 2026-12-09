@@ -322,3 +322,13 @@ test('sustained centered acid kills rapidly, partial exposure can kill after rel
  for(let i=0;i<80;i++)q.advance(.05,390,844);
  assert.equal(c.dead,true);assert.equal(q.squashed,1);q.reset();assert.equal(q.bugs.length,0);
 });
+
+test('random placement adds exactly one insect per call in the visible screen and shares manual variants',()=>{
+ const s=new BugScene(),points=[];
+ assert.equal(s.placeRandom(0,844),undefined);assert.equal(s.placeRandom(390,844,0),undefined);assert.equal(s.bugs.length,0);
+ const manual=s.place(83,173,390,844);assert.deepEqual([manual.x,manual.y],[83,173]);
+ for(let i=0;i<4;i++){const b=s.placeRandom(390,844,640);assert.equal(s.bugs.length,i+2);assert.ok(b.x>=b.size*.65&&b.x<=390-b.size*.65);assert.ok(b.y>=b.size*.65&&b.y<=640-b.size*.65);points.push(b.x+':'+b.y);}
+ assert.equal(new Set(points).size,4);assert.equal(new Set(s.bugs.map(b=>b.palette)).size,5);
+ assert.equal(s.placeRandom(926,428,220).y<=220,true);
+ s.reset();assert.equal(s.bugs.length,0);
+});

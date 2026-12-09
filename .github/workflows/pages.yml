@@ -421,8 +421,12 @@ jobs:
               await page.locator('#tools').click();
               await page.locator('#bugs').click();
               assert.equal(await bugLayer.getAttribute('data-active'),'4');
-              await page.touchscreen.tap(195,420);
+              // Selecting BUGS from another tool does not spawn; tapping it again adds exactly one.
+              const beforeRandomSound=Number(await game.getAttribute('data-menu-played'));
+              await page.locator('#bugs').click();
               await page.waitForFunction(()=>document.querySelector('#bug-overlay').dataset.active==='5');
+              assert.equal(await page.locator('#bugs').getAttribute('aria-pressed'),'true');
+              assert.equal(Number(await game.getAttribute('data-menu-played')),beforeRandomSound+1);
               assert(await page.locator('#tool-menu').isVisible());
               await page.locator('#hammer').click();
               // Verify a real hammer hit updates a large insect's local anatomy; exact outcome depends on motion.
