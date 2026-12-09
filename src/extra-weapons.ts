@@ -1,4 +1,4 @@
-import {ColdMist,FrostSurface,frostLevel,paintBrokenFrost} from './freeze-effects.ts';
+import {ColdMist,FrostSurface,frostLevel,frostWeight,FREEZE_CONTACT_RADIUS,paintBrokenFrost} from './freeze-effects.ts';
 import {LaserScars,laserLevel,LASER_SUPPORT,LASER_MAX_DEPTH} from './laser-scars.ts';
 import {makeBoard} from './board.ts';
 import {thermalStage,thermalWeight,paintThermalDamage,THERMAL_SUPPORT} from './thermal-damage.ts';
@@ -39,7 +39,7 @@ export class ExtraState{
  cell(x:number,y:number){const k=this.key(x,y);let c=this.cells.get(k);if(!c){if(this.cells.size>=MAX_CELLS)return; c={x:Math.round(x/GRID)*GRID,y:Math.round(y/GRID)*GRID,heat:0,thermalDepth:0,laserDepth:0,ice:0,acid:0,burn:0,wet:0,seed:Math.random()*TAU,fireUntil:0,hole:0,shattered:false,spread:0,spreadAt:0};this.cells.set(k,c);}return c;}
  dose(kind:FieldMode,x:number,y:number,amount:number,t:number,weight=1){
   const c=this.cell(x,y);if(!c)return;const before=this.visual(c);
-  if(kind==='freeze'){c.heat=Math.max(0,c.heat-amount);c.fireUntil=Math.min(c.fireUntil,t);c.ice=clamp(c.ice+amount,0,1);c.wet=0;c.shattered=false;}
+  if(kind==='freeze'){c.heat=Math.max(0,c.heat-amount);c.fireUntil=Math.min(c.fireUntil,t);c.ice=Math.max(c.ice,Math.min(weight,c.ice+amount*weight));c.wet=0;c.shattered=false;}
   else if(kind==='acid'){c.acid=clamp(c.acid+amount*(1+c.heat*.4),0,1);c.hole=Math.max(c.hole,clamp((c.acid-.45)*1.8,0,1));}
   else if(kind==='laser'){c.laserDepth=Math.min(LASER_MAX_DEPTH,c.laserDepth+amount);c.ice=0;c.wet=0;c.shattered=false;c.heat=clamp(c.heat+amount,0,1);}
   else {const melt=Math.min(c.ice,amount*1.4);c.ice-=melt;c.wet=clamp(c.wet+melt,0,1);c.heat=clamp(c.heat+amount,0,1);c.burn=clamp(c.burn+amount*.32,0,1);c.thermalDepth=Math.min(3.2,c.thermalDepth+amount*weight);if(c.heat>.55){if(c.fireUntil<=t){c.spread=2;c.spreadAt=t+.45;}c.fireUntil=Math.max(c.fireUntil,t+2.8);}}
@@ -58,15 +58,24 @@ export class ExtraState{
   if(this.held&&this.mode&&this.mode!=='shotgun'&&t>=this.next){
    const mode=this.mode,interval=mode==='laser'?.045:.09;this.next=t+interval;this.hits++;
    const {x,y}=this.aim,dx=x-this.last.x,dy=y-this.last.y,steps=Math.min(32,Math.max(1,Math.ceil(Math.hypot(dx,dy)/7)));
-   const touched=new Set<string>();
+   const touched=new Set<string>(),freezeContacts=new Map<string,{x:number;y:number;weight:number}>();
    for(let i=1;i<=steps;i++){const px=this.last.x+dx*i/steps,py=this.last.y+dy*i/steps;
     if(mode==='laser'){const key=this.key(px,py);if(!touched.has(key)){touched.add(key);this.dose(mode,px,py,.25,t);}}
     else if(mode==='acid'){
      const key=this.key(px,py);if(!touched.has(key)){touched.add(key);this.dose(mode,px,py,.12,t);}
      if(i===steps&&t>=this.nextPool){this.nextPool=t+.12;if(this.pools.length>=MAX_ACID_POOLS)this.pools.shift();this.pools.push({x:px,y:py,vx:(Math.random()-.5)*28,vy:10+Math.random()*18,life:3,expires:t+3});}
     }
-    else {const r=mode==='freeze'?24:30;for(let ix=-r;ix<=r;ix+=GRID)for(let iy=-r;iy<=r;iy+=GRID)if(Math.hypot(ix,iy)<=r&&px+ix>=0&&px+ix<=w&&py+iy>=0&&py+iy<=h){const key=this.key(px+ix,py+iy);if(!touched.has(key)){touched.add(key);this.dose(mode,px+ix,py+iy,mode==='freeze'?.16:.13,t,mode==='flamethrower'?thermalWeight(Math.hypot(ix,iy)):1);}}}
+    else if(mode==='freeze'){
+     // Sample actual grid centers against the real aim, not a shifted stencil.
+     const r=FREEZE_CONTACT_RADIUS;
+     for(let gx=Math.ceil(Math.max(0,px-r)/GRID)*GRID;gx<=Math.min(w,px+r);gx+=GRID)for(let gy=Math.ceil(Math.max(0,py-r)/GRID)*GRID;gy<=Math.min(h,py+r);gy+=GRID){
+      const weight=frostWeight(Math.hypot(gx-px,gy-py));if(weight<=0)continue;
+      const key=this.key(gx,gy),prev=freezeContacts.get(key);if(!prev||prev.weight<weight)freezeContacts.set(key,{x:gx,y:gy,weight});
+     }
+    }
+    else {const r=30;for(let ix=-r;ix<=r;ix+=GRID)for(let iy=-r;iy<=r;iy+=GRID)if(Math.hypot(ix,iy)<=r&&px+ix>=0&&px+ix<=w&&py+iy>=0&&py+iy<=h){const key=this.key(px+ix,py+iy);if(!touched.has(key)){touched.add(key);this.dose(mode,px+ix,py+iy,.13,t,thermalWeight(Math.hypot(ix,iy)));}}}
    }
+   for(const q of freezeContacts.values())this.dose('freeze',q.x,q.y,.16*q.weight,t,q.weight);
    hit(mode,x,y,mode==='laser'?8:mode==='acid'?16:mode==='freeze'?32:42,mode==='laser'?.22:.12);this.last={x,y};
   }
   // Keep smooth falling droplets but batch expensive corrosion and insect contacts at 10Hz.

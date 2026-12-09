@@ -112,3 +112,16 @@ test('freeze progresses from misty frost to dense ice, melts, shatters and reset
  assert.ok(s.shatter(150,150)>0);assert.equal(frostLevel(cell.ice),0);assert.equal(cell.shattered,true);
  s.reset();assert.equal(s.cells.size,0);
 });
+
+test('stationary freeze is circular, symmetric and never saturates its perimeter',async()=>{
+ const {frostWeight}=await import('../src/freeze-effects.ts');
+ const s=new ExtraState();s.start('freeze',150,150,0,390,844,noop);
+ for(let i=0;i<1200;i++)s.step(i/60,1/60,390,844,noop);
+ const ice=(x,y)=>s.cells.get(x+':'+y)?.ice??0;
+ assert.equal(ice(15,15),1);assert.ok(ice(16,15)>ice(17,15));assert.ok(ice(17,15)>0);
+ assert.equal(ice(16,15),ice(14,15));assert.equal(ice(16,15),ice(15,16));assert.equal(ice(17,15),ice(15,17));assert.equal(ice(18,15),0);
+ assert.ok(ice(17,17)<ice(17,15));assert.ok(ice(17,15)<=frostWeight(20));
+ const off=new ExtraState();off.start('freeze',154,156,0,390,844,noop);
+ for(let i=0;i<1200;i++)off.step(i/60,1/60,390,844,noop);
+ for(const c of off.cells.values())assert.ok(c.ice<=frostWeight(Math.hypot(c.x-154,c.y-156))+1e-8);
+});

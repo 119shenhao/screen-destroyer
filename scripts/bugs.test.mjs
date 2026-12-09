@@ -290,3 +290,17 @@ test('bomb still transfers pressure and relaunches an airborne roach without ham
  scene.blast(b.x-125,b.y,1,()=>.5);
  assert.equal(scene.shocks,1);assert(b.air.blast);assert(b.air.vz>0);assert(b.air.vx>0);assert.equal(b.air.z,30);
 });
+
+test('frozen bug gradually gains an all-body cold palette and stops moving then thaws',async()=>{
+ const {frozenPalette,coldMotion}=await import('../src/bugs.ts');
+ const scene=new BugScene(),b=scene.place(100,200,390,844);
+ const initial=frozenPalette(b.palette,0),mid=frozenPalette(b.palette,.5),full=frozenPalette(b.palette,1);
+ for(const k of ['light','mid','dark','edge','shield','leg']){assert.notEqual(initial[k],mid[k]);assert.notEqual(mid[k],full[k]);}
+ assert.equal(coldMotion(0),1);assert.ok(coldMotion(.5)<coldMotion(.2));assert.equal(coldMotion(1),0);
+ scene.field('freeze',100,200,32,.12);assert.ok(b.cold>0&&b.cold<1);
+ for(let i=0;i<10;i++)scene.field('freeze',100,200,32,.12);
+ assert.equal(b.cold,1);const pos=[b.x,b.y,b.phase];advanceBug(b,.05,390,844);assert.deepEqual([b.x,b.y,b.phase],pos);
+ assert.equal(crawlDrive(b),0);assert.equal(limbMotion(b),0);
+ for(let i=0;i<100;i++)advanceBug(b,.05,390,844);assert.ok(b.cold<.92);assert.ok(limbMotion(b)>0);
+ scene.reset();assert.equal(scene.bugs.length,0);
+});

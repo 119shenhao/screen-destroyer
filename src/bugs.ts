@@ -1,3 +1,4 @@
+import {FrostSurface} from './freeze-effects.ts';
 import {renderRatio,renderSize} from './resolution.ts';
 // Persistent crawling insects, independent of selected tool. Coordinates are CSS pixels.
 export const palettes=[
@@ -14,6 +15,11 @@ type Mark={x:number;y:number;angle:number;size:number;age:number;palette:number;
 const TAU=Math.PI*2;
 const rand=(a:number,b:number)=>a+Math.random()*(b-a);
 const clamp=(n:number,a:number,b:number)=>Math.max(a,Math.min(b,n));
+const insectFrost=new FrostSurface();
+const coldPaletteCache=new Map<number,{name:string;light:string;mid:string;dark:string;edge:string;shield:string;leg:string}>();
+function tintHex(a:string,b:string,f:number){const x=parseInt(a.slice(1),16),y=parseInt(b.slice(1),16);const mix=(shift:number)=>Math.round(((x>>shift)&255)*(1-f)+((y>>shift)&255)*f);return '#'+((mix(16)<<16)|(mix(8)<<8)|mix(0)).toString(16).padStart(6,'0');}
+export function frozenPalette(index:number,cold:number){const p=palettes[index],level=Math.round(clamp(cold,0,1)*16);if(!level)return p;const key=index*17+level;let result=coldPaletteCache.get(key);if(result)return result;const f=Math.pow(level/16,.82);result={name:p.name,light:tintHex(p.light,'#f1f9fc',f),mid:tintHex(p.mid,'#c8e3ef',f),dark:tintHex(p.dark,'#a3c6d7',f),edge:tintHex(p.edge,'#789eb3',f),shield:tintHex(p.shield,'#f4fbff',f),leg:tintHex(p.leg,'#d8eff8',f)};coldPaletteCache.set(key,result);return result;}
+export function coldMotion(cold:number){return cold>=.92?0:Math.pow(Math.max(0,1-cold/.92),1.2);}
 const bands=[[17,23],[24,30],[31,36],[37,42],[43,49]] as const;
 export function spawnBug(w:number,h:number,band=Math.floor(rand(0,bands.length)),palette=Math.floor(rand(0,palettes.length)),point?:{x:number;y:number}):Bug{
  const [lo,hi]=bands[band],size=rand(lo,hi),m=size*.65;
@@ -40,7 +46,7 @@ export function crawlCapacity(b:Bug){
 export function crawlDrive(b:Bug){
  if(b.dead||((b.electric?.stun??0)>0))return 0;
  const panic=panicLevel(b),stop=b.injury?clamp(b.injury.remaining/.85,0,1):1;
- return b.speed*(1+2.1*panic)*crawlCapacity(b)*stop*Math.max(0,1-(b.cold??0));
+ return b.speed*(1+2.1*panic)*crawlCapacity(b)*stop*coldMotion(b.cold??0);
 }
 export function frightenBug(b:Bug,x:number,y:number,radius=13,direct=false,random:()=>number=Math.random){
  if(b.dead)return false;
@@ -71,8 +77,8 @@ export function airborneEnergy(b:Bug){
 }
 export function limbMotion(b:Bug){
  if(b.dead)return 0;
- if(b.air?.blast)return airborneEnergy(b)*(.65+.55*panicLevel(b));
- return Math.max(0,1-(b.cold??0));
+ if(b.air?.blast)return airborneEnergy(b)*(.65+.55*panicLevel(b))*coldMotion(b.cold??0);
+ return coldMotion(b.cold??0);
 }
 // Independent, continuous, seeded strokes in body-local coordinates. No
 // frame-by-frame random jitter and no feedback into x/y, spin or velocity.
@@ -96,7 +102,7 @@ export function airborneLimbPose(b:Bug,k:number){
  const gate=.5+.5*Math.sin(t*(2.8+1.7*Math.abs(Math.sin(seed)))+seed*1.37);
  const threshold=(1-strength)*.78;
  const envelope=clamp((gate-threshold)/.24,0,1);
- const activity=strength*(.65+.65*panic)*(strength+(1-strength)*envelope);
+ const activity=strength*(.65+.65*panic)*(strength+(1-strength)*envelope)*coldMotion(b.cold??0);
  return {swing:clamp(lag+activity*(Math.sin(phase)+.22*Math.sin(phase*1.73+seed)),-1.5,1.5),
   flex:clamp(lag*.65+activity*Math.sin(phase+.95),-1.3,1.3)};
 }
@@ -227,7 +233,7 @@ export function electrocuteBug(b:Bug,x:number,y:number,scale=1){
 export function advanceBug(b:Bug,dt:number,w:number,h:number){
  dt=clamp(dt,0,.05);
  if(b.dead){if(b.air)advanceFlight(b,dt,w,h);return;}
- if(b.cold){b.cold=Math.max(0,b.cold-dt*.055);if(b.cold>.92&&!b.air)return;}
+ if(b.cold){b.cold=Math.max(0,b.cold-dt*.055);if(b.cold>=.92&&!b.air)return;}
  if(b.thermal)b.thermal=Math.max(0,b.thermal-dt*.025);
  if(b.electric){b.electric.stun=Math.max(0,b.electric.stun-dt);b.electric.dose=Math.max(0,b.electric.dose-dt*.08);if(b.electric.stun>0&&!b.air){if(b.injury){b.injury.remaining=Math.max(0,b.injury.remaining-dt);if(b.injury.remaining<=0){killBug(b);return;}}b.phase+=dt*100;b.angle+=Math.sin(b.phase*1.7)*dt*2.1;return;}}
  b.flee=Math.max(0,b.flee-dt*(b.air?.z? .28:1));
@@ -247,7 +253,7 @@ export function advanceBug(b:Bug,dt:number,w:number,h:number){
   const x=b.x+Math.cos(b.angle)*speed*dt,y=b.y+Math.sin(b.angle)*speed*dt;
   if(x<mx||x>w-mx)b.angle=Math.PI-b.angle+rand(-.22,.22);
   if(y<my||y>h-my)b.angle=-b.angle+rand(-.22,.22);
-  b.x=clamp(x,mx,w-mx);b.y=clamp(y,my,h-my);b.phase+=dt*(18+28*panic)*stop*Math.max(.28,mobility)*(.75+.25*energy);
+  b.x=clamp(x,mx,w-mx);b.y=clamp(y,my,h-my);b.phase+=dt*(18+28*panic)*stop*Math.max(.28,mobility)*(.75+.25*energy)*coldMotion(b.cold??0);
   return;
  }
  if(b.flee>0){b.pause=0;b.untilPause=Math.max(b.untilPause,1);}else{if(b.pause>0){b.pause=Math.max(0,b.pause-dt);return;}b.untilPause-=dt;if(b.untilPause<=0){b.pause=rand(.12,.55);b.untilPause=rand(1.1,4.8);return;}}
@@ -260,7 +266,7 @@ export function advanceBug(b:Bug,dt:number,w:number,h:number){
   if(panicLevel(b)>.1&&b.escapeAngle!==undefined){const diff=Math.atan2(Math.sin(b.escapeAngle-b.angle),Math.cos(b.escapeAngle-b.angle));b.angle+=clamp(diff,-4*dt,4*dt)*panicLevel(b);}
  }
  const speed=crawlDrive(b)*(.83+.17*Math.sin(b.phase*.31));
- b.x=clamp(b.x+Math.cos(b.angle)*speed*dt,Math.min(m,cx),Math.max(w-m,cx));b.y=clamp(b.y+Math.sin(b.angle)*speed*dt,Math.min(m,cy),Math.max(h-m,cy));b.phase+=dt*(19+27*panicLevel(b));
+ b.x=clamp(b.x+Math.cos(b.angle)*speed*dt,Math.min(m,cx),Math.max(w-m,cx));b.y=clamp(b.y+Math.sin(b.angle)*speed*dt,Math.min(m,cy),Math.max(h-m,cy));b.phase+=dt*(19+27*panicLevel(b))*coldMotion(b.cold??0);
 }
 function ellipse(c:CanvasRenderingContext2D,x:number,y:number,rx:number,ry:number,fill:string|CanvasGradient){
  c.beginPath();c.ellipse(x,y,rx,ry,0,0,TAU);c.fillStyle=fill;c.fill();
@@ -271,7 +277,7 @@ function drawBug(c:CanvasRenderingContext2D,b:Bug){
  c.globalAlpha=.29/(1+z*.017);c.shadowColor='rgba(0,0,0,.4)';c.shadowBlur=z*.13;ellipse(c,0,0,17,8,'#000');c.restore();
  c.save();c.translate(b.x,visualY(b));c.rotate(b.angle+(b.injury&&!b.dead&&!b.air?.blast?Math.sin(b.phase*1.3)*.09*limbMotion(b):0));
  const tilt=b.air?1-.30*Math.abs(Math.sin(b.air.blast?b.air.roll:b.phase*.23+b.air.roll))*Math.min(1,z/8):1;
- c.scale(scale*liftScale(b),scale*b.shape*liftScale(b)*tilt);const p=palettes[b.palette];
+ c.scale(scale*liftScale(b),scale*b.shape*liftScale(b)*tilt);const cold=b.cold??0,p=frozenPalette(b.palette,cold);
  c.lineCap='round';c.lineJoin='round';
  for(const side of [-1,1]){
   for(let i=0;i<3;i++){
@@ -282,11 +288,11 @@ function drawBug(c:CanvasRenderingContext2D,b:Bug){
    const knee=x+(i===0?5:i===2?-6:0)+step*3;
    const toe=knee+(i===0?5:-5)+step*2.7+flex*2;
    const kneeY=side*(9+flex*1.4),toeY=side*(14+step*1.8+flex*3);
-   c.strokeStyle=p.dark;c.lineWidth=1.6;c.beginPath();c.moveTo(x,side*3);c.lineTo(knee,kneeY);c.lineTo(toe,toeY);c.stroke();
+   c.strokeStyle=p.dark;c.lineWidth=1.6+.35*cold;c.beginPath();c.moveTo(x,side*3);c.lineTo(knee,kneeY);c.lineTo(toe,toeY);c.stroke();
    c.strokeStyle=p.leg;c.lineWidth=.65;c.beginPath();c.moveTo(x,side*3);c.lineTo(knee,kneeY);c.stroke();
   }
   if(!b.injury?.headless){
-   c.strokeStyle=p.dark;c.lineWidth=.75;c.beginPath();c.moveTo(14,side*2);
+   c.strokeStyle=cold>.15?p.leg:p.dark;c.lineWidth=.75+.27*cold;c.beginPath();c.moveTo(14,side*2);
    const pose=b.air?.blast?airborneLimbPose(b,side===-1?9:10):undefined;
    const wave=b.dead?0:b.phase*.36+performance.now()*.004;
    const a=pose?pose.swing:Math.sin(wave)*limbMotion(b);
@@ -299,13 +305,19 @@ function drawBug(c:CanvasRenderingContext2D,b:Bug){
  ellipse(c,-4,0,13*(1-damageOf(b,2)*.35),7.2*(1-damageOf(b,2)*.45),body);
  const shield=c.createRadialGradient(8,-2,1,8,0,8);shield.addColorStop(0,p.shield);shield.addColorStop(.55,p.mid);shield.addColorStop(1,p.edge);
  ellipse(c,8,0,(b.injury?.headless?5.2:7)*(1-damageOf(b,1)*.18),6.7*(1-damageOf(b,1)*.42),shield);
- if(!b.injury?.headless){ellipse(c,14,0,4.4,3.8,p.dark);ellipse(c,15,-2.4,1.2,1.1,'#18100c');ellipse(c,15,2.4,1.2,1.1,'#18100c');}
+ if(!b.injury?.headless){ellipse(c,14,0,4.4,3.8,p.dark);ellipse(c,15,-2.4,1.2,1.1,tintHex('#18100c','#accbd9',cold));ellipse(c,15,2.4,1.2,1.1,tintHex('#18100c','#accbd9',cold));}
  else{ellipse(c,12,0,2.5,3.1,'#765027');ellipse(c,12.7,0,1.35,1.6,'#34261a');}
  if(damageOf(b,1)>.15||damageOf(b,2)>.15){c.strokeStyle=p.edge;c.lineWidth=1.3;c.beginPath();c.moveTo(5,-5);c.lineTo(0,-1);c.lineTo(-2,2);c.lineTo(-7,4);c.stroke();ellipse(c,3,-2,3,1.6,'rgba(159,114,47,.55)');}
  c.strokeStyle=p.edge;c.lineWidth=.8;c.beginPath();c.moveTo(3,0);c.quadraticCurveTo(-7,.6,-16,0);c.stroke();
  c.strokeStyle=p.shield;c.globalAlpha=.24;c.lineWidth=.55;
  for(const side of [-1,1])for(let i=0;i<4;i++){c.beginPath();c.moveTo(-1-i*3,side*1.5);c.lineTo(-5-i*2.7,side*5.2);c.stroke();}
- if((b.cold??0)>.05){c.globalAlpha=Math.min(.83,b.cold??0);ellipse(c,-2,0,15,8,'#c1e9fa');c.strokeStyle='#ecfaff';c.lineWidth=.75;c.beginPath();c.moveTo(-12,-5);c.lineTo(6,4);c.moveTo(-9,6);c.lineTo(8,-4);c.stroke();}
+ if(cold>.05){
+  const parts:[number,number,number,number][]=[[-4,0,13*(1-damageOf(b,2)*.35),7.2*(1-damageOf(b,2)*.45)],[8,0,(b.injury?.headless?5.2:7)*(1-damageOf(b,1)*.18),6.7*(1-damageOf(b,1)*.42)]];
+  if(!b.injury?.headless)parts.push([14,0,4.4,3.8]);
+  insectFrost.drawCoat(c,cold,b.palette+Math.round(b.size),parts);
+  // Frosted shell contour without a painted-on symbol.
+  if(cold>.55){c.globalAlpha=(cold-.55)/.45*.65;c.strokeStyle='#e8f7ff';c.lineWidth=.55;for(const [x,y,rx,ry] of parts){c.beginPath();c.ellipse(x,y,rx,ry,0,Math.PI*1.05,Math.PI*1.83);c.stroke();}}
+ }
  c.restore();
 }
 // Sample all variation once per impact. Landed drops never jitter between frames.

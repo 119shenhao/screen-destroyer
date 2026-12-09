@@ -55,6 +55,9 @@ export class ColdMist{
  }
  reset(){this.last=-Infinity;this.length=0;}
 }
+export const FREEZE_CONTACT_RADIUS=30;
+// The cap also falls with distance, so holding forever cannot flatten the gradient.
+export function frostWeight(distance:number){return 1-smooth((distance-3)/(FREEZE_CONTACT_RADIUS-3));}
 export function frostLevel(ice:number){return ice>0?Math.min(8,Math.ceil(ice*8)):0;}
 type FrostCell={x:number;y:number;ice:number;seed:number};
 const SIZE=80;
@@ -101,11 +104,22 @@ function frostTexture(variant:number,crystals:boolean){
 export class FrostSurface{
  private cache=new Map<number,HTMLCanvasElement>();
  private texture(v:number,crystals:boolean){const key=v+(crystals?FROST_VARIANTS:0);let cv=this.cache.get(key);if(!cv){cv=frostTexture(v,crystals);this.cache.set(key,cv);}return cv;}
+ // Paint the same fine frost texture on the actual insect silhouette in local coordinates.
+ drawCoat(c:CanvasRenderingContext2D,cold:number,seed:number,parts:ReadonlyArray<readonly [number,number,number,number]>){
+  const level=frostLevel(cold);if(!level)return;
+  c.save();c.globalAlpha=1;c.beginPath();
+  for(const [x,y,rx,ry] of parts){c.moveTo(x+rx,y);c.ellipse(x,y,rx,ry,0,0,TAU);}
+  c.clip();
+  const v=Math.abs(Math.floor(seed))%FROST_VARIANTS;
+  c.globalAlpha=.68*Math.pow(cold,1.15);c.drawImage(this.texture(v,false),-19,-11,39,22);
+  c.globalAlpha=.80*smooth((cold-.16)/.70);c.drawImage(this.texture(v,true),-19,-12,30,24);c.drawImage(this.texture((v+3)%FROST_VARIANTS,true),1,-10,21,20);
+  c.restore();
+ }
  draw(c:CanvasRenderingContext2D,cells:FrostCell[]){
   c.save();c.globalCompositeOperation='source-over';
   // Two passes ensure the overlapping haze cannot wash out previously drawn crystals.
-  for(const b of cells){const level=frostLevel(b.ice);if(!level)continue;const v=Math.floor(b.seed*7)%FROST_VARIANTS,r=FROST_RADIUS;c.globalAlpha=.16+.63*level/8;c.drawImage(this.texture(v,false),b.x-r,b.y-r,2*r,2*r);}
-  for(const b of cells){const level=frostLevel(b.ice);if(level<3)continue;const v=Math.floor(b.seed*7)%FROST_VARIANTS,r=FROST_RADIUS;c.globalAlpha=.15+.70*(level-2)/6;c.drawImage(this.texture(v,true),b.x-r,b.y-r,2*r,2*r);}
+  for(const b of cells){const level=frostLevel(b.ice);if(!level)continue;const v=Math.floor(b.seed*7)%FROST_VARIANTS,r=FROST_RADIUS;c.globalAlpha=.79*Math.pow(level/8,1.65);c.drawImage(this.texture(v,false),b.x-r,b.y-r,2*r,2*r);}
+  for(const b of cells){const level=frostLevel(b.ice);if(level<3)continue;const v=Math.floor(b.seed*7)%FROST_VARIANTS,r=FROST_RADIUS;c.globalAlpha=.85*Math.pow((level-2)/6,1.35);c.drawImage(this.texture(v,true),b.x-r,b.y-r,2*r,2*r);}
   c.restore();
  }
 }
