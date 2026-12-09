@@ -1,0 +1,2 @@
+# Native bridge
+Shared Promise API in src/app-bridge.ts (modeled on Doctor Baby). getKeyValue/setKeyValue/deleteKeyValue/readFile/writeFile/deleteFile, vibrate. Android uses its JS interface; iOS uses correlated Promise replies; browser uses namespaced localStorage. Game data is separate from purchase entitlement. Development only: npm run dev, open ?debug-native=1 (optionally &owned=1). Test purchase/reward/restore outcomes and price availability. No simulation in production bundle.

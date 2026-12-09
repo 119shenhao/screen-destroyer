@@ -1,10 +1,11 @@
+import {createDebugBridge} from './native-debug';
 import {getLocale,t,type Key} from './i18n';
 import {monetizationText} from './locales/monetization';
 import {WeaponAccess,readPrice} from './weapon-access';
 type Bridge={isAllWeaponsOwned():boolean;isBillingReady():boolean;queryProductPrices():void;purchaseUnlockAll():void;restoreUnlockAll():void;showRewardedAd(weapon:string,requestId:string):void;prepareRewardedAd():void};
 type NativeWindow=Window & {jsbridge_android?:Bridge;jsbridge_ios?:Bridge;fromiOS_ProductPrice?:(s:string)=>void;fromiOS_PurchaseResult?:(s:string)=>void;fromiOS_RestoreResult?:(s:string)=>void;fromiOS_RewardedResult?:(s:string)=>void;fromiOS_BillingReady?:()=>void;fromAndroid_GooglePlayProductsInfo?:(s:string)=>void;fromAndroid_GooglePlayResult?:(s:string)=>void;fromAndroid_UnlockAllRestoreResult?:(s:string)=>void;fromAndroid_RewardedResult?:(s:string)=>void;fromAndroid_BillingReady?:()=>void};
 export function setupMonetization(select:(id:string)=>void,stop:()=>void){
- const w=window as NativeWindow,bridge=w.jsbridge_android??w.jsbridge_ios;
+ const w=window as NativeWindow,bridge=w.jsbridge_android??w.jsbridge_ios??(import.meta.env.DEV?createDebugBridge():undefined);
  // Public browser preview stays free; native shell enforces weapon access.
  if(!bridge)return {choose:select};
  const access=new WeaponAccess(true);
