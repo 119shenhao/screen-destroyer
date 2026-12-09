@@ -51,3 +51,30 @@ test('body arcs stay local, seeded, bounded and change over time',async()=>{
  assert.deepEqual(a,b);assert.notDeepEqual(a,c);assert.ok(a.length>0&&a.length<=4);
  assert.ok(a.flat().every(p=>Math.abs(p.x)<25&&Math.abs(p.y)<23));
 });
+
+test('Tesla smoke begins before lethal contact and continues from corpse after death',async()=>{
+ const {livingSmokeStrength,corpseSmokeStrength,MAX_ELECTRIC_SMOKE}=await import('../src/bug-electric-smoke.ts');
+ const s=new BugScene(),b=s.place(200,400,390,844);b.size=36;
+ assert.equal(livingSmokeStrength(.3),0);assert.ok(livingSmokeStrength(.8)>0);
+ for(let i=0;i<7;i++)s.electrocute(200,400,1);
+ assert.equal(!!b.dead,false);for(let i=0;i<4;i++)s.advance(.025,390,844);
+ assert.ok(s.electricSmoke.puffs.length>0);
+ for(let i=0;i<8&&!b.dead;i++)s.electrocute(b.x,b.y,1);
+ assert.equal(b.dead,true);assert.equal(s.squashed,1);s.advance(.05,390,844);
+ assert.equal(s.bugs.length,0);assert.equal(s.marks[0].electricalSmoke,true);
+ for(let i=0;i<30;i++)s.advance(.05,390,844);
+ assert.ok(s.electricSmoke.puffs.length>0);assert.ok(s.electricSmoke.puffs.length<=MAX_ELECTRIC_SMOKE);
+ assert.equal(corpseSmokeStrength(3),0);
+ for(let i=0;i<100;i++)s.advance(.05,390,844);
+ assert.equal(s.electricSmoke.puffs.length,0);assert.equal(s.squashed,1);
+ s.reset();assert.equal(s.electricSmoke.puffs.length,0);
+});
+test('electric smoke stays bounded and other weapon deaths do not start electrical smoke',async()=>{
+ const {ElectricSmokeField,MAX_ELECTRIC_SMOKE}=await import('../src/bug-electric-smoke.ts');
+ const f=new ElectricSmokeField(),sources=Array.from({length:300},()=>({}));
+ for(const source of sources)f.emit(source,100,100,36,1,.05,()=>.5);
+ assert.equal(f.puffs.length,MAX_ELECTRIC_SMOKE);const y=f.puffs[0].y;f.step(.05);assert.ok(f.puffs[0].y<y);f.reset();assert.equal(f.puffs.length,0);
+ const s=new BugScene(),b=s.place(100,200,390,844);
+ for(let i=0;i<8;i++)s.field('laser',100,200,22,.25);
+ assert.equal(b.dead,true);s.advance(.05,390,844);assert.equal(s.electricSmoke.puffs.length,0);assert.equal(s.marks[0].electricalSmoke,false);
+});
