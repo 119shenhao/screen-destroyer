@@ -234,10 +234,10 @@ try{
  document.querySelector('#settings-close')!.addEventListener('click',()=>showSettings(false));
  const vibrationButton=document.querySelector<HTMLButtonElement>('#vibration')!;
  vibrationButton.addEventListener('click',()=>{vibration=!vibration;vibrationButton.setAttribute('aria-pressed',String(vibration));vibrationButton.textContent=t('vibration')+' · '+t(vibration?'on':'off');});
- document.querySelector('#default-screen')!.addEventListener('click',()=>{customPhoto=undefined;game.dataset.background='default';resetRound();});
+ let photoRequest=0;
+ document.querySelector('#default-screen')!.addEventListener('click',()=>{photoRequest++;customPhoto=undefined;game.dataset.background='default';resetRound();});
  const photoInput=document.querySelector<HTMLInputElement>('#photo-file')!,photoStatus=document.querySelector<HTMLElement>('#photo-status')!;
  document.querySelector('#photo')!.addEventListener('click',()=>{stopFire();photoStatus.hidden=true;photoInput.click();});
- let photoRequest=0;
  photoInput.addEventListener('change',async()=>{
   const file=photoInput.files?.[0];photoInput.value='';if(!file)return;const request=++photoRequest;
   const url=URL.createObjectURL(file);

@@ -16,3 +16,23 @@ test('never oversample DPR 1 or 2, enforce tablet budgets',()=>{
  assert.ok(big.width*big.height<=3605000);
  assert.ok(big.width<=4096&&big.height<=4096);
 });
+
+import {photoBounds,paintPhoto} from '../src/photo-texture.ts';
+test('uploaded photos fit all four edges without clipping or stretching across DPR and orientation',()=>{
+ for(const [w,h] of [[390,844],[1170,2532],[1284,2778],[2778,1284],[2048,2732]])for(const [iw,ih] of [[4032,3024],[3024,4032],[1284,2778],[1000,1000],[8000,500]]){
+  const b=photoBounds(w,h,iw,ih);
+  assert.ok(b.x>=-1e-8&&b.y>=-1e-8);
+  assert.ok(b.x+b.width<=w+1e-8&&b.y+b.height<=h+1e-8);
+  assert.ok(Math.abs(b.width/b.height-iw/ih)<1e-8);
+  assert.ok(Math.abs(b.x*2+b.width-w)<1e-8&&Math.abs(b.y*2+b.height-h)<1e-8);
+  assert.ok(Math.abs(b.width-w)<1e-8||Math.abs(b.height-h)<1e-8);
+ }
+ assert.deepEqual(photoBounds(1170,2532,390,844),{x:0,y:0,width:1170,height:2532});
+ assert.throws(()=>photoBounds(0,100,100,100),RangeError);
+});
+test('photo draw resets the transform to backing-store pixels and never uses desktop coordinates',()=>{
+ const calls=[],img={width:1200,height:600};
+ const ctx={save(){calls.push(['save']);},restore(){calls.push(['restore']);},setTransform(...args){calls.push(['transform',...args]);},fillRect(...args){calls.push(['fill',...args]);},drawImage(...args){calls.push(['draw',...args]);}};
+ paintPhoto(ctx,img,1200,2400);
+ assert.deepEqual(calls,[['save'],['transform',1,0,0,1,0,0],['fill',0,0,1200,2400],['draw',img,0,900,1200,600],['restore']]);
+});

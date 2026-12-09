@@ -2,6 +2,7 @@ import {renderRatio,renderSize} from './resolution.ts';
 import {getLocale} from './i18n';
 import type {Damage} from './damage';
 import {homeTexture} from './home';
+import {photoTexture} from './photo-texture.ts';
 import {hammerOverlay} from './hammer';
 import {fractureOverlay} from './fracture';
 import {shardOverlay} from './shards';
@@ -97,11 +98,7 @@ export function renderer(canvas:HTMLCanvasElement,photo:()=>HTMLCanvasElement|un
   const textureChanged=tw!==w||th!==h||lastPhoto!==currentPhoto||lastLocale!==getLocale();
   if(textureChanged){
    gl.bindTexture(gl.TEXTURE_2D,tex);
-   const texture=homeTexture(w,h);
-   if(currentPhoto){
-    const c=texture.getContext('2d')!,scale=Math.max(w/currentPhoto.width,h/currentPhoto.height),sw=currentPhoto.width*scale,sh=currentPhoto.height*scale;
-    c.clearRect(0,0,w,h);c.fillStyle='#101923';c.fillRect(0,0,w,h);c.imageSmoothingQuality='high';c.drawImage(currentPhoto,(w-sw)/2,(h-sh)/2,sw,sh);
-   }
+   const texture=currentPhoto?photoTexture(currentPhoto,w,h):homeTexture(w,h);
    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,texture);
    tw=w;th=h;lastPhoto=currentPhoto;lastLocale=getLocale();
    canvas.dataset.textureWidth=String(w);canvas.dataset.textureHeight=String(h);
