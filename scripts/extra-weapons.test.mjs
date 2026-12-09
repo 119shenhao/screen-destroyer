@@ -66,3 +66,27 @@ test('other weapons do not accumulate flame penetration',()=>{
  const s=new ExtraState();for(let i=0;i<30;i++){s.dose('laser',100,100,.25,i*.1);s.dose('acid',120,100,.25,i*.1);}
  assert.equal(s.cells.get('10:10').thermalDepth,0);assert.equal(s.cells.get('12:10').thermalDepth,0);
 });
+
+test('laser immediately leaves dry black ablation and never makes glass, board or fire',async()=>{
+ const {laserLevel,laserRadius,LASER_MAX_DEPTH}=await import('../src/laser-scars.ts');
+ const s=new ExtraState();s.start('laser',150,150,0,390,844,noop);s.step(0,0,390,844,noop);
+ const c=s.cells.get('15:15'),first=c.laserDepth;
+ assert.ok(first>0);assert.ok(laserRadius(laserLevel(first))>=7.8);
+ for(let i=1;i<180;i++)s.step(i/60,1/60,390,844,noop);
+ assert.equal(c.laserDepth,LASER_MAX_DEPTH);
+ assert.ok(laserRadius(laserLevel(c.laserDepth))>laserRadius(laserLevel(first)));
+ assert.equal(c.hole,0);assert.equal(c.thermalDepth,0);assert.equal(c.burn,0);assert.equal(c.wet,0);assert.equal(c.ice,0);assert.equal(c.shattered,false);assert.equal(c.fireUntil,0);
+ s.stop();for(let i=180;i<420;i++)s.step(i/60,1/60,390,844,noop);
+ assert.equal(s.animating,false);assert.equal(c.laserDepth,LASER_MAX_DEPTH);
+ s.reset();assert.equal(s.cells.size,0);
+});
+test('laser dries previously frozen or wet cells without generating a new wet layer',()=>{
+ const s=new ExtraState();s.dose('freeze',100,100,1,0);s.dose('flamethrower',100,100,.3,.1);
+ const c=s.cells.get('10:10');assert.ok(c.wet>0);s.dose('laser',100,100,.25,.2);
+ assert.equal(c.wet,0);assert.equal(c.ice,0);assert.ok(c.laserDepth>0);
+});
+test('laser drag joins grid cells and never creates the old hole or char layers',()=>{
+ const s=new ExtraState();s.start('laser',30,100,0,390,844,noop);s.step(0,0,390,844,noop);
+ s.move(130,100);s.step(.05,.05,390,844,noop);
+ for(let x=3;x<=13;x++){const c=s.cells.get(x+':10');assert.ok(c?.laserDepth>0);assert.equal(c.hole,0);assert.equal(c.burn,0);}
+});
