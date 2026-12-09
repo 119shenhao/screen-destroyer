@@ -1,3 +1,4 @@
+import {setupMonetization} from './monetization';
 import {initDockNeon} from './dock-neon';
 import {Damage} from './damage';
 import {initLocale,t,formatNumber,type Key} from './i18n';
@@ -112,14 +113,15 @@ try{
   bugs.hammer.setAttribute('aria-pressed',String(mode==='hammer'));
   game.dataset.mode=mode;menu(mode==='bugs');render();
  }
- bugs.button.addEventListener('click',()=>select('bugs'));
- bugs.hammer.addEventListener('click',()=>select('hammer'));
- gun.button.addEventListener('click',()=>select('smg'));
- drill.button.addEventListener('click',()=>select('drill'));
- saw.button.addEventListener('click',()=>select('saw'));
- bomb.button.addEventListener('click',()=>select('bomb'));
- tesla.button.addEventListener('click',()=>select('tesla'));
- for(const b of extra.buttons)b.addEventListener('click',()=>select(b.id as ExtraMode));
+ const monetization=setupMonetization(id=>select(id as Parameters<typeof select>[0]),stopFire);
+ bugs.button.addEventListener('click',()=>monetization.choose('bugs'));
+ bugs.hammer.addEventListener('click',()=>monetization.choose('hammer'));
+ gun.button.addEventListener('click',()=>monetization.choose('smg'));
+ drill.button.addEventListener('click',()=>monetization.choose('drill'));
+ saw.button.addEventListener('click',()=>monetization.choose('saw'));
+ bomb.button.addEventListener('click',()=>monetization.choose('bomb'));
+ tesla.button.addEventListener('click',()=>monetization.choose('tesla'));
+ for(const b of extra.buttons)b.addEventListener('click',()=>monetization.choose(b.id));
  tools.addEventListener('click',stopFire);
  function coords(e:PointerEvent){if(saw.active){return [Math.max(0,Math.min(1,(e.clientX-game.offsetLeft-canvas.offsetLeft)/Math.max(1,canvas.clientWidth))),Math.max(0,Math.min(1,(e.clientY-game.offsetTop-canvas.offsetTop)/Math.max(1,canvas.clientHeight)))] as const;}const r=canvas.getBoundingClientRect();return [Math.max(0,Math.min(1,(e.clientX-r.left)/r.width)),Math.max(0,Math.min(1,(e.clientY-r.top)/r.height))] as const;}
  function shoot(t:number){
