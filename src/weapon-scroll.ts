@@ -20,7 +20,9 @@ const names:Record<string,[string,string]>={
  en:['Previous weapons','More weapons'],'zh-Hans':['前面的武器','更多武器'],'zh-Hant':['前面的武器','更多武器'],ja:['前の武器','他の武器'],ko:['이전 무기','다른 무기'],'es-MX':['Armas anteriores','Más armas'],'pt-BR':['Armas anteriores','Mais armas'],fr:['Armes précédentes','Plus d’armes'],de:['Vorherige Waffen','Weitere Waffen'],it:['Armi precedenti','Altre armi'],ru:['Предыдущее оружие','Больше оружия'],ar:['الأسلحة السابقة','المزيد من الأسلحة'],he:['כלי נשק קודמים','כלי נשק נוספים'],hi:['पिछले हथियार','और हथियार'],id:['Senjata sebelumnya','Senjata lainnya'],tr:['Önceki silahlar','Daha fazla silah'],vi:['Vũ khí trước','Thêm vũ khí'],th:['อาวุธก่อนหน้า','อาวุธเพิ่มเติม'],nl:['Vorige wapens','Meer wapens'],pl:['Poprzednia broń','Więcej broni'],sv:['Föregående vapen','Fler vapen'],nb:['Forrige våpen','Flere våpen'],da:['Forrige våben','Flere våben'],fi:['Edelliset aseet','Lisää aseita'],uk:['Попередня зброя','Більше зброї'],cs:['Předchozí zbraně','Další zbraně'],ro:['Arme anterioare','Mai multe arme'],hu:['Előző fegyverek','További fegyverek'],el:['Προηγούμενα όπλα','Περισσότερα όπλα'],ms:['Senjata sebelumnya','Lebih banyak senjata'],fil:['Mga naunang armas','Iba pang armas'],bn:['আগের অস্ত্র','আরও অস্ত্র']
 };
 export function initWeaponScroll(menu:HTMLElement){
- const row=menu.querySelector<HTMLElement>('.weapon-row');if(!row)return;
+ const found=menu.querySelector<HTMLElement>('.weapon-row');if(!found)return;
+ // Capture an explicitly non-null element for nested event handlers.
+ const row:HTMLElement=found;
  const shell=document.createElement('div');shell.className='weapon-strip';
  row.before(shell);shell.append(row);row.id='weapon-scroll-row';
  const arrow=(side:'left'|'right')=>{
