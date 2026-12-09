@@ -48,3 +48,21 @@ test('directional fire jet has bounded transparent turbulent raster and a hot ro
  assert.ok(pixel(Math.floor(w*.12),Math.floor(h/2),0)>200);
  assert.ok(a.some((v,i)=>i%4===3&&v>150));
 });
+
+test('held flame burns glass, display, board and then through with a cooler perimeter',async()=>{
+ const {thermalStage}=await import('../src/thermal-damage.ts');
+ const s=new ExtraState();s.start('flamethrower',150,150,0,390,844,noop);
+ const stages=new Set();for(let i=0;i<210;i++){s.step(i/60,1/60,390,844,noop);stages.add(thermalStage(s.cells.get('15:15').thermalDepth));}
+ for(const level of [1,2,3,4])assert.ok(stages.has(level),'must visit stage '+level);
+ assert.equal(thermalStage(s.cells.get('15:15').thermalDepth),4);
+ assert.ok(thermalStage(s.cells.get('18:15').thermalDepth)<4);
+ assert.ok([...s.cells.values()].some(c=>thermalStage(c.thermalDepth)===3),'visible board ring');
+ s.stop();for(let i=210;i<480;i++)s.step(i/60,1/60,390,844,noop);
+ assert.equal(thermalStage(s.cells.get('15:15').thermalDepth),4);
+ s.dose('freeze',150,150,1,8);assert.equal(thermalStage(s.cells.get('15:15').thermalDepth),4);
+ s.reset();assert.equal(s.cells.size,0);
+});
+test('other weapons do not accumulate flame penetration',()=>{
+ const s=new ExtraState();for(let i=0;i<30;i++){s.dose('laser',100,100,.25,i*.1);s.dose('acid',120,100,.25,i*.1);}
+ assert.equal(s.cells.get('10:10').thermalDepth,0);assert.equal(s.cells.get('12:10').thermalDepth,0);
+});

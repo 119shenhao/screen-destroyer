@@ -5,7 +5,7 @@ function polygon(c:CanvasRenderingContext2D,pts:Point[]){
  c.beginPath();c.moveTo(...pts[0]);for(let i=1;i<pts.length;i++)c.lineTo(...pts[i]);c.closePath();
 }
 // All openings reveal the same stationary, screen-aligned synthetic internal hardware.
-function makeBoard(w:number,h:number,s:number){
+export function makeBoard(w:number,h:number,s:number){
  const b=document.createElement('canvas');b.width=w;b.height=h;
  const c=b.getContext('2d');if(!c)return b;
  const detail=s*.56;c.scale(detail,detail);const W=w/detail,H=h/detail;
