@@ -522,7 +522,8 @@ export class BugScene{
    if(b.dead&&!b.air){this.bugs.splice(i,1);this.marks.push(makeSquash(b,'collapse'));}
    else{const strength=Math.max(bodySmokePower(b.burn),b.dead?(b.electricalDeath||b.thermalDeath&&!b.burn?1:0):Math.max(livingSmokeStrength(b.electric?.dose??0),thermalSmokeStrength(b.burn?b.laserSmokeHeat??0:b.thermal??0)));this.electricSmoke.emit(b,b.x,visualY(b),b.size,strength,dt);}
   }
-  this.marks=this.marks.filter(m=>m.age<5);
+  // Avoid a one-frame overstay at the exact five-second boundary (100 × .05).
+  this.marks=this.marks.filter(m=>m.age<5-1e-8);
  }
  reset(){this.bugs=[];this.marks=[];this.electricSmoke.reset();this.squashed=0;this.strikes=0;this.shocks=0;this.lastImpact=1;this.sizes=[];this.colors=[];}
 }

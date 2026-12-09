@@ -446,16 +446,33 @@ jobs:
               await page.touchscreen.tap(90,150);
               await page.waitForFunction(()=>document.querySelector('#game').dataset.hits==='6');
               assert.equal(await page.locator('#display-faults').getAttribute('data-vertical'),'2');
-              for(let hit=7;hit<=16;hit++){
+              // Seven local blows reach the shared void stage. The old test
+              // incorrectly demanded further damage at that missing material.
+              for(let hit=7;hit<=8;hit++){
                 await page.touchscreen.tap(195,420);
                 await page.waitForFunction(n=>Number(document.querySelector('#game').dataset.hits)===n,hit);
                 await page.waitForTimeout(360);
               }
-              await capture('hit-16',true);
+              const beforeVoid=JSON.parse(await page.locator('#display-faults').getAttribute('data-lines'));
+              for(let i=0;i<3;i++){
+                await page.touchscreen.tap(195,420);
+                await page.waitForTimeout(360);
+              }
+              assert.equal(await game.getAttribute('data-hits'),'8','A fully perforated center cannot take more material damage');
+              assert.deepEqual(JSON.parse(await page.locator('#display-faults').getAttribute('data-lines')),beforeVoid,'No new fault stripes from missing material');
+              // Continue striking the other intact location; existing stripes
+              // persist and the fourth/fifth local hits create new stripes.
+              for(let hit=9;hit<=12;hit++){
+                await page.touchscreen.tap(90,150);
+                await page.waitForFunction(n=>Number(document.querySelector('#game').dataset.hits)===n,hit);
+                await page.waitForTimeout(360);
+              }
+              await capture('hit-12',true);
               const later=JSON.parse(await page.locator('#display-faults').getAttribute('data-lines'));
-              assert.deepEqual(later.slice(0,five.length),five);
-              assert(later.some(l=>l.bornAtHit>8),'New faults should continue beyond the eighth local hit');
+              assert.deepEqual(later.slice(0,beforeVoid.length),beforeVoid);
+              assert(later.length>beforeVoid.length,'Damage to remaining screen material still generates new faults');
               assert(later.filter(l=>l.orientation==='vertical').length>later.filter(l=>l.orientation==='horizontal').length);
+              console.log('VOID_AND_REMAINING_MATERIAL: passed');
               await page.locator('#tools').click();
               await page.locator('#repair').click();
               assert.equal(await game.getAttribute('data-stage'),'0');
