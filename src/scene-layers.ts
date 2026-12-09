@@ -27,7 +27,8 @@ export const VIEWPORT_LAYERS={scene:0,shards:3,dock:5} as const;
 export function applySceneLayers(game:HTMLElement){
  game.style.isolation='isolate';
  game.style.zIndex=String(VIEWPORT_LAYERS.scene);
- for(const layer of game.querySelectorAll<HTMLCanvasElement>(':scope > canvas')){
+ // Array.from works with the project's DOM lib without DOM.Iterable.
+ for(const layer of Array.from(game.querySelectorAll<HTMLCanvasElement>(':scope > canvas'))){
   const z=SCENE_LAYERS[layer.id as keyof typeof SCENE_LAYERS];
   if(z===undefined){console.warn('Unregistered scene canvas:',layer.id);continue;}
   layer.style.zIndex=String(z);
