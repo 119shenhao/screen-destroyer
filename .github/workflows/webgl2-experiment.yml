@@ -1,0 +1,58 @@
+name: WebGL2 experiment checks
+on:
+  push:
+    branches: [webgl2-experiment]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: webgl2-experiment-checks
+  cancel-in-progress: true
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - run: npm ci --no-audit --no-fund
+      - run: npm run test:release
+      - run: npm run build
+      - name: Check native bomb rendering in Chromium
+        run: |
+          npm install --prefix "$RUNNER_TEMP/preview-test" --no-save --no-package-lock --no-audit --no-fund playwright@1.58.2
+          "$RUNNER_TEMP/preview-test/node_modules/.bin/playwright" install --with-deps chromium
+          npm run preview -- --host 127.0.0.1 --port 4173 --strictPort > /tmp/webgl-preview.log 2>&1 &
+          node <<'NODE'
+          const {chromium}=require(process.env.RUNNER_TEMP+'/preview-test/node_modules/playwright');
+          const assert=require('node:assert/strict');
+          (async()=>{
+            const browser=await chromium.launch({args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+            try{
+              for(let i=0;i<60;i++){try{if((await fetch('http://127.0.0.1:4173/')).ok)break;}catch{}await new Promise(r=>setTimeout(r,500));}
+              const page=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+              const errors=[];page.on('pageerror',e=>errors.push(e.message));
+              await page.goto('http://127.0.0.1:4173/',{waitUntil:'networkidle'});
+              await page.waitForSelector('#game[data-ready="true"]');
+              if(!(await page.locator('#tool-menu').isVisible()))await page.locator('#tools').click();
+              await page.locator('#bomb').click();
+              await page.touchscreen.tap(140,250);
+              await page.touchscreen.tap(220,350);
+              await page.waitForFunction(()=>Number(document.querySelector('#bomb-overlay').dataset.pending)>=2);
+              await page.waitForFunction(()=>Number(document.querySelector('#bomb-overlay').dataset.explosions)>=2);
+              const report=await page.locator('#bomb-overlay').evaluate(c=>({renderer:c.dataset.renderer,instances:Number(c.dataset.gpuInstances),gl:!!c.getContext('webgl2'),canvas2d:!!c.getContext('2d'),error:c.getContext('webgl2').getError()}));
+              assert.equal(report.renderer,'webgl2');assert(report.gl);assert(!report.canvas2d);assert(report.instances>0);assert.equal(report.error,0);assert.deepEqual(errors,[]);
+              console.log('BOMB_GPU_REPORT',JSON.stringify(report));
+              await page.screenshot({path:'webgl2-bomb.png'});
+            }finally{await browser.close();}
+          })().catch(e=>{console.error(e);process.exitCode=1;});
+          NODE
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: webgl2-bomb-preview
+          path: webgl2-bomb.png
+          if-no-files-found: ignore
