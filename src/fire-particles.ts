@@ -25,6 +25,7 @@ function noise(x:number,y:number,seed:number){
 const N=128;
 function noiseMap(){const a=new Float32Array(N*N);for(let y=0;y<N;y++)for(let x=0;x<N;x++)a[y*N+x]=noise(x*.105,y*.105,3)*.57+noise(x*.28,y*.28,8)*.28+noise(x*.65,y*.65,17)*.15;return a;}
 const texture=noiseMap();
+export function combustionNoise(){return texture;}
 function sample(x:number,y:number){const xx=Math.floor(x),yy=Math.floor(y),fx=x-xx,fy=y-yy;const at=(a:number,b:number)=>texture[(b&127)*N+(a&127)];return (at(xx,yy)*(1-fx)+at(xx+1,yy)*fx)*(1-fy)+(at(xx,yy+1)*(1-fx)+at(xx+1,yy+1)*fx)*fy;}
 const ramp=[[105,13,3],[206,43,5],[255,100,12],[255,174,52],[255,226,141],[255,248,216]];
 export function fireColor(heat:number){const p=clamp(heat,0,1)*(ramp.length-1),a=Math.floor(p),b=Math.min(a+1,ramp.length-1),u=p-a;return ramp[a].map((n,j)=>Math.round(n+(ramp[b][j]-n)*u));}
@@ -33,14 +34,14 @@ export type FireSource={id:string|object;x:number;y:number;scale:number;rate:num
 type Emission={rate:number;credit:number};
 export class FireSimulation{
  particles:FireParticle[]=[];
- private emissions=new Map<FireSource['id'],Emission>();
+ private emissions=new Map<FireSource['id'],Emission>();private nextEmissions=new Map<FireSource['id'],Emission>();
  private random:()=>number;
  constructor(random:()=>number=Math.random){this.random=random;}
  step(sources:FireSource[],dt:number){
   dt=clamp(dt,0,.12);
-  this.particles=this.particles.filter(p=>advanceFire(p,dt));
+  let write=0;for(const p of this.particles)if(advanceFire(p,dt))this.particles[write++]=p;this.particles.length=write;
   const demand=sources.reduce((sum,s)=>sum+clamp(s.rate,0,200),0),factor=Math.min(1,FIRE_RATE_BUDGET/Math.max(1,demand));
-  const next=new Map<FireSource['id'],Emission>();
+  const next=this.nextEmissions;next.clear();
   for(const s of sources){
    if(s.scale<=0||s.fade<=0)continue;
    const target=clamp(s.rate,0,200)*factor;
@@ -54,9 +55,9 @@ export class FireSimulation{
     advanceFire(p,dt*(j+.5)/count);this.particles.push(p);
    }
   }
-  this.emissions=next;
+  this.nextEmissions=this.emissions;this.emissions=next;
  }
- reset(){this.particles=[];this.emissions.clear();}
+ reset(){this.particles.length=0;this.emissions.clear();this.nextEmissions.clear();}
 }
 type Blob={x:number;y:number;radius:number;ry:number;opacity:number;temp:number;originY:number};
 type Tile={x:number;y:number;blobs:Blob[]};

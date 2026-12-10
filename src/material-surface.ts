@@ -1,11 +1,13 @@
 // Shared irreversible material cores, independent of weapon draw order.
-// Coordinates are 390-wide logical pixels; depths: 2 LCD, 3 board, 4 void.
+// Coordinates are 390-wide logical pixels; see the shared five-stage contract.
+import {LAYER,CORE_LAYERS,layerAt,type CoreLayer,type MaterialDepth} from './material-layers.ts';
 import {blotRadius,BLOT_Y_SCALE} from './blot.ts';
 import {laserLevel,laserRadius} from './laser-scars.ts';
 import {thermalStage} from './thermal-damage.ts';
 import {acidStage} from './acid-effects.ts';
 import {makeBoard} from './board.ts';
 import {renderSize} from './resolution.ts';
+import {damageRegions} from './engine-native/dirty-regions.ts';
 import {PenetrationState,type PenetrationTool} from './penetration.ts';
 import {freezeStressStage} from './extra-weapons.ts';
 import type {Damage} from './damage';
@@ -13,16 +15,16 @@ import type {DrillDamage} from './drill';
 import type {SawDamage} from './saw';
 import type {ExtraState} from './extra-weapons';
 type Point=[number,number];
-export type MaterialDepth=0|2|3|4;
-export type MaterialPatch={id:string;depth:2|3|4;points:Point[];signature:string;color?:string;bounds:[number,number,number,number]};
+export type {MaterialDepth} from './material-layers.ts';
+export type MaterialPatch={id:string;depth:CoreLayer;points:Point[];signature:string;color?:string;bounds:[number,number,number,number]};
 const TAU=Math.PI*2,TILE=64;
 function rng(seed:number){let n=seed>>>0;return()=>{n=(Math.imul(n,1664525)+1013904223)>>>0;return n/4294967296;};}
 function radial(x:number,y:number,n:number,r:(a:number)=>number,stretch=1,shift=0):Point[]{
  return Array.from({length:n},(_,i)=>{const a=i*TAU/n+shift,d=r(a);return [x+Math.cos(a)*d,y+Math.sin(a)*d*stretch];});
 }
-function patch(id:string,depth:2|3|4,points:Point[],color?:string):MaterialPatch{
+function patch(id:string,depth:CoreLayer,points:Point[],color?:string):MaterialPatch{
  const xs=points.map(p=>p[0]),ys=points.map(p=>p[1]);
- return {id,depth,points,color,bounds:[Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)],signature:depth+':'+(color??'')+':'+points.map(p=>p.map(v=>v.toFixed(3)).join(',')).join(';')};
+ const pad=depth===LAYER.VOID?3:0;return {id,depth,points,color,bounds:[Math.min(...xs)-pad,Math.min(...ys)-pad,Math.max(...xs)+pad,Math.max(...ys)+pad],signature:depth+':'+(color??'')+':'+points.map(p=>p.map(v=>v.toFixed(3)).join(',')).join(';')};
 }
 function capsule(x:number,y:number,angle:number,r:number,stretch=1):Point[]{
  // Match the rounded 7.6px saw segments, including their resized Y axis.
@@ -36,11 +38,12 @@ export function impactMaterials(d:Damage,H:number):MaterialPatch[]{
  const out:MaterialPatch[]=[];
  for(let i=0;i<d.count;i++){
   const k=i*4,n=d.data[k+2],seed=d.data[k+3],x=d.data[k]*390,y=d.data[k+1]*H;if(n<3)continue;
-  out.push(patch('impact:'+i,2,radial(x,y,120,a=>Math.max(0,blotRadius(a,n,seed)-.9)/Math.hypot(Math.cos(a),Math.sin(a)*BLOT_Y_SCALE)),'#020203'));
+  out.push(patch('impact:'+i,2,radial(x,y,120,a=>Math.max(0,blotRadius(a,n,seed)-.9)/Math.hypot(Math.cos(a),Math.sin(a)*BLOT_Y_SCALE)),'#15121b'));
   if(n>=4&&!d.blastSlots[i]){
-   const r=rng(Math.floor(seed*193573)),radius=8.5+(n-4)*1.6;
-   out.push(patch('impact-board:'+i,3,radial(x,y,34,()=>radius*(.79+r()*.37),.84)));
-   if(n>=7){const rv=rng(Math.floor(seed*193573));out.push(patch('impact-void:'+i,4,radial(x,y,34,()=>radius*(.44+(n-7)*.10)*(.79+rv()*.37),.84),'#030405'));}
+   const radius=8.5+Math.max(0,n-5)*1.6,shape=(r:number)=>{const rand=rng(Math.floor(seed*193573));return radial(x,y,34,()=>r*(.79+rand()*.37),.84);};
+   out.push(patch('impact-backlight:'+i,LAYER.BACKLIGHT,shape(radius+4.0)));
+   if(n>=5)out.push(patch('impact-board:'+i,LAYER.BOARD,shape(radius)));
+   if(n>=7)out.push(patch('impact-void:'+i,LAYER.VOID,shape(radius*(.44+(n-7)*.10))));
   }
  }
  return out;
@@ -51,56 +54,64 @@ export function drillMaterials(d:DrillDamage,H:number):MaterialPatch[]{
   if(b.depth<.8)continue;
   const x=b.x*390,y=b.y*H,radius=3+Math.min(1.7,b.depth)*7;
   const shape=(factor:number)=>{const rand=rng(((b.seed+.123)*4294967295)>>>0);return radial(x,y,22,()=>radius*factor*(.86+rand()*.25));};
-  out.push(patch('drill:'+i,2,shape(1),'#080b10'));
-  if(b.depth>=1.5)out.push(patch('drill-board:'+i,3,shape(.74)));
-  if(b.depth>=2.65)out.push(patch('drill-void:'+i,4,shape(.72),'#080a0c'));
-  else if(b.depth>1.5)out.push(patch('drill-char:'+i,3,shape(.72*(b.depth-1.5)/1.15),'#241d17'));
+  const level=layerAt('drill',b.depth);
+  out.push(patch('drill:'+i,LAYER.LCD,shape(1),'#171520'));
+  if(level>=LAYER.BACKLIGHT)out.push(patch('drill-backlight:'+i,LAYER.BACKLIGHT,shape(.88)));
+  if(level>=LAYER.BOARD)out.push(patch('drill-board:'+i,LAYER.BOARD,shape(.74)));
+  if(level>=LAYER.VOID)out.push(patch('drill-void:'+i,LAYER.VOID,shape(.52)));
+  else if(b.depth>1.5)out.push(patch('drill-char:'+i,LAYER.BOARD,shape(.63*(b.depth-1.5)/1.15),'#241d17'));
  }
  return out;
 }
 export function sawMaterials(d:SawDamage,H:number):MaterialPatch[]{
  const out:MaterialPatch[]=[],stretch=H/d.H;
  for(const [key,c] of d.cells){
-  if(c.stage<2)continue;
-  out.push(patch('saw:'+key,2,capsule(c.x,c.y,c.angle,c.stage===2?3.5:5.5,stretch),'#0d1116'));
-  if(c.stage>=3)out.push(patch('saw-board:'+key,3,capsule(c.x,c.y,c.angle,4,stretch)));
-  if(c.stage>=4)out.push(patch('saw-void:'+key,4,capsule(c.x,c.y,c.angle,2.5,stretch),'#151315'));
+  const level=layerAt('saw',c.depth);if(level<LAYER.LCD)continue;
+  out.push(patch('saw:'+key,LAYER.LCD,capsule(c.x,c.y,c.angle,level===2?4:7,stretch),'#171521'));
+  if(level>=LAYER.BACKLIGHT)out.push(patch('saw-backlight:'+key,LAYER.BACKLIGHT,capsule(c.x,c.y,c.angle,5.5,stretch)));
+  if(level>=LAYER.BOARD)out.push(patch('saw-board:'+key,LAYER.BOARD,capsule(c.x,c.y,c.angle,4,stretch)));
+  if(level>=LAYER.VOID)out.push(patch('saw-void:'+key,LAYER.VOID,capsule(c.x,c.y,c.angle,2.5,stretch)));
  }
  return out;
 }
+const extraPatchCache=new WeakMap<object,{sig:string;patches:MaterialPatch[]}>();
 export function extraMaterials(d:ExtraState):MaterialPatch[]{
  const out:MaterialPatch[]=[];
  for(const [key,c] of d.cells){
-  const level=thermalStage(c.thermalDepth);
+  const level=layerAt('thermal',c.thermalDepth),laser=layerAt('laser',c.laserDepth),acid=layerAt('acid',c.acid),cold=layerAt('freeze',c.coldDepth),signature=[level,laser,laserLevel(c.laserDepth),acid,cold,c.hole>.8].join(':');
+  const old=extraPatchCache.get(c);if(old?.sig===signature){out.push(...old.patches);continue;}const start=out.length;
   const thermal=(radius:number)=>{const r=rng(Math.floor((c.seed+19)*1373197)>>>0),shift=r()*TAU;return radial(c.x,c.y,14,()=>radius*(.86+r()*.28),1,shift);};
-  if(level>=2)out.push(patch('thermal:'+key,2,thermal(10.7),'#14151b'));
-  if(level>=3)out.push(patch('thermal-board:'+key,3,thermal(7.9)));
-  if(level>=4)out.push(patch('thermal-void:'+key,4,thermal(6.5)));
+  if(level>=2)out.push(patch('thermal:'+key,LAYER.LCD,thermal(12),'#211a21'));
+  if(level>=3)out.push(patch('thermal-backlight:'+key,LAYER.BACKLIGHT,thermal(9.8)));
+  if(level>=4)out.push(patch('thermal-board:'+key,LAYER.BOARD,thermal(7.9)));
+  if(level>=5)out.push(patch('thermal-void:'+key,LAYER.VOID,thermal(5.6)));
   if(c.laserDepth>0){
    const r=laserRadius(laserLevel(c.laserDepth));
-   out.push(patch('laser:'+key,2,radial(c.x,c.y,32,()=>r),'#040405'));
-   if(c.laserDepth>=1)out.push(patch('laser-board:'+key,3,radial(c.x,c.y,32,()=>r*.65)));
-   if(c.laserDepth>=1.75)out.push(patch('laser-void:'+key,4,radial(c.x,c.y,32,()=>r*.38),'#030405'));
+   out.push(patch('laser:'+key,LAYER.LCD,radial(c.x,c.y,32,()=>r),'#1b151b'));
+   if(laser>=3)out.push(patch('laser-backlight:'+key,LAYER.BACKLIGHT,radial(c.x,c.y,32,()=>r*.84)));
+   if(laser>=4)out.push(patch('laser-board:'+key,LAYER.BOARD,radial(c.x,c.y,32,()=>r*.65)));
+   if(laser>=5)out.push(patch('laser-void:'+key,LAYER.VOID,radial(c.x,c.y,32,()=>r*.38)));
   }
-  const acid=acidStage(c.acid);
   const acidShape=(radius:number)=>{const r=rng(Math.floor(c.seed*19331)),shift=r()*TAU;return radial(c.x,c.y,18,()=>radius*(.77+r()*.38),1.12,shift);};
-  if(acid>=2)out.push(patch('acid:'+key,2,acidShape(acid>=3?7.6:4.8),'#242f15'));
-  if(acid>=3)out.push(patch('acid-board:'+key,3,acidShape(5.9)));
-  if(acid>=4)out.push(patch('acid-void:'+key,4,acidShape(3.8),'#070b08'));
-  const cold=freezeStressStage(c.coldDepth);
-  if(cold>=2)out.push(patch('cold:'+key,2,thermal(9),'#121b27'));
-  if(cold>=3)out.push(patch('cold-board:'+key,3,thermal(6.2)));
-  if(cold>=4)out.push(patch('cold-void:'+key,4,thermal(3.6),'#030509'));
-  if(c.hole>.8)out.push(patch('old-board:'+key,3,radial(c.x,c.y,4,()=>4.1,1,Math.PI/4)));
+  if(acid>=2)out.push(patch('acid:'+key,LAYER.LCD,acidShape(acid>=3?9.3:4.8),'#242f15'));
+  if(acid>=3)out.push(patch('acid-backlight:'+key,LAYER.BACKLIGHT,acidShape(7.6)));
+  if(acid>=4)out.push(patch('acid-board:'+key,LAYER.BOARD,acidShape(5.9)));
+  if(acid>=5)out.push(patch('acid-void:'+key,LAYER.VOID,acidShape(3.8)));
+  if(cold>=2)out.push(patch('cold:'+key,LAYER.LCD,thermal(10),'#182331'));
+  if(cold>=3)out.push(patch('cold-backlight:'+key,LAYER.BACKLIGHT,thermal(8.2)));
+  if(cold>=4)out.push(patch('cold-board:'+key,LAYER.BOARD,thermal(6.2)));
+  if(cold>=5)out.push(patch('cold-void:'+key,LAYER.VOID,thermal(3.6)));
+  if(c.hole>.8)out.push(patch('old-board:'+key,LAYER.BOARD,radial(c.x,c.y,4,()=>4.1,1,Math.PI/4)));
+  extraPatchCache.set(c,{sig:signature,patches:out.slice(start)});
  }
  return out;
 }
 export function penetrationMaterials(state:PenetrationState):MaterialPatch[]{
  const out:MaterialPatch[]=[];
- for(const c of state.cells.values())for(const depth of [2,3,4] as const){
+ for(const c of state.cells.values())for(const depth of CORE_LAYERS){
   const radius=c.cores[depth-2];if(!radius)continue;
   const rand=rng(Math.floor(c.seed*4294967295)),shift=rand()*TAU;
-  out.push(patch('penetration:'+c.id+':'+depth,depth,radial(c.x,c.y,20,()=>radius*(.83+rand()*.31),.92,shift),depth===2?'#080a10':depth===4?'#030405':undefined));
+  out.push(patch('penetration:'+c.id+':'+depth,depth,radial(c.x,c.y,20,()=>radius*(.83+rand()*.31),.92,shift),depth===LAYER.LCD?'#181621':undefined));
  }
  return out;
 }
@@ -121,56 +132,44 @@ function contains(p:MaterialPatch,x:number,y:number){
 export class MaterialField{
  private patches=new Map<string,MaterialPatch>();
  private tiles=new Map<string,Set<MaterialPatch>>();
- readonly dirty=new Set<string>();
+ readonly dirty=new Set<string>();revision=0;private depthCounts=[0,0,0,0,0,0];
+ get deepest():MaterialDepth{for(let i=5;i>=2;i--)if(this.depthCounts[i])return i as CoreLayer;return 0;}
+ all(){return this.patches.values();}
  replace(source:string,next:MaterialPatch[]){
   const incoming=new Map(next.map(p=>[source+'/'+p.id,p]));
   for(const [key,old] of this.patches){if(!key.startsWith(source+'/'))continue;const p=incoming.get(key);
    if(p?.signature===old.signature){incoming.delete(key);continue;}
    for(const tile of tileKeys(old)){const set=this.tiles.get(tile);set?.delete(old);if(!set?.size)this.tiles.delete(tile);this.dirty.add(tile);}
-   this.patches.delete(key);
+   this.patches.delete(key);this.depthCounts[old.depth]--;this.revision++;
   }
-  for(const [key,p] of incoming){this.patches.set(key,p);for(const tile of tileKeys(p)){let set=this.tiles.get(tile);if(!set){set=new Set();this.tiles.set(tile,set);}set.add(p);this.dirty.add(tile);}}
+  for(const [key,p] of incoming){this.patches.set(key,p);this.depthCounts[p.depth]++;this.revision++;for(const tile of tileKeys(p)){let set=this.tiles.get(tile);if(!set){set=new Set();this.tiles.set(tile,set);}set.add(p);this.dirty.add(tile);}}
  }
  at(x:number,y:number,exclude=''):MaterialDepth{
-  let depth:MaterialDepth=0;for(const p of this.tiles.get(Math.floor(x/TILE)+':'+Math.floor(y/TILE))??[]){if((!exclude||!(p.id.startsWith(exclude+':')||p.id.startsWith(exclude+'-')))&&p.depth>depth&&contains(p,x,y))depth=p.depth;if(depth===4)break;}return depth;
+  let depth:MaterialDepth=0;for(const p of this.tiles.get(Math.floor(x/TILE)+':'+Math.floor(y/TILE))??[]){if((!exclude||!(p.id.startsWith(exclude+':')||p.id.startsWith(exclude+'-')))&&p.depth>depth&&contains(p,x,y))depth=p.depth;if(depth===LAYER.VOID)break;}return depth;
  }
  get count(){return this.patches.size;}
  keys(){return this.tiles.keys();}
  inTile(key:string){return this.tiles.get(key)??[];}
 }
+// Sample the pre-explosion surface so one blast cannot recursively deepen its own fresh glass damage.
+export function applyBoardBlast(progress:PenetrationState,field:MaterialField,x:number,y:number,H:number){
+ const centerDepth=field.at(x,y),contacts:{x:number;y:number}[]=[];
+ if(centerDepth===LAYER.BOARD)contacts.push({x,y});
+ // A charge can also break the exposed PCB beside its center, even if the center is already a void.
+ const rim:{x:number;y:number}[]=[];for(const radius of [19,36])for(let i=0;i<8;i++){const a=i*Math.PI/4+(radius===36?Math.PI/8:0),X=x+Math.cos(a)*radius,Y=y+Math.sin(a)*radius;if(X>=0&&X<=390&&Y>=0&&Y<=H&&field.at(X,Y)===LAYER.BOARD)rim.push({x:X,y:Y});}
+ const result=progress.hit(x,y,'bomb',centerDepth);let n=0;for(const q of rim){if(n>=4)break;if(contacts.some(c=>Math.hypot(c.x-q.x,c.y-q.y)<16))continue;const r=progress.hit(q.x,q.y,'bomb',LAYER.BOARD);if(r.before===LAYER.BOARD){contacts.push(q);n++;}}
+ return {...result,boardContacts:contacts};
+}
 export function createMaterialSurface(game:HTMLElement,d:Damage,drill:DrillDamage,saw:SawDamage,extra:ExtraState){
  const field=new MaterialField(),progress=new PenetrationState(),layer=document.createElement('canvas');
  layer.id='material-cores';layer.setAttribute('aria-hidden','true');Object.assign(layer.style,{pointerEvents:'none',zIndex:'0'});game.append(layer);
- const ctx=layer.getContext('2d')!;let H=0,rev=[-1,-1,-1,-1,-1],board:HTMLCanvasElement|undefined;
+ let H=0,rev=[-1,-1,-1,-1,-1];layer.width=layer.height=1;layer.style.visibility='hidden';
  function sync(){
   const nextH=game.clientHeight/Math.max(1,game.clientWidth)*390,changed=H!==nextH;H=nextH;
-  const list=[d.revision,drill.revision,saw.revision,extra.revision,progress.revision],sources=['impact','drill','saw','extra','penetration'];
+  const list=[d.revision,drill.revision,saw.revision,extra.materialRevision,progress.revision],sources=['impact','drill','saw','extra','penetration'];
   const build=[()=>impactMaterials(d,H),()=>drillMaterials(drill,H),()=>sawMaterials(saw,H),()=>extraMaterials(extra),()=>penetrationMaterials(progress)];
   for(let i=0;i<list.length;i++)if(changed||rev[i]!==list[i]){field.replace(sources[i],build[i]());rev[i]=list[i];}
  }
- function draw(){
-  sync();layer.dataset.penetrationStage=String(progress.stage);if(!field.count){if(layer.width!==1||layer.height!==1){layer.width=1;layer.height=1;}field.dirty.clear();layer.style.display='none';layer.dataset.cores='0';board=undefined;return;}layer.style.display='block';const {width:w,height:h}=renderSize(game.clientWidth,game.clientHeight,'detail'),s=w/390;
-  if(layer.width!==w||layer.height!==h){layer.width=w;layer.height=h;board=undefined;for(const key of field.keys())field.dirty.add(key);}
-  if(!field.dirty.size){layer.dataset.cores=String(field.count);return;}
-  ctx.setTransform(s,0,0,s,0,0);
-  for(const key of field.dirty){
-   const [a,b]=key.split(':').map(Number),x=a*TILE,y=b*TILE;
-   if(x>=390||y>=H||x+TILE<=0||y+TILE<=0)continue;
-   ctx.save();ctx.beginPath();ctx.rect(x,y,TILE,TILE);ctx.clip();ctx.clearRect(x,y,TILE,TILE);
-   const patches=[...field.inTile(key)];
-   for(const depth of [2,3,4] as const){
-    const group=patches.filter(p=>p.depth===depth);if(!group.length)continue;
-    const colors=new Map<string,MaterialPatch[]>();
-    for(const p of group){const color=p.color??(depth===3?'board':depth===4?'#030405':'#020305');const list=colors.get(color);if(list)list.push(p);else colors.set(color,[p]);}
-    for(const [color,items] of [...colors].sort(([a],[b])=>a==='board'?-1:b==='board'?1:a.localeCompare(b))){
-     ctx.beginPath();for(const p of items){ctx.moveTo(...p.points[0]);for(let i=1;i<p.points.length;i++)ctx.lineTo(...p.points[i]);ctx.closePath();}
-     if(color==='board'){ctx.save();ctx.clip();board??=makeBoard(w,h,s);ctx.drawImage(board,0,0,390,h/s);ctx.restore();}
-     else{ctx.fillStyle=color;ctx.fill();}
-    }
-   }
-   ctx.restore();
-  }
-  field.dirty.clear();layer.dataset.cores=String(field.count);layer.dataset.penetrationStage=String(progress.stage);
- }
- return {sync,draw,progress,hit:(x:number,y:number,tool:PenetrationTool)=>progress.hit(x*390,y*H,tool,field.at(x*390,y*H)),at:(x:number,y:number,exclude='')=>field.at(x*390,y*H,exclude),atLogical:(x:number,y:number)=>field.at(x,y)};
+ function draw(){sync();layer.dataset.penetrationStage=String(progress.stage);layer.dataset.materialStage=String(field.deepest);layer.dataset.cores=String(field.count);layer.dataset.renderer='native-scene-material';}
+ return {sync,draw,progress,field,blast:(x:number,y:number)=>applyBoardBlast(progress,field,x*390,y*H,H),hit:(x:number,y:number,tool:PenetrationTool)=>progress.hit(x*390,y*H,tool,field.at(x*390,y*H)),at:(x:number,y:number,exclude='')=>field.at(x*390,y*H,exclude),atLogical:(x:number,y:number)=>field.at(x,y)};
 }

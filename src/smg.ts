@@ -1,3 +1,9 @@
+import {weaponFX,muzzle} from './engine-native/weapon-fx.ts';
+import {ink,type Point} from './engine-native/shapes.ts';
+import {BulletMarks} from './engine-native/bullet-marks.ts';
+import {bakeArt,type ModelPose} from './engine-native/models.ts';
+import type {EffectStamp} from './engine-native/effect-sprites.ts';
+import {nativeScene} from './engine-native/scene.ts';
 import {paintMuzzleFlash} from './muzzle-flash.ts';
 import {paintBulletHole,type BulletHole} from './bullet-hole.ts';
 import {renderRatio,renderSize} from './resolution.ts';
@@ -88,7 +94,7 @@ export function createSMG(game:HTMLElement,nav:HTMLElement){
  for(const layer of [damage,weapon]){layer.style.pointerEvents='none';layer.setAttribute('aria-hidden','true');}
  const faults=game.querySelector('#display-faults');if(faults)faults.before(damage);else game.append(damage);
  game.append(weapon);weapon.style.zIndex='1';
- const c=damage.getContext('2d'),g=weapon.getContext('2d');
+ damage.width=damage.height=weapon.width=weapon.height=1;
  const button=nav.querySelector<HTMLButtonElement>('#smg')!;
  let active=false,last=-10,aimX=.5,aimY=.35,flashSeed=.5,particles:Fleck[]=[],revision=-1,painted=0,shotCount=0,impactX=.5,impactY=.35,impactFlash=false;
  let side:'left'|'right'='right',sideChanged=-10;
@@ -113,46 +119,16 @@ export function createSMG(game:HTMLElement,nav:HTMLElement){
   if(particles.length>230)particles.splice(0,particles.length-230);
   weapon.dataset.shots=String(shotCount);
  }
- function paintHoles(w:number,h:number,clear:boolean){
-  if(!c)return;
-  const s=w/390,H=h/s;c.setTransform(s,0,0,s,0,0);
-  if(clear||painted>state.holes.length){c.clearRect(0,0,390,H);painted=0;}
-  for(let k=painted;k<state.holes.length;k++)paintBulletHole(c,state.holes[k],H);
-  painted=state.holes.length;
-  damage.dataset.holes=String(state.holes.length);damage.dataset.shots=String(state.shots);damage.dataset.stage=String(state.stage);
+ let nativeMarks:BulletMarks|undefined,markW=0,markH=0;
+ function paintHoles(w:number,h:number,_clear:boolean){nativeMarks??=new BulletMarks(host);nativeMarks.update(damage.id,state.holes,h/w*390);damage.dataset.holes=String(state.holes.length);damage.dataset.shots=String(state.shots);damage.dataset.stage=String(state.stage);damage.dataset.renderer='native-bullet-marks';}
+ function paintCrosshair(w:number,h:number,t:number){const age=t-last,show=active&&age>=0&&age<.16,flash=show?crosshairFlashAlpha(age):0;weapon.dataset.crosshair=String(show);weapon.dataset.crosshairFlash=flash.toFixed(3);if(!show)return;
+  const f=weaponFX(host),s=Math.min(w/390,h/350)*390/w,x=aimX*390,y=aimY*h/w*390,alpha=age<.10?1:clamp((.16-age)/.06,0,1);
+  if(impactFlash&&age<.042){const a=alpha*(1-age/.042),X=impactX*390,Y=impactY*h/w*390;f.shapes.radial(X,Y,16*s,[[0,ink(0xfffef2,a)],[.34,ink(0xfff4b4,a*.98)],[.65,ink(0xff9d2f,a*.55)],[1,ink(0xffa028,0)]]);const r=seeded(flashSeed);for(let i=0;i<7;i++){const a=r()*TAU,l=9+r()*8;f.lines.path([[X+Math.cos(a)*3*s,Y+Math.sin(a)*3*s],[X+Math.cos(a)*l*s,Y+Math.sin(a)*l*s]],s,ink(0xfff8cc,alpha*(1-age/.042)));}f.flush();}
+  if(flash>0){f.shapes.radial(x,y,15.5*s,[[0,ink(0xffffff,alpha*flash)],[.58,ink(0xffffff,alpha*flash*.98)],[.86,ink(0xffffff,alpha*flash*.74)],[1,ink(0xffffff,alpha*flash*.08)]]);f.flush();}
+  for(const [width,color] of [[5.8,0x24131b],[3.2,0xff513d]]){f.ring(x,y,18*s,width*s,ink(color,alpha));for(let i=0;i<4;i++){const a=i*TAU/4;f.lines.path([[x+Math.cos(a)*10.5*s,y+Math.sin(a)*10.5*s],[x+Math.cos(a)*26*s,y+Math.sin(a)*26*s]],width*s,ink(color,alpha));}}f.flush();f.shapes.circle(x,y,3.7*s,ink(0x25151b,alpha));f.shapes.circle(x,y,2.6*s,ink(0xff513d,alpha));f.flush();
  }
- function paintCrosshair(ctx:CanvasRenderingContext2D,w:number,h:number,t:number){
-  const age=t-last,show=active&&age>=0&&age<.16;
-  weapon.dataset.crosshair=String(show);
-  const flash=show?crosshairFlashAlpha(age):0;
-  weapon.dataset.crosshairFlash=flash.toFixed(3);
-  if(!show)return;
-  const s=Math.min(w/390,h/350),x=aimX*w,y=aimY*h;
-  ctx.save();ctx.translate(x,y);ctx.scale(s,s);ctx.globalAlpha=age<.10?1:clamp((.16-age)/.06,0,1);
-  if(impactFlash&&age<.042){
-   const f=1-age/.042;ctx.save();ctx.translate((impactX-aimX)*w/s,(impactY-aimY)*h/s);ctx.globalAlpha*=f;
-   const glow=ctx.createRadialGradient(0,0,0,0,0,16);glow.addColorStop(0,'#fffef2');glow.addColorStop(.34,'rgba(255,244,180,.98)');glow.addColorStop(.65,'rgba(255,157,47,.55)');glow.addColorStop(1,'rgba(255,160,40,0)');ctx.fillStyle=glow;ctx.fillRect(-16,-16,32,32);
-   const rng=seeded(flashSeed);ctx.strokeStyle='#fff8cc';ctx.lineWidth=1;for(let n=0;n<7;n++){const a=rng()*TAU,l=9+rng()*8;ctx.beginPath();ctx.moveTo(Math.cos(a)*3,Math.sin(a)*3);ctx.lineTo(Math.cos(a)*l,Math.sin(a)*l);ctx.stroke();}ctx.restore();
-  }
-  // The white burst stays strictly inside the reticle; its red ring remains visible.
-  if(flash>0){
-   ctx.save();ctx.beginPath();ctx.arc(0,0,15.5,0,TAU);ctx.clip();
-   ctx.globalAlpha*=flash;
-   const white=ctx.createRadialGradient(0,0,0,0,0,15.5);
-   white.addColorStop(0,'rgba(255,255,255,1)');
-   white.addColorStop(.58,'rgba(255,255,255,.98)');
-   white.addColorStop(.86,'rgba(255,255,255,.74)');
-   white.addColorStop(1,'rgba(255,255,255,.08)');
-   ctx.fillStyle=white;ctx.fillRect(-16,-16,32,32);ctx.restore();
-  }
-  ctx.lineCap='round';ctx.lineJoin='round';
-  const path=()=>{ctx.beginPath();ctx.arc(0,0,18,0,TAU);for(const a of [0,Math.PI/2,Math.PI,Math.PI*1.5]){ctx.moveTo(Math.cos(a)*10.5,Math.sin(a)*10.5);ctx.lineTo(Math.cos(a)*26,Math.sin(a)*26);}};
-  path();ctx.strokeStyle='#24131b';ctx.lineWidth=5.8;ctx.stroke();
-  path();ctx.strokeStyle='#ff513d';ctx.lineWidth=3.2;ctx.stroke();
-  ctx.beginPath();ctx.arc(0,0,3.7,0,TAU);ctx.fillStyle='#25151b';ctx.fill();ctx.beginPath();ctx.arc(0,0,2.6,0,TAU);ctx.fillStyle='#ff513d';ctx.fill();ctx.restore();
- }
- function paintGun(ctx:CanvasRenderingContext2D,w:number,h:number,t:number){
-  const P=pose(w,h,t);ctx.save();ctx.translate(P.x,P.y);ctx.rotate(P.a);ctx.scale(P.s,P.s*P.mirror);ctx.lineJoin='round';
+ const host=nativeScene(game.querySelector<HTMLCanvasElement>('#screen')!);
+ function paintGunArt(ctx:CanvasRenderingContext2D){ctx.lineJoin='round';
   const metal=ctx.createLinearGradient(0,-23,0,22);metal.addColorStop(0,'#777e84');metal.addColorStop(.17,'#383e43');metal.addColorStop(.5,'#24282c');metal.addColorStop(.9,'#11171b');metal.addColorStop(1,'#4f575e');
   const poly=(pts:number[][],fill:string|CanvasGradient)=>{ctx.beginPath();pts.forEach(([x,y],j)=>j?ctx.lineTo(x,y):ctx.moveTo(x,y));ctx.closePath();ctx.fillStyle=fill;ctx.fill();ctx.strokeStyle='#101417';ctx.lineWidth=1.2;ctx.stroke();};
   // Original compact game silhouette with metal facets, no replica of a specific model.
@@ -165,30 +141,22 @@ export function createSMG(game:HTMLElement,nav:HTMLElement){
   for(let j=0;j<7;j++){ctx.fillStyle='#14191c';ctx.fillRect(92+j*4,-12,2,23);}
   ctx.strokeStyle='#9da4a8';ctx.lineWidth=.75;ctx.beginPath();ctx.moveTo(40,-18);ctx.lineTo(110,-18);ctx.lineTo(130,-10);ctx.stroke();
   ctx.strokeStyle='#5d666c';for(let j=0;j<5;j++){ctx.beginPath();ctx.moveTo(19,24+j*5);ctx.lineTo(37,23+j*5);ctx.stroke();}
-  ctx.save();ctx.translate(154,0);paintMuzzleFlash(ctx,t-last,flashSeed);ctx.restore();
-  ctx.restore();
  }
+ function paintGun(w:number,h:number,t:number){const P=pose(w,h,t),u=390/w,asset=host.modelAtlas.asset('smg',()=>bakeArt(184,92,24,27,paintGunArt));host.setModels('smg',[{asset,x:P.x*u,y:P.y*u,left:-24,top:-27,w:184,h:92,angle:P.a,sx:P.s*u,sy:P.s*P.mirror*u}]);}
  function draw(t:number){
   const w=game.clientWidth,h=game.clientHeight,ratio=renderRatio(w,h,'model');if(!w||!h)return;
   const pw=Math.round(w*ratio),ph=Math.round(h*ratio),detail=renderSize(w,h,'detail');
-  const resized=damage.width!==detail.width||damage.height!==detail.height;
-  if(resized){damage.width=detail.width;damage.height=detail.height;}
+  const resized=markW!==detail.width||markH!==detail.height;markW=detail.width;markH=detail.height;damage.width=damage.height=1;
   if(resized||revision!==state.revision){paintHoles(detail.width,detail.height,resized||state.holes.length===0);revision=state.revision;}
-  if(!g)return;
-  if(weapon.width!==pw||weapon.height!==ph){weapon.width=pw;weapon.height=ph;}
-  g.setTransform(ratio,0,0,ratio,0,0);g.clearRect(0,0,w,h);
-  let farGlass=0;particles=particles.filter(p=>t-p.born<p.life);
-  for(const p of particles){const age=Math.max(0,t-p.born);g.save();g.translate(p.x+p.vx*age,p.y+p.vy*age+(p.kind==='smoke'?0:220*age*age));g.rotate(p.angle+p.spin*age);g.globalAlpha=(1-age/p.life)*(p.kind==='smoke'?.22:1);
-   if(p.kind==='smoke'){g.fillStyle='#c3ccd0';g.beginPath();g.arc(0,0,p.size*(1+age*5),0,TAU);g.fill();}
-   else if(p.kind==='case'){g.fillStyle='#b79a54';g.fillRect(-p.size,-p.size*.35,p.size*2,p.size*.7);g.fillStyle='#e7d398';g.fillRect(-p.size,-p.size*.35,p.size*.35,p.size*.7);}
-   else{g.globalAlpha=glassAlpha(age,p.life);const dx=p.vx*age,dy=p.vy*age+220*age*age;if(g.globalAlpha>.4&&Math.hypot(dx,dy)>45*Math.min(w/390,h/350)&&p.x+dx>=0&&p.x+dx<=w&&p.y+dy>=0&&p.y+dy<=h)farGlass++;paintGlassFleck(g,p.size);}
-   g.restore();
-  }
-  if(active){paintGun(g,w,h,t);const P=pose(w,h,t);weapon.dataset.side=P.side;weapon.dataset.pose=JSON.stringify({x:P.x,y:P.y,mx:P.mx,my:P.my,angle:P.a,mirror:P.mirror,target:[aimX*w,aimY*h]});}
-  paintCrosshair(g,w,h,t);
+  weapon.width=weapon.height=1;host.setOverlay('smg',undefined);
+  let farGlass=0;particles=particles.filter(p=>t-p.born<p.life);const gpu:EffectStamp[]=[],u=390/w;
+  for(const p of particles){const age=Math.max(0,t-p.born);const alpha=(1-age/p.life)*(p.kind==='smoke'?.22:1),dx=p.vx*age,dy=p.vy*age+220*age*age;if(p.kind==='glass'&&glassAlpha(age,p.life)>.4&&Math.hypot(dx,dy)>45*Math.min(w/390,h/350)&&p.x+dx>=0&&p.x+dx<=w&&p.y+dy>=0&&p.y+dy<=h)farGlass++;gpu.push({kind:p.kind==='glass'?'glass':p.kind==='case'?'case':'smg-smoke',x:p.x*u,y:p.y*u,w:p.size*u*(p.kind==='glass'?2.5:2),h:p.size*u*(p.kind==='glass'?2.5:p.kind==='case'?.7:2),alpha:p.kind==='glass'?glassAlpha(age,p.life):alpha,angle:p.angle,vx:p.vx*u,vy:p.vy*u,age,accel:p.kind==='smoke'?0:220*u,growth:p.kind==='smoke'?5:0,spin:p.spin});}
+
+  host.setForeground('smg',gpu);host.clearModels('smg');if(active){paintGun(w,h,t);const P=pose(w,h,t);weapon.dataset.side=P.side;weapon.dataset.pose=JSON.stringify({x:P.x,y:P.y,mx:P.mx,my:P.my,angle:P.a,mirror:P.mirror,target:[aimX*w,aimY*h]});}
+  if(active){const P=pose(w,h,t),u=390/w;host.setOverlay('smg',()=>{muzzle(weaponFX(host),P.mx*u,P.my*u,P.a,P.s*u,P.mirror,t-last,flashSeed);paintCrosshair(w,h,t);});}else{weapon.dataset.crosshair='false';weapon.dataset.crosshairFlash='0.000';}
   weapon.dataset.farGlass=String(farGlass);weapon.dataset.active=String(active);weapon.dataset.particles=String(particles.length);weapon.dataset.firing=String(active&&t-last<.10);
  }
  function reset(){state.reset();painted=0;particles=[];last=-10;shotCount=0;weapon.dataset.shots='0';}
  weapon.dataset.shots='0';
- return {button,state,setActive,aim,fire,draw,reset,get active(){return active;},get animating(){return particles.length>0||(active&&performance.now()/1000-sideChanged<.13);},get last(){return last;}};
+ return {button,state,setActive,aim,fire,draw,reset,get active(){return active;},get animating(){return particles.length>0||(active&&(performance.now()/1000-sideChanged<.13||performance.now()/1000-last<.16));},get last(){return last;}};
 }

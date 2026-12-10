@@ -6,6 +6,7 @@ const smooth=(v:number)=>{v=clamp(v);return v*v*(3-2*v);};
 const N=64,noise=new Float32Array(N*N);
 let seed=17431;
 for(let i=0;i<noise.length;i++){seed=(Math.imul(seed,1664525)+1013904223)>>>0;noise[i]=seed/4294967296;}
+export function flameJetNoise(){return noise;}
 function sample(x:number,y:number){
  const ix=Math.floor(x),iy=Math.floor(y),fx=smooth(x-ix),fy=smooth(y-iy);
  const a=(ix&63)+(iy&63)*N,b=((ix+1)&63)+(iy&63)*N,c=(ix&63)+((iy+1)&63)*N,d=((ix+1)&63)+((iy+1)&63)*N;

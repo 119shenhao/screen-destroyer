@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {PenetrationState} from '../src/penetration.ts';
-import {MaterialField,penetrationMaterials} from '../src/material-surface.ts';
+import {MaterialField,penetrationMaterials,applyBoardBlast} from '../src/material-surface.ts';
 import {ShotDamage} from '../src/smg.ts';
 import {ExtraState} from '../src/extra-weapons.ts';
 for(const tool of ['smg','shotgun','tesla'])test(tool+' progresses locally through all layers',()=>{
@@ -11,16 +11,16 @@ for(const tool of ['smg','shotgun','tesla'])test(tool+' progresses locally throu
   assert.ok(result.after>=prev);if(result.before>=2)assert.equal(result.glass,false);
   prev=result.after;
  }
- assert.deepEqual([...visited],[0,1,2,3,4]);
- f.replace('penetration',penetrationMaterials(p));assert.equal(f.at(120,200),4);assert.equal(f.at(300,400),0);
+ assert.deepEqual([...visited],[0,1,2,3,4,5]);
+ f.replace('penetration',penetrationMaterials(p));assert.equal(f.at(120,200),5);assert.equal(f.at(300,400),0);
  p.reset();f.replace('penetration',penetrationMaterials(p));assert.equal(f.at(120,200),0);assert.equal(p.stage,0);
 });
 test('repeated blasts deepen quickly and firearms inherit each other and external materials',()=>{
  const p=new PenetrationState();assert.equal(p.hit(100,100,'bomb').after,2);
- assert.equal(p.hit(100,100,'bomb',2).after,3);assert.equal(p.hit(100,100,'bomb',3).after,4);
- assert.equal(p.hit(250,100,'smg',3).glass,false);
- for(let i=0;i<4;i++)p.hit(250,100,'shotgun',3);
- assert.equal(p.cells.get('31:13').stage,4);
+ assert.equal(p.hit(100,100,'bomb',2).after,3);assert.equal(p.hit(100,100,'bomb',3).after,4);assert.equal(p.hit(100,100,'bomb',4).after,5);
+ assert.equal(p.hit(250,100,'smg',4).glass,false);
+ for(let i=0;i<4;i++)p.hit(250,100,'shotgun',4);
+ assert.equal(p.cells.get('31:13').stage,5);
  const mixed=new PenetrationState();for(let i=0;i<3;i++)mixed.hit(190,200,'smg');
  assert.equal(mixed.hit(190,200,'shotgun').after,2);
  assert.equal(mixed.hit(190,200,'smg').glass,false);
@@ -28,12 +28,20 @@ test('repeated blasts deepen quickly and firearms inherit each other and externa
 test('gun counters distinguish real shots from remaining glass marks and reset',()=>{
  const p=new PenetrationState(),d=new ShotDamage();
  for(let i=0;i<14;i++){const r=p.hit(195,200,'smg');d.impact(.5,.25,390,800,r.glass,r.after);}
- assert.equal(d.shots,14);assert.equal(d.holes.length,4);assert.equal(d.stage,4);
+ assert.equal(d.shots,14);assert.equal(d.holes.length,4);assert.equal(d.stage,5);
  d.reset();assert.equal(d.holes.length,0);assert.equal(d.shots,0);
 });
 test('shotgun center pellet shares the same local penetration progression',()=>{
  const p=new PenetrationState(),s=new ExtraState();
  s.pelletImpact=(x,y)=>p.hit(x,y,'shotgun');
  for(let i=0;i<9;i++)s.start('shotgun',195,200,i,390,840,()=>{});
- assert.equal(p.stage,4);assert.equal(s.stage,4);assert.ok(s.pelletHoles.length<72);
+ assert.equal(p.stage,5);assert.equal(s.stage,5);assert.ok(s.pelletHoles.length<72);
+});
+
+test('direct bomb on externally exposed board creates a broad void in one hit',()=>{
+ const p=new PenetrationState(),r=p.hit(100,200,'bomb',4);assert.equal(r.before,4);assert.equal(r.after,5);assert.equal(r.glass,false);const f=new MaterialField();f.replace('penetration',penetrationMaterials(p));assert.equal(f.at(110,200),5);assert.ok(f.at(124,200)>=2);assert.equal(f.at(150,200),0);
+});
+test('bomb beside a void breaks surrounding exposed board without damaging distant board',()=>{
+ const p=new PenetrationState(),f=new MaterialField();const points=Array.from({length:32},(_,i)=>[100+Math.cos(i*Math.PI/16)*45,200+Math.sin(i*Math.PI/16)*45]);f.replace('board',[{id:'board',depth:4,points,signature:'board',bounds:[55,155,145,245]}]);
+ const r=applyBoardBlast(p,f,100,200,840);assert.equal(r.after,5);assert.ok(r.boardContacts.length>1);f.replace('penetration',penetrationMaterials(p));assert.equal(f.at(100,200),5);assert.equal(f.at(110,200),5);assert.equal(f.at(250,200),0);
 });

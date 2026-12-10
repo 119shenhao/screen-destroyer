@@ -6,6 +6,7 @@ const smooth=(v:number)=>{v=clamp(v);return v*v*(3-2*v);};
 function random(seed:number){let n=seed>>>0;return()=>{n=(Math.imul(n,1664525)+1013904223)>>>0;return n/4294967296;};}
 const N=64,table=new Float32Array(N*N),rand=random(71109);
 for(let i=0;i<table.length;i++)table[i]=rand();
+export function coldMistNoise(){return table;}
 function noise(x:number,y:number){
  const ix=Math.floor(x),iy=Math.floor(y),fx=smooth(x-ix),fy=smooth(y-iy);
  const a=table[(ix&63)+(iy&63)*N],b=table[((ix+1)&63)+(iy&63)*N],c=table[(ix&63)+((iy+1)&63)*N],d=table[((ix+1)&63)+((iy+1)&63)*N];
@@ -42,7 +43,9 @@ export class ColdMist{
   const half=clamp(13+d*.065,16,35);
   c.save();c.translate(x,y);c.rotate(Math.atan2(dy,dx));c.imageSmoothingEnabled=true;
   c.drawImage(this.canvas,0,-half,d+Math.min(9,d*.05),half*2);
-  // A handful of tiny fast-moving angular ice flecks, never large glowing beads.
+  this.drawFlecks(c,d,half,t);c.restore();
+ }
+ drawFlecks(c:CanvasRenderingContext2D,d:number,half:number,t:number){
   c.fillStyle='#f4fcff';
   for(let i=0;i<12;i++){
    const u=(t*(1.65+(i%4)*.23)+i*.61803398875)%1;
@@ -51,7 +54,6 @@ export class ColdMist{
    const r=.45+(i%3)*.24,px=u*d;
    c.beginPath();c.moveTo(px+r*1.8,v);c.lineTo(px-r,v-r*.8);c.lineTo(px-r*.6,v+r);c.closePath();c.fill();
   }
-  c.restore();
  }
  reset(){this.last=-Infinity;this.length=0;}
 }
@@ -61,7 +63,7 @@ export function frostWeight(distance:number){return 1-smooth((distance-3)/(FREEZ
 export function frostLevel(ice:number){return ice>0?Math.min(8,Math.ceil(ice*8)):0;}
 type FrostCell={x:number;y:number;ice:number;seed:number};
 const SIZE=80;
-function frostTexture(variant:number,crystals:boolean){
+export function frostTexture(variant:number,crystals:boolean){
  const cv=document.createElement('canvas');cv.width=cv.height=SIZE;
  const c=cv.getContext('2d');if(!c)return cv;
  const rand=random(991+variant*1021);
@@ -123,14 +125,18 @@ export class FrostSurface{
   c.restore();
  }
 }
-export function paintBrokenFrost(c:CanvasRenderingContext2D,x:number,y:number,seed:number){
- const rand=random(Math.floor(seed*136781)),n=3+Math.floor(rand()*3);
- c.save();c.lineJoin='round';c.lineCap='round';
+export function brokenFrostPaths(x:number,y:number,seed:number){
+ const rand=random(Math.floor(seed*136781)),n=3+Math.floor(rand()*3),paths:{points:[number,number][];width:number}[]=[];
  for(let i=0;i<n;i++){
   let a=rand()*TAU;const r=5+rand()*8;
-  c.beginPath();c.moveTo(x+Math.cos(a)*2,y+Math.sin(a)*2);
-  for(let j=1;j<=3;j++){a+=(rand()-.5)*.9;c.lineTo(x+Math.cos(a)*r*j/3,y+Math.sin(a)*r*j/3);}
-  c.strokeStyle='rgba(222,244,252,.65)';c.lineWidth=.55+rand()*.4;c.stroke();
+  const points:[number,number][]=[[x+Math.cos(a)*2,y+Math.sin(a)*2]];
+  for(let j=1;j<=3;j++){a+=(rand()-.5)*.9;points.push([x+Math.cos(a)*r*j/3,y+Math.sin(a)*r*j/3]);}
+  paths.push({points,width:.55+rand()*.4});
  }
+ return paths;
+}
+export function paintBrokenFrost(c:CanvasRenderingContext2D,x:number,y:number,seed:number){
+ c.save();c.lineJoin='round';c.lineCap='round';
+ for(const p of brokenFrostPaths(x,y,seed)){c.beginPath();c.moveTo(...p.points[0]);for(let i=1;i<p.points.length;i++)c.lineTo(...p.points[i]);c.strokeStyle='rgba(222,244,252,.65)';c.lineWidth=p.width;c.stroke();}
  c.restore();
 }

@@ -1,13 +1,14 @@
 // Local arcade penetration energy, shared by both guns, explosions and electrical discharge.
-// The intact -> glass -> dead display -> board -> void sequence never reverses.
+// Every weapon reads the same exposed material, including backlight.
+import {LAYER,THRESHOLDS,layerAt,type Layer} from './material-layers.ts';
+export type {Layer} from './material-layers.ts';
 export type PenetrationTool='smg'|'shotgun'|'bomb'|'tesla';
-export type Layer=0|1|2|3|4;
-export const PENETRATION_THRESHOLDS=[0,.01,2,4,6.4] as const;
+export const PENETRATION_THRESHOLDS=THRESHOLDS.penetration;
 const DOSE:Record<PenetrationTool,number>={smg:.65,shotgun:.9,bomb:2.2,tesla:.34};
-const RADII:Record<PenetrationTool,[number,number,number]>={smg:[11,7,4.3],shotgun:[13,8.5,5.2],bomb:[22,14,8],tesla:[13,8,4.7]};
+const RADII:Record<PenetrationTool,[number,number,number,number]>={smg:[11,9,7,4.3],shotgun:[13,10.5,8.5,5.2],bomb:[22,18,14,8],tesla:[13,10,8,4.7]};
 const CELL=8,MAX_CELLS=8192;
-export type PenetrationCell={id:string;x:number;y:number;energy:number;stage:Layer;seed:number;cores:[number,number,number]};
-export function penetrationStage(value:number):Layer{return value>=6.4?4:value>=4?3:value>=2?2:value>0?1:0;}
+export type PenetrationCell={id:string;x:number;y:number;energy:number;stage:Layer;seed:number;cores:[number,number,number,number]};
+export function penetrationStage(value:number):Layer{return layerAt('penetration',value);}
 export class PenetrationState{
  readonly cells=new Map<string,PenetrationCell>();
  revision=0;stage:Layer=0;
@@ -19,20 +20,24 @@ export class PenetrationState{
  hit(x:number,y:number,tool:PenetrationTool,foreign:Layer=0){
   let c=this.nearest(x,y);
   const before=Math.max(c?.stage??0,foreign) as Layer;
-  if(before===4)return {before,after:before,glass:false};
+  if(before===LAYER.VOID)return {before,after:before,glass:false};
   if(!c){
    const id=Math.round(x/CELL)+':'+Math.round(y/CELL);
    c=this.cells.get(id);
    if(!c){if(this.cells.size>=MAX_CELLS)return {before,after:before,glass:before<2};
-    c={id,x,y,energy:0,stage:0,seed:Math.random(),cores:[0,0,0]};this.cells.set(id,c);}
+    c={id,x,y,energy:0,stage:0,seed:Math.random(),cores:[0,0,0,0]};this.cells.set(id,c);}
   }
   const floor=PENETRATION_THRESHOLDS[foreign],old=c.stage;
-  c.energy=Math.min(6.4,Math.max(c.energy,floor)+DOSE[tool]);
+  const boardBlast=tool==='bomb'&&before===LAYER.BOARD;
+  c.energy=Math.min(PENETRATION_THRESHOLDS[LAYER.VOID],Math.max(c.energy,floor)+(boardBlast?3.2:DOSE[tool]));
   c.stage=penetrationStage(c.energy);this.stage=Math.max(this.stage,c.stage) as Layer;
   // Preserve the inherited surface. Create new, nested material cores only
   // when the current hit actually advances beyond the pre-hit material.
   for(let n=Math.max(2,before+1);n<=c.stage;n++)c.cores[n-2]=Math.max(c.cores[n-2],RADII[tool][n-2]);
-  if(old!==c.stage)this.revision++;
+  // Exposed board is brittle: a direct blast punches a broad through-hole
+  // with a torn board rim, independent of the weapon that exposed it.
+  if(boardBlast){c.cores[0]=Math.max(c.cores[0],36);c.cores[1]=Math.max(c.cores[1],30);c.cores[2]=Math.max(c.cores[2],25);c.cores[3]=Math.max(c.cores[3],18);}
+  if(old!==c.stage||boardBlast)this.revision++;
   return {before,after:c.stage,glass:before<2};
  }
  reset(){this.cells.clear();this.stage=0;this.revision++;}

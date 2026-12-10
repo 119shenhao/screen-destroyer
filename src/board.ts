@@ -1,4 +1,7 @@
 import type {Damage} from './damage';
+import {nativeScene} from './engine-native/scene.ts';
+import {NativeShapes,ink} from './engine-native/shapes.ts';
+import {NativeLines} from './engine-native/lines.ts';
 type Point=[number,number];
 function rng(seed:number){let n=seed>>>0;return ()=>{n=(Math.imul(n,1664525)+1013904223)>>>0;return n/4294967296;};}
 function polygon(c:CanvasRenderingContext2D,pts:Point[]){
@@ -53,36 +56,11 @@ function outline(x:number,y:number,r:number,seed:number):Point[]{
 }
 export function boardOverlay(screen:HTMLCanvasElement,fracture:HTMLCanvasElement){
  const layer=document.createElement('canvas');layer.id='internal-board';layer.setAttribute('aria-hidden','true');layer.style.pointerEvents='none';fracture.after(layer);
- const c=layer.getContext('2d');let revision=-1,board:HTMLCanvasElement|undefined;
- return (d:Damage,w:number,h:number)=>{
-  if(!c)return;
-  if(layer.width===w&&layer.height===h&&revision===d.revision)return;
-  if(layer.width!==w||layer.height!==h){layer.width=w;layer.height=h;board=undefined;}
-  else c.clearRect(0,0,w,h);
-  revision=d.revision;
-  const s=w/390;c.save();c.scale(s,s);
-  let holes=0;
-  for(let i=0;i<d.count;i++){
-   const k=i*4,n=d.data[k+2];if(n<4||d.blastSlots[i])continue;
-   holes++;
-   if(!board)board=makeBoard(w,h,w/390);
-   const x=d.data[k]*w/s,y=d.data[k+1]*h/s,seed=d.data[k+3];
-   const r=8.5+(n-4)*1.6;
-   const outer=outline(x,y,r+2.4,seed),inner=outline(x,y,r,seed);
-   // Opaque rim masks only the glass that was physically removed; surrounding cracks survive.
-   polygon(c,outer);c.fillStyle='#111419';c.fill();
-   c.strokeStyle='#52565b';c.lineWidth=.7;c.stroke();
-   polygon(c,inner);c.save();c.clip();
-   c.drawImage(board,0,0,w/s,h/s);
-   const shade=c.createRadialGradient(x,y,r*.42,x,y,r*1.13);shade.addColorStop(0,'rgba(0,0,0,0)');shade.addColorStop(.72,'rgba(0,0,0,.18)');shade.addColorStop(1,'rgba(0,0,0,.72)');
-   c.fillStyle=shade;c.fillRect(x-r*1.3,y-r*1.3,r*2.6,r*2.6);c.restore();
-   polygon(c,inner);c.strokeStyle='#797b79';c.lineWidth=.65;c.stroke();
-   for(let j=0;j<outer.length;j+=2){
-    const a=outer[j],b=outer[(j+1)%outer.length],p=inner[j];
-    polygon(c,[a,b,p]);c.fillStyle=j%4===0?'#777b7e':'#31363c';c.fill();
-    c.beginPath();c.moveTo(...a);c.lineTo(...p);c.strokeStyle='#858c90';c.lineWidth=.35;c.stroke();
-   }
-  }
-  c.restore();layer.dataset.holes=String(holes);
+ const host=nativeScene(screen);let revision=-1,W=0,H=0,shapes:NativeShapes|undefined,lines:NativeLines|undefined;layer.width=layer.height=1;layer.dataset.renderer='native-board-rim';
+ return (d:Damage,w:number,h:number)=>{if(W===w&&H===h&&revision===d.revision)return;W=w;H=h;revision=d.revision;const hh=h/w*390;let holes=0;
+  shapes??=new NativeShapes(host.gl);lines??=new NativeLines(host.gl);for(let i=0;i<d.count;i++){const k=i*4,n=d.data[k+2];if(n<5||d.blastSlots[i])continue;holes++;const x=d.data[k]*390,y=d.data[k+1]*hh,seed=d.data[k+3],r=8.5+(n-5)*1.6,outer=outline(x,y,r+2.4,seed),inner=outline(x,y,r,seed);
+   shapes.polygon(x,y,outer,ink(0x111419));shapes.polygon(x,y,inner,ink(0xffffff),1);lines.path([...outer,outer[0]],.7,ink(0x52565b));lines.path([...inner,inner[0]],.65,ink(0x797b79));
+   for(let j=0;j<outer.length;j+=2){const a=outer[j],b=outer[(j+1)%outer.length],p=inner[j];shapes.polygon((a[0]+b[0]+p[0])/3,(a[1]+b[1]+p[1])/3,[a,b,p],ink(j%4===0?0x777b7e:0x31363c));lines.path([a,p],.35,ink(0x858c90));}
+  }shapes.retain();lines.retain();host.setStaticPass(layer.id,revision+':'+w+':'+h,holes>0,()=>{shapes!.drawRetained(390,hh,host.boardImage);lines!.drawRetained(390,hh,390/w);});layer.dataset.holes=String(holes);
  };
 }

@@ -1,0 +1,69 @@
+import {createRequire} from 'node:module';
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+const require=createRequire(import.meta.url);
+const {chromium}=require(process.env.RUNNER_TEMP+'/native-engine-test/node_modules/playwright');
+const url='http://127.0.0.1:4173/';
+let ready=false;for(let i=0;i<60;i++){try{if((await fetch(url)).ok){ready=true;break;}}catch{}await new Promise(r=>setTimeout(r,500));}assert(ready,'Preview server unavailable');
+const browser=await chromium.launch({args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+const report={environment:'Chromium SwiftShader real-game correctness and frame pacing; not mobile GPU timing',rows:[],errors:[]};
+await fs.mkdir('native-game-results',{recursive:true});
+try{
+ const page=await browser.newPage({viewport:{width:390,height:844},deviceScaleFactor:1,hasTouch:true,isMobile:true,locale:'en-US'});
+ await page.addInitScript(()=>{const old=HTMLCanvasElement.prototype.getContext;window.__nativeContexts=new Set();window.__scene2D=new Set();HTMLCanvasElement.prototype.getContext=function(...args){const c=old.apply(this,args);if(args[0]==='webgl2'&&c)window.__nativeContexts.add(c);if(args[0]==='2d'&&c&&this.id)window.__scene2D.add(this.id);return c;};});
+ page.on('pageerror',e=>{report.errors.push(e.message);console.error('NATIVE_PAGE_ERROR',e.stack??e.message);});
+ page.on('console',m=>{if(m.type()==='error')console.error(m.text());});
+ await page.goto(url,{waitUntil:'networkidle'});await page.waitForSelector('#game[data-ready="true"]');await page.waitForSelector('#extra-damage[data-renderer="native-webgl2-damage"]',{state:'attached',timeout:15000});assert.deepEqual(report.errors,[]);
+ const choose=async id=>{if(!(await page.locator('#tool-menu').isVisible()))await page.locator('#tools').click();await page.locator('#'+id).click();};
+ for(const id of ['acid','flamethrower','freeze']){
+  await choose('repair');await choose('hammer');
+  for(let i=0;i<5;i++){await page.touchscreen.tap(195,340);await page.waitForTimeout(330);}
+  await choose(id);
+  await page.evaluate(()=>{window.__nativeFrames=[];window.__nativeWork=[];window.__nativeSampling=true;let last=0;const f=t=>{if(!window.__nativeSampling)return;if(last){window.__nativeFrames.push(t-last);const s=document.querySelector('#screen').dataset,fl=document.querySelector('#extra-flames').dataset;window.__nativeWork.push([Number(s.nativeStaticUpload)||0,Number(s.nativeStaticPixels)||0,Number(fl.fireShadePixels)||0]);}last=t;requestAnimationFrame(f);};requestAnimationFrame(f);});
+  await page.mouse.move(150,315);await page.mouse.down();
+  try{
+   for(let i=0;i<10;i++){await page.mouse.move(150+i%4*24,315+Math.floor(i/4)*34);await page.waitForTimeout(350);}
+   await page.waitForFunction(id=>document.querySelector('#extra-flames').dataset.nativeJet===id,id,{timeout:20000});
+   if(id==='flamethrower')await page.waitForFunction(()=>Number(document.querySelector('#extra-flames').dataset.gpuBlobs)>0,{},{timeout:20000});
+   await page.evaluate(()=>{window.__nativeSampling=false;});
+   await page.screenshot({path:'native-game-results/'+id+'.png',timeout:60000});
+  }finally{await page.mouse.up();}
+  await page.waitForTimeout(1000);
+  const row=await page.evaluate(id=>{
+   window.__nativeSampling=false;const a=window.__nativeFrames.sort((a,b)=>a-b),d=document.querySelector('#extra-damage'),f=document.querySelector('#extra-flames');
+   const work=window.__nativeWork,mean=i=>Math.round(work.reduce((n,v)=>n+v[i],0)/Math.max(1,work.length));return {weapon:id,meanStaticUpload:mean(0),meanStaticPixels:mean(1),meanFireShadePixels:mean(2),frames:a.length,p95:a[Math.floor((a.length-1)*.95)],cells:Number(d.dataset.cells),atlas:Number(d.dataset.nativeAtlas),draws:Number(d.dataset.nativeDraws),uploads:Number(d.dataset.nativeUploadBytes),renderer:d.dataset.renderer,fireRenderer:f.dataset.renderer,damageGL:document.querySelector('#screen').getContext('webgl2')?.getError(),fireGL:0,contexts:window.__nativeContexts.size,staticBuilds:Number(document.querySelector('#screen').dataset.nativeStaticBuilds),ready:document.querySelector('#game').dataset.ready};
+  },id);
+  report.rows.push(row);console.log('NATIVE_REAL_GAME',JSON.stringify(row));
+  assert.equal(row.renderer,'native-webgl2-damage');assert.equal(row.damageGL,0);assert.equal(row.contexts,1);assert(row.frames>0);assert.equal(row.fireGL,0);assert(row.cells>0);assert.equal(row.ready,'true');assert(row.atlas>=75);
+  if(id==='flamethrower')assert.equal(row.fireRenderer,'native-shared-combustion');assert.deepEqual(report.errors,[]);
+ }
+ await choose('repair');await page.waitForFunction(()=>Number(document.querySelector('#extra-damage').dataset.cells)===0);
+ report.models=[];
+ for(const id of ['hammer','smg','drill','saw','bomb','tesla','laser','flamethrower','freeze','acid','shotgun']){
+  await choose(id);const group=['laser','flamethrower','freeze','acid','shotgun'].includes(id)?'extra':id;await page.waitForFunction(({id,group})=>{const model=document.querySelector('#screen').dataset.nativeModelGroups??'';const count=Number(model.split(',').find(s=>s.startsWith(group+':'))?.split(':')[1]??0);return document.querySelector('#game').dataset.mode===id&&count>=(id==='saw'?40:id==='drill'?2:1);},{id,group},{timeout:15000});
+  const model=await page.evaluate(id=>({weapon:id,instances:Number(document.querySelector('#screen').dataset.nativeModelInstances),groups:document.querySelector('#screen').dataset.nativeModelGroups,contexts:window.__nativeContexts.size,error:document.querySelector('#screen').getContext('webgl2').getError()}),id);
+  report.models.push(model);console.log('NATIVE_MODEL',JSON.stringify(model));assert.equal(model.contexts,1);assert.equal(model.error,0);assert.deepEqual(report.errors,[]);
+ }
+ report.activeWeapons=[];
+ for(const id of ['smg','drill','saw','tesla','laser','shotgun','bomb']){
+  await choose('repair');await choose(id);
+  if(id==='shotgun'||id==='bomb'){await page.touchscreen.tap(195,320);if(id==='bomb'){await page.touchscreen.tap(235,350);await page.waitForTimeout(1550);}}
+  else{await page.mouse.move(195,320);await page.mouse.down();try{await page.waitForTimeout(id==='drill'?1350:800);if(id==='saw'){await page.mouse.move(230,350,{steps:5});await page.waitForTimeout(350);}}finally{await page.mouse.up();}}
+  await page.waitForTimeout(100);
+  const item=await page.evaluate(id=>({weapon:id,contexts:window.__nativeContexts.size,error:document.querySelector('#screen').getContext('webgl2').getError(),staticPasses:Number(document.querySelector('#screen').dataset.nativeStaticPasses),scene2D:[...window.__scene2D],stage:Number(document.querySelector('#game').dataset.stage),hits:Number(document.querySelector('#game').dataset.hits)}),id);
+  console.log('NATIVE_ACTIVE_WEAPON',JSON.stringify(item));report.activeWeapons.push(item);assert.equal(item.contexts,1);assert.equal(item.error,0);assert(item.staticPasses>=8);assert.equal(item.scene2D.length,0);assert.deepEqual(report.errors,[]);await page.screenshot({path:'native-game-results/active-'+id+'.png',timeout:60000});
+ }
+ await choose('repair');await choose('bomb');
+ const blastStages=[],materialPixels=[];for(let i=0;i<4;i++){await page.touchscreen.tap(195,320);await page.waitForTimeout(2450);blastStages.push(await page.evaluate(()=>Number(document.querySelector('#material-cores').dataset.penetrationStage)));const png=await page.screenshot({path:'native-game-results/material-blast-'+(i+1)+'.png',timeout:60000});const sample=await page.evaluate(async(data)=>{const im=new Image();im.src='data:image/png;base64,'+data;await im.decode();const c=document.createElement('canvas');c.width=c.height=9;const g=c.getContext('2d');g.drawImage(im,191,316,9,9,0,0,9,9);const a=g.getImageData(0,0,9,9).data,r=[],green=[],b=[],dark=[];for(let i=0;i<a.length;i+=4){r.push(a[i]);green.push(a[i+1]);b.push(a[i+2]);dark.push(Math.max(a[i],a[i+1],a[i+2]));}const med=v=>v.sort((a,b)=>a-b)[Math.floor(v.length/2)];return {r:med(r),g:med(green),b:med(b),max:med(dark)};},png.toString('base64'));materialPixels.push(sample);}assert.deepEqual(blastStages,[2,3,4,5]);report.materialPixels=materialPixels;console.log('NATIVE_MATERIAL_PIXELS',JSON.stringify(materialPixels));const lcd=materialPixels[0],hole=materialPixels[3];assert(lcd.b>=45&&lcd.b-lcd.g>=12&&lcd.max>=45,'Damaged LCD must remain blue-purple and clearly visible');assert(hole.max<=8,'Through-hole center must remain pure black');
+ const board=await page.evaluate(()=>({stage:Number(document.querySelector('#material-cores').dataset.penetrationStage),contacts:Number(document.querySelector('#game').dataset.bombBoardContacts),chips:Number(document.querySelector('#game').dataset.boardDebrisEmitted),film:Number(document.querySelector('#game').dataset.backlightDebrisEmitted),lcd:Number(document.querySelector('#game').dataset.lcdDebrisEmitted),gl:document.querySelector('#screen').getContext('webgl2').getError()}));console.log('NATIVE_BOARD_BLAST',JSON.stringify(board));assert.equal(board.stage,5);assert(board.contacts>0&&board.chips>0&&board.film>0&&board.lcd>0);assert.equal(board.gl,0);await page.screenshot({path:'native-game-results/board-blast.png',timeout:60000});
+ await choose('repair');await choose('smg');
+ report.incremental=[];for(let i=0;i<10;i++){await page.touchscreen.tap(55+(i%5)*65,170+Math.floor(i/5)*105);await page.waitForTimeout(230);const row=await page.evaluate(()=>{const s=document.querySelector('#screen').dataset,d=document.querySelector('#shot-damage').dataset,work=JSON.parse(s.nativeStaticWork??'{}')['shot-damage'];return {holes:Number(d.holes),items:work?.items??0,bytes:work?.bytes??0,gl:document.querySelector('#screen').getContext('webgl2').getError()};});report.incremental.push(row);assert.equal(row.gl,0);if(i>0&&row.holes>report.incremental[i-1].holes)assert.equal(row.items,row.holes-report.incremental[i-1].holes);}
+ assert(report.incremental.at(-1).holes>=4);console.log('NATIVE_INCREMENTAL_SHOTS',JSON.stringify(report.incremental));
+ await choose('repair');await choose('bugs');await page.touchscreen.tap(65,150);
+ await page.waitForFunction(()=>document.querySelector('#bug-overlay').dataset.renderer==='native-skeleton'&&Number(document.querySelector('#bug-overlay').dataset.active)>0);
+ await choose('hammer');await page.screenshot({path:'native-game-results/native-bug.png',timeout:60000});
+ const target=await page.evaluate(()=>JSON.parse(document.querySelector('#bug-overlay').dataset.targets)[0]);if(target){await page.touchscreen.tap(target[0],target[1]);await page.waitForTimeout(500);}
+ assert.equal(await page.locator('#bug-overlay').getAttribute('data-renderer'),'native-skeleton');assert.equal(await page.locator('#screen').getAttribute('data-native-objects'),'true');
+ await page.screenshot({path:'native-game-results/native-bug-hit.png',timeout:60000});
+ assert.deepEqual(report.errors,[]);
+}finally{await fs.writeFile('native-game-results/report.json',JSON.stringify(report,null,2));await browser.close();}

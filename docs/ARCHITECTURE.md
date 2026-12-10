@@ -1,5 +1,11 @@
 # 项目结构与发布边界
 
+## 2026-12-10 当前架构（优先于下方历史记录）
+
+main 已采用单 WebGL2 场景上下文，源自已验收重构提交 83071c9ee669a7080661a360c16346a7b7563bd9。历史 Canvas 混合版完整保留于 canvas-legacy（621a59f19ebe53624ccee89644e25c1eb6f2325d），重构和旧实验分支保留为历史参考。后续正式代码直接在 main 开发，Pages 只构建一次 main，通过 release 单测、Vite 构建及实际游戏浏览器回归才上传成品；发布后核对 exact commit 标记及实际 JS/CSS 可访问性。旧两个预览子路径为轻量重定向，不再单独构建。实验室可用 npm run build:lab 单独构建；普通 build 仅游戏。
+
+原生实现细节见 native-engine-rebuild.md。以下较早条目中的独立 Canvas2D 场景合成、旧分支发布和四级损伤编号为历史设计，不能作为当前实现依据。材质规则以 WEAPON_DAMAGE_RULES.md 与 src/material-layers.ts 为准。
+
 - docs/：可公开的需求、设计与记录。
 - src/：TypeScript、样式及游戏实现。按实际需要细分 core、engine、gameplay、effects、input、audio、ui 等模块。
 - public/：仅供游戏发布的静态资源。Vite 会原样复制此目录。

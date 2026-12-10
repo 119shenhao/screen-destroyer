@@ -1,3 +1,8 @@
+import {weaponFX,muzzle} from './engine-native/weapon-fx.ts';
+import {ink} from './engine-native/shapes.ts';
+import {teslaArt} from './engine-native/permanent-art.ts';
+import {bakeArt,type ModelPose} from './engine-native/models.ts';
+import {nativeScene} from './engine-native/scene.ts';
 import {renderRatio,renderSize} from './resolution.ts';
 const TAU=Math.PI*2;
 const clamp=(n:number,a:number,b:number)=>Math.max(a,Math.min(b,n));
@@ -44,32 +49,25 @@ function coil(c:CanvasRenderingContext2D,x:number,y:number,angle:number,on:boole
 export function createTesla(game:HTMLElement,nav:HTMLElement){
  const button=nav.querySelector<HTMLButtonElement>('#tesla')!,state=new TeslaState();
  function canvas(id:string,z:string){const layer=document.createElement('canvas');layer.id=id;layer.setAttribute('aria-hidden','true');Object.assign(layer.style,{pointerEvents:'none',zIndex:z});game.append(layer);return layer;}
- const damage=canvas('tesla-damage','0'),layer=canvas('tesla-overlay','1'),dc=damage.getContext('2d')!,c=layer.getContext('2d')!;
- let active=false,dirty=true,seen=-1,arcAt=-1,arcs:Point[][]=[];
+ const damage=canvas('tesla-damage','0'),layer=canvas('tesla-overlay','1');damage.width=damage.height=layer.width=layer.height=1;
+ const host=nativeScene(game.querySelector<HTMLCanvasElement>('#screen')!);
+ let markW=0,markH=0,active=false,dirty=true,seen=-1,arcAt=-1,arcs:Point[][]=[];
  function draw(t:number){
   const w=game.clientWidth,h=game.clientHeight,r=renderRatio(w,h,'model'),W=Math.round(w*r),H=Math.round(h*r);if(!W||!H)return;
-  if(layer.width!==W||layer.height!==H){for(const a of [damage,layer]){a.width=W;a.height=H;}dirty=true;seen=-1;}
+  if(markW!==W||markH!==H){markW=W;markH=H;dirty=true;seen=-1;}damage.width=damage.height=layer.width=layer.height=1;
   const s=W/390,hh=H/s;
-  if(seen!==state.revision){
-   dc.setTransform(s,0,0,s,0,0);dc.clearRect(0,0,390,hh);
-   for(const m of state.scars.values()){
-    const x=m.x*390,y=m.y*hh,r=7+21*m.dose;
-    const g=dc.createRadialGradient(x,y,0,x,y,r);g.addColorStop(0,m.dose>=.52?'rgba(5,8,17,.96)':'rgba(46,26,54,.58)');g.addColorStop(.45,'rgba(39,19,43,'+m.dose*.87+')');g.addColorStop(.76,'rgba(139,67,36,'+m.dose*.53+')');g.addColorStop(1,'rgba(95,42,22,0)');dc.fillStyle=g;dc.fillRect(x-r,y-r,r*2,r*2);
-    if(m.dose>=.52){dc.save();dc.beginPath();dc.arc(x,y,r*.76,0,TAU);dc.clip();for(let i=0;i<5;i++){dc.fillStyle=['#1d9cd5','#bc42ad','#54bf75'][i%3];dc.globalAlpha=.45;dc.fillRect(x+(i-2)*3,y-r*.65+Math.sin(m.seed+i)*4,1.1,r*1.3);}dc.restore();}
-   }
-   seen=state.revision;damage.dataset.scars=String(state.scars.size);damage.dataset.stage=String(state.stage);
-  }
+  if(seen!==state.revision){teslaArt(host,damage.id,state.scars.values(),hh,state.revision+':'+W+':'+H);seen=state.revision;damage.dataset.scars=String(state.scars.size);damage.dataset.stage=String(state.stage);damage.dataset.renderer='native-tesla-art';}
   if(!dirty&&!state.held)return;
-  c.setTransform(s,0,0,s,0,0);c.clearRect(0,0,390,hh);
-  if(active){
+  host.setOverlay('tesla',undefined);
+  host.clearModels('tesla');if(active){
    const target={x:state.x*390,y:state.y*hh},tip={x:state.x>.57?68:322,y:Math.max(55,hh-82)};
    const angle=state.held?Math.atan2(target.y-tip.y,target.x-tip.x):state.x>.57?-Math.PI*.25:-Math.PI*.75;
-   coil(c,tip.x,tip.y,angle,state.held);
+   {const on=state.held,asset=host.modelAtlas.asset('tesla-'+on,()=>bakeArt(98,60,85,22,ctx=>coil(ctx,0,0,0,on)));host.setModels('tesla',[{asset,x:tip.x,y:tip.y,left:-85,top:-22,w:98,h:60,angle,sx:1,sy:1}]);}
    if(state.held){
     const frame=Math.floor(t*25);
     if(arcAt!==frame||dirty){arcAt=frame;const main=arcPoints(tip,target);arcs=[main];for(let j=0;j<4;j++){const root=main[Math.min(main.length-1,Math.floor(main.length*(.43+j*.14)))],a=Math.random()*TAU,dist=17+Math.random()*41;arcs.push(arcPoints(root,{x:target.x+Math.cos(a)*dist,y:target.y+Math.sin(a)*dist},Math.random,.72));}}
-    c.lineCap='round';c.lineJoin='round';for(let i=0;i<arcs.length;i++)arc(c,arcs[i],i===0?1:.57);
-    const glow=c.createRadialGradient(target.x,target.y,0,target.x,target.y,32);glow.addColorStop(0,'rgba(210,242,255,.78)');glow.addColorStop(.22,'rgba(91,165,255,.39)');glow.addColorStop(1,'rgba(57,80,255,0)');c.fillStyle=glow;c.fillRect(target.x-32,target.y-32,64,64);
+    host.setOverlay('tesla',()=>{const f=weaponFX(host);for(let i=0;i<arcs.length;i++)for(const [width,color,alpha] of [[8,0x2255ff,.19],[3.8,0x4aa0ff,.66],[1.25,0xe9f9ff,.98]])f.lines.path(arcs[i].map(p=>[p.x,p.y]),width*(i===0?1:.57),ink(color,alpha));f.shapes.radial(target.x,target.y,32,[[0,ink(0xd2f2ff,.78)],[.22,ink(0x5ba5ff,.39)],[1,ink(0x3950ff,0)]]);f.flush();});
+
    }
   }
   layer.dataset.held=String(state.held);layer.dataset.pulses=String(state.pulses);layer.dataset.arcs=String(active&&state.held?arcs.length:0);dirty=false;

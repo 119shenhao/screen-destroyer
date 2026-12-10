@@ -1,5 +1,7 @@
 # 已确认需求
 
+- 2026-12-10：用户批准 WebGL2 重构版成为正式版，main 为唯一日常开发及发布分支，Canvas 原版完整保留 canvas-legacy；旧试验分支不再重复部署。所有武器使用四实体层加贯穿状态，显示层为紫蓝色液晶漏液，背光层为银灰石墨纹理，主板深绿/铜箔，贯穿中心纯黑。当前规范优先于以下历史条目。
+
 - 开发移动端 H5 屏幕破坏游戏，采用 TypeScript、Vite、原生 WebGL 2。
 - 原型阶段采用公开 GitHub 仓库、标准 GitHub Actions Runner 构建测试及 GitHub Pages 手机预览，不依赖 Cloudflare。
 - AI 通过 GitHub Actions 验证构建、测试，后续完善截图及录屏；用户在电脑上独立构建 Android/iOS 正式发布版本。

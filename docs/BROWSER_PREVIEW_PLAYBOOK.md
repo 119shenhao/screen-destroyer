@@ -27,3 +27,7 @@
 - 实现配置：.github/workflows/pages.yml 的 browser-preview job。
 - 验收：HTTP 200，390×844，页面显示 Deployment ready · WebGL 2 available，红色 WebGL 像素读回 [255,0,0,255]，errors=[]；PNG 日志 10 段共 23120 字符，已实际还原并查看。画面为深色背景、居中 Development build 标题和兼容性提示。截图与报告压缩后 14624 字节。
 - 本次仅验证开发测试页，尚无正式游戏画面。此流程可作为后续项目的通用起点，而非所有项目必须完全照搬的配置。
+
+## 2026-12-10 当前正式流程
+
+main 上的 WebGL2 正式发布改为 build job 内先运行实际游戏浏览器回归并保留截图/报告，只有通过才能部署；verify-live job 检查线上 exact commit 标记和游戏资源。可选的 engine-lab 基准独立手动执行，旧 Canvas 及试验分支不再参与 Pages 构建。上文早期 browser-preview job 属历史验证经验。

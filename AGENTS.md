@@ -1,5 +1,8 @@
 # Project instructions
 
+- 2026-12-10 owner-approved production cutover: main is the native WebGL2 production and ongoing development branch. Preserve canvas-legacy as the exact old Canvas/hybrid baseline; webgl2-engine-rebuild and webgl2-experiment are historical references, not ongoing deployment inputs. Do not modify or delete these backup branches without explicit approval.
+- Main pushes build only the native game and must pass the real-game browser regression before publishing. Preserve one gameplay WebGL2 context, no live Canvas2D gameplay layers, no full-screen per-weapon targets; do not lower quality or particle counts without explicit approval. Offline texture baking and DOM/UI are distinct from the game render path.
+
 - Mobile-first static H5 project; Node.js is a build-time tool only.
 - Use TypeScript, Vite, and native WebGL 2. Do not add a third-party rendering engine without approval.
 - Read docs/REQUIREMENTS.md, docs/ARCHITECTURE.md and docs/DECISIONS.md before changing the project; track outstanding work in docs/TASKS.md.

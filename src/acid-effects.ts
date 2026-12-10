@@ -9,12 +9,13 @@ export function acidStage(v:number){return v>=.88?4:v>=.56?3:v>=.28?2:v>0?1:0;}
 export function acidLevel(v:number){return v>0?Math.min(8,Math.ceil(v*8)):0;}
 function rng(seed:number){let n=(seed>>>0)||1;return()=>{n=(Math.imul(n,1664525)+1013904223)>>>0;return n/4294967296;};}
 type AcidCell={x:number;y:number;acid:number;seed:number};
-function outline(c:CanvasRenderingContext2D,x:number,y:number,r:number,seed:number,stretch=1){
- const rand=rng(seed);const a0=rand()*TAU;
- for(let i=0;i<18;i++){const a=a0+i*TAU/18,d=r*(.77+rand()*.38),px=x+Math.cos(a)*d,py=y+Math.sin(a)*d*stretch;if(i===0)c.moveTo(px,py);else c.lineTo(px,py);}
- c.closePath();
+export function acidOutline(x:number,y:number,r:number,seed:number,stretch=1):[number,number][]{
+ const rand=rng(seed);const a0=rand()*TAU,points:[number,number][]=[];
+ for(let i=0;i<18;i++){const a=a0+i*TAU/18,d=r*(.77+rand()*.38),px=x+Math.cos(a)*d,py=y+Math.sin(a)*d*stretch;points.push([px,py]);}
+ return points;
 }
-function makeScar(variant:number,level:number){
+function outline(c:CanvasRenderingContext2D,x:number,y:number,r:number,seed:number,stretch=1){const p=acidOutline(x,y,r,seed,stretch);c.moveTo(...p[0]);for(let i=1;i<p.length;i++)c.lineTo(...p[i]);c.closePath();}
+export function makeScar(variant:number,level:number){
  const cv=document.createElement('canvas');cv.width=cv.height=96;
  const c=cv.getContext('2d');if(!c)return cv;
  const v=level/8,rand=rng(1279+variant*577),r=28+v*8;
@@ -38,7 +39,7 @@ function makeScar(variant:number,level:number){
  }
  return cv;
 }
-function makeDrop(){
+export function makeDrop(){
  const cv=document.createElement('canvas');cv.width=40;cv.height=48;const c=cv.getContext('2d');if(!c)return cv;
  c.beginPath();c.moveTo(20,2);c.bezierCurveTo(25,15,37,23,37,33);c.bezierCurveTo(37,49,3,49,3,33);c.bezierCurveTo(3,23,14,15,20,2);c.closePath();
  const g=c.createLinearGradient(3,0,37,0);g.addColorStop(0,'rgba(59,85,15,.9)');g.addColorStop(.28,'rgba(172,202,61,.9)');g.addColorStop(.50,'rgba(214,229,117,.85)');g.addColorStop(.74,'rgba(111,150,30,.94)');g.addColorStop(1,'rgba(42,65,14,.95)');c.fillStyle=g;c.fill();

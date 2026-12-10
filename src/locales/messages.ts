@@ -11,7 +11,10 @@ export const messages = {
     "photoError": "Unable to open this image. Try JPG or PNG.",
     "graphicsError": "Graphics interrupted. Reload to continue.",
     "webglError": "WebGL 2 unavailable. Try another browser.",
-    "tools": "Game tools"
+    "tools": "Game tools",
+    "backlight": "BACKLIGHT EXPOSED",
+    "board": "CIRCUIT BOARD EXPOSED",
+    "through": "THROUGH HOLE"
   },
   "zh-Hans": {
     "tap": "点击屏幕进行破坏",
@@ -25,7 +28,10 @@ export const messages = {
     "photoError": "无法打开图片，请尝试 JPG 或 PNG。",
     "graphicsError": "图形显示中断，请重新加载。",
     "webglError": "不支持 WebGL 2，请尝试其他浏览器。",
-    "tools": "游戏工具"
+    "tools": "游戏工具",
+    "backlight": "背光层暴露",
+    "board": "电路板暴露",
+    "through": "彻底击穿"
   },
   "zh-Hant": {
     "tap": "點擊螢幕進行破壞",
@@ -39,7 +45,10 @@ export const messages = {
     "photoError": "無法開啟圖片，請嘗試 JPG 或 PNG。",
     "graphicsError": "圖形顯示中斷，請重新載入。",
     "webglError": "不支援 WebGL 2，請嘗試其他瀏覽器。",
-    "tools": "遊戲工具"
+    "tools": "遊戲工具",
+    "backlight": "背光層外露",
+    "board": "電路板外露",
+    "through": "徹底擊穿"
   },
   "ja": {
     "tap": "画面をタップして壊す",
@@ -53,7 +62,10 @@ export const messages = {
     "photoError": "画像を開けません。JPG または PNG をお試しください。",
     "graphicsError": "描画が中断されました。再読み込みしてください。",
     "webglError": "WebGL 2 非対応です。別のブラウザをお試しください。",
-    "tools": "ゲームツール"
+    "tools": "ゲームツール",
+    "backlight": "バックライト露出",
+    "board": "基板露出",
+    "through": "貫通"
   },
   "ko": {
     "tap": "화면을 터치해 부수세요",
@@ -67,7 +79,10 @@ export const messages = {
     "photoError": "이미지를 열 수 없습니다. JPG 또는 PNG를 사용하세요.",
     "graphicsError": "그래픽이 중단되었습니다. 다시 로드하세요.",
     "webglError": "WebGL 2를 사용할 수 없습니다. 다른 브라우저를 사용하세요.",
-    "tools": "게임 도구"
+    "tools": "게임 도구",
+    "backlight": "백라이트 노출",
+    "board": "회로 기판 노출",
+    "through": "완전 관통"
   },
   "es-MX": {
     "tap": "Toca la pantalla para romperla",
@@ -81,7 +96,10 @@ export const messages = {
     "photoError": "No se pudo abrir la imagen. Prueba JPG o PNG.",
     "graphicsError": "Gráficos interrumpidos. Recarga para continuar.",
     "webglError": "WebGL 2 no disponible. Prueba otro navegador.",
-    "tools": "Herramientas"
+    "tools": "Herramientas",
+    "backlight": "Retroiluminación expuesta",
+    "board": "Placa de circuitos expuesta",
+    "through": "Perforación total"
   },
   "pt-BR": {
     "tap": "Toque na tela para quebrá-la",
@@ -95,7 +113,10 @@ export const messages = {
     "photoError": "Não foi possível abrir a imagem. Tente JPG ou PNG.",
     "graphicsError": "Gráficos interrompidos. Recarregue para continuar.",
     "webglError": "WebGL 2 indisponível. Tente outro navegador.",
-    "tools": "Ferramentas"
+    "tools": "Ferramentas",
+    "backlight": "Luz de fundo exposta",
+    "board": "Placa de circuito exposta",
+    "through": "Perfuração total"
   },
   "fr": {
     "tap": "Touchez l’écran pour le briser",
@@ -109,7 +130,10 @@ export const messages = {
     "photoError": "Impossible d’ouvrir l’image. Essayez JPG ou PNG.",
     "graphicsError": "Affichage interrompu. Rechargez pour continuer.",
     "webglError": "WebGL 2 indisponible. Essayez un autre navigateur.",
-    "tools": "Outils du jeu"
+    "tools": "Outils du jeu",
+    "backlight": "Rétroéclairage exposé",
+    "board": "Circuit imprimé exposé",
+    "through": "Perforation complète"
   },
   "de": {
     "tap": "Tippe auf den Bildschirm, um ihn zu zerstören",
@@ -123,7 +147,10 @@ export const messages = {
     "photoError": "Bild kann nicht geöffnet werden. Versuche JPG oder PNG.",
     "graphicsError": "Grafik unterbrochen. Lade die Seite neu.",
     "webglError": "WebGL 2 nicht verfügbar. Versuche einen anderen Browser.",
-    "tools": "Spielwerkzeuge"
+    "tools": "Spielwerkzeuge",
+    "backlight": "Hintergrundbeleuchtung freigelegt",
+    "board": "Platine freigelegt",
+    "through": "Durchbrochen"
   },
   "ru": {
     "tap": "Нажмите на экран, чтобы разбить его",
@@ -137,7 +164,10 @@ export const messages = {
     "photoError": "Не удалось открыть изображение. Попробуйте JPG или PNG.",
     "graphicsError": "Графика прервана. Перезагрузите страницу.",
     "webglError": "WebGL 2 недоступен. Попробуйте другой браузер.",
-    "tools": "Инструменты"
+    "tools": "Инструменты",
+    "backlight": "Подсветка обнажена",
+    "board": "Плата обнажена",
+    "through": "Сквозное отверстие"
   },
   "it": {
     "tap": "Tocca lo schermo per romperlo",
@@ -151,7 +181,10 @@ export const messages = {
     "photoError": "Impossibile aprire l’immagine. Prova JPG o PNG.",
     "graphicsError": "Grafica interrotta. Ricarica per continuare.",
     "webglError": "WebGL 2 non disponibile. Prova un altro browser.",
-    "tools": "Strumenti"
+    "tools": "Strumenti",
+    "backlight": "Retroilluminazione esposta",
+    "board": "Circuito stampato esposto",
+    "through": "Perforazione completa"
   },
   "tr": {
     "tap": "Parçalamak için ekrana dokun",
@@ -165,7 +198,10 @@ export const messages = {
     "photoError": "Görsel açılamadı. JPG veya PNG dene.",
     "graphicsError": "Grafik kesildi. Devam etmek için yeniden yükle.",
     "webglError": "WebGL 2 kullanılamıyor. Başka bir tarayıcı dene.",
-    "tools": "Oyun araçları"
+    "tools": "Oyun araçları",
+    "backlight": "Arka aydınlatma açıkta",
+    "board": "Devre kartı açıkta",
+    "through": "Tam delinme"
   },
   "id": {
     "tap": "Ketuk layar untuk menghancurkannya",
@@ -179,7 +215,10 @@ export const messages = {
     "photoError": "Gambar tidak dapat dibuka. Coba JPG atau PNG.",
     "graphicsError": "Grafis terganggu. Muat ulang untuk melanjutkan.",
     "webglError": "WebGL 2 tidak tersedia. Coba peramban lain.",
-    "tools": "Alat gim"
+    "tools": "Alat gim",
+    "backlight": "Lampu latar terbuka",
+    "board": "Papan sirkuit terbuka",
+    "through": "Tembus total"
   },
   "vi": {
     "tap": "Chạm màn hình để đập vỡ",
@@ -193,7 +232,10 @@ export const messages = {
     "photoError": "Không mở được ảnh. Hãy thử JPG hoặc PNG.",
     "graphicsError": "Đồ họa bị gián đoạn. Hãy tải lại.",
     "webglError": "WebGL 2 không khả dụng. Hãy thử trình duyệt khác.",
-    "tools": "Công cụ"
+    "tools": "Công cụ",
+    "backlight": "Lộ đèn nền",
+    "board": "Lộ bo mạch",
+    "through": "Thủng hoàn toàn"
   },
   "th": {
     "tap": "แตะหน้าจอเพื่อทุบ",
@@ -207,7 +249,10 @@ export const messages = {
     "photoError": "เปิดรูปไม่ได้ ลองใช้ JPG หรือ PNG",
     "graphicsError": "การแสดงผลขัดข้อง โปรดโหลดใหม่",
     "webglError": "ไม่รองรับ WebGL 2 โปรดลองเบราว์เซอร์อื่น",
-    "tools": "เครื่องมือเกม"
+    "tools": "เครื่องมือเกม",
+    "backlight": "ชั้นไฟพื้นหลังเปิดออก",
+    "board": "แผงวงจรเปิดออก",
+    "through": "ทะลุทั้งหมด"
   },
   "hi": {
     "tap": "तोड़ने के लिए स्क्रीन पर टैप करें",
@@ -221,7 +266,10 @@ export const messages = {
     "photoError": "चित्र नहीं खुल सका। JPG या PNG आज़माएँ।",
     "graphicsError": "ग्राफ़िक्स बाधित हैं। जारी रखने के लिए फिर लोड करें।",
     "webglError": "WebGL 2 उपलब्ध नहीं है। दूसरा ब्राउज़र आज़माएँ।",
-    "tools": "गेम टूल"
+    "tools": "गेम टूल",
+    "backlight": "बैकलाइट उजागर",
+    "board": "सर्किट बोर्ड उजागर",
+    "through": "पूरी तरह छेद"
   },
   "ar": {
     "tap": "اضغط على الشاشة لتحطيمها",
@@ -235,7 +283,10 @@ export const messages = {
     "photoError": "تعذر فتح الصورة. جرّب JPG أو PNG.",
     "graphicsError": "توقف العرض. أعد التحميل للمتابعة.",
     "webglError": "WebGL 2 غير متاح. جرّب متصفحًا آخر.",
-    "tools": "أدوات اللعبة"
+    "tools": "أدوات اللعبة",
+    "backlight": "انكشاف الإضاءة الخلفية",
+    "board": "انكشاف لوحة الدوائر",
+    "through": "ثقب كامل"
   },
   "pl": {
     "tap": "Dotknij ekranu, aby go rozbić",
@@ -249,7 +300,10 @@ export const messages = {
     "photoError": "Nie można otworzyć obrazu. Spróbuj JPG lub PNG.",
     "graphicsError": "Grafika przerwana. Odśwież stronę.",
     "webglError": "WebGL 2 niedostępny. Spróbuj innej przeglądarki.",
-    "tools": "Narzędzia gry"
+    "tools": "Narzędzia gry",
+    "backlight": "Odsłonięte podświetlenie",
+    "board": "Odsłonięta płytka",
+    "through": "Przebicie na wylot"
   },
   "nl": {
     "tap": "Tik op het scherm om het te breken",
@@ -263,7 +317,10 @@ export const messages = {
     "photoError": "Kan de afbeelding niet openen. Probeer JPG of PNG.",
     "graphicsError": "Weergave onderbroken. Laad opnieuw.",
     "webglError": "WebGL 2 niet beschikbaar. Probeer een andere browser.",
-    "tools": "Spelgereedschap"
+    "tools": "Spelgereedschap",
+    "backlight": "Achtergrondverlichting blootgelegd",
+    "board": "Printplaat blootgelegd",
+    "through": "Volledig doorboord"
   },
   "uk": {
     "tap": "Торкніться екрана, щоб розбити його",
@@ -277,7 +334,10 @@ export const messages = {
     "photoError": "Не вдалося відкрити зображення. Спробуйте JPG або PNG.",
     "graphicsError": "Графіку перервано. Перезавантажте сторінку.",
     "webglError": "WebGL 2 недоступний. Спробуйте інший браузер.",
-    "tools": "Інструменти"
+    "tools": "Інструменти",
+    "backlight": "Підсвічування оголено",
+    "board": "Плату оголено",
+    "through": "Наскрізний отвір"
   },
   "ms": {
     "tap": "Ketik skrin untuk memecahkannya",
@@ -291,7 +351,10 @@ export const messages = {
     "photoError": "Imej tidak dapat dibuka. Cuba JPG atau PNG.",
     "graphicsError": "Grafik terganggu. Muat semula untuk meneruskan.",
     "webglError": "WebGL 2 tidak tersedia. Cuba pelayar lain.",
-    "tools": "Alat permainan"
+    "tools": "Alat permainan",
+    "backlight": "Lampu latar terdedah",
+    "board": "Papan litar terdedah",
+    "through": "Tembus sepenuhnya"
   },
   "sv": {
     "tap": "Tryck på skärmen för att krossa den",
@@ -305,7 +368,10 @@ export const messages = {
     "photoError": "Bilden kunde inte öppnas. Prova JPG eller PNG.",
     "graphicsError": "Grafiken avbröts. Ladda om för att fortsätta.",
     "webglError": "WebGL 2 saknas. Prova en annan webbläsare.",
-    "tools": "Spelverktyg"
+    "tools": "Spelverktyg",
+    "backlight": "Bakbelysning blottad",
+    "board": "Kretskort blottat",
+    "through": "Genomgående hål"
   },
   "da": {
     "tap": "Tryk på skærmen for at knuse den",
@@ -319,7 +385,10 @@ export const messages = {
     "photoError": "Billedet kunne ikke åbnes. Prøv JPG eller PNG.",
     "graphicsError": "Grafikken blev afbrudt. Genindlæs for at fortsætte.",
     "webglError": "WebGL 2 er ikke tilgængelig. Prøv en anden browser.",
-    "tools": "Spilværktøjer"
+    "tools": "Spilværktøjer",
+    "backlight": "Baggrundslys blotlagt",
+    "board": "Printplade blotlagt",
+    "through": "Gennemboret"
   },
   "nb": {
     "tap": "Trykk på skjermen for å knuse den",
@@ -333,7 +402,10 @@ export const messages = {
     "photoError": "Kunne ikke åpne bildet. Prøv JPG eller PNG.",
     "graphicsError": "Grafikken ble avbrutt. Last inn på nytt.",
     "webglError": "WebGL 2 er ikke tilgjengelig. Prøv en annen nettleser.",
-    "tools": "Spillverktøy"
+    "tools": "Spillverktøy",
+    "backlight": "Bakgrunnsbelysning avdekket",
+    "board": "Kretskort avdekket",
+    "through": "Gjennomhullet"
   },
   "fi": {
     "tap": "Riko näyttö napauttamalla",
@@ -347,7 +419,10 @@ export const messages = {
     "photoError": "Kuvaa ei voitu avata. Kokeile JPG- tai PNG-kuvaa.",
     "graphicsError": "Grafiikka keskeytyi. Lataa sivu uudelleen.",
     "webglError": "WebGL 2 ei ole käytettävissä. Kokeile toista selainta.",
-    "tools": "Pelin työkalut"
+    "tools": "Pelin työkalut",
+    "backlight": "Taustavalo paljastunut",
+    "board": "Piirilevy paljastunut",
+    "through": "Läpi puhkaistu"
   },
   "cs": {
     "tap": "Klepnutím rozbij obrazovku",
@@ -361,7 +436,10 @@ export const messages = {
     "photoError": "Obrázek nelze otevřít. Zkus JPG nebo PNG.",
     "graphicsError": "Grafika přerušena. Načti stránku znovu.",
     "webglError": "WebGL 2 není dostupný. Zkus jiný prohlížeč.",
-    "tools": "Herní nástroje"
+    "tools": "Herní nástroje",
+    "backlight": "Odkryté podsvícení",
+    "board": "Odkrytá deska plošných spojů",
+    "through": "Proraženo skrz"
   },
   "ro": {
     "tap": "Atinge ecranul pentru a-l sparge",
@@ -375,7 +453,10 @@ export const messages = {
     "photoError": "Imaginea nu poate fi deschisă. Încearcă JPG sau PNG.",
     "graphicsError": "Grafica a fost întreruptă. Reîncarcă pagina.",
     "webglError": "WebGL 2 indisponibil. Încearcă alt browser.",
-    "tools": "Unelte de joc"
+    "tools": "Unelte de joc",
+    "backlight": "Iluminare de fundal expusă",
+    "board": "Placă de circuit expusă",
+    "through": "Perforare completă"
   },
   "hu": {
     "tap": "Koppints a képernyőre a töréshez",
@@ -389,7 +470,10 @@ export const messages = {
     "photoError": "A kép nem nyitható meg. Próbáld a JPG vagy PNG formátumot.",
     "graphicsError": "A grafika megszakadt. Töltsd újra az oldalt.",
     "webglError": "A WebGL 2 nem érhető el. Próbálj másik böngészőt.",
-    "tools": "Játékeszközök"
+    "tools": "Játékeszközök",
+    "backlight": "Háttérvilágítás feltárva",
+    "board": "Áramköri lap feltárva",
+    "through": "Teljes átszakadás"
   },
   "el": {
     "tap": "Πάτησε την οθόνη για να τη σπάσεις",
@@ -403,7 +487,10 @@ export const messages = {
     "photoError": "Η εικόνα δεν ανοίγει. Δοκίμασε JPG ή PNG.",
     "graphicsError": "Η απεικόνιση διακόπηκε. Κάνε επαναφόρτωση.",
     "webglError": "Το WebGL 2 δεν είναι διαθέσιμο. Δοκίμασε άλλο πρόγραμμα περιήγησης.",
-    "tools": "Εργαλεία παιχνιδιού"
+    "tools": "Εργαλεία παιχνιδιού",
+    "backlight": "Εκτεθειμένος οπίσθιος φωτισμός",
+    "board": "Εκτεθειμένη πλακέτα",
+    "through": "Πλήρης διάτρηση"
   },
   "he": {
     "tap": "הקש על המסך כדי לשבור אותו",
@@ -417,6 +504,9 @@ export const messages = {
     "photoError": "לא ניתן לפתוח את התמונה. נסה JPG או PNG.",
     "graphicsError": "התצוגה הופסקה. טען מחדש כדי להמשיך.",
     "webglError": "WebGL 2 אינו זמין. נסה דפדפן אחר.",
-    "tools": "כלי משחק"
+    "tools": "כלי משחק",
+    "backlight": "תאורה אחורית חשופה",
+    "board": "לוח מעגלים חשוף",
+    "through": "חור לכל העובי"
   }
 } as const;
