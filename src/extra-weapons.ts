@@ -190,7 +190,7 @@ export function createExtras(game:HTMLElement,nav:HTMLElement){
   if(damage.width!==W||damage.height!==HH){for(const c of [damage,flames,effect]){c.width=W;c.height=HH;}seen=-1;state.full=true;fireVisible=false;jetVisible=false;puffsVisible=false;modelVisible=false;lastTime=0;}
   const s=W/390,hh=HH/s;
   let painted=0;
-  if(state.full||state.dirty.size){lastPaint=t;dc.setTransform(s,0,0,s,0,0,!state.full);
+  if(state.full||(state.dirty.size&&(!(state.held&&active==='acid')||t-lastPaint>=.05))){lastPaint=t;dc.setTransform(s,0,0,s,0,0,!state.full);
    function paint(c:Cell){
     const {x,y}=c;
     if(c.burn>.015)glow(dc,x,y,8+c.burn*6,'rgba(28,13,8,'+Math.min(.96,c.burn*1.5)+')');

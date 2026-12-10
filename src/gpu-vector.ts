@@ -3,6 +3,8 @@
 // No Canvas2D raster, readback, or bitmap transfer is used.
 import {GPUMesh,rgba,type Point,type Color} from './gpu-mesh.ts';
 import {GPUAcidDrops,type AcidDrop} from './gpu-acid-drop.ts';
+import {GPUEffectAtlas,type SpriteStamp} from './gpu-effect-atlas.ts';
+import {RenderProbe} from './render-probe.ts';
 type Matrix=[number,number,number,number,number,number];
 const identity=():Matrix=>[1,0,0,1,0,0];
 const map=(m:Matrix,x:number,y:number):Point=>[m[0]*x+m[2]*y+m[4],m[1]*x+m[3]*y+m[5]];
@@ -43,6 +45,7 @@ type Target={layer:HTMLCanvasElement;tex:WebGLTexture;fbo:WebGLFramebuffer;w:num
 class Group{
  readonly host:HTMLCanvasElement;readonly gl:WebGL2RenderingContext;readonly mesh:GPUMesh;readonly smoke:RadialBatch;readonly acid:GPUAcidDrops;
  private stencils=new Map<string,WebGLRenderbuffer>();private visibleKey='';private program:WebGLProgram;private vao:WebGLVertexArrayObject;private rectUniform:WebGLUniformLocation|null;private imageUniform:WebGLUniformLocation|null;
+ atlas?:GPUEffectAtlas;atlasFailed=false;readonly probe?:RenderProbe;
  private targets:Target[]=[];private active?:Target;private dirty=true;
  private staticTex:WebGLTexture;private staticFbo:WebGLFramebuffer;private staticW=0;private staticH=0;private staticDirty=true;private staticKey='';private staticFull=true;private staticRegion?:DirtyRect;
  private callbacks=new Map<number,FrameRequestCallback>();private nextFrame=1;private raf=0;private running=false;
@@ -51,7 +54,7 @@ class Group{
   const host=document.createElement('canvas');host.id='gpu-weapon-group-0';host.dataset.gpuGroup='0';host.dataset.renderer='webgl2';host.setAttribute('aria-hidden','true');Object.assign(host.style,{position:'fixed',inset:'0',width:'100%',height:'100%',pointerEvents:'none',zIndex:'3'});document.body.append(host);
   host.addEventListener('webglcontextlost',e=>{e.preventDefault();host.style.visibility='hidden';game.querySelector('#screen')?.dispatchEvent(new Event('webglcontextlost',{cancelable:true}));});
   const gl=host.getContext('webgl2',{alpha:true,premultipliedAlpha:true,antialias:false,preserveDrawingBuffer:true});if(!gl)throw Error('WebGL2 required for weapon group');
-  this.host=host;this.gl=gl;this.mesh=new GPUMesh(gl);this.smoke=new RadialBatch(gl);this.acid=new GPUAcidDrops(gl);this.staticTex=gl.createTexture()!;this.staticFbo=gl.createFramebuffer()!;
+  this.host=host;this.gl=gl;if(new URLSearchParams(location.search).get('perf')==='1')this.probe=new RenderProbe(gl,host);this.mesh=new GPUMesh(gl);this.smoke=new RadialBatch(gl);this.acid=new GPUAcidDrops(gl);this.staticTex=gl.createTexture()!;this.staticFbo=gl.createFramebuffer()!;
   const compile=(type:number,src:string)=>{const s=gl.createShader(type)!;gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s)||'Weapon compositor shader failed');return s;};
   const vs=compile(gl.VERTEX_SHADER,`#version 300 es
   out vec2 uv;uniform vec4 rect;void main(){uv=vec2(float((gl_VertexID<<1)&2),float(gl_VertexID&2));gl_Position=vec4((rect.xy+uv*rect.zw)*2.-1.,0.,1.);}`);
@@ -98,14 +101,14 @@ class Group{
  finish(){if(this.active){this.mesh.flush();this.active=undefined;}}
  requestFrame(callback:FrameRequestCallback){const id=this.nextFrame++;this.callbacks.set(id,callback);if(!this.raf)this.raf=requestAnimationFrame(this.tick);return id;}
  cancelFrame(id:number){this.callbacks.delete(id);if(!this.callbacks.size&&this.raf){cancelAnimationFrame(this.raf);this.raf=0;}}
- private tick=(ms:number)=>{this.raf=0;this.running=true;const ids=[...this.callbacks.keys()];try{for(const id of ids){const callback=this.callbacks.get(id);if(callback){this.callbacks.delete(id);callback(ms);}}}finally{this.running=false;this.present();}};
+ private tick=(ms:number)=>{this.probe?.begin(ms);this.raf=0;this.running=true;const ids=[...this.callbacks.keys()];try{for(const id of ids){const callback=this.callbacks.get(id);if(callback){this.callbacks.delete(id);callback(ms);}}}finally{this.running=false;this.present();this.probe?.end();}};
  requestPresent(){if(!this.running)this.present();}
  private setupComposite(framebuffer:WebGLFramebuffer|null,w:number,h:number,region?:DirtyRect){const gl=this.gl;gl.bindFramebuffer(gl.FRAMEBUFFER,framebuffer);gl.viewport(0,0,w,h);gl.disable(gl.STENCIL_TEST);gl.disable(gl.SCISSOR_TEST);gl.disable(gl.DEPTH_TEST);gl.disable(gl.CULL_FACE);gl.colorMask(true,true,true,true);gl.clearColor(0,0,0,0);if(region){const l=Math.max(0,Math.floor(region[0]*w)-1),r=Math.min(w,Math.ceil(region[2]*w)+1),top=Math.max(0,Math.floor(region[1]*h)-1),bottom=Math.min(h,Math.ceil(region[3]*h)+1);gl.enable(gl.SCISSOR_TEST);gl.scissor(l,h-bottom,r-l,bottom-top);}gl.clear(gl.COLOR_BUFFER_BIT);gl.enable(gl.BLEND);gl.blendEquation(gl.FUNC_ADD);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);gl.useProgram(this.program);gl.bindVertexArray(this.vao);gl.activeTexture(gl.TEXTURE0);gl.uniform1i(this.imageUniform,0);}
  private drawTexture(tex:WebGLTexture){const gl=this.gl;gl.bindTexture(gl.TEXTURE_2D,tex);gl.drawArrays(gl.TRIANGLES,0,3);}
  private rebuildStatic(targets:Target[],w:number,h:number){const gl=this.gl,key=targets.map(t=>t.layer.id).join(':');if(!this.staticDirty&&this.staticKey===key&&this.staticW===w&&this.staticH===h)return;
   const partial=!this.staticFull&&this.staticKey===key&&this.staticW===w&&this.staticH===h?this.staticRegion:undefined;
   if(this.staticW!==w||this.staticH!==h){gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,this.staticTex);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,w,h,0,gl.RGBA,gl.UNSIGNED_BYTE,null);gl.bindFramebuffer(gl.FRAMEBUFFER,this.staticFbo);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,this.staticTex,0);if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE)throw Error('Retained scene framebuffer incomplete');this.staticW=w;this.staticH=h;}
-  this.setupComposite(this.staticFbo,w,h,partial);gl.uniform4f(this.rectUniform,0,0,1,1);for(const t of targets)this.drawTexture(t.tex);gl.disable(gl.SCISSOR_TEST);this.staticDirty=false;this.staticFull=false;this.staticRegion=undefined;this.staticKey=key;this.host.dataset.staticComposite=partial?'partial':'full';
+  this.setupComposite(this.staticFbo,w,h,partial);gl.uniform4f(this.rectUniform,0,0,1,1);for(const t of targets){if(t.layer.id==='screen')gl.disable(gl.BLEND);else gl.enable(gl.BLEND);this.drawTexture(t.tex);}gl.disable(gl.SCISSOR_TEST);this.staticDirty=false;this.staticFull=false;this.staticRegion=undefined;this.staticKey=key;this.host.dataset.staticComposite=partial?'partial':'full';
  }
  present(){
   this.finish();const gl=this.gl,now=performance.now();
@@ -122,7 +125,7 @@ class Group{
   this.setupComposite(null,w,h);
   const view=this.host.getBoundingClientRect(),scene=this.game.getBoundingClientRect(),vw=Math.max(1,view.width),vh=Math.max(1,view.height);
   const rect=[(scene.left-view.left)/vw,(view.bottom-scene.bottom)/vh,scene.width/vw,scene.height/vh] as const;
-  gl.uniform4f(this.rectUniform,...rect);if(permanent.length)this.drawTexture(this.staticTex);
+  gl.uniform4f(this.rectUniform,...rect);if(permanent.length){if(permanent[0].layer.id==='screen')gl.disable(gl.BLEND);this.drawTexture(this.staticTex);gl.enable(gl.BLEND);}
   for(const t of targets){if(t.order<=60)continue;if(t.layer.id==='glass-shards')gl.uniform4f(this.rectUniform,0,0,1,1);else gl.uniform4f(this.rectUniform,...rect);this.drawTexture(t.tex);}
   this.dirty=false;
  }
@@ -213,6 +216,18 @@ export class GPUVector implements ArtContext{
  }
  // Translation-independent cache for fixed solid artwork.
  cachedSolid(key:string,x:number,y:number,draw:()=>void){const [a,b,c,d]=this.matrix,[X,Y]=map(this.matrix,x,y);this.mesh.cachedSolid([key,a,b,c,d,this.globalAlpha,this.lineCap,this.lineJoin,this.shadowBlur,this.shadowColor].join(':'),X,Y,draw);}
+ stampSprites(items:SpriteStamp[],paint:(key:string,size:number)=>void){
+  if(!items.length)return true;if(this.group.atlasFailed)return false;this.flush();
+  try{
+   const atlas=this.group.atlas??(this.group.atlas=new GPUEffectAtlas(this.gl));let baked=false;
+   for(const item of items){if(atlas.has(item.key))continue;baked=true;atlas.ensure(item.key,(x,y,size)=>{
+    const paths=this.paths,clips=this.clips,stack=this.stack;this.save();const saved=this.stack.pop()!;this.stack=[];this.clips=[];this.paths=[];this.matrix=identity();this.globalAlpha=1;this.lineCap='butt';this.lineJoin='miter';this.shadowBlur=0;
+    try{this.mesh.begin(size,size,size,size,false);this.gl.viewport(x,y,size,size);paint(item.key,size);this.mesh.flush();}
+    finally{this.stack=stack;this.stack.push(saved);this.clips=clips;this.restore();this.paths=paths;}
+   });}
+   if(baked)this.resume();atlas.draw(items,this.matrix,this.target.w,this.target.h);this.resume();this.group.host.dataset.effectAtlas=String(atlas.count);return true;
+  }catch(e){this.group.atlasFailed=true;this.resume();this.group.host.dataset.effectAtlas='fallback';console.warn('Effect atlas fallback',e);return false;}
+ }
  acidDrops(items:AcidDrop[]){if(!items.length)return true;if(this.clips.length||this.shadowBlur>0)return false;this.flush();this.group.acid.draw(items,this.matrix,this.target.w,this.target.h,this.lineCap==='round');this.resume();return true;}
  softSmokeBatch(items:SmokeItem[]){if(!items.length)return;const [a,b,c,d]=this.matrix;if(this.clips.length||b!==0||c!==0||a<=0||d<=0||items.some(p=>p.stops.length!==3||p.stops[0][0]!==0||p.stops[2][0]!==1)){const old=this.globalAlpha;for(const p of items){this.globalAlpha=p.alpha;this.softSmoke(p.x,p.y,p.size,p.stops);}this.globalAlpha=old;return;}this.flush();this.group.smoke.draw(items,this.matrix,this.target.w,this.target.h);this.resume();}
  softSmoke(x:number,y:number,size:number,stops:[number,string][]){const g=this.createRadialGradient(x,y,size/64,x,y,size/2);for(const [t,c] of stops)g.addColorStop(t,c);const old=this.fillStyle;this.fillStyle=g;this.fillRect(x-size/2,y-size/2,size,size);this.fillStyle=old;}

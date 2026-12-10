@@ -1,0 +1,40 @@
+name: WebGL2 targeted performance regression
+on:
+  push:
+    branches: [webgl2-experiment]
+    paths:
+      - 'src/gpu-effect-atlas.ts'
+      - 'src/render-probe.ts'
+      - 'scripts/webgl2-mobile-regression.mjs'
+      - '.github/workflows/webgl2-perf-audit.yml'
+permissions:
+  contents: read
+concurrency:
+  group: webgl2-perf-audit
+  cancel-in-progress: true
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - run: npm ci --no-audit --no-fund
+      - run: npm run build
+      - name: Install isolated Chromium test runner
+        run: |
+          npm install --prefix "$RUNNER_TEMP/preview-test" --no-save --no-package-lock --no-audit --no-fund playwright@1.58.2
+          "$RUNNER_TEMP/preview-test/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Compare identical weapon sequences on baseline and candidate
+        run: |
+          npm run preview -- --host 127.0.0.1 --port 4173 --strictPort > /tmp/webgl-perf-preview.log 2>&1 &
+          node scripts/webgl2-mobile-regression.mjs
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: mobile-performance-regression
+          path: webgl2-mobile-regression/
+          if-no-files-found: ignore

@@ -49,7 +49,8 @@ export class AcidEffects{
  drawScars(c:GPUVector,cells:AcidCell[]){
   const active=cells.filter(b=>b.acid>0);if(!active.length)return;
   c.save();c.globalAlpha=1;
-  for(const b of active){const level=acidLevel(b.acid),v=Math.floor(b.seed*7)%6,r=13+level*.75;paintScar(c,v,level,b.x,b.y,r);}
+  const stamps=active.map(b=>{const level=acidLevel(b.acid),v=Math.floor(b.seed*7)%6,r=13+level*.75;return {key:'acid:'+v+':'+level,x:b.x-r,y:b.y-r,w:r*2,h:r*2,alpha:1};});
+  if(!c.stampSprites(stamps,(key,size)=>{const [,v,l]=key.split(':');paintScar(c,Number(v),Number(l),size/2,size/2,size/2);}))for(const b of active){const level=acidLevel(b.acid),v=Math.floor(b.seed*7)%6,r=13+level*.75;paintScar(c,v,level,b.x,b.y,r);}
   // Union the dark pits so nearby translucent stains cannot fill an existing hole.
   const pits=active.filter(b=>acidStage(b.acid)>=3),holes=pits.filter(b=>acidStage(b.acid)===4);
   function fill(list:AcidCell[],r:number,color:string){if(!list.length)return;c.beginPath();for(const b of list)outline(c,b.x,b.y,r,Math.floor(b.seed*19331),1.12);c.fillStyle=color;c.fill();}

@@ -102,9 +102,14 @@ export class FrostSurface{
  }
  draw(c:GPUVector,cells:FrostCell[]){
   c.save();
-  // Two passes ensure the overlapping haze cannot wash out previously drawn crystals.
-  for(const b of cells){const level=frostLevel(b.ice);if(!level)continue;const v=Math.floor(b.seed*7)%FROST_VARIANTS,r=FROST_RADIUS;c.globalAlpha=.79*Math.pow(level/8,1.65);frostArt(c,v,false,b.x-r,b.y-r,2*r,2*r);}
-  for(const b of cells){const level=frostLevel(b.ice);if(level<3)continue;const v=Math.floor(b.seed*7)%FROST_VARIANTS,r=FROST_RADIUS;c.globalAlpha=.85*Math.pow((level-2)/6,1.35);c.cachedSolid('frost-crystals:'+v+':'+level,b.x,b.y,()=>frostArt(c,v,true,b.x-r,b.y-r,2*r,2*r));}
+  // Two batched texture passes preserve the original haze/crystal order.
+  const haze:import('./gpu-effect-atlas.ts').SpriteStamp[]=[],crystals:typeof haze=[];
+  for(const b of cells){const level=frostLevel(b.ice);if(!level)continue;const v=Math.floor(b.seed*7)%FROST_VARIANTS,r=FROST_RADIUS;
+   haze.push({key:'frost:'+v+':0',x:b.x-r,y:b.y-r,w:2*r,h:2*r,alpha:.79*Math.pow(level/8,1.65)});
+   if(level>=3)crystals.push({key:'frost:'+v+':1',x:b.x-r,y:b.y-r,w:2*r,h:2*r,alpha:.85*Math.pow((level-2)/6,1.35)});
+  }
+  const bake=(key:string,size:number)=>{const [,v,k]=key.split(':');frostArt(c,Number(v),k==='1',0,0,size,size);};
+  for(const batch of [haze,crystals])if(!c.stampSprites(batch,bake))for(const b of batch){const [,v,k]=b.key.split(':');c.globalAlpha=b.alpha;frostArt(c,Number(v),k==='1',b.x,b.y,b.w,b.h);}
   c.restore();
  }
 }
