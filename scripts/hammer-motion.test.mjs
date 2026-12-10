@@ -1,5 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import {hammerSwing,hammerPoint,HAMMER_FACE,HAMMER_GRIP,HAMMER_CONTACT,HAMMER_HOLD,HAMMER_REBOUND,HAMMER_RECOVER} from '../src/hammer-motion.ts';
+import {hammerSwing,hammerIdle,hammerPoint,HAMMER_FACE,HAMMER_GRIP,HAMMER_CONTACT,HAMMER_HOLD,HAMMER_REBOUND,HAMMER_RECOVER} from '../src/hammer-motion.ts';
 const distance=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
 test('steel face lands at tap on both sides, grip never occupies target',()=>{
  for(const [W,H] of [[390,844],[390,300],[320,568],[768,1024]])for(const x of [W*.1,W*.5,W*.9])for(const y of [H*.12,H*.5,H*.88]){
@@ -28,3 +28,5 @@ test('late callback preserves contact phase and pins steel face for a visible ho
 });
 
 test('fast hammer completes strike and recovery within a quarter second',()=>{assert.equal(HAMMER_CONTACT,.065);assert(HAMMER_CONTACT+HAMMER_HOLD+HAMMER_REBOUND+HAMMER_RECOVER<.27);});
+
+test('hammer is completely invisible before a swing and after recovery',()=>{assert.equal(hammerIdle(390,844).alpha,0);assert.equal(hammerSwing(100,300,390,844,-1,-1).alpha,0);assert.equal(hammerSwing(100,300,390,844,.5,HAMMER_CONTACT).alpha,0);});

@@ -1,7 +1,7 @@
-import {bakeArt,type ModelPose} from './engine-native/models.ts';
+import {bakeArt} from './engine-native/models.ts';
 import {nativeScene} from './engine-native/scene.ts';
 import type {Damage} from './damage';
-import {hammerSwing,hammerIdle,hammerPoint,HAMMER_FACE} from './hammer-motion.ts';
+import {hammerSwing,hammerPoint,HAMMER_FACE} from './hammer-motion.ts';
 
 // The hammer pivots around the grip; the steel striking face reaches the touch point at contact.
 export function hammerOverlay(screen:HTMLCanvasElement){
@@ -35,17 +35,18 @@ export function hammerOverlay(screen:HTMLCanvasElement){
  return (d:Damage,t:number,w:number,h:number)=>{
   canvas.width=canvas.height=1;
   host.clearModels('hammer');const selected=screen.parentElement?.dataset.mode==='hammer';
-  if(!selected){canvas.dataset.pose='hidden';return;}
+  if(!selected||d.swingTime<0){swingKey=-10;firstContact=-10;canvas.dataset.pose=canvas.dataset.phase='hidden';return;}
   const swing=t-d.swingTime;
   const s=w/390;const asset=()=>host.modelAtlas.asset('hammer',()=>bakeArt(154,76,30,38,ctx=>{ctx.shadowColor='rgba(0,0,0,.28)';ctx.shadowBlur=4;ctx.shadowOffsetY=2;hammer(ctx);}));
   const W=w/s,H=h/s;
   if(swingKey!==d.swingTime){swingKey=d.swingTime;firstContact=-10;}
   const realContact=d.swingContactTime>=d.swingTime&&swing>=0;
   if(realContact&&t>=d.swingContactTime&&firstContact<0)firstContact=t;
-  const pose=swing<0?hammerIdle(W,H):hammerSwing(d.swingAt[0]*W,d.swingAt[1]*H,W,H,swing,realContact?Math.max(d.swingContactTime,firstContact)-d.swingTime:-1);
+  const pose=hammerSwing(d.swingAt[0]*W,d.swingAt[1]*H,W,H,swing,realContact?Math.max(d.swingContactTime,firstContact)-d.swingTime:-1);
   const {phase,...model}=pose;
+  if(phase==='idle'){canvas.dataset.pose=canvas.dataset.phase='hidden';return;}
   const a=asset();host.setModels('hammer',[{asset:a,left:-30,top:-38,w:154,h:76,...model}]);
-  canvas.dataset.pose=phase==='idle'?'idle':'swing';canvas.dataset.phase=phase;
+  canvas.dataset.pose='swing';canvas.dataset.phase=phase;
   const [fx,fy]=hammerPoint(pose,HAMMER_FACE);
   canvas.dataset.faceX=String(fx);canvas.dataset.faceY=String(fy);
   canvas.dataset.targetX=String(d.swingAt[0]*W);canvas.dataset.targetY=String(d.swingAt[1]*H);

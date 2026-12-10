@@ -16,8 +16,7 @@ const easeIn=(x:number)=>.12*x+.88*Math.pow(x,2.6);
 function rotate(p:Point,a:number,sx:number,sy:number):[number,number]{const c=Math.cos(a),s=Math.sin(a),x=p[0]*sx,y=p[1]*sy;return [c*x-s*y,s*x+c*y];}
 export function hammerPoint(p:HammerPose,point:Point):[number,number]{const [x,y]=rotate(point,p.angle,p.sx,p.sy);return [p.x+x,p.y+y];}
 export function hammerIdle(W:number,H:number):HammerPose{
- const k=Math.min(1,H/350,W/240);
- return {x:W-103*k,y:H-92*k,angle:.70,sx:k,sy:k,alpha:1,phase:'idle'};
+ return {x:0,y:0,angle:0,sx:1,sy:1,alpha:0,phase:'idle'};
 }
 // Input provides the real contact timestamp; a slow frame must not visually
 // strike before the scheduled damage callback has actually run.

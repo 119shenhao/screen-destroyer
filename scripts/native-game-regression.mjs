@@ -14,6 +14,8 @@ try{
  page.on('pageerror',e=>{report.errors.push(e.message);console.error('NATIVE_PAGE_ERROR',e.stack??e.message);});
  page.on('console',m=>{if(m.type()==='error')console.error(m.text());});
  await page.goto(url,{waitUntil:'networkidle'});await page.waitForSelector('#game[data-ready="true"]');await page.waitForSelector('#extra-damage[data-renderer="native-webgl2-damage"]',{state:'attached',timeout:15000});assert.deepEqual(report.errors,[]);
+ const waitHammerHidden=()=>page.waitForFunction(()=>{const g=document.querySelector('#game'),d=document.querySelector('#impact-overlay').dataset,s=document.querySelector('#screen').dataset;return g.dataset.mode==='hammer'&&d.phase==='hidden'&&!(s.nativeModelGroups??'').split(',').some(v=>v.startsWith('hammer:'));},{},{timeout:5000});
+ await waitHammerHidden();assert.equal(await page.locator('#hammer').getAttribute('aria-pressed'),'true');
  const choose=async id=>{if(!(await page.locator('#tool-menu').isVisible()))await page.locator('#tools').click();await page.locator('#'+id).click();};
  for(const id of ['acid','flamethrower','freeze']){
   await choose('repair');await choose('hammer');
@@ -39,23 +41,24 @@ try{
  }
  await choose('repair');await page.waitForFunction(()=>Number(document.querySelector('#extra-damage').dataset.cells)===0);
  report.models=[];
- for(const id of ['hammer','smg','drill','saw','bomb','tesla','laser','flamethrower','freeze','acid','shotgun']){
+ for(const id of ['smg','drill','saw','bomb','tesla','laser','flamethrower','freeze','acid','shotgun']){
   await choose(id);const group=['laser','flamethrower','freeze','acid','shotgun'].includes(id)?'extra':id;await page.waitForFunction(({id,group})=>{const model=document.querySelector('#screen').dataset.nativeModelGroups??'';const count=Number(model.split(',').find(s=>s.startsWith(group+':'))?.split(':')[1]??0);return document.querySelector('#game').dataset.mode===id&&count>=(id==='saw'?40:id==='drill'?2:1);},{id,group},{timeout:15000});
   const model=await page.evaluate(id=>({weapon:id,instances:Number(document.querySelector('#screen').dataset.nativeModelInstances),groups:document.querySelector('#screen').dataset.nativeModelGroups,contexts:window.__nativeContexts.size,error:document.querySelector('#screen').getContext('webgl2').getError()}),id);
   report.models.push(model);console.log('NATIVE_MODEL',JSON.stringify(model));assert.equal(model.contexts,1);assert.equal(model.error,0);assert.deepEqual(report.errors,[]);
  }
  // Observe the actual render pose on the impact frame for mirrored taps.
  await choose('repair');await choose('hammer');
- report.hammerContacts=[];
+ await waitHammerHidden();report.hammerContacts=[];
  for(const [x,y] of [[98,310],[325,420]]){
-  const windBefore=Number(await page.locator('#game').getAttribute('data-hammer-wind')??0);const before=await page.locator('#impact-overlay').getAttribute('data-contact-frame');
+  const before=await page.locator('#impact-overlay').getAttribute('data-contact-frame');
   const oldSerial=before?JSON.parse(before).serial:0;
   await page.touchscreen.tap(x,y);
   await page.waitForFunction(serial=>{const value=document.querySelector('#impact-overlay').dataset.contactFrame;return value&&JSON.parse(value).serial>serial;},oldSerial,{timeout:5000});
   const frame=JSON.parse(await page.locator('#impact-overlay').getAttribute('data-contact-frame'));
   assert(Math.hypot(frame.faceX-frame.targetX,frame.faceY-frame.targetY)<.01);assert.equal(frame.mirror,String(x>390*.68));assert(Number(await page.locator('#game').getAttribute('data-hits'))>0);
-  assert.equal(Number(await page.locator('#game').getAttribute('data-hammer-wind')),windBefore+1);report.hammerContacts.push(frame);await page.waitForTimeout(500);
+  report.hammerContacts.push(frame);await waitHammerHidden();await page.waitForTimeout(350);
  }
+ await choose('repair');await waitHammerHidden();console.log('NATIVE_HAMMER_IDLE_HIDDEN',true);
  console.log('NATIVE_HAMMER_CONTACT',JSON.stringify(report.hammerContacts));
  report.activeWeapons=[];
  for(const id of ['smg','drill','saw','tesla','laser','shotgun','bomb']){

@@ -5,7 +5,6 @@ import {initDockNeon} from './dock-neon';
 import {initWeaponScroll} from './weapon-scroll';
 import {Damage} from './damage';
 import {HAMMER_CONTACT_MS} from './hammer-motion.ts';
-import {hammerWindSamples} from './hammer-audio.ts';
 import {createMaterialSurface} from './material-surface';
 import {BoardDebris} from './engine-native/board-debris.ts';
 import {applySceneLayers} from './scene-layers';
@@ -43,7 +42,7 @@ function hammerSamples(rate:number,n:number){
  const out=new Float32Array(Math.floor(rate*.27));let previous=0;
  for(let i=0;i<out.length;i++){
   const t=i/rate,noise=Math.random()*2-1,high=noise-previous;previous=noise;
-  const thump=(Math.sin(TAU*(105*t-39*t*t))*.54+Math.sin(TAU*(73*t-24*t*t))*.23)*Math.exp(-t*46);
+  const thump=Math.sin(TAU*(105*t-39*t*t))*Math.exp(-t*46)*.54;
   const snap=high*Math.exp(-t*93)*.34;
   const glass=(Math.sin(t*TAU*2430)+Math.sin(t*TAU*3641)*.6+high*.72)*Math.exp(-t*(n>=2?22:33))*.11;
   out[i]=Math.max(-1,Math.min(1,thump+snap+glass));
@@ -57,7 +56,6 @@ const audio=new SoundBank({
  'squash':variants(4,()=>squashSamples(PCM_RATE)),
  'hammer':variants(3,()=>hammerSamples(PCM_RATE,1)),
  'hammer-glass':variants(3,()=>hammerSamples(PCM_RATE,2)),
- 'hammer-wind':variants(3,()=>hammerWindSamples(PCM_RATE)),
  'ui-tap':variants(2,()=>menuSamples(PCM_RATE,'ui-tap')),
  'ui-hammer':variants(2,()=>menuSamples(PCM_RATE,'ui-hammer')),
  'ui-smg':variants(2,()=>menuSamples(PCM_RATE,'ui-smg')),
@@ -81,7 +79,7 @@ const audio=new SoundBank({
  'saw-board':variants(1,()=>sawSamples(PCM_RATE,'saw-board'))
 },PCM_RATE,state=>{game.dataset.audioState=state;});
 game.dataset.audioState='locked';
-function play(n:number){audio.play(n>=2?'hammer-glass':'hammer',.70);}
+function play(n:number){audio.play(n>=2?'hammer-glass':'hammer',.55);}
 function resumeAudio(force=false){if(enabled)audio.unlock(force);}
 for(const event of ['pointerup','touchend','click'] as const)document.addEventListener(event,()=>resumeAudio(true),{capture:true,passive:true});
 function playMenuCue(id:string){
@@ -233,8 +231,8 @@ try{
    const t=performance.now()/1000;shoot(t);nextShot=t+SHOT_INTERVAL;render();return;
   }
   d.swingAt=[x,y];const swingStart=d.swingTime=performance.now()/1000;d.swingContactTime=-10;
-  // Start the cached air-swing cue immediately; contact sound remains separate.
-  resumeAudio();audio.play('hammer-wind',.72);game.dataset.hammerWind=String(Number(game.dataset.hammerWind??0)+1);
+  // Restore the original contact-only hammer sound, unlocked by the tap.
+  resumeAudio();
   const timer=window.setTimeout(()=>{
    pending.delete(timer);
    const now=performance.now()/1000;if(d.swingTime===swingStart)d.swingContactTime=now;
@@ -247,7 +245,7 @@ try{
    surface.sync();const depth=materialAt(x,y);
    if(depth===LAYER.VOID){audio.play('hammer',.4);vibrate(15);render();return;}
    materialContact(x,y,'hammer',now,depth);const n=d.strike(x,y,canvas.clientWidth,canvas.clientHeight,now,false,depth,depth<2);
-   if(depth<2)play(n);else audio.play('hammer',.64);vibrate(n>=3?46:32);update();render();
+   if(depth<2)play(n);else audio.play('hammer',.48);vibrate(n>=3?46:32);update();render();
   },HAMMER_CONTACT_MS);
   pending.add(timer);render();
  });
