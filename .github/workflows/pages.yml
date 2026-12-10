@@ -80,8 +80,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           for i in $(seq 1 48); do
-            result=$(gh api repos/119shenhao/screen-destroyer/actions/runs/48536558318)
-            test "$(jq -r .head_sha <<< "$result")" = 20c54a731cc7f3d32c85dae1332d8d736a1147d0
+            result=$(gh api repos/119shenhao/screen-destroyer/actions/runs/48538671856)
+            test "$(jq -r .head_sha <<< "$result")" = 83071c9ee669a7080661a360c16346a7b7563bd9
             if [ "$(jq -r .status <<< "$result")" = completed ]; then
               test "$(jq -r .conclusion <<< "$result")" = success
               exit 0
@@ -93,7 +93,7 @@ jobs:
       - name: Checkout isolated native engine prototype
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: 20c54a731cc7f3d32c85dae1332d8d736a1147d0
+          ref: 83071c9ee669a7080661a360c16346a7b7563bd9
           path: .native-engine-source
           persist-credentials: false
       - name: Build isolated native engine prototype
