@@ -48,7 +48,7 @@ class Mesh{
 // texture; no dynamic Canvas2D raster is accepted or created by this class.
 export class GPUThermalDamage{
  private gl:WebGL2RenderingContext;private program:WebGLProgram;private vao:WebGLVertexArrayObject;private buffer:WebGLBuffer;
- private size:WebGLUniformLocation|null;private boardMode:WebGLUniformLocation|null;private mesh=new Mesh();
+ private size:WebGLUniformLocation|null;private boardMode:WebGLUniformLocation|null;private boardTex:WebGLUniformLocation|null;private mesh=new Mesh();private capacity=0;private offset=0;
  constructor(gl:WebGL2RenderingContext){
   this.gl=gl;
   const compile=(type:number,src:string)=>{const sh=gl.createShader(type)!;gl.shaderSource(sh,src);gl.compileShader(sh);if(!gl.getShaderParameter(sh,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(sh)||'Thermal shader failed');return sh;};
@@ -62,7 +62,7 @@ export class GPUThermalDamage{
   const p=gl.createProgram()!;gl.attachShader(p,vs);gl.attachShader(p,fs);gl.linkProgram(p);
   if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p)||'Thermal link failed');
   gl.deleteShader(vs);gl.deleteShader(fs);this.program=p;
-  this.size=gl.getUniformLocation(p,'size');this.boardMode=gl.getUniformLocation(p,'boardMode');
+  this.size=gl.getUniformLocation(p,'size');this.boardMode=gl.getUniformLocation(p,'boardMode');this.boardTex=gl.getUniformLocation(p,'boardTex');
   this.vao=gl.createVertexArray()!;this.buffer=gl.createBuffer()!;
   gl.bindVertexArray(this.vao);gl.bindBuffer(gl.ARRAY_BUFFER,this.buffer);
   gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,2,gl.FLOAT,false,24,0);
@@ -70,12 +70,12 @@ export class GPUThermalDamage{
  }
  private flush(board=false){
   const gl=this.gl,v=this.mesh.vertices;if(!v.length)return;
-  gl.uniform1i(this.boardMode,Number(board));gl.bufferData(gl.ARRAY_BUFFER,v,gl.DYNAMIC_DRAW);gl.drawArrays(gl.TRIANGLES,0,v.length/6);this.mesh.reset();
+  gl.uniform1i(this.boardMode,Number(board));const bytes=v.byteLength;if(this.capacity<bytes){this.capacity=Math.ceil(Math.max(131072,bytes*2)/24)*24;this.offset=0;gl.bufferData(gl.ARRAY_BUFFER,this.capacity,gl.DYNAMIC_DRAW);}else if(this.offset+bytes>this.capacity){this.offset=0;gl.bufferData(gl.ARRAY_BUFFER,this.capacity,gl.DYNAMIC_DRAW);}gl.bufferSubData(gl.ARRAY_BUFFER,this.offset,v);gl.drawArrays(gl.TRIANGLES,this.offset/24,v.length/6);this.offset+=bytes;this.mesh.reset();
  }
  draw(cells:ThermalCell[],w:number,h:number,board:WebGLTexture){
   const gl=this.gl;if(w<=0||h<=0)return;
   gl.useProgram(this.program);gl.bindVertexArray(this.vao);gl.bindBuffer(gl.ARRAY_BUFFER,this.buffer);
-  gl.uniform2f(this.size,w,h);gl.activeTexture(gl.TEXTURE3);gl.bindTexture(gl.TEXTURE_2D,board);gl.uniform1i(gl.getUniformLocation(this.program,'boardTex'),3);
+  gl.uniform2f(this.size,w,h);gl.activeTexture(gl.TEXTURE3);gl.bindTexture(gl.TEXTURE_2D,board);gl.uniform1i(this.boardTex,3);
   gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);this.mesh.reset();
   for(const c of cells){if(thermalStage(c.thermalDepth)<1)continue;
    for(const p of thermalCrackPaths(c)){this.mesh.path(p.points,p.width+.75,rgba(16,12,19,p.alpha*.85),.5,.65);this.mesh.path(p.points,p.width,rgba(233,241,244,p.alpha));}

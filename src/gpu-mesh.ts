@@ -28,7 +28,7 @@ export class GPUMesh{
  private program:WebGLProgram;private vao:WebGLVertexArrayObject;private buffer:WebGLBuffer;
  private fallback:WebGLTexture;
  private size:WebGLUniformLocation|null;private mode:WebGLUniformLocation|null;private tex:WebGLUniformLocation|null;private shade:WebGLUniformLocation|null;
- private data=new Float32Array(8192);private used=0;
+ private data=new Float32Array(8192);private used=0;private gpuCapacity=0;private gpuOffset=0;private gradientOffsets=new Float32Array(8);private gradientColors=new Float32Array(32);
  private solidCache=new Map<string,Float32Array>();
  private gradientUniforms:Record<string,WebGLUniformLocation|null>={};
  constructor(gl:WebGL2RenderingContext){
@@ -107,7 +107,7 @@ export class GPUMesh{
   this.data.set(cached,this.used);for(let i=this.used;i<end;i+=6){this.data[i]+=x;this.data[i+1]+=y;}this.used=end;
  }
  private vertex(p:Point,c:Color){if(this.used+6>this.data.length){const n=new Float32Array(this.data.length*2);n.set(this.data);this.data=n;}const i=this.used,d=this.data;d[i]=p[0];d[i+1]=p[1];d[i+2]=c[0];d[i+3]=c[1];d[i+4]=c[2];d[i+5]=c[3];this.used=i+6;}
- triangle(a:Point,b:Point,c:Point,paint:Paint){for(const p of [a,b,c])this.vertex(p,typeof paint==='function'?paint(p):paint);}
+ triangle(a:Point,b:Point,c:Point,paint:Paint){if(typeof paint==='function'){this.vertex(a,paint(a));this.vertex(b,paint(b));this.vertex(c,paint(c));}else{this.vertex(a,paint);this.vertex(b,paint);this.vertex(c,paint);}}
  polygon(pts:Point[],paint:Paint){
   // Convex paths (ellipses, rectangles, small glass facets) need no ear clipping.
   // Keep the general triangulator for concave or self-intersecting input.
@@ -132,14 +132,14 @@ export class GPUMesh{
   for(let i=0;i<(closed?n:n-1);i++){const j=(i+1)%n;this.triangle(left[i],right[i],left[j],paint);this.triangle(right[i],right[j],left[j],paint);}
   if(!closed&&roundCaps){for(const i of [0,n-1]){const a=i===0?p[1]:p[n-2],b=p[i],theta=Math.atan2(b[1]-a[1],b[0]-a[0]);let prev:Point=[b[0]+Math.cos(theta-Math.PI*.5)*r,b[1]+Math.sin(theta-Math.PI*.5)*r];for(let j=1;j<=8;j++){const t=theta-Math.PI*.5+j*Math.PI/8,next:Point=[b[0]+Math.cos(t)*r,b[1]+Math.sin(t)*r];this.triangle(b,prev,next,paint);prev=next;}}}
  }
- flush(){if(!this.used)return;const gl=this.gl;gl.bufferData(gl.ARRAY_BUFFER,this.data.subarray(0,this.used),gl.DYNAMIC_DRAW);gl.drawArrays(gl.TRIANGLES,0,this.used/6);this.used=0;}
+ flush(){if(!this.used)return;const gl=this.gl,bytes=this.used*4;if(this.gpuCapacity<bytes){this.gpuCapacity=Math.ceil(Math.max(262144,bytes*2)/24)*24;this.gpuOffset=0;gl.bufferData(gl.ARRAY_BUFFER,this.gpuCapacity,gl.DYNAMIC_DRAW);}else if(this.gpuOffset+bytes>this.gpuCapacity){this.gpuOffset=0;gl.bufferData(gl.ARRAY_BUFFER,this.gpuCapacity,gl.DYNAMIC_DRAW);}gl.bufferSubData(gl.ARRAY_BUFFER,this.gpuOffset,this.data,0,this.used);gl.drawArrays(gl.TRIANGLES,this.gpuOffset/24,this.used/6);this.gpuOffset+=bytes;this.used=0;}
  gradient(kind:2|3,inverse:number[],ab:number[],radii:number[],stops:[number,Color][]){
   this.flush();const gl=this.gl,u=this.gradientUniforms;
   gl.uniform1i(this.mode,kind);gl.uniform3f(u.invX,inverse[0],inverse[2],inverse[4]);gl.uniform3f(u.invY,inverse[1],inverse[3],inverse[5]);
   gl.uniform4fv(u.gradAB,ab);gl.uniform2fv(u.radii,radii);
-  const sorted=stops.slice(0,8),offsets=new Float32Array(8),colors=new Float32Array(32);
-  sorted.forEach(([t,c],i)=>{offsets[i]=t;colors.set([c[0]*c[3],c[1]*c[3],c[2]*c[3],c[3]],i*4);});
-  gl.uniform1i(u.stopCount,sorted.length);gl.uniform1fv(u['offsets[0]'],offsets);gl.uniform4fv(u['colors[0]'],colors);
+  const count=Math.min(8,stops.length),offsets=this.gradientOffsets,colors=this.gradientColors;
+  for(let i=0;i<count;i++){const [t,c]=stops[i],j=i*4;offsets[i]=t;colors[j]=c[0]*c[3];colors[j+1]=c[1]*c[3];colors[j+2]=c[2]*c[3];colors[j+3]=c[3];}
+  gl.uniform1i(u.stopCount,count);gl.uniform1fv(u['offsets[0]'],offsets);gl.uniform4fv(u['colors[0]'],colors);
  }
  effect(kind:number,inverse:number[],box:number[],args:number[]){
   this.flush();const gl=this.gl,u=this.gradientUniforms;gl.uniform1i(this.mode,kind);

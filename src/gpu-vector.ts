@@ -19,9 +19,27 @@ class Gradient implements CanvasGradient{
  addColorStop(t:number,c:string){this.stops.push([t,color(c)]);this.stops.sort((a,b)=>a[0]-b[0]);}
 }
 type Subpath={points:Point[];closed:boolean};
+type SmokeItem={x:number;y:number;size:number;alpha:number;stops:[number,string][]};
+// Preserve the exact original three-stop premultiplied radial gradient.
+class RadialBatch{
+ private program:WebGLProgram;private vao:WebGLVertexArrayObject;private buffer:WebGLBuffer;private size:WebGLUniformLocation|null;private data=new Float32Array(17*128);private capacity=0;
+ constructor(private gl:WebGL2RenderingContext){
+  const compile=(kind:number,source:string)=>{const sh=gl.createShader(kind)!;gl.shaderSource(sh,source);gl.compileShader(sh);if(!gl.getShaderParameter(sh,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(sh)||'Radial batch shader failed');return sh;};
+  const vs=compile(gl.VERTEX_SHADER,`#version 300 es
+  layout(location=0) in vec4 box;layout(location=1) in vec4 a;layout(location=2) in vec4 b;layout(location=3) in vec4 c;layout(location=4) in float mid;uniform vec2 size;out vec2 uv;out vec4 ca;out vec4 cb;out vec4 cc;out float m;
+  void main(){uv=vec2(float(gl_VertexID&1),float((gl_VertexID>>1)&1))*2.-1.;vec2 p=box.xy+uv*box.zw;gl_Position=vec4(p.x/size.x*2.-1.,1.-p.y/size.y*2.,0.,1.);ca=a;cb=b;cc=c;m=mid;}`);
+  const fs=compile(gl.FRAGMENT_SHADER,`#version 300 es
+  precision highp float;in vec2 uv;in vec4 ca;in vec4 cb;in vec4 cc;in float m;out vec4 outColor;
+  void main(){float t=clamp((length(uv)-.03125)/.96875,0.,1.);outColor=t<m?mix(ca,cb,t/max(.00001,m)):mix(cb,cc,(t-m)/max(.00001,1.-m));}`);
+  const p=gl.createProgram()!;gl.attachShader(p,vs);gl.attachShader(p,fs);gl.linkProgram(p);gl.deleteShader(vs);gl.deleteShader(fs);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p)||'Radial batch link failed');this.program=p;this.size=gl.getUniformLocation(p,'size');this.vao=gl.createVertexArray()!;this.buffer=gl.createBuffer()!;gl.bindVertexArray(this.vao);gl.bindBuffer(gl.ARRAY_BUFFER,this.buffer);for(let i=0;i<5;i++){gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,i===4?1:4,gl.FLOAT,false,68,i*16);gl.vertexAttribDivisor(i,1);}
+ }
+ draw(items:SmokeItem[],m:Matrix,w:number,h:number){const gl=this.gl;let n=0;for(const p of items){if(p.size<=0||p.alpha<=0)continue;const [x,y]=map(m,p.x,p.y),rx=p.size*.5*m[0],ry=p.size*.5*m[3];if(x+rx<=0||x-rx>=w||y+ry<=0||y-ry>=h)continue;if(n+17>this.data.length){const next=new Float32Array(this.data.length*2);next.set(this.data);this.data=next;}this.data.set([x,y,rx,ry],n);for(let i=0;i<3;i++){const c=color(p.stops[i][1]),a=c[3]*p.alpha;this.data.set([c[0]*a,c[1]*a,c[2]*a,a],n+4+i*4);}this.data[n+16]=p.stops[1][0];n+=17;}
+  if(!n)return;gl.useProgram(this.program);gl.bindVertexArray(this.vao);gl.bindBuffer(gl.ARRAY_BUFFER,this.buffer);if(this.capacity<this.data.byteLength){this.capacity=this.data.byteLength;gl.bufferData(gl.ARRAY_BUFFER,this.capacity,gl.DYNAMIC_DRAW);}gl.bufferSubData(gl.ARRAY_BUFFER,0,this.data,0,n);gl.uniform2f(this.size,w,h);gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,n/17);
+ }
+}
 type Target={layer:HTMLCanvasElement;tex:WebGLTexture;fbo:WebGLFramebuffer;w:number;h:number;valid:boolean;order:number;contentVisible?:boolean;stencil?:WebGLRenderbuffer};
 class Group{
- readonly host:HTMLCanvasElement;readonly gl:WebGL2RenderingContext;readonly mesh:GPUMesh;
+ readonly host:HTMLCanvasElement;readonly gl:WebGL2RenderingContext;readonly mesh:GPUMesh;readonly smoke:RadialBatch;
  private stencils=new Map<string,WebGLRenderbuffer>();private visibleKey='';private program:WebGLProgram;private vao:WebGLVertexArrayObject;private rectUniform:WebGLUniformLocation|null;private imageUniform:WebGLUniformLocation|null;
  private targets:Target[]=[];private active?:Target;private dirty=true;
  private staticTex:WebGLTexture;private staticFbo:WebGLFramebuffer;private staticW=0;private staticH=0;private staticDirty=true;private staticKey='';
@@ -31,7 +49,7 @@ class Group{
   const host=document.createElement('canvas');host.id='gpu-weapon-group-0';host.dataset.gpuGroup='0';host.dataset.renderer='webgl2';host.setAttribute('aria-hidden','true');Object.assign(host.style,{position:'fixed',inset:'0',width:'100%',height:'100%',pointerEvents:'none',zIndex:'3'});document.body.append(host);
   host.addEventListener('webglcontextlost',e=>{e.preventDefault();host.style.visibility='hidden';game.querySelector('#screen')?.dispatchEvent(new Event('webglcontextlost',{cancelable:true}));});
   const gl=host.getContext('webgl2',{alpha:true,premultipliedAlpha:true,antialias:false,preserveDrawingBuffer:true});if(!gl)throw Error('WebGL2 required for weapon group');
-  this.host=host;this.gl=gl;this.mesh=new GPUMesh(gl);this.staticTex=gl.createTexture()!;this.staticFbo=gl.createFramebuffer()!;
+  this.host=host;this.gl=gl;this.mesh=new GPUMesh(gl);this.smoke=new RadialBatch(gl);this.staticTex=gl.createTexture()!;this.staticFbo=gl.createFramebuffer()!;
   const compile=(type:number,src:string)=>{const s=gl.createShader(type)!;gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s)||'Weapon compositor shader failed');return s;};
   const vs=compile(gl.VERTEX_SHADER,`#version 300 es
   out vec2 uv;uniform vec4 rect;void main(){uv=vec2(float((gl_VertexID<<1)&2),float(gl_VertexID&2));gl_Position=vec4((rect.xy+uv*rect.zw)*2.-1.,0.,1.);}`);
@@ -54,7 +72,7 @@ class Group{
   // Reuse a stencil per size instead of reallocating on each layer switch.
   const key=w+':'+h;let stencil=this.stencils.get(key);if(!stencil){stencil=gl.createRenderbuffer()!;gl.bindRenderbuffer(gl.RENDERBUFFER,stencil);gl.renderbufferStorage(gl.RENDERBUFFER,gl.STENCIL_INDEX8,w,h);this.stencils.set(key,stencil);}
   if(t.stencil!==stencil||resized){const old=t.stencil;gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.STENCIL_ATTACHMENT,gl.RENDERBUFFER,stencil);t.stencil=stencil;if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE)throw Error('Weapon target framebuffer incomplete');if(old&&old!==stencil&&!this.targets.some(target=>target.stencil===old)){for(const [k,v] of this.stencils)if(v===old){this.stencils.delete(k);break;}gl.deleteRenderbuffer(old);}}
-  gl.stencilMask(255);gl.clearStencil(0);gl.clear(gl.STENCIL_BUFFER_BIT);
+  // Stencil is cleared on demand by rebuildClips, not on every target bind.
   this.mesh.begin(w,h,w,h,resized||!t.valid);t.valid=true;this.active=t;this.dirty=true;if(t.order<=60)this.staticDirty=true;
  }
  finish(){if(this.active){this.mesh.flush();this.active=undefined;}}
@@ -167,6 +185,7 @@ export class GPUVector implements ArtContext{
  }
  // Translation-independent cache for fixed solid artwork.
  cachedSolid(key:string,x:number,y:number,draw:()=>void){const [a,b,c,d]=this.matrix,[X,Y]=map(this.matrix,x,y);this.mesh.cachedSolid([key,a,b,c,d,this.globalAlpha,this.lineCap,this.lineJoin,this.shadowBlur,this.shadowColor].join(':'),X,Y,draw);}
+ softSmokeBatch(items:SmokeItem[]){if(!items.length)return;const [a,b,c,d]=this.matrix;if(this.clips.length||b!==0||c!==0||a<=0||d<=0||items.some(p=>p.stops.length!==3||p.stops[0][0]!==0||p.stops[2][0]!==1)){const old=this.globalAlpha;for(const p of items){this.globalAlpha=p.alpha;this.softSmoke(p.x,p.y,p.size,p.stops);}this.globalAlpha=old;return;}this.flush();this.group.smoke.draw(items,this.matrix,this.target.w,this.target.h);this.resume();}
  softSmoke(x:number,y:number,size:number,stops:[number,string][]){const g=this.createRadialGradient(x,y,size/64,x,y,size/2);for(const [t,c] of stops)g.addColorStop(t,c);const old=this.fillStyle;this.fillStyle=g;this.fillRect(x-size/2,y-size/2,size,size);this.fillStyle=old;}
  effect(kind:4|5|6|7|8,x:number,y:number,w:number,h:number,seed=0,time=0,amount=0){
   if(w<=0||h<=0)return;

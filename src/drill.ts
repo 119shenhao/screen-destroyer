@@ -102,7 +102,7 @@ export function createDrill(game:HTMLElement,nav:HTMLElement){
    else for(const b of dirty){const X=b.x*390,Y=b.y*H,R=55;c.save();c.beginPath();c.rect(X-R,Y-R,R*2,R*2);c.clip();c.clearRect(X-R,Y-R,R*2,R*2);for(const a of state.holes)if(Math.abs(a.x*390-X)<R+55&&Math.abs(a.y*H-Y)<R+55)paintBore(c,a,H);c.restore();}
    revision=state.revision;drawnCount=state.holes.length;c.finish();
   }
-  damage.dataset.holes=String(state.holes.length);damage.dataset.stage=String(state.stage);damage.dataset.depth=String(Math.max(0,...state.holes.map(b=>b.depth)));
+  c.setContentVisible(state.holes.length>0);damage.dataset.holes=String(state.holes.length);damage.dataset.stage=String(state.stage);damage.dataset.depth=String(Math.max(0,...state.holes.map(b=>b.depth)));
   if(!g)return;const blank=!active&&!held&&spin<=.001&&!particles.length&&!hot.size&&!smoke.length&&!fire.particles.length,key=pw+':'+ph+':'+w+':'+h;
   if(blank&&blankKey===key){previousDraw=t;return;}blankKey=blank?key:'';
   if(tool.width!==pw||tool.height!==ph){tool.width=pw;tool.height=ph;}
@@ -127,7 +127,8 @@ export function createDrill(game:HTMLElement,nav:HTMLElement){
    }
   }
   if(smoke.length>100)smoke.splice(0,smoke.length-100);
-  smoke=smoke.filter(p=>p.age<p.life);for(const p of smoke){p.age+=dt;p.x+=p.vx*dt+Math.sin(p.age*4+p.size)*dt*5*fxScale;p.y+=p.vy*dt;const age=clamp(p.age/p.life,0,1),size=p.size*(1+age*2.6);g.globalAlpha=Math.min(1,age*9)*(1-age)*(p.dark?.60:.54);g.softSmoke(p.x,p.y,size,[[0,p.dark?'rgba(44,45,49,.8)':'rgba(130,135,139,.70)'],[.48,p.dark?'rgba(65,66,70,.48)':'rgba(156,159,160,.40)'],[1,'rgba(100,105,110,0)']]);}g.globalAlpha=1;
+  const smokeBatch:{x:number;y:number;size:number;alpha:number;stops:[number,string][]}[]=[];
+  smoke=smoke.filter(p=>p.age<p.life);for(const p of smoke){p.age+=dt;p.x+=p.vx*dt+Math.sin(p.age*4+p.size)*dt*5*fxScale;p.y+=p.vy*dt;const age=clamp(p.age/p.life,0,1),size=p.size*(1+age*2.6);smokeBatch.push({x:p.x,y:p.y,size,alpha:Math.min(1,age*9)*(1-age)*(p.dark?.60:.54),stops:[[0,p.dark?'rgba(44,45,49,.8)':'rgba(130,135,139,.70)'],[.48,p.dark?'rgba(65,66,70,.48)':'rgba(156,159,160,.40)'],[1,'rgba(100,105,110,0)']]});}g.softSmokeBatch(smokeBatch);g.globalAlpha=1;
   if(sources.length||fire.particles.length){g.flush();fire.drawGPU(fireDt,sources,fxScale,w,h,{framebuffer:g.framebuffer,width:pw,height:ph});g.resume();}
   fireVolume=drillFireVolume(fires,fire.particles.length);
   tool.dataset.fireParticles=String(fire.particles.length);

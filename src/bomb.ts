@@ -8,9 +8,9 @@ export class BombState{
  charges:Charge[]=[];blasts:Blast[]=[];count=0;
  place(x:number,y:number,t:number){if(this.charges.length>=24)return false;this.charges.push({x,y,born:t,seed:Math.random()*1000});return true;}
  step(t:number,explode:(x:number,y:number)=>void){
-  this.blasts=this.blasts.filter(b=>t-b.at<.85);
-  const due=this.charges.filter(b=>t-b.born>=FUSE-1e-9);
-  this.charges=this.charges.filter(b=>t-b.born<FUSE-1e-9);
+  if(!this.animating)return;
+  let n=0;for(const b of this.blasts)if(t-b.at<.85)this.blasts[n++]=b;this.blasts.length=n;
+  const due:Charge[]=[];n=0;for(const b of this.charges){if(t-b.born>=FUSE-1e-9)due.push(b);else this.charges[n++]=b;}this.charges.length=n;
   for(const b of due){this.count++;this.blasts.push({...b,at:t});explode(b.x,b.y);}
  }
  reset(){this.charges=[];this.blasts=[];this.count=0;}
@@ -63,7 +63,7 @@ function bombGPU(layer:HTMLCanvasElement,gl:WebGL2RenderingContext){
  let data=new Float32Array(16384),n=0,capacity=0;
  function quad(x:number,y:number,hx:number,hy:number,a:RGBA,b:RGBA,kind=0,angle=0,z=0,w=0){
   if(n+16>data.length){const next=new Float32Array(data.length*2);next.set(data);data=next;}
-  data.set([x,y,hx,hy,...a,...b,kind,angle,z,w],n);n+=16;
+  data[n]=x;data[n+1]=y;data[n+2]=hx;data[n+3]=hy;for(let i=0;i<4;i++){data[n+4+i]=a[i];data[n+8+i]=b[i];}data[n+12]=kind;data[n+13]=angle;data[n+14]=z;data[n+15]=w;n+=16;
  }
  function line(x:number,y:number,X:number,Y:number,width:number,color:RGBA){
   quad((x+X)/2,(y+Y)/2,Math.hypot(X-x,Y-y)/2+width/2,width/2,color,color,3,Math.atan2(Y-y,X-x));
@@ -96,9 +96,9 @@ export function createBomb(game:HTMLElement,nav:HTMLElement){
  const layer=document.createElement('canvas');layer.id='bomb-overlay';layer.setAttribute('aria-hidden','true');layer.style.pointerEvents='none';game.append(layer);
  const pass=new GPUVector(game,layer,100,100),gpu=bombGPU(layer,pass.gl);layer.dataset.renderer='webgl2';let active=false,dirty=true;
  function draw(t:number){
-  if(!dirty&&!state.animating&&!active)return;
   const w=game.clientWidth,h=game.clientHeight,r=renderRatio(w,h,'motion');const W=Math.round(w*r),H=Math.round(h*r);
   if(!W||!H)return;
+  if(!dirty&&!state.animating&&layer.width===W&&layer.height===H)return;
   if(layer.width!==W||layer.height!==H){layer.width=W;layer.height=H;}
   const s=W/390,hh=H/s;
   gpu.begin();

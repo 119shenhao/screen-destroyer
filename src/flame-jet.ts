@@ -130,7 +130,7 @@ export class GPUFlameJet{
 export class GPUWeaponPuffs{
  private gl:WebGL2RenderingContext;
  private program:WebGLProgram;private vao:WebGLVertexArrayObject;private buffer:WebGLBuffer;
- private size:WebGLUniformLocation|null;private data=new Float32Array(2048);private count=0;
+ private size:WebGLUniformLocation|null;private data=new Float32Array(2048);private count=0;private capacity=0;
  constructor(layer:HTMLCanvasElement,context?:WebGL2RenderingContext){
   const gl=context??layer.getContext('webgl2');if(!gl)throw Error('WebGL2 required for weapon particles');this.gl=gl;
   const compile=(type:number,src:string)=>{const sh=gl.createShader(type)!;gl.shaderSource(sh,src);gl.compileShader(sh);if(!gl.getShaderParameter(sh,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(sh)||'Particle shader failed');return sh;};
@@ -164,7 +164,7 @@ export class GPUWeaponPuffs{
  draw(w:number,h:number){
   if(!this.count)return;
   const gl=this.gl;gl.useProgram(this.program);gl.bindVertexArray(this.vao);gl.bindBuffer(gl.ARRAY_BUFFER,this.buffer);
-  gl.bufferData(gl.ARRAY_BUFFER,this.data.subarray(0,this.count*8),gl.DYNAMIC_DRAW);gl.uniform2f(this.size,w,h);
+  if(this.capacity<this.data.byteLength){this.capacity=this.data.byteLength;gl.bufferData(gl.ARRAY_BUFFER,this.capacity,gl.DYNAMIC_DRAW);}gl.bufferSubData(gl.ARRAY_BUFFER,0,this.data,0,this.count*8);gl.uniform2f(this.size,w,h);
   gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,this.count);gl.disable(gl.BLEND);
  }
 }
