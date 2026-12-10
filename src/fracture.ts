@@ -1,5 +1,6 @@
+import {GPUVector} from './gpu-vector.ts';
 import type {Damage} from './damage';
-import {GPUMesh,overlayContext,rgba,type Point} from './gpu-mesh.ts';
+import {GPUMesh,rgba,type Point} from './gpu-mesh.ts';
 import {blotRadius,BLOT_Y_SCALE} from './blot';
 
 function random(seed:number){
@@ -84,12 +85,12 @@ function impact(c:GPUMesh,x:number,y:number,n:number,seed:number){
 }
 export function fractureOverlay(screen:HTMLCanvasElement){
  const layer=document.createElement('canvas');layer.id='fracture-overlay';layer.setAttribute('aria-hidden','true');layer.style.pointerEvents='none';screen.after(layer);
- const c=new GPUMesh(overlayContext(layer,true));let revision=-1;
+ const pass=new GPUVector(screen.parentElement!,layer,30,10);let revision=-1;
  return (d:Damage,w:number,h:number)=>{
   if(w<1||h<1)return;
   if(layer.width===w&&layer.height===h&&revision===d.revision)return;
   if(layer.width!==w||layer.height!==h){layer.width=w;layer.height=h;}
-  revision=d.revision;const s=w/390;c.begin(w,h);
+  revision=d.revision;const s=w/390,c=pass.beginNative(w,h);
   for(let i=0;i<d.count;i++){
    const k=i*4;impact(c,d.data[k]*390,d.data[k+1]*h/s,d.data[k+2],d.data[k+3]);
   }
@@ -105,6 +106,6 @@ export function fractureOverlay(screen:HTMLCanvasElement){
    }
    c.fan([x,y],pts,[0,0,0,1]);
   }
-  c.normal();
+  c.normal();pass.finish();
  };
 }
