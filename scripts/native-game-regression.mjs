@@ -52,6 +52,7 @@ try{
  for(const id of ['smg','drill','saw','bomb','tesla','laser','flamethrower','freeze','acid','shotgun']){
   await choose(id);const group=['laser','flamethrower','freeze','acid','shotgun'].includes(id)?'extra':id;await page.waitForFunction(({id,group})=>{const model=document.querySelector('#screen').dataset.nativeModelGroups??'';const count=Number(model.split(',').find(s=>s.startsWith(group+':'))?.split(':')[1]??0);return document.querySelector('#game').dataset.mode===id&&count>=(id==='saw'?40:id==='drill'?2:1);},{id,group},{timeout:15000});
   const model=await page.evaluate(id=>({weapon:id,instances:Number(document.querySelector('#screen').dataset.nativeModelInstances),groups:document.querySelector('#screen').dataset.nativeModelGroups,contexts:window.__nativeContexts.size,error:document.querySelector('#screen').getContext('webgl2').getError()}),id);
+  if(id==='smg'){assert.equal(await page.locator('#smg-overlay').getAttribute('data-art'),'smg-alloy-v1');await page.screenshot({path:'native-game-results/smg-alloy-v1.png',timeout:60000});}
   report.models.push(model);console.log('NATIVE_MODEL',JSON.stringify(model));assert.equal(model.contexts,1);assert.equal(model.error,0);assert.deepEqual(report.errors,[]);
  }
  // Observe the actual render pose on the impact frame for mirrored taps.
@@ -64,6 +65,7 @@ try{
   await page.waitForFunction(serial=>{const value=document.querySelector('#impact-overlay').dataset.contactFrame;return value&&JSON.parse(value).serial>serial;},oldSerial,{timeout:5000});
   const frame=JSON.parse(await page.locator('#impact-overlay').getAttribute('data-contact-frame'));
   assert(Math.hypot(frame.faceX-frame.targetX,frame.faceY-frame.targetY)<.01);assert.equal(frame.trailInstances,2);assert.equal(frame.mirror,String(x>390*.68));assert(Number(await page.locator('#game').getAttribute('data-hits'))>0);
+  assert.equal(await page.locator('#impact-overlay').getAttribute('data-art'),'hammer-forged-v1');
   report.hammerContacts.push(frame);await waitHammerHidden();await page.waitForTimeout(350);
  }
  await choose('repair');await waitHammerHidden();console.log('NATIVE_HAMMER_IDLE_HIDDEN',true);
