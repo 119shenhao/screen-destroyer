@@ -1,6 +1,7 @@
 import {program} from './renderer.ts';
 import {RetainedBuffer} from './retained-buffer.ts';
 import {lcdMaterialGLSL} from './lcd-material.ts';
+import {thermalMaterialGLSL} from './thermal-material.ts';
 export type Point=[number,number];
 export type Ink=[number,number,number,number];
 export const ink=(rgb:number,a=1):Ink=>[(rgb>>16&255)/255,(rgb>>8&255)/255,(rgb&255)/255,a];
@@ -18,7 +19,8 @@ export class NativeShapes{
   void main(){uv=position/size;gl_Position=vec4(uv.x*2.-1.,1.-uv.y*2.,0.,1.);color=tint;useBoard=board;}`,`#version 300 es
   precision highp float;in vec4 color;in vec2 uv;flat in float useBoard;uniform sampler2D boardImage;uniform vec2 size;out vec4 frag;
   ${lcdMaterialGLSL}
-  void main(){if(useBoard>.5&&useBoard<1.5){frag=texture(boardImage,uv);return;}if(useBoard>2.5){frag=vec4(damagedLCD(uv*size,color.rgb),1.);return;}if(useBoard>1.5){vec2 p=uv*size;vec2 cell=floor(p*2.5);vec3 h=fract(vec3(cell.xyx)*.1031);h+=dot(h,h.yzx+33.33);float grain=fract((h.x+h.y)*h.z);float brush=.5+.5*sin(p.y*7.7+p.x*.27);float weave=.5+.5*sin(p.x*5.8-p.y*.33);float sweep=.5+.5*sin((p.x+p.y*.33)*.047);vec3 base=vec3(.255,.274,.30)+vec3(.075)*sweep+vec3(.027)*(grain-.5)+vec3(.022)*(brush-.5)+vec3(.011)*(weave-.5);frag=vec4(base,1.);return;}frag=vec4(color.rgb*color.a,color.a);}`);
+  ${thermalMaterialGLSL}
+  void main(){if(useBoard>5.5){frag=vec4(scorchedRim(uv*size,color.rgb),1.);return;}if(useBoard>4.5){frag=vec4(burnedPCB(uv*size,texture(boardImage,uv).rgb),1.);return;}if(useBoard>3.5){frag=vec4(burnedFilm(uv*size),1.);return;}if(useBoard>.5&&useBoard<1.5){frag=texture(boardImage,uv);return;}if(useBoard>2.5){frag=vec4(damagedLCD(uv*size,color.rgb),1.);return;}if(useBoard>1.5){vec2 p=uv*size;vec2 cell=floor(p*2.5);vec3 h=fract(vec3(cell.xyx)*.1031);h+=dot(h,h.yzx+33.33);float grain=fract((h.x+h.y)*h.z);float brush=.5+.5*sin(p.y*7.7+p.x*.27);float weave=.5+.5*sin(p.x*5.8-p.y*.33);float sweep=.5+.5*sin((p.x+p.y*.33)*.047);vec3 base=vec3(.255,.274,.30)+vec3(.075)*sweep+vec3(.027)*(grain-.5)+vec3(.022)*(brush-.5)+vec3(.011)*(weave-.5);frag=vec4(base,1.);return;}frag=vec4(color.rgb*color.a,color.a);}`);
   this.size=gl.getUniformLocation(this.p,'size');this.board=gl.getUniformLocation(this.p,'boardImage');this.vao=gl.createVertexArray()!;this.buffer=gl.createBuffer()!;gl.bindVertexArray(this.vao);gl.bindBuffer(gl.ARRAY_BUFFER,this.buffer);for(const [i,n,off] of [[0,2,0],[1,4,8],[2,1,24]]){gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,n,gl.FLOAT,false,28,off);}
  }
  private v(x:number,y:number,c:Ink,b:number){const i=this.n;if(i+7>this.data.length){const d=new Float32Array(this.data.length*2);d.set(this.data);this.data=d;}const d=this.data;d[i]=x;d[i+1]=y;d[i+2]=c[0];d[i+3]=c[1];d[i+4]=c[2];d[i+5]=c[3];d[i+6]=b;this.n+=7;}

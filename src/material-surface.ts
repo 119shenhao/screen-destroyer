@@ -24,7 +24,7 @@ function radial(x:number,y:number,n:number,r:(a:number)=>number,stretch=1,shift=
 }
 function patch(id:string,depth:CoreLayer,points:Point[],color?:string):MaterialPatch{
  const xs=points.map(p=>p[0]),ys=points.map(p=>p[1]);
- const pad=depth===LAYER.VOID?3:0;return {id,depth,points,color,bounds:[Math.min(...xs)-pad,Math.min(...ys)-pad,Math.max(...xs)+pad,Math.max(...ys)+pad],signature:depth+':'+(color??'')+':'+points.map(p=>p.map(v=>v.toFixed(3)).join(',')).join(';')};
+ const pad=id.startsWith('thermal')?3:depth===LAYER.VOID?3:0;return {id,depth,points,color,bounds:[Math.min(...xs)-pad,Math.min(...ys)-pad,Math.max(...xs)+pad,Math.max(...ys)+pad],signature:depth+':'+(color??'')+':'+points.map(p=>p.map(v=>v.toFixed(3)).join(',')).join(';')};
 }
 function capsule(x:number,y:number,angle:number,r:number,stretch=1):Point[]{
  // Match the rounded 7.6px saw segments, including their resized Y axis.
@@ -129,6 +129,10 @@ function contains(p:MaterialPatch,x:number,y:number){
  }
  return inside;
 }
+// The same stage geometry drives hit testing and the GPU core. Only cosmetic
+// heat rims extend beyond the core; no damage thresholds or radii are changed.
+export const isThermalPatch=(p:MaterialPatch)=>p.id.startsWith('thermal:')||p.id.startsWith('thermal-');
+export function thermalRimWidth(depth:CoreLayer){return depth===5?2.6:depth===4?1.7:depth===3?1.9:2.6;}
 export class MaterialField{
  private patches=new Map<string,MaterialPatch>();
  private tiles=new Map<string,Set<MaterialPatch>>();

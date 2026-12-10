@@ -6,7 +6,7 @@ import {hammerSwing,hammerIdle,hammerPoint,HAMMER_FACE} from './hammer-motion.ts
 // The hammer pivots around the grip; the steel striking face reaches the touch point at contact.
 export function hammerOverlay(screen:HTMLCanvasElement){
  const canvas=document.createElement('canvas');canvas.id='impact-overlay';canvas.setAttribute('aria-hidden','true');canvas.style.pointerEvents='none';screen.after(canvas);
- const host=nativeScene(screen);canvas.width=canvas.height=1;
+ const host=nativeScene(screen);canvas.width=canvas.height=1;let swingKey=-10,firstContact=-10,contactSerial=0;
  function hammer(c:CanvasRenderingContext2D){
  const gradient=(x1:number,y1:number,x2:number,y2:number,stops:[number,string][])=>{const g=c.createLinearGradient(x1,y1,x2,y2);for(const [p,color] of stops)g.addColorStop(p,color);return g;};
  function poly(points:[number,number][],fill:string|CanvasGradient,outline='#27292e',width=1.4){
@@ -39,7 +39,10 @@ export function hammerOverlay(screen:HTMLCanvasElement){
   const swing=t-d.swingTime;
   const s=w/390;const asset=()=>host.modelAtlas.asset('hammer',()=>bakeArt(154,76,30,38,ctx=>{ctx.shadowColor='rgba(0,0,0,.28)';ctx.shadowBlur=4;ctx.shadowOffsetY=2;hammer(ctx);}));
   const W=w/s,H=h/s;
-  const pose=swing<0?hammerIdle(W,H):hammerSwing(d.swingAt[0]*W,d.swingAt[1]*H,W,H,swing,d.swingContactTime<d.swingTime?-1:d.swingContactTime-d.swingTime);
+  if(swingKey!==d.swingTime){swingKey=d.swingTime;firstContact=-10;}
+  const realContact=d.swingContactTime>=d.swingTime&&swing>=0;
+  if(realContact&&t>=d.swingContactTime&&firstContact<0)firstContact=t;
+  const pose=swing<0?hammerIdle(W,H):hammerSwing(d.swingAt[0]*W,d.swingAt[1]*H,W,H,swing,realContact?Math.max(d.swingContactTime,firstContact)-d.swingTime:-1);
   const {phase,...model}=pose;
   const a=asset();host.setModels('hammer',[{asset:a,left:-30,top:-38,w:154,h:76,...model}]);
   canvas.dataset.pose=phase==='idle'?'idle':'swing';canvas.dataset.phase=phase;
@@ -47,6 +50,7 @@ export function hammerOverlay(screen:HTMLCanvasElement){
   canvas.dataset.faceX=String(fx);canvas.dataset.faceY=String(fy);
   canvas.dataset.targetX=String(d.swingAt[0]*W);canvas.dataset.targetY=String(d.swingAt[1]*H);
   canvas.dataset.angle=String(pose.angle);canvas.dataset.mirror=String(pose.sx<0);
+  if(phase==='contact'&&firstContact===t){canvas.dataset.contactFrame=JSON.stringify({serial:++contactSerial,faceX:fx,faceY:fy,targetX:d.swingAt[0]*W,targetY:d.swingAt[1]*H,mirror:String(pose.sx<0)});}
   return;
  };
 }

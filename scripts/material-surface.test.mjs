@@ -1,5 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import {MaterialField,impactMaterials,drillMaterials,sawMaterials,extraMaterials} from '../src/material-surface.ts';
+import {MaterialField,impactMaterials,drillMaterials,sawMaterials,extraMaterials,isThermalPatch,thermalRimWidth} from '../src/material-surface.ts';
 import {Damage} from '../src/damage.ts';
 import {DrillDamage} from '../src/drill.ts';
 import {SawDamage} from '../src/saw.ts';
@@ -64,3 +64,5 @@ test('native weapon material cores progress from display to board to void',()=>{
 
 test('hammer visibly exposes an independent backlight before the circuit board and void',()=>{const d=new Damage(),f=new MaterialField(),stages=[];for(let i=0;i<7;i++){d.strike(.5,.5,390,840,i);f.replace('impact',impactMaterials(d,840));stages.push(f.at(195,420));}assert.deepEqual(stages,[0,0,2,3,4,4,5]);assert.equal(f.deepest,5);d.reset();f.replace('impact',impactMaterials(d,840));assert.equal(f.deepest,0);});
 test('cross-weapon contact inherits backlight without jumping immediately to board or void',()=>{const drill=new DrillDamage(),saw=new SawDamage(),extra=new ExtraState(),f=new MaterialField();drill.contact(.5,.5,390,840,.05,3);f.replace('drill',drillMaterials(drill,840));assert.equal(f.at(195,420),3);saw.contact(.5,.5,.5,.5,390,840,.05,0,false,()=>3);f.replace('saw',sawMaterials(saw,840));assert.equal(f.at(195,420),3);extra.materialAt=()=>3;extra.dose('laser',200,420,.1,0);f.replace('extra',extraMaterials(extra));assert.equal(f.at(200,420),3);});
+
+test('thermal cells preserve overlapping physical cores and mark only heat-specific rim geometry',()=>{const e=new ExtraState(),f=new MaterialField();for(const x of [60,70,80]){const c=e.cell(x,100);c.thermalDepth=1.2;}const patches=extraMaterials(e);assert(patches.every(isThermalPatch));assert.equal(patches.filter(p=>p.depth===3).length,3);f.replace('extra',patches);for(let x=60;x<=80;x++)assert.equal(f.at(x,100),3);for(const p of patches){const pad=thermalRimWidth(p.depth);assert(p.bounds[0]<=Math.min(...p.points.map(q=>q[0]))-pad);assert(p.bounds[2]>=Math.max(...p.points.map(q=>q[0]))+pad);}assert.equal(f.at(60,150),0);const c=e.cell(70,100);c.thermalDepth=3.2;f.replace('extra',extraMaterials(e));assert.equal(f.at(70,100),5);assert.equal(f.at(60,100),3);});
