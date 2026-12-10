@@ -6,6 +6,7 @@ import {Damage} from './damage';
 import {createMaterialSurface} from './material-surface';
 import {applySceneLayers} from './scene-layers';
 import {initLocale,t,formatNumber,type Key} from './i18n';
+import {nativeScene} from './engine-native/scene.ts';
 import {renderer} from './render';
 import {createBugMode} from './bugs';
 import {squashSamples} from './squash-audio';
@@ -108,7 +109,7 @@ try{
  const draw=renderer(canvas,()=>customPhoto);game.dataset.background='default';
  const bugs=createBugMode(game,nav),gun=createSMG(game,nav),drill=createDrill(game,nav),saw=createSaw(game,nav),bomb=createBomb(game,nav),tesla=createTesla(game,nav),extra=createExtras(game,nav);
  const surface=createMaterialSurface(game,d,drill.state,saw.state,extra.state);
- applySceneLayers(game);
+ applySceneLayers(game);const host=nativeScene(canvas);host.hideSources();host.setMaterial(surface.field);
  const materialAt=(x:number,y:number)=>surface.at(x,y);
  extra.state.materialAt=(x,y)=>surface.atLogical(x,y);
  extra.state.pelletImpact=(x,y)=>surface.hit(x/390,y/(game.clientHeight/Math.max(1,game.clientWidth)*390),'shotgun');
@@ -196,6 +197,7 @@ try{
    if(t>=nextDrillVibration){nextDrillVibration=t+.12;vibrate(32);}
   }else{game.dataset.drillShake='false';shake(t);}
   gun.draw(t);drill.draw(t);saw.draw(t);bomb.draw(t);tesla.draw(t);extra.draw(t);surface.draw();
+  host.setRevision('fracture-overlay',d.revision);host.setRevision('internal-board',d.revision);host.setRevision('display-faults',d.faults.revision);host.setRevision('shot-damage',gun.state.revision);host.setRevision('drill-damage',drill.state.revision);host.setRevision('saw-damage',saw.state.revision);host.setRevision('tesla-damage',tesla.state.revision);host.setRevision('shotgun-damage',extra.state.pelletHoles.length);host.present();
   if(drill.fireVolume>0&&!document.hidden)audio.loop('drill-fire','drill-fire',drill.fireVolume);else audio.stopLoop('drill-fire');
   if(saw.fireVolume>0&&!document.hidden)audio.loop('saw-fire','drill-fire',saw.fireVolume);else audio.stopLoop('saw-fire');
   game.dataset.sawFireAudio=String(audio.isLooping('saw-fire'));

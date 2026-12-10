@@ -2,6 +2,7 @@ import {NativeRenderer,unionDamage,type Sprite,type Bounds} from './renderer.ts'
 import {NativeShapes,ink} from './shapes.ts';
 import {NativeLines} from './lines.ts';
 import {damageRegions} from './dirty-regions.ts';
+import type {NativeScene} from './scene.ts';
 import {makeScar,acidLevel,acidStage,acidOutline} from '../acid-effects.ts';
 import {frostTexture,frostLevel,FROST_RADIUS,FROST_VARIANTS,brokenFrostPaths} from '../freeze-effects.ts';
 import {makeLaserScar,laserLevel,laserRadius} from '../laser-scars.ts';
@@ -14,8 +15,9 @@ export class NativeDamageSurface{
  private crackCache=new WeakMap<Cell,ReturnType<typeof thermalCrackPaths>>();private frostCache=new WeakMap<Cell,ReturnType<typeof brokenFrostPaths>>();
  private regionW=0;private regionH=0;
  private canvas:HTMLCanvasElement;
- constructor(canvas:HTMLCanvasElement,w:number,h:number){this.canvas=canvas;
-  this.renderer=new NativeRenderer(canvas,390,h/w*390);this.shapes=new NativeShapes(this.renderer.gl);this.lines=new NativeLines(this.renderer.gl);this.board=this.renderer.gl.createTexture()!;
+ private host?:NativeScene;
+ constructor(canvas:HTMLCanvasElement,w:number,h:number,host?:NativeScene){this.canvas=canvas;this.host=host;
+  this.renderer=new NativeRenderer(canvas,390,h/w*390,host?.gl);this.shapes=new NativeShapes(this.renderer.gl);this.lines=new NativeLines(this.renderer.gl);this.board=this.renderer.gl.createTexture()!;
   const a=this.renderer.atlas;for(let v=0;v<6;v++)for(let level=1;level<=8;level++)a.add('acid:'+v+':'+level,makeScar(v,level));
   for(let v=0;v<FROST_VARIANTS;v++)for(const cr of [false,true])a.add('frost:'+v+':'+Number(cr),frostTexture(v,cr));
   for(let i=1;i<=9;i++)a.add('laser:'+i,makeLaserScar(i));a.add('burn',glow('rgb(28,13,8)'));a.add('wet',glow('rgb(145,199,234)'));
@@ -24,14 +26,14 @@ export class NativeDamageSurface{
  }
  resize(w:number,h:number){
   if(this.regionW===w&&this.regionH===h)return false;this.regionW=w;this.regionH=h;
-  const r=this.renderer,gl=r.gl;r.logicalH=h/w*390;r.resize(w,h);gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,this.board);
+  const r=this.renderer,gl=r.gl;r.logicalH=h/w*390;r.resize(w,h);if(this.host)this.host.setExtra(r.retainedImage);gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,this.board);
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
   gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,makeBoard(w,h,w/390));gl.activeTexture(gl.TEXTURE0);return true;
  }
  paint(cells:Iterable<Cell>,keys:Iterable<string>,tile:number,full:boolean){
   const r=this.renderer,H=r.logicalH,regions=full?[undefined]:damageRegions(keys,tile,390,H);
   if(!regions.length)return 0;r.beginFrame();let total=0,bytes=0,draws=0;
-  const all=[...cells];for(const region of regions){const result=this.paintRegion(all,region);total+=result.cells;bytes+=result.bytes;draws+=result.draws;}r.present([],0);
+  const all=[...cells];for(const region of regions){const result=this.paintRegion(all,region);total+=result.cells;bytes+=result.bytes;draws+=result.draws;}if(this.host)this.host.setExtra(r.retainedImage);else r.present([],0);
   this.canvas.dataset.nativeDraws=String(r.stats.draws+draws);this.canvas.dataset.nativeUploadBytes=String(r.stats.uploads+bytes);this.canvas.dataset.nativeAtlas=String(r.atlas.count);this.canvas.dataset.nativeRegions=String(regions.length);return total;
  }
  private paintRegion(cells:Iterable<Cell>,region?:Bounds){

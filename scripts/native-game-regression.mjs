@@ -10,6 +10,7 @@ const report={environment:'Chromium SwiftShader real-game correctness and frame 
 await fs.mkdir('native-game-results',{recursive:true});
 try{
  const page=await browser.newPage({viewport:{width:390,height:844},deviceScaleFactor:1,hasTouch:true,isMobile:true,locale:'en-US'});
+ await page.addInitScript(()=>{const old=HTMLCanvasElement.prototype.getContext;window.__nativeContexts=new Set();HTMLCanvasElement.prototype.getContext=function(...args){const c=old.apply(this,args);if(args[0]==='webgl2'&&c)window.__nativeContexts.add(c);return c;};});
  page.on('pageerror',e=>{report.errors.push(e.message);console.error('NATIVE_PAGE_ERROR',e.stack??e.message);});
  page.on('console',m=>{if(m.type()==='error')console.error(m.text());});
  await page.goto(url,{waitUntil:'networkidle'});await page.waitForSelector('#game[data-ready="true"]');await page.waitForSelector('#extra-damage[data-renderer="native-webgl2-damage"]',{timeout:15000});assert.deepEqual(report.errors,[]);
@@ -29,10 +30,10 @@ try{
   await page.waitForTimeout(1000);
   const row=await page.evaluate(id=>{
    window.__nativeSampling=false;const a=window.__nativeFrames.sort((a,b)=>a-b),d=document.querySelector('#extra-damage'),f=document.querySelector('#extra-flames');
-   return {weapon:id,frames:a.length,p95:a[Math.floor((a.length-1)*.95)],cells:Number(d.dataset.cells),atlas:Number(d.dataset.nativeAtlas),draws:Number(d.dataset.nativeDraws),uploads:Number(d.dataset.nativeUploadBytes),renderer:d.dataset.renderer,fireRenderer:f.dataset.renderer,damageGL:d.getContext('webgl2')?.getError(),fireGL:f.dataset.renderer?f.getContext('webgl2')?.getError():0,ready:document.querySelector('#game').dataset.ready};
+   return {weapon:id,frames:a.length,p95:a[Math.floor((a.length-1)*.95)],cells:Number(d.dataset.cells),atlas:Number(d.dataset.nativeAtlas),draws:Number(d.dataset.nativeDraws),uploads:Number(d.dataset.nativeUploadBytes),renderer:d.dataset.renderer,fireRenderer:f.dataset.renderer,damageGL:document.querySelector('#screen').getContext('webgl2')?.getError(),fireGL:0,contexts:window.__nativeContexts.size,staticBuilds:Number(document.querySelector('#screen').dataset.nativeStaticBuilds),ready:document.querySelector('#game').dataset.ready};
   },id);
   report.rows.push(row);console.log('NATIVE_REAL_GAME',JSON.stringify(row));
-  assert.equal(row.renderer,'native-webgl2-damage');assert.equal(row.damageGL,0);assert.equal(row.fireGL,0);assert(row.cells>0);assert.equal(row.ready,'true');assert(row.atlas>=75);
+  assert.equal(row.renderer,'native-webgl2-damage');assert.equal(row.damageGL,0);assert.equal(row.contexts,1);assert.equal(row.fireGL,0);assert(row.cells>0);assert.equal(row.ready,'true');assert(row.atlas>=75);
   if(id==='flamethrower')assert.equal(row.fireRenderer,'native-shared-combustion');assert.deepEqual(report.errors,[]);
  }
  await choose('repair');await page.waitForFunction(()=>Number(document.querySelector('#extra-damage').dataset.cells)===0);

@@ -60,16 +60,17 @@ export class NativeRenderer{
  private size:WebGLUniformLocation|null;private time:WebGLUniformLocation|null;private width=0;private height=0;
  stats={draws:0,uploads:0,instances:0,damagePasses:0};
  readonly canvas:HTMLCanvasElement;logicalW:number;logicalH:number;
- constructor(canvas:HTMLCanvasElement,logicalW:number,logicalH:number){
+ private shared:boolean;
+ constructor(canvas:HTMLCanvasElement,logicalW:number,logicalH:number,sharedGL?:WebGL2RenderingContext){
   this.canvas=canvas;this.logicalW=logicalW;this.logicalH=logicalH;
-  const gl=canvas.getContext('webgl2',{alpha:true,premultipliedAlpha:true,antialias:false,depth:false,stencil:false,preserveDrawingBuffer:false});if(!gl)throw Error('WebGL2 unavailable');this.gl=gl;
+  this.shared=!!sharedGL;const gl=sharedGL??canvas.getContext('webgl2',{alpha:true,premultipliedAlpha:true,antialias:false,depth:false,stencil:false,preserveDrawingBuffer:false});if(!gl)throw Error('WebGL2 unavailable');this.gl=gl;
   this.atlas=new Atlas(gl);this.spriteProgram=program(gl,vs,frag);this.copyProgram=program(gl,copyVS,copyFS);this.size=gl.getUniformLocation(this.spriteProgram,'size');this.time=gl.getUniformLocation(this.spriteProgram,'time');
   this.vao=gl.createVertexArray()!;this.emptyVAO=gl.createVertexArray()!;this.fbo=gl.createFramebuffer()!;
   for(let i=0;i<3;i++){const b=gl.createBuffer()!;gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,this.data.byteLength,gl.DYNAMIC_DRAW);this.buffers.push(b);}
   gl.useProgram(this.spriteProgram);gl.uniform1i(gl.getUniformLocation(this.spriteProgram,'sprites'),0);gl.useProgram(this.copyProgram);gl.uniform1i(gl.getUniformLocation(this.copyProgram,'image'),0);
   this.resize(canvas.width,canvas.height);
  }
- resize(w:number,h:number){if(w===this.width&&h===this.height)return false;if(w<=0||h<=0)throw Error('invalid surface');const gl=this.gl;this.canvas.width=w;this.canvas.height=h;this.width=w;this.height=h;
+ resize(w:number,h:number){if(w===this.width&&h===this.height)return false;if(w<=0||h<=0)throw Error('invalid surface');const gl=this.gl;if(!this.shared){this.canvas.width=w;this.canvas.height=h;}this.width=w;this.height=h;
   if(this.retained)gl.deleteTexture(this.retained);this.retained=texture(gl,w,h);gl.bindFramebuffer(gl.FRAMEBUFFER,this.fbo);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,this.retained,0);if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE)throw Error('retained surface incomplete');
   gl.disable(gl.SCISSOR_TEST);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);gl.bindFramebuffer(gl.FRAMEBUFFER,null);return true;
  }
@@ -100,6 +101,7 @@ export class NativeRenderer{
   if(r>l&&bottom>top){gl.enable(gl.SCISSOR_TEST);gl.scissor(l,this.height-bottom,r-l,bottom-top);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);if(orderedPaint)orderedPaint();else this.draw(items,0,b);gl.disable(gl.SCISSOR_TEST);this.stats.damagePasses++;}
   gl.bindFramebuffer(gl.FRAMEBUFFER,null);
  }
+ get retainedImage(){return this.retained!;}
  present(dynamic:readonly Sprite[],now:number){
   const gl=this.gl;gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,this.width,this.height);gl.disable(gl.SCISSOR_TEST);gl.disable(gl.BLEND);
   gl.useProgram(this.copyProgram);gl.bindVertexArray(this.emptyVAO);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,this.retained!);gl.drawArrays(gl.TRIANGLES,0,3);this.stats.draws++;

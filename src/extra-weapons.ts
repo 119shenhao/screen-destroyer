@@ -13,6 +13,7 @@ import type {EffectStamp} from './engine-native/effect-sprites.ts';
 import {acidJetProfile,ACID_DROPLETS} from './acid-effects.ts';
 import {paintGlassFleck} from './glass-spray.ts';
 import {NativeDamageSurface} from './engine-native/surface.ts';
+import {nativeScene} from './engine-native/scene.ts';
 export const EXTRA_MODES=['laser','flamethrower','freeze','acid','shotgun'] as const;
 export type ExtraMode=typeof EXTRA_MODES[number];
 export type FieldMode='laser'|'flamethrower'|'freeze'|'acid';
@@ -161,7 +162,7 @@ function metal(c:CanvasRenderingContext2D,x:number,y:number,a:number,mode:ExtraM
  c.restore();
 }
 export function createExtras(game:HTMLElement,nav:HTMLElement){
- const state=new ExtraState(),buttons=EXTRA_MODES.map(id=>nav.querySelector<HTMLButtonElement>('#'+id)!);
+ const host=nativeScene(game.querySelector<HTMLCanvasElement>('#screen')!);const state=new ExtraState(),buttons=EXTRA_MODES.map(id=>nav.querySelector<HTMLButtonElement>('#'+id)!);
  const layer=(id:string,z:string)=>{const c=document.createElement('canvas');c.id=id;c.setAttribute('aria-hidden','true');Object.assign(c.style,{pointerEvents:'none',zIndex:z});game.append(c);return c;};
  const damage=layer('extra-damage','0'),pellets=layer('shotgun-damage','0'),flames=layer('extra-flames','1'),effect=layer('extra-overlay','1'),g=effect.getContext('2d')!,fire=new FireSimulation(),flameJet=new FlameJet(),laserScars=new LaserScars(),coldMist=new ColdMist(),frostSurface=new FrostSurface(),acidEffects=new AcidEffects();
  const pc=pellets.getContext('2d')!;let pelletPainted=0;
@@ -193,7 +194,7 @@ export function createExtras(game:HTMLElement,nav:HTMLElement){
  function draw(t:number){
   const w=game.clientWidth,h=game.clientHeight,r=renderRatio(w,h,'soft'),W=Math.round(w*r),HH=Math.round(h*r);if(!W||!HH)return;
   drawPellets(w,h);
-  if(!nativeDamage){nativeDamage=new NativeDamageSurface(damage,W,HH);state.full=true;}
+  if(!nativeDamage){nativeDamage=new NativeDamageSurface(damage,W,HH,host);state.full=true;}
   else if(nativeDamage.resize(W,HH)){seen=-1;state.full=true;}
   if(effect.width!==W||effect.height!==HH){effect.width=W;effect.height=HH;fireVisible=false;lastTime=0;}
   const s=W/390,hh=HH/s;
@@ -236,7 +237,7 @@ export function createExtras(game:HTMLElement,nav:HTMLElement){
     lastTime=t;fireVisible=fire.particles.length>0;
    }
   }else lastTime=0;
-  collectFire(game,'extra',fire.particles);renderSharedFire(game,flames,t,w,h,state.held&&(active==='flamethrower'||active==='freeze'||active==='acid')?{kind:active,x:tip.x,y:tip.y,X:a.x,Y:a.y,t}:undefined,gpuStamps);
+  collectFire(game,'extra',fire.particles);renderSharedFire(game,flames,t,w,h,state.held&&(active==='flamethrower'||active==='freeze'||active==='acid')?{kind:active,x:tip.x,y:tip.y,X:a.x,Y:a.y,t}:undefined,gpuStamps,host);
   damage.dataset.cells=String(state.cells.size);damage.dataset.stage=String(state.stage);effect.dataset.held=String(state.held);effect.dataset.mode=active??'';effect.dataset.particles=String(particles.length+fire.particles.length);effect.dataset.fires=String(sources.length);effect.dataset.acidPools=String(state.pools.length);effect.dataset.acidDraws=String(liquidCells.size);
  }
  // Sample the visibly burning jet, not its smoke, in the same coordinates as its renderer.

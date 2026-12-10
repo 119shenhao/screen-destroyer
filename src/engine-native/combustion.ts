@@ -1,4 +1,5 @@
 import {program} from './renderer.ts';
+import type {NativeScene} from './scene.ts';
 import {NativeJets,type Jet} from './jets.ts';
 import {EffectSprites,type EffectStamp} from './effect-sprites.ts';
 import {combustionNoise,fireEnvelope,type FireParticle} from '../fire-particles.ts';
@@ -39,8 +40,7 @@ class Combustion{
  private fieldSize:WebGLUniformLocation|null;private fieldEncode:WebGLUniformLocation|null;private fieldEmber:WebGLUniformLocation|null;private shadeSize:WebGLUniformLocation|null;private shadeClock:WebGLUniformLocation|null;private shadeEncode:WebGLUniformLocation|null;
  private visible=false;private jets?:NativeJets;private effects?:EffectSprites;
  private canvas:HTMLCanvasElement;
- constructor(canvas:HTMLCanvasElement){this.canvas=canvas;
-  const gl=canvas.getContext('webgl2',{alpha:true,premultipliedAlpha:true,antialias:false,depth:false,stencil:false,preserveDrawingBuffer:false});if(!gl)throw Error('Native combustion WebGL2 unavailable');this.gl=gl;
+ constructor(canvas:HTMLCanvasElement,gl:WebGL2RenderingContext){this.canvas=canvas;this.gl=gl;
   this.field=program(gl,vertex,fieldFragment);this.shade=program(gl,quad,shade);this.copy=program(gl,quad,copy);
   this.fieldSize=gl.getUniformLocation(this.field,'size');this.fieldEncode=gl.getUniformLocation(this.field,'encode');this.fieldEmber=gl.getUniformLocation(this.field,'ember');this.shadeSize=gl.getUniformLocation(this.shade,'size');this.shadeClock=gl.getUniformLocation(this.shade,'clock');this.shadeEncode=gl.getUniformLocation(this.shade,'encode');
   this.vao=gl.createVertexArray()!;this.quad=gl.createVertexArray()!;this.buffer=gl.createBuffer()!;gl.bindVertexArray(this.vao);gl.bindBuffer(gl.ARRAY_BUFFER,this.buffer);this.capacity=this.data.byteLength*4;gl.bufferData(gl.ARRAY_BUFFER,this.capacity,gl.DYNAMIC_DRAW);
@@ -65,13 +65,12 @@ class Combustion{
   const bytes=this.n*4;if(this.capacity<bytes||this.offset+bytes>this.capacity){this.capacity=Math.max(this.capacity,bytes*4);this.offset=0;gl.bufferData(gl.ARRAY_BUFFER,this.capacity,gl.STREAM_DRAW);}gl.bufferSubData(gl.ARRAY_BUFFER,this.offset,this.data,0,this.n);for(let i=0;i<2;i++)gl.vertexAttribPointer(i,4,gl.FLOAT,false,32,this.offset+i*16);this.offset+=bytes;
   gl.uniform2f(this.fieldSize,w,h);gl.uniform1f(this.fieldEncode,this.encode);gl.uniform1i(this.fieldEmber,Number(ember));gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,this.n/8);
  }
- draw(groups:Iterable<readonly FireParticle[]>,clock:number,cssW:number,cssH:number,jet?:Jet,stamps:readonly EffectStamp[]=[]){
+ draw(groups:Iterable<readonly FireParticle[]>,clock:number,cssW:number,cssH:number,jet?:Jet,stamps:readonly EffectStamp[]=[],targetW=1,targetH=1){
   const gl=this.gl,arrays=[...groups];let count=0;for(const a of arrays)count+=a.length;
-  const size=renderSize(cssW,cssH,'soft');if(this.canvas.width!==size.width||this.canvas.height!==size.height){this.canvas.width=size.width;this.canvas.height=size.height;this.visible=true;}
-  if(!count&&!jet&&!stamps.length){if(this.visible){gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,this.canvas.width,this.canvas.height);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);this.visible=false;}this.canvas.style.display='none';this.canvas.dataset.gpuBlobs='0';this.canvas.dataset.gpuEmbers='0';return;}
-  this.canvas.style.display='block';this.visible=true;const s=cssW/390,H=cssH/s,W=390;
+  if(!count&&!jet&&!stamps.length){this.visible=false;this.canvas.dataset.gpuBlobs='0';this.canvas.dataset.gpuEmbers='0';this.canvas.dataset.nativeJet='';this.canvas.dataset.nativeEffectInstances='0';return;}
+  this.visible=true;const s=cssW/390,H=cssH/s,W=390;
   const drawJet=()=>{if(jet){this.jets??=new NativeJets(gl);this.jets.draw(jet,W,H);this.canvas.dataset.nativeJet=jet.kind;}else this.canvas.dataset.nativeJet='';if(stamps.length){this.effects??=new EffectSprites(gl);this.effects.draw(stamps,W,H);}this.canvas.dataset.nativeEffectInstances=String(stamps.length);};
-  if(!count){gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,this.canvas.width,this.canvas.height);gl.disable(gl.SCISSOR_TEST);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);drawJet();this.canvas.dataset.gpuBlobs='0';this.canvas.dataset.gpuEmbers='0';return;}
+  if(!count){gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,targetW,targetH);gl.disable(gl.SCISSOR_TEST);drawJet();this.canvas.dataset.gpuBlobs='0';this.canvas.dataset.gpuEmbers='0';return;}
   // The original Canvas combustion raster was one pixel per logical unit.
   // Shade at that same sampling density, not at high-DPR output resolution.
   this.resize(W,Math.max(1,Math.round(H)));this.n=0;let l=W,top=H,r=0,b=0;
@@ -81,14 +80,14 @@ class Combustion{
   if(blobs){const x0=Math.max(0,Math.floor(l)-2),x1=Math.min(this.w,Math.ceil(r)+2),y0=Math.max(0,Math.floor((1-b/H)*this.h)-2),y1=Math.min(this.h,Math.ceil((1-top/H)*this.h)+2);
    if(x1>x0&&y1>y0){gl.enable(gl.SCISSOR_TEST);gl.scissor(x0,y0,x1-x0,y1-y0);gl.useProgram(this.shade);gl.bindVertexArray(this.quad);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,this.density);gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,this.noise);gl.uniform2f(this.shadeSize,W,H);gl.uniform1f(this.shadeClock,clock);gl.uniform1f(this.shadeEncode,this.encode);gl.drawArrays(gl.TRIANGLES,0,3);gl.disable(gl.SCISSOR_TEST);}
   }
-  gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,this.canvas.width,this.canvas.height);gl.useProgram(this.copy);gl.bindVertexArray(this.quad);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,this.colored);gl.drawArrays(gl.TRIANGLES,0,3);
+  gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,targetW,targetH);gl.enable(gl.BLEND);gl.blendEquation(gl.FUNC_ADD);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);gl.useProgram(this.copy);gl.bindVertexArray(this.quad);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,this.colored);gl.drawArrays(gl.TRIANGLES,0,3);
   this.n=0;for(const a of arrays)for(const p of a){if(!p.ember)continue;const dx=p.vx*.015/s,dy=p.vy*.015/s;this.push(p.x/s-dx*.5,p.y/s-dy*.5,Math.max(.25,p.size/s*.5),Math.max(.25,Math.hypot(dx,dy)*.5),fireEnvelope(p.age/p.life)*.82,p.age/p.life,0,Math.atan2(-dx,dy));}
   gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);this.batch(W,H,true);gl.disable(gl.BLEND);this.canvas.dataset.gpuBlobs=String(blobs);this.canvas.dataset.gpuEmbers=String(this.n/8);drawJet();
  }
 }
 const renderers=new WeakMap<HTMLCanvasElement,Combustion>();
-export function renderSharedFire(game:HTMLElement,canvas:HTMLCanvasElement,t:number,w:number,h:number,jet?:Jet,stamps:readonly EffectStamp[]=[]){
+export function renderSharedFire(game:HTMLElement,canvas:HTMLCanvasElement,t:number,w:number,h:number,jet:Jet|undefined,stamps:readonly EffectStamp[],host:NativeScene){
  const map=sources.get(game);if(!map)return;let renderer=renderers.get(canvas);
- if(!renderer){if(!jet&&!stamps.length&&![...map.values()].some(p=>p.length)){canvas.style.display='none';return;}renderer=new Combustion(canvas);renderers.set(canvas,renderer);}
- renderer.draw(map.values(),t,w,h,jet,stamps);
+ if(!renderer){if(!jet&&!stamps.length&&![...map.values()].some(p=>p.length)){host.setEffects(undefined);return;}renderer=new Combustion(canvas,host.gl);renderers.set(canvas,renderer);}
+ const current=renderer;host.setEffects((_gl,tw,th)=>current.draw(map.values(),t,w,h,jet,stamps,tw,th));
 }

@@ -125,15 +125,16 @@ function contains(p:MaterialPatch,x:number,y:number){
 export class MaterialField{
  private patches=new Map<string,MaterialPatch>();
  private tiles=new Map<string,Set<MaterialPatch>>();
- readonly dirty=new Set<string>();
+ readonly dirty=new Set<string>();revision=0;
+ all(){return this.patches.values();}
  replace(source:string,next:MaterialPatch[]){
   const incoming=new Map(next.map(p=>[source+'/'+p.id,p]));
   for(const [key,old] of this.patches){if(!key.startsWith(source+'/'))continue;const p=incoming.get(key);
    if(p?.signature===old.signature){incoming.delete(key);continue;}
    for(const tile of tileKeys(old)){const set=this.tiles.get(tile);set?.delete(old);if(!set?.size)this.tiles.delete(tile);this.dirty.add(tile);}
-   this.patches.delete(key);
+   this.patches.delete(key);this.revision++;
   }
-  for(const [key,p] of incoming){this.patches.set(key,p);for(const tile of tileKeys(p)){let set=this.tiles.get(tile);if(!set){set=new Set();this.tiles.set(tile,set);}set.add(p);this.dirty.add(tile);}}
+  for(const [key,p] of incoming){this.patches.set(key,p);this.revision++;for(const tile of tileKeys(p)){let set=this.tiles.get(tile);if(!set){set=new Set();this.tiles.set(tile,set);}set.add(p);this.dirty.add(tile);}}
  }
  at(x:number,y:number,exclude=''):MaterialDepth{
   let depth:MaterialDepth=0;for(const p of this.tiles.get(Math.floor(x/TILE)+':'+Math.floor(y/TILE))??[]){if((!exclude||!(p.id.startsWith(exclude+':')||p.id.startsWith(exclude+'-')))&&p.depth>depth&&contains(p,x,y))depth=p.depth;if(depth===4)break;}return depth;
@@ -145,35 +146,13 @@ export class MaterialField{
 export function createMaterialSurface(game:HTMLElement,d:Damage,drill:DrillDamage,saw:SawDamage,extra:ExtraState){
  const field=new MaterialField(),progress=new PenetrationState(),layer=document.createElement('canvas');
  layer.id='material-cores';layer.setAttribute('aria-hidden','true');Object.assign(layer.style,{pointerEvents:'none',zIndex:'0'});game.append(layer);
- const ctx=layer.getContext('2d')!;let H=0,rev=[-1,-1,-1,-1,-1],board:HTMLCanvasElement|undefined;
+ let H=0,rev=[-1,-1,-1,-1,-1];layer.width=layer.height=1;layer.style.visibility='hidden';
  function sync(){
   const nextH=game.clientHeight/Math.max(1,game.clientWidth)*390,changed=H!==nextH;H=nextH;
   const list=[d.revision,drill.revision,saw.revision,extra.materialRevision,progress.revision],sources=['impact','drill','saw','extra','penetration'];
   const build=[()=>impactMaterials(d,H),()=>drillMaterials(drill,H),()=>sawMaterials(saw,H),()=>extraMaterials(extra),()=>penetrationMaterials(progress)];
   for(let i=0;i<list.length;i++)if(changed||rev[i]!==list[i]){field.replace(sources[i],build[i]());rev[i]=list[i];}
  }
- function draw(){
-  sync();layer.dataset.penetrationStage=String(progress.stage);if(!field.count){if(layer.width!==1||layer.height!==1){layer.width=1;layer.height=1;}field.dirty.clear();layer.style.display='none';layer.dataset.cores='0';board=undefined;return;}layer.style.display='block';const {width:w,height:h}=renderSize(game.clientWidth,game.clientHeight,'detail'),s=w/390;
-  if(layer.width!==w||layer.height!==h){layer.width=w;layer.height=h;board=undefined;for(const key of field.keys())field.dirty.add(key);}
-  if(!field.dirty.size){layer.dataset.cores=String(field.count);return;}
-  ctx.setTransform(s,0,0,s,0,0);
-  for(const area of damageRegions(field.dirty,TILE,390,H)){
-   const {x,y,w:rw,h:rh}=area;ctx.save();ctx.beginPath();ctx.rect(x,y,rw,rh);ctx.clip();ctx.clearRect(x,y,rw,rh);
-   const unique=new Set<MaterialPatch>();for(let a=Math.floor(x/TILE);a<Math.ceil((x+rw)/TILE);a++)for(let b=Math.floor(y/TILE);b<Math.ceil((y+rh)/TILE);b++)for(const p of field.inTile(a+':'+b))unique.add(p);
-   const patches=[...unique];
-   for(const depth of [2,3,4] as const){
-    const group=patches.filter(p=>p.depth===depth);if(!group.length)continue;
-    const colors=new Map<string,MaterialPatch[]>();
-    for(const p of group){const color=p.color??(depth===3?'board':depth===4?'#030405':'#020305');const list=colors.get(color);if(list)list.push(p);else colors.set(color,[p]);}
-    for(const [color,items] of [...colors].sort(([a],[b])=>a==='board'?-1:b==='board'?1:a.localeCompare(b))){
-     ctx.beginPath();for(const p of items){ctx.moveTo(...p.points[0]);for(let i=1;i<p.points.length;i++)ctx.lineTo(...p.points[i]);ctx.closePath();}
-     if(color==='board'){ctx.save();ctx.clip();board??=makeBoard(w,h,s);ctx.drawImage(board,0,0,390,h/s);ctx.restore();}
-     else{ctx.fillStyle=color;ctx.fill();}
-    }
-   }
-   ctx.restore();
-  }
-  field.dirty.clear();layer.dataset.cores=String(field.count);layer.dataset.penetrationStage=String(progress.stage);
- }
- return {sync,draw,progress,hit:(x:number,y:number,tool:PenetrationTool)=>progress.hit(x*390,y*H,tool,field.at(x*390,y*H)),at:(x:number,y:number,exclude='')=>field.at(x*390,y*H,exclude),atLogical:(x:number,y:number)=>field.at(x,y)};
+ function draw(){sync();layer.dataset.penetrationStage=String(progress.stage);layer.dataset.cores=String(field.count);layer.dataset.renderer='native-scene-material';field.dirty.clear();}
+ return {sync,draw,progress,field,hit:(x:number,y:number,tool:PenetrationTool)=>progress.hit(x*390,y*H,tool,field.at(x*390,y*H)),at:(x:number,y:number,exclude='')=>field.at(x*390,y*H,exclude),atLogical:(x:number,y:number)=>field.at(x,y)};
 }
