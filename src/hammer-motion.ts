@@ -1,6 +1,6 @@
 // Hammer art coordinates: the lower steel face strikes, never the wooden shaft.
 // Motion is constructed around the grip and transformed exactly as ModelBatch.
-export const HAMMER_CONTACT_MS=65;
+export const HAMMER_CONTACT_MS=45;
 export const HAMMER_CONTACT=HAMMER_CONTACT_MS/1000;
 export const HAMMER_HOLD=.024;
 export const HAMMER_REBOUND=.075;
@@ -12,7 +12,9 @@ type Point=readonly [number,number];
 export type HammerPose={x:number;y:number;angle:number;sx:number;sy:number;alpha:number;phase:'raised'|'strike'|'contact'|'rebound'|'recover'|'idle'};
 const clamp=(n:number)=>Math.max(0,Math.min(1,n));
 const easeOut=(x:number)=>1-(1-x)*(1-x);
-const easeIn=(x:number)=>.12*x+.88*Math.pow(x,2.6);
+// Slow initial movement, then a strongly accelerating terminal strike.
+// Keep a small initial velocity so short, 45ms swings are not visually static.
+export function hammerDownstroke(u:number){const x=clamp(u);return .10*x+.90*Math.pow(x,3.1);}
 function rotate(p:Point,a:number,sx:number,sy:number):[number,number]{const c=Math.cos(a),s=Math.sin(a),x=p[0]*sx,y=p[1]*sy;return [c*x-s*y,s*x+c*y];}
 export function hammerPoint(p:HammerPose,point:Point):[number,number]{const [x,y]=rotate(point,p.angle,p.sx,p.sy);return [p.x+x,p.y+y];}
 export function hammerIdle(W:number,H:number):HammerPose{
@@ -33,7 +35,7 @@ export function hammerSwing(x:number,y:number,W:number,H:number,age:number,conta
  };
  if(age<0)return hammerIdle(W,H);
  if(contactAge<0||age<contactAge){
-  const u=clamp(age/HAMMER_CONTACT),a=RAISED_ANGLE+(CONTACT_ANGLE-RAISED_ANGLE)*easeIn(u);
+  const u=clamp(age/HAMMER_CONTACT),a=RAISED_ANGLE+(CONTACT_ANGLE-RAISED_ANGLE)*hammerDownstroke(u);
   return pivot(a,base*(1+.08*(1-u)),1,u<.28?'raised':'strike');
  }
  const since=age-contactAge;
