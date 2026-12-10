@@ -23,3 +23,8 @@ CI verifies native pixel output, retained-region correctness, reset, no GL error
 6. Actual iPhone and representative low-end Android verification. Goal 60 FPS iPhone/midrange, 30 FPS minimum target on lower-end devices in heavy workloads; no promise until measured. Deploy separately only after correctness and performance review.
 
 No background agent is assumed; each verified commit is an explicit checkpoint.
+
+## Second checkpoint: real game migration
+- The actual game entry now uses the retained native damage surface for acid/frost/laser/thermal/legacy surface marks. Original texture baking is one-time; explicit native shape batches preserve the depth order. Material collision rules and original shared opaque material pass remain intact. Fine line antialiasing and overlap require screenshot comparison.
+- Drill, saw and flame weapon retain the production FireSimulation but share one native combustion renderer; density accumulation, turbulence shading, and ember batches replace the three CPU raster paths. The scalar field uses the original logical-resolution sampling; the output is composited at the existing soft-effect resolution. Fire now shares the extra-flames layer below insects; drill/saw fire previously occupied their tool overlay and this ordering needs visual review.
+- Transitional game still has the original LCD WebGL context, the native damage context and a lazily created combustion context, plus legacy Canvas overlays. This is not yet the final single-context engine. No full-screen-per-weapon GL FBO system was introduced. Flame jet, cold mist, model art, runoff ribbons and other tools remain production paths until native equivalents pass regression.

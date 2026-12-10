@@ -1,6 +1,7 @@
 import {renderRatio,renderSize} from './resolution.ts';
 import {glassFleck,glassAlpha,paintGlassFleck} from './glass-spray.ts';
-import {FireField,type FireSource} from './fire-particles.ts';
+import {FireSimulation,type FireSource} from './fire-particles.ts';
+import {collectFire} from './engine-native/combustion.ts';
 import {drillGlassBurst,drillFireVolume} from './drill-audio.ts';
 // Virtual screen drill, independent of hammer and SMG damage.
 const TAU=Math.PI*2,clamp=(v:number,a:number,b:number)=>Math.max(a,Math.min(b,v));
@@ -61,7 +62,7 @@ export function createDrill(game:HTMLElement,nav:HTMLElement){
  const c=damage.getContext('2d'),g=tool.getContext('2d'),button=nav.querySelector<HTMLButtonElement>('#drill')!;
  let active=false,held=false,x=.5,y=.35,side:'left'|'right'='right',lastX=.5,lastY=.35,previous=0,spin=0,phase=0,material=0,particles:Dust[]=[],revision=-1,drawnCount=0;
  let glassBurst=false,nextGlass=0,fireVolume=0;
- const hot=new Map<Bore,HotSpot>();let smoke:Smoke[]=[];const fire=new FireField();
+ const hot=new Map<Bore,HotSpot>();let smoke:Smoke[]=[];const fire=new FireSimulation();
  // One reusable soft smoke sprite per shade, rather than per-particle blur.
  const smokeSprite=(dark:boolean)=>{const cv=document.createElement('canvas');cv.width=cv.height=64;const ctx=cv.getContext('2d');if(ctx){const z=ctx.createRadialGradient(32,32,3,32,32,32);z.addColorStop(0,dark?'rgba(44,45,49,.8)':'rgba(130,135,139,.70)');z.addColorStop(.48,dark?'rgba(65,66,70,.48)':'rgba(156,159,160,.40)');z.addColorStop(1,'rgba(100,105,110,0)');ctx.fillStyle=z;ctx.fillRect(0,0,64,64);}return cv;};
  const sprites=[smokeSprite(false),smokeSprite(true)];
@@ -128,7 +129,7 @@ export function createDrill(game:HTMLElement,nav:HTMLElement){
   }
   if(smoke.length>100)smoke.splice(0,smoke.length-100);
   smoke=smoke.filter(p=>p.age<p.life);for(const p of smoke){p.age+=dt;p.x+=p.vx*dt+Math.sin(p.age*4+p.size)*dt*5*fxScale;p.y+=p.vy*dt;const age=clamp(p.age/p.life,0,1),size=p.size*(1+age*2.6);g.globalAlpha=Math.min(1,age*9)*(1-age)*(p.dark?.60:.54);g.drawImage(sprites[p.dark?1:0],p.x-size*.5,p.y-size*.5,size,size);}g.globalAlpha=1;
-  fire.draw(g,fireDt,sources,fxScale);
+  fire.step(sources,fireDt);collectFire(game,'drill',fire.particles);
   fireVolume=drillFireVolume(fires,fire.particles.length);
   tool.dataset.fireParticles=String(fire.particles.length);
   tool.dataset.smoke=String(smokers);tool.dataset.flames=String(fires);tool.dataset.smokeParticles=String(smoke.length);

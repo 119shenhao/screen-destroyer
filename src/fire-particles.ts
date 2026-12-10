@@ -25,6 +25,7 @@ function noise(x:number,y:number,seed:number){
 const N=128;
 function noiseMap(){const a=new Float32Array(N*N);for(let y=0;y<N;y++)for(let x=0;x<N;x++)a[y*N+x]=noise(x*.105,y*.105,3)*.57+noise(x*.28,y*.28,8)*.28+noise(x*.65,y*.65,17)*.15;return a;}
 const texture=noiseMap();
+export function combustionNoise(){return texture;}
 function sample(x:number,y:number){const xx=Math.floor(x),yy=Math.floor(y),fx=x-xx,fy=y-yy;const at=(a:number,b:number)=>texture[(b&127)*N+(a&127)];return (at(xx,yy)*(1-fx)+at(xx+1,yy)*fx)*(1-fy)+(at(xx,yy+1)*(1-fx)+at(xx+1,yy+1)*fx)*fy;}
 const ramp=[[105,13,3],[206,43,5],[255,100,12],[255,174,52],[255,226,141],[255,248,216]];
 export function fireColor(heat:number){const p=clamp(heat,0,1)*(ramp.length-1),a=Math.floor(p),b=Math.min(a+1,ramp.length-1),u=p-a;return ramp[a].map((n,j)=>Math.round(n+(ramp[b][j]-n)*u));}

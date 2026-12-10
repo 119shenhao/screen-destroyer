@@ -34,10 +34,13 @@ jobs:
       - name: Verify native rendering and benchmark same sprites
         run: |
           npm run preview -- --host 127.0.0.1 --port 4173 --strictPort > /tmp/native-engine-preview.log 2>&1 &
+          node scripts/native-game-regression.mjs
           node scripts/native-engine-regression.mjs
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
           name: native-engine-results
-          path: native-engine-results/
+          path: |
+            native-engine-results/
+            native-game-results/
           if-no-files-found: warn

@@ -7,7 +7,8 @@ import {FlameJet} from './flame-jet.ts';
 import {paintShotgunFlash,muzzleFlashAlpha,SHOTGUN_FLASH_DURATION} from './muzzle-flash.ts';
 import {paintBulletHole,type BulletHole} from './bullet-hole.ts';
 import {renderRatio,renderSize} from './resolution.ts';
-import {FireField,type FireSource} from './fire-particles.ts';
+import {FireSimulation,type FireSource} from './fire-particles.ts';
+import {collectFire,renderSharedFire} from './engine-native/combustion.ts';
 import {paintGlassFleck} from './glass-spray.ts';
 import {NativeDamageSurface} from './engine-native/surface.ts';
 export const EXTRA_MODES=['laser','flamethrower','freeze','acid','shotgun'] as const;
@@ -158,7 +159,7 @@ function metal(c:CanvasRenderingContext2D,x:number,y:number,a:number,mode:ExtraM
 export function createExtras(game:HTMLElement,nav:HTMLElement){
  const state=new ExtraState(),buttons=EXTRA_MODES.map(id=>nav.querySelector<HTMLButtonElement>('#'+id)!);
  const layer=(id:string,z:string)=>{const c=document.createElement('canvas');c.id=id;c.setAttribute('aria-hidden','true');Object.assign(c.style,{pointerEvents:'none',zIndex:z});game.append(c);return c;};
- const damage=layer('extra-damage','0'),pellets=layer('shotgun-damage','0'),flames=layer('extra-flames','1'),effect=layer('extra-overlay','1'),fc=flames.getContext('2d')!,g=effect.getContext('2d')!,fire=new FireField(),flameJet=new FlameJet(),laserScars=new LaserScars(),coldMist=new ColdMist(),frostSurface=new FrostSurface(),acidEffects=new AcidEffects();
+ const damage=layer('extra-damage','0'),pellets=layer('shotgun-damage','0'),flames=layer('extra-flames','1'),effect=layer('extra-overlay','1'),g=effect.getContext('2d')!,fire=new FireSimulation(),flameJet=new FlameJet(),laserScars=new LaserScars(),coldMist=new ColdMist(),frostSurface=new FrostSurface(),acidEffects=new AcidEffects();
  const pc=pellets.getContext('2d')!;let pelletPainted=0;
  pellets.dataset.holes='0';pellets.style.display='none';
  function drawPellets(w:number,h:number){
@@ -188,7 +189,7 @@ export function createExtras(game:HTMLElement,nav:HTMLElement){
   drawPellets(w,h);
   if(!nativeDamage){nativeDamage=new NativeDamageSurface(damage,W,HH);state.full=true;}
   else if(nativeDamage.resize(W,HH)){seen=-1;state.full=true;}
-  if(flames.width!==W||flames.height!==HH){for(const c of [flames,effect]){c.width=W;c.height=HH;}fireVisible=false;lastTime=0;}
+  if(effect.width!==W||effect.height!==HH){effect.width=W;effect.height=HH;fireVisible=false;lastTime=0;}
   const s=W/390,hh=HH/s;
   let painted=0;
   if(state.full||(seen!==state.revision&&(!(active==='acid'||state.pools.length)||t-lastPaint>=.05))){lastPaint=t;
@@ -224,11 +225,11 @@ export function createExtras(game:HTMLElement,nav:HTMLElement){
   // Input, spray, smoke and all other effects keep the regular animation cadence.
   if(sources.length||fire.particles.length||fireVisible){
    if(!lastTime||t-lastTime>=1/24){
-    fc.setTransform(r,0,0,r,0,0);fc.clearRect(0,0,w,h);
-    fire.draw(fc,lastTime?clamp(t-lastTime,0,.12):1/24,sources,scale());
+    fire.step(sources,lastTime?clamp(t-lastTime,0,.12):1/24);
     lastTime=t;fireVisible=fire.particles.length>0;
    }
   }else lastTime=0;
+  collectFire(game,'extra',fire.particles);renderSharedFire(game,flames,t,w,h);
   damage.dataset.cells=String(state.cells.size);damage.dataset.stage=String(state.stage);effect.dataset.held=String(state.held);effect.dataset.mode=active??'';effect.dataset.particles=String(particles.length+fire.particles.length);effect.dataset.fires=String(sources.length);effect.dataset.acidPools=String(state.pools.length);effect.dataset.acidDraws=String(liquidCells.size);
  }
  // Sample the visibly burning jet, not its smoke, in the same coordinates as its renderer.
@@ -239,5 +240,5 @@ export function createExtras(game:HTMLElement,nav:HTMLElement){
   const steps=Math.min(48,Math.max(1,Math.ceil(d/12))),half=clamp(13+d*.085,16,38);
   return Array.from({length:steps},(_,i)=>{const u=(i+.5)/steps;return {x:(tip.x+(a.x-tip.x)*u)*s,y:(tip.y+(a.y-tip.y)*u)*s,radius:Math.max(5,half*(.12+.62*Math.pow(u,.64)))*s,strength:.65};});
  }
- return {state,buttons,jetBurnSources,get active(){return active;},get animating(){return state.animating||state.dirty.size>0||particles.length>0||fire.particles.length>0||fireVisible||last-state.flash<.15;},setActive(mode?:ExtraMode){active=mode;for(const b of buttons)b.setAttribute('aria-pressed',String(b.id===mode));},start,step,draw,aim(x:number,y:number){state.move(x*390,y*H());},stop(){state.stop();},shatter(x:number,y:number){const n=state.shatter(x*390,y*H());if(n)emit(x*390,y*H(),'ice',Math.min(34,n*4));return n;},reset(){state.reset();particles=[];fire.reset();flameJet.reset();coldMist.reset();fc.setTransform(1,0,0,1,0,0);fc.clearRect(0,0,flames.width,flames.height);fireVisible=false;last=lastTime=nextVapor=0;lastPaint=-Infinity;seen=-1;}};
+ return {state,buttons,jetBurnSources,get active(){return active;},get animating(){return state.animating||state.dirty.size>0||particles.length>0||fire.particles.length>0||fireVisible||last-state.flash<.15;},setActive(mode?:ExtraMode){active=mode;for(const b of buttons)b.setAttribute('aria-pressed',String(b.id===mode));},start,step,draw,aim(x:number,y:number){state.move(x*390,y*H());},stop(){state.stop();},shatter(x:number,y:number){const n=state.shatter(x*390,y*H());if(n)emit(x*390,y*H(),'ice',Math.min(34,n*4));return n;},reset(){state.reset();particles=[];fire.reset();flameJet.reset();coldMist.reset();collectFire(game,'extra',fire.particles);fireVisible=false;last=lastTime=nextVapor=0;lastPaint=-Infinity;seen=-1;}};
 }
