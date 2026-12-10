@@ -1,0 +1,130 @@
+// Native vector artwork renderer. Each logical overlay keeps a GPU texture;
+// adjacent scene layers share a context and are composited in their old order.
+// No Canvas2D raster, readback, or bitmap transfer is used.
+import {GPUMesh,rgba,type Point,type Color} from './gpu-mesh.ts';
+type Matrix=[number,number,number,number,number,number];
+const identity=():Matrix=>[1,0,0,1,0,0];
+const map=(m:Matrix,x:number,y:number):Point=>[m[0]*x+m[2]*y+m[4],m[1]*x+m[3]*y+m[5]];
+function multiply(a:Matrix,b:Matrix):Matrix{return [a[0]*b[0]+a[2]*b[1],a[1]*b[0]+a[3]*b[1],a[0]*b[2]+a[2]*b[3],a[1]*b[2]+a[3]*b[3],a[0]*b[4]+a[2]*b[5]+a[4],a[1]*b[4]+a[3]*b[5]+a[5]];}
+function inverse(m:Matrix):Matrix{const d=m[0]*m[3]-m[1]*m[2];return Math.abs(d)<1e-9?identity():[m[3]/d,-m[1]/d,-m[2]/d,m[0]/d,(m[2]*m[5]-m[3]*m[4])/d,(m[1]*m[4]-m[0]*m[5])/d];}
+function color(s:string):Color{
+ if(s==='transparent')return [0,0,0,0];if(s==='white')return [1,1,1,1];if(s==='black')return [0,0,0,1];
+ if(s[0]==='#'){let h=s.slice(1);if(h.length===3||h.length===4)h=h.split('').map(c=>c+c).join('');const n=parseInt(h,16);return h.length===8?rgba(n>>>24,n>>>16&255,n>>>8&255,(n&255)/255):rgba(n>>16&255,n>>8&255,n&255);}
+ const p=s.match(/rgba?\(([^)]+)\)/);if(p){const [r,g,b,a=1]=p[1].split(',').map(Number);return rgba(r,g,b,Math.max(0,Math.min(1,a)));}return [0,0,0,1];
+}
+class Gradient implements CanvasGradient{
+ readonly kind:2|3;readonly inv:Matrix;readonly ab:number[];readonly radii:number[];
+ stops:[number,Color][]=[];
+ constructor(kind:2|3,m:Matrix,ab:number[],radii:number[]){this.kind=kind;this.inv=inverse(m);this.ab=ab;this.radii=radii;}
+ addColorStop(t:number,c:string){this.stops.push([t,color(c)]);this.stops.sort((a,b)=>a[0]-b[0]);}
+}
+type Subpath={points:Point[];closed:boolean};
+type Target={layer:HTMLCanvasElement;tex:WebGLTexture;fbo:WebGLFramebuffer;w:number;h:number;valid:boolean;order:number};
+class Group{
+ readonly host:HTMLCanvasElement;readonly gl:WebGL2RenderingContext;readonly mesh:GPUMesh;
+ private stencil:WebGLRenderbuffer;private sw=0;private sh=0;private program:WebGLProgram;private vao:WebGLVertexArrayObject;
+ private targets:Target[]=[];private active?:Target;private dirty=true;
+ constructor(game:HTMLElement,z:number){
+  const host=document.createElement('canvas');host.id='gpu-weapon-group-'+z;host.dataset.gpuGroup=String(z);host.setAttribute('aria-hidden','true');Object.assign(host.style,{pointerEvents:'none',zIndex:String(z)});game.append(host);
+  const gl=host.getContext('webgl2',{alpha:true,premultipliedAlpha:true,antialias:false,preserveDrawingBuffer:true});if(!gl)throw Error('WebGL2 required for weapon group');
+  this.host=host;this.gl=gl;this.mesh=new GPUMesh(gl);this.stencil=gl.createRenderbuffer()!;
+  const compile=(type:number,src:string)=>{const s=gl.createShader(type)!;gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s)||'Weapon compositor shader failed');return s;};
+  const vs=compile(gl.VERTEX_SHADER,`#version 300 es
+  out vec2 uv;void main(){uv=vec2(float((gl_VertexID<<1)&2),float(gl_VertexID&2));gl_Position=vec4(uv*2.-1.,0.,1.);}`);
+  const fs=compile(gl.FRAGMENT_SHADER,`#version 300 es
+  precision highp float;in vec2 uv;uniform sampler2D image;out vec4 color;void main(){color=texture(image,uv);}`);
+  const p=gl.createProgram()!;gl.attachShader(p,vs);gl.attachShader(p,fs);gl.linkProgram(p);gl.deleteShader(vs);gl.deleteShader(fs);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p)||'Weapon compositor link failed');
+  this.program=p;this.vao=gl.createVertexArray()!;
+ }
+ add(layer:HTMLCanvasElement,order:number):Target{
+  const target={layer,tex:this.gl.createTexture()!,fbo:this.gl.createFramebuffer()!,w:0,h:0,valid:false,order};
+  this.targets.push(target);layer.style.visibility='hidden';layer.dataset.renderer='webgl2';layer.dataset.gpuGroup=this.host.id;return target;
+ }
+ bind(t:Target){
+  if(this.active)this.mesh.flush();
+  const gl=this.gl,w=t.layer.width,h=t.layer.height;
+  if(w<1||h<1)throw Error('Invalid weapon target size');
+  gl.disable(gl.SCISSOR_TEST);gl.disable(gl.STENCIL_TEST);gl.disable(gl.DEPTH_TEST);gl.disable(gl.CULL_FACE);gl.colorMask(true,true,true,true);gl.bindFramebuffer(gl.FRAMEBUFFER,t.fbo);
+  const resized=w!==t.w||h!==t.h;
+  if(resized){t.w=w;t.h=h;gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,t.tex);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,w,h,0,gl.RGBA,gl.UNSIGNED_BYTE,null);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,t.tex,0);}
+  if(w!==this.sw||h!==this.sh){gl.bindRenderbuffer(gl.RENDERBUFFER,this.stencil);gl.renderbufferStorage(gl.RENDERBUFFER,gl.STENCIL_INDEX8,w,h);this.sw=w;this.sh=h;}
+  gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.STENCIL_ATTACHMENT,gl.RENDERBUFFER,this.stencil);
+  if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE)throw Error('Weapon target framebuffer incomplete');
+  gl.stencilMask(255);gl.clearStencil(0);gl.clear(gl.STENCIL_BUFFER_BIT);
+  this.mesh.begin(w,h,w,h,resized||!t.valid);t.valid=true;this.active=t;this.dirty=true;
+ }
+ finish(){if(this.active){this.mesh.flush();this.active=undefined;}}
+ present(){
+  this.finish();const gl=this.gl,targets=this.targets.filter(t=>t.valid),w=Math.max(1,...targets.map(t=>t.w)),h=Math.max(1,...targets.map(t=>t.h));
+  if(!this.dirty&&this.host.width===w&&this.host.height===h)return;
+  if(this.host.width!==w||this.host.height!==h){this.host.width=w;this.host.height=h;}
+  gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,w,h);gl.disable(gl.STENCIL_TEST);gl.disable(gl.SCISSOR_TEST);gl.colorMask(true,true,true,true);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
+  gl.useProgram(this.program);gl.bindVertexArray(this.vao);gl.activeTexture(gl.TEXTURE0);gl.uniform1i(gl.getUniformLocation(this.program,'image'),0);
+  for(const t of targets.sort((a,b)=>a.order-b.order)){gl.bindTexture(gl.TEXTURE_2D,t.tex);gl.drawArrays(gl.TRIANGLES,0,3);}
+  this.dirty=false;
+ }
+}
+const groups=new WeakMap<HTMLElement,Map<number,Group>>();
+function group(game:HTMLElement,z:number){let map=groups.get(game);if(!map){map=new Map();groups.set(game,map);}let g=map.get(z);if(!g){g=new Group(game,z);map.set(z,g);}return g;}
+export function presentWeaponVectors(game:HTMLElement){for(const g of groups.get(game)?.values()??[])g.present();}
+type Style=string|CanvasGradient|CanvasPattern;
+type Saved={matrix:Matrix;fill:Style;stroke:Style;alpha:number;width:number;cap:CanvasLineCap;join:CanvasLineJoin;shadowColor:string;shadowBlur:number;clips:Subpath[][]};
+// Only the vector drawing subset used by the existing game artwork is exposed.
+export type ArtContext=Pick<CanvasRenderingContext2D,'save'|'restore'|'translate'|'scale'|'rotate'|'beginPath'|'moveTo'|'lineTo'|'closePath'|'fill'|'stroke'|'fillRect'|'strokeRect'|'arc'|'ellipse'|'rect'|'clip'|'roundRect'|'quadraticCurveTo'|'bezierCurveTo'|'createLinearGradient'|'createRadialGradient'|'fillStyle'|'strokeStyle'|'lineWidth'|'lineJoin'|'lineCap'|'globalAlpha'|'shadowColor'|'shadowBlur'>;
+export class GPUVector implements ArtContext{
+ readonly gl:WebGL2RenderingContext;
+ private group:Group;private target:Target;private mesh:GPUMesh;
+ private matrix:Matrix=identity();private paths:Subpath[]=[];private stack:Saved[]=[];private clips:Subpath[][]=[];
+ fillStyle:Style='#000000';strokeStyle:Style='#000000';globalAlpha=1;lineWidth=1;lineCap:CanvasLineCap='butt';lineJoin:CanvasLineJoin='miter';shadowColor='transparent';shadowBlur=0;
+ constructor(game:HTMLElement,layer:HTMLCanvasElement,z:number,order=z){
+  this.group=group(game,z);this.gl=this.group.gl;this.mesh=this.group.mesh;this.target=this.group.add(layer,order);
+ }
+ get framebuffer(){return this.target.fbo;}
+ finish(){this.group.finish();}
+ // Rebind after a custom GPU effect has rendered into this target.
+ resume(){this.gl.bindFramebuffer(this.gl.FRAMEBUFFER,this.target.fbo);this.mesh.begin(this.target.w,this.target.h,this.target.w,this.target.h,false);this.rebuildClips();}
+ setTransform(a:number,b:number,c:number,d:number,e:number,f:number){this.group.bind(this.target);this.matrix=[a,b,c,d,e,f];this.stack=[];this.clips=[];this.beginPath();}
+ translate(x:number,y:number){this.matrix=multiply(this.matrix,[1,0,0,1,x,y]);}
+ scale(x:number,y:number){this.matrix=multiply(this.matrix,[x,0,0,y,0,0]);}
+ rotate(a:number){const c=Math.cos(a),s=Math.sin(a);this.matrix=multiply(this.matrix,[c,s,-s,c,0,0]);}
+ save(){this.stack.push({matrix:this.matrix.slice() as Matrix,fill:this.fillStyle,stroke:this.strokeStyle,alpha:this.globalAlpha,width:this.lineWidth,cap:this.lineCap,join:this.lineJoin,shadowColor:this.shadowColor,shadowBlur:this.shadowBlur,clips:this.clips.slice()});}
+ restore(){const s=this.stack.pop();if(!s)return;const changed=this.clips.length!==s.clips.length;this.matrix=s.matrix;this.fillStyle=s.fill;this.strokeStyle=s.stroke;this.globalAlpha=s.alpha;this.lineWidth=s.width;this.lineCap=s.cap;this.lineJoin=s.join;this.shadowColor=s.shadowColor;this.shadowBlur=s.shadowBlur;this.clips=s.clips;if(changed)this.rebuildClips();}
+ beginPath(){this.paths=[];}
+ moveTo(x:number,y:number){this.paths.push({points:[map(this.matrix,x,y)],closed:false});}
+ lineTo(x:number,y:number){const p=map(this.matrix,x,y),last=this.paths[this.paths.length-1];if(last)last.points.push(p);else this.paths.push({points:[p],closed:false});}
+ closePath(){const p=this.paths[this.paths.length-1];if(p)p.closed=true;}
+ rect(x:number,y:number,w:number,h:number){this.moveTo(x,y);this.lineTo(x+w,y);this.lineTo(x+w,y+h);this.lineTo(x,y+h);this.closePath();}
+ roundRect(x:number,y:number,w:number,h:number,radii:number|DOMPointInit|(number|DOMPointInit)[]=0){
+  const v=Array.isArray(radii)?radii[0]:radii,r=Math.max(0,Math.min(Math.abs(w)/2,Math.abs(h)/2,typeof v==='number'?v:v?.x??0));
+  this.moveTo(x+r,y);this.lineTo(x+w-r,y);this.arc(x+w-r,y+r,r,-Math.PI/2,0);this.lineTo(x+w,y+h-r);this.arc(x+w-r,y+h-r,r,0,Math.PI/2);this.lineTo(x+r,y+h);this.arc(x+r,y+h-r,r,Math.PI/2,Math.PI);this.lineTo(x,y+r);this.arc(x+r,y+r,r,Math.PI,Math.PI*1.5);this.closePath();
+ }
+ arc(x:number,y:number,r:number,a:number,b:number,ccw=false){this.ellipse(x,y,r,r,0,a,b,ccw);}
+ ellipse(x:number,y:number,rx:number,ry:number,rot:number,a:number,b:number,ccw=false){
+  const tau=Math.PI*2;let d=b-a;if(ccw){d=d<=-tau?-tau:((d%tau)-tau)%tau;}else{d=d>=tau?tau:((d%tau)+tau)%tau;}
+  if(Math.abs(b-a)>=tau-1e-7)d=ccw?-tau:tau;
+  const n=Math.max(3,Math.min(96,Math.ceil(Math.abs(d)*Math.sqrt(Math.max(rx,ry)*Math.max(1,this.strokeScale()))*2.3))),c=Math.cos(rot),s=Math.sin(rot);
+  for(let i=0;i<=n;i++){const t=a+d*i/n,u=rx*Math.cos(t),v=ry*Math.sin(t),px=x+u*c-v*s,py=y+u*s+v*c;if(i===0&&!this.paths.length)this.moveTo(px,py);else this.lineTo(px,py);}
+ }
+ quadraticCurveTo(cx:number,cy:number,x:number,y:number){const p=this.paths[this.paths.length-1];if(!p?.points.length){this.moveTo(cx,cy);return this.quadraticCurveTo(cx,cy,x,y);}const a=p.points[p.points.length-1],b=map(this.matrix,cx,cy),c=map(this.matrix,x,y);for(let i=1;i<=12;i++){const t=i/12,u=1-t;p.points.push([u*u*a[0]+2*u*t*b[0]+t*t*c[0],u*u*a[1]+2*u*t*b[1]+t*t*c[1]]);}}
+ bezierCurveTo(x1:number,y1:number,x2:number,y2:number,x:number,y:number){const p=this.paths[this.paths.length-1];if(!p?.points.length){this.moveTo(x1,y1);return this.bezierCurveTo(x1,y1,x2,y2,x,y);}const a=p.points[p.points.length-1],b=map(this.matrix,x1,y1),c=map(this.matrix,x2,y2),d=map(this.matrix,x,y);for(let i=1;i<=16;i++){const t=i/16,u=1-t;p.points.push([u*u*u*a[0]+3*u*u*t*b[0]+3*u*t*t*c[0]+t*t*t*d[0],u*u*u*a[1]+3*u*u*t*b[1]+3*u*t*t*c[1]+t*t*t*d[1]]);}}
+ createLinearGradient(x:number,y:number,X:number,Y:number){return new Gradient(2,this.matrix,[x,y,X,Y],[0,0]);}
+ createRadialGradient(x:number,y:number,r:number,X:number,Y:number,R:number){return new Gradient(3,this.matrix,[x,y,X,Y],[r,R]);}
+ private strokeScale(){return Math.sqrt(Math.abs(this.matrix[0]*this.matrix[3]-this.matrix[1]*this.matrix[2]));}
+ private paint(style:Style,draw:(c:Color)=>void){if(style instanceof Gradient){if(!style.stops.length)return;this.mesh.gradient(style.kind,style.inv,style.ab,style.radii,style.stops);draw([1,1,1,this.globalAlpha]);this.mesh.solid();}else{const c=color(typeof style==='string'?style:'#000');c[3]*=this.globalAlpha;draw(c);}}
+ private shape(paths:Subpath[],c:Color){for(const p of paths)if(p.points.length>=3)this.mesh.polygon(p.points,c);}
+ fill(){if(this.shadowBlur>0){const col=color(this.shadowColor);for(let i=4;i>=1;i--){const c:Color=[col[0],col[1],col[2],col[3]*this.globalAlpha*.085];for(const p of this.paths)this.mesh.path(p.points,this.shadowBlur*this.strokeScale()*i/4,c,true);}}this.paint(this.fillStyle,c=>this.shape(this.paths,c));}
+ stroke(){const width=this.lineWidth*this.strokeScale();this.paint(this.strokeStyle,c=>{for(const p of this.paths)this.mesh.path(p.points,width,c,p.closed,this.lineCap==='round');});}
+ private corners(x:number,y:number,w:number,h:number){return [map(this.matrix,x,y),map(this.matrix,x+w,y),map(this.matrix,x+w,y+h),map(this.matrix,x,y+h)];}
+ fillRect(x:number,y:number,w:number,h:number){this.paint(this.fillStyle,c=>this.mesh.polygon(this.corners(x,y,w,h),c));}
+ strokeRect(x:number,y:number,w:number,h:number){this.paint(this.strokeStyle,c=>this.mesh.path(this.corners(x,y,w,h),this.lineWidth*this.strokeScale(),c,true));}
+ clearRect(x:number,y:number,w:number,h:number){this.mesh.erase();this.mesh.polygon(this.corners(x,y,w,h),[0,0,0,1]);this.mesh.normal();}
+ clip(){this.clips.push(this.paths.map(p=>({points:p.points.slice(),closed:true})));this.rebuildClips();}
+ private rebuildClips(){
+  const gl=this.gl;this.mesh.flush();gl.stencilMask(255);gl.clearStencil(0);gl.clear(gl.STENCIL_BUFFER_BIT);
+  if(!this.clips.length){gl.disable(gl.STENCIL_TEST);return;}
+  gl.enable(gl.STENCIL_TEST);gl.colorMask(false,false,false,false);
+  for(let i=0;i<this.clips.length;i++){gl.stencilFunc(gl.EQUAL,i,255);gl.stencilOp(gl.KEEP,gl.KEEP,gl.INCR);this.shape(this.clips[i],[1,1,1,1]);this.mesh.flush();}
+  gl.colorMask(true,true,true,true);gl.stencilMask(0);gl.stencilFunc(gl.EQUAL,this.clips.length,255);gl.stencilOp(gl.KEEP,gl.KEEP,gl.KEEP);
+ }
+ softSmoke(x:number,y:number,size:number,stops:[number,string][]){const g=this.createRadialGradient(x,y,size/64,x,y,size/2);for(const [t,c] of stops)g.addColorStop(t,c);const old=this.fillStyle;this.fillStyle=g;this.fillRect(x-size/2,y-size/2,size,size);this.fillStyle=old;}
+}
