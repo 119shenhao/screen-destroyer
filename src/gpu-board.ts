@@ -54,7 +54,9 @@ export function boardVertices(W:number,H:number):Float32Array{
 export class GPUBoard{
  private program:WebGLProgram;private vao:WebGLVertexArrayObject;private buffer:WebGLBuffer;private fbo:WebGLFramebuffer;private tex:WebGLTexture;
  private size:WebGLUniformLocation|null;private width=0;private height=0;private logicalScale=0;
- constructor(private gl:WebGL2RenderingContext){
+ private gl:WebGL2RenderingContext;
+ constructor(gl:WebGL2RenderingContext){
+  this.gl=gl;
   const compile=(type:number,src:string)=>{const sh=gl.createShader(type)!;gl.shaderSource(sh,src);gl.compileShader(sh);if(!gl.getShaderParameter(sh,gl.COMPILE_STATUS)){const msg=gl.getShaderInfoLog(sh);gl.deleteShader(sh);throw Error(msg||'Board shader failed');}return sh;};
   const vs=compile(gl.VERTEX_SHADER,`#version 300 es
  layout(location=0) in vec2 pos;layout(location=1) in vec3 rgb;uniform vec2 size;out vec3 v;
