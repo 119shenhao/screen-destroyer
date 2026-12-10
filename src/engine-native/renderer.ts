@@ -15,7 +15,8 @@ function texture(gl:WebGL2RenderingContext,w:number,h:number){
 }
 export class Atlas{
  readonly texture:WebGLTexture;private entries=new Map<string,UV>();
- constructor(private gl:WebGL2RenderingContext){this.texture=texture(gl,ATLAS_SIZE,ATLAS_SIZE);}
+ private gl:WebGL2RenderingContext;
+ constructor(gl:WebGL2RenderingContext){this.gl=gl;this.texture=texture(gl,ATLAS_SIZE,ATLAS_SIZE);}
  add(key:string,image:HTMLCanvasElement):UV{
   const old=this.entries.get(key);if(old)return old;const n=this.entries.size;if(n>=100||image.width>SLOT-4||image.height>SLOT-4)throw Error('atlas capacity');
   const x=n%10*SLOT+2,y=Math.floor(n/10)*SLOT+2,gl=this.gl;
@@ -58,7 +59,9 @@ export class NativeRenderer{
  private buffers:WebGLBuffer[]=[];private bufferIndex=0;private data=new Float32Array(8192*STRIDE);private retained?:WebGLTexture;private fbo:WebGLFramebuffer;
  private size:WebGLUniformLocation|null;private time:WebGLUniformLocation|null;private width=0;private height=0;
  stats={draws:0,uploads:0,instances:0,damagePasses:0};
- constructor(readonly canvas:HTMLCanvasElement,public logicalW:number,public logicalH:number){
+ readonly canvas:HTMLCanvasElement;logicalW:number;logicalH:number;
+ constructor(canvas:HTMLCanvasElement,logicalW:number,logicalH:number){
+  this.canvas=canvas;this.logicalW=logicalW;this.logicalH=logicalH;
   const gl=canvas.getContext('webgl2',{alpha:true,premultipliedAlpha:true,antialias:false,depth:false,stencil:false,preserveDrawingBuffer:false});if(!gl)throw Error('WebGL2 unavailable');this.gl=gl;
   this.atlas=new Atlas(gl);this.spriteProgram=program(gl,vs,frag);this.copyProgram=program(gl,copyVS,copyFS);this.size=gl.getUniformLocation(this.spriteProgram,'size');this.time=gl.getUniformLocation(this.spriteProgram,'time');
   this.vao=gl.createVertexArray()!;this.emptyVAO=gl.createVertexArray()!;this.fbo=gl.createFramebuffer()!;

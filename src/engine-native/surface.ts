@@ -11,7 +11,8 @@ export class NativeDamageSurface{
  private renderer:NativeRenderer;private shapes:NativeShapes;private board:WebGLTexture;
  private crackCache=new WeakMap<Cell,ReturnType<typeof thermalCrackPaths>>();private frostCache=new WeakMap<Cell,ReturnType<typeof brokenFrostPaths>>();
  private regionW=0;private regionH=0;
- constructor(private canvas:HTMLCanvasElement,w:number,h:number){
+ private canvas:HTMLCanvasElement;
+ constructor(canvas:HTMLCanvasElement,w:number,h:number){this.canvas=canvas;
   this.renderer=new NativeRenderer(canvas,390,h/w*390);this.shapes=new NativeShapes(this.renderer.gl);this.board=this.renderer.gl.createTexture()!;
   const a=this.renderer.atlas;for(let v=0;v<6;v++)for(let level=1;level<=8;level++)a.add('acid:'+v+':'+level,makeScar(v,level));
   for(let v=0;v<FROST_VARIANTS;v++)for(const cr of [false,true])a.add('frost:'+v+':'+Number(cr),frostTexture(v,cr));

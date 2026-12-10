@@ -8,7 +8,8 @@ export class NativeShapes{
  private p:WebGLProgram;private vao:WebGLVertexArrayObject;private buffer:WebGLBuffer;
  private size:WebGLUniformLocation|null;private board:WebGLUniformLocation|null;
  private data=new Float32Array(32768);private n=0;private capacity=0;private offset=0;
- constructor(private gl:WebGL2RenderingContext){
+ private gl:WebGL2RenderingContext;
+ constructor(gl:WebGL2RenderingContext){this.gl=gl;
   this.p=program(gl,`#version 300 es
   layout(location=0) in vec2 position;layout(location=1) in vec4 tint;layout(location=2) in float board;
   uniform vec2 size;out vec4 color;out vec2 uv;flat out float useBoard;

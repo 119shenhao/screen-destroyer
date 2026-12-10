@@ -36,7 +36,8 @@ class Combustion{
  private density:WebGLTexture;private colored:WebGLTexture;private noise:WebGLTexture;private densityFbo:WebGLFramebuffer;private colorFbo:WebGLFramebuffer;private w=0;private h=0;private encode=1;
  private fieldSize:WebGLUniformLocation|null;private fieldEncode:WebGLUniformLocation|null;private fieldEmber:WebGLUniformLocation|null;private shadeSize:WebGLUniformLocation|null;private shadeClock:WebGLUniformLocation|null;private shadeEncode:WebGLUniformLocation|null;
  private visible=false;
- constructor(private canvas:HTMLCanvasElement){
+ private canvas:HTMLCanvasElement;
+ constructor(canvas:HTMLCanvasElement){this.canvas=canvas;
   const gl=canvas.getContext('webgl2',{alpha:true,premultipliedAlpha:true,antialias:false,depth:false,stencil:false,preserveDrawingBuffer:false});if(!gl)throw Error('Native combustion WebGL2 unavailable');this.gl=gl;
   this.field=program(gl,vertex,fieldFragment);this.shade=program(gl,quad,shade);this.copy=program(gl,quad,copy);
   this.fieldSize=gl.getUniformLocation(this.field,'size');this.fieldEncode=gl.getUniformLocation(this.field,'encode');this.fieldEmber=gl.getUniformLocation(this.field,'ember');this.shadeSize=gl.getUniformLocation(this.shade,'size');this.shadeClock=gl.getUniformLocation(this.shade,'clock');this.shadeEncode=gl.getUniformLocation(this.shade,'encode');
