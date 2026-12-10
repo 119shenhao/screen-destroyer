@@ -1,3 +1,4 @@
+import {type ArtContext} from './gpu-vector.ts';
 // Small surface discharges in insect-local coordinates. Independent of the gun beam.
 export type ElectricState={dose:number;stun:number;after:number;duration:number;seed:number;clock:number};
 export const ELECTRIC_CONTACT_GRACE=.15;
@@ -28,7 +29,7 @@ export function bodyArcPaths(seed:number,clock:number,headless=false,lostLegs:re
  }
  return arcs;
 }
-export function paintBodyElectric(c:CanvasRenderingContext2D,e:ElectricState,headless:boolean,lostLegs:readonly number[]){
+export function paintBodyElectric(c:ArtContext,e:ElectricState,headless:boolean,lostLegs:readonly number[]){
  const power=electricPower(e);if(power<=0)return;
  const arcs=bodyArcPaths(e.seed,e.clock,headless,lostLegs),flicker=.72+.28*Math.abs(Math.sin(e.clock*73+e.seed));
  c.save();c.lineCap='round';c.lineJoin='round';
