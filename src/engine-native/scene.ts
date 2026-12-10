@@ -19,7 +19,7 @@ function image(gl:WebGL2RenderingContext){const t=gl.createTexture()!;gl.activeT
 type NativePass=(gl:WebGL2RenderingContext,w:number,h:number)=>void;
 type StaticPass={key:string;draw:NativePass;has:boolean};
 const lowerIds=['fracture-overlay','internal-board','shot-damage','drill-damage','saw-damage','display-faults','tesla-damage'];
-const color=(p:MaterialPatch)=>p.color??(p.depth===3?'board':p.depth===4?'#030405':'#020305');
+const color=(p:MaterialPatch)=>p.depth===5?'#000000':p.depth===3?'backlight':p.color??(p.depth===4?'board':'#181621');
 const compare=(a:MaterialPatch,b:MaterialPatch)=>{const d=a.depth-b.depth;if(d)return d;const x=color(a),y=color(b);return x===y?0:x==='board'?-1:y==='board'?1:x.localeCompare(y);};
 export class NativeScene{
  readonly gl:WebGL2RenderingContext;readonly canvas:HTMLCanvasElement;
@@ -59,7 +59,13 @@ export class NativeScene{
  private blit(t:WebGLTexture,flip=false,blend=true){const gl=this.gl;gl.useProgram(this.copy);gl.bindVertexArray(this.vao);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,t);gl.uniform1i(this.flip,Number(flip));if(blend){gl.enable(gl.BLEND);gl.blendEquation(gl.FUNC_ADD);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);}else gl.disable(gl.BLEND);gl.drawArrays(gl.TRIANGLES,0,3);}
  private updateMaterial(){const f=this.material;if(!f||f.revision===this.materialRevision)return;const full=this.materialRevision===-1;this.materialRevision=f.revision;const dirty=new Set(full?[...this.materialTiles.keys(),...f.keys()]:f.dirty);if(full)this.dirty=true;let rebuilt=0,bytes=0;
   for(const key of dirty){this.dirtyTiles.add(key);const old=this.materialTiles.get(key),patches=[...f.inTile(key)].sort(compare);if(!patches.length){old?.shape.dispose();this.materialTiles.delete(key);continue;}
-   const shape=old?.shape??new NativeShapes(this.gl),[tx,ty]=key.split(':').map(Number),bounds={x:tx*64,y:ty*64,w:64,h:64};let board=false;for(const p of patches){const k=color(p);if(k==='board')board=true;let x=0,y=0;for(const q of p.points){x+=q[0];y+=q[1];}shape.polygon(x/p.points.length,y/p.points.length,p.points,ink(k==='board'?0xffffff:parseInt(k.slice(1),16)),Number(k==='board'));}bytes+=shape.retain();rebuilt+=patches.length;this.materialTiles.set(key,{shape,bounds,board});
+   const shape=old?.shape??new NativeShapes(this.gl),[tx,ty]=key.split(':').map(Number),bounds={x:tx*64,y:ty*64,w:64,h:64};let board=false;const center=(p:MaterialPatch)=>{let x=0,y=0;for(const q of p.points){x+=q[0];y+=q[1];}return [x/p.points.length,y/p.points.length] as const;};
+   // Draw all shallower surfaces in order, then every hole rim before its
+   // black center; overlapping holes never paint material back into a void.
+   for(const p of patches){if(p.depth===5)continue;const k=color(p),[x,y]=center(p);if(k==='board')board=true;shape.polygon(x,y,p.points,ink(k==='board'||k==='backlight'?0xffffff:parseInt(k.slice(1),16)),k==='board'?1:k==='backlight'?2:0);if(k==='backlight')shape.bevel(x,y,p.points,.85,ink(0x9299a2),ink(0x30343b));}
+   for(const p of patches)if(p.depth===5){const [x,y]=center(p),expand=(r:number)=>p.points.map(q=>{const dx=q[0]-x,dy=q[1]-y,k=1+r/Math.max(.001,Math.hypot(dx,dy));return [x+dx*k,y+dy*k] as [number,number];});const outer=expand(2.6);shape.polygon(x,y,outer,ink(0x756044));shape.bevel(x,y,outer,.7,ink(0xb89565),ink(0x3b2d21));shape.polygon(x,y,expand(1.25),ink(0x201918));}
+   for(const p of patches)if(p.depth===5){const [x,y]=center(p);shape.polygon(x,y,p.points,ink(0x000000));}
+   bytes+=shape.retain();rebuilt+=patches.length;this.materialTiles.set(key,{shape,bounds,board});
   }f.dirty.clear();this.materialHasBoard=false;for(const t of this.materialTiles.values())if(t.board){this.materialHasBoard=true;break;}this.uploads+=bytes;this.staticWork.set('material-cores',{items:rebuilt,bytes});this.staticWorkDirty=true;
  }
  get emptyBoard(){const gl=this.gl;if(!this.dummy){this.dummy=image(gl);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array([0,0,0,255]));}return this.dummy;}

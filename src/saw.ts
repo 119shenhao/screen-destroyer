@@ -1,3 +1,4 @@
+import {LAYER,layerAt,layerFloor} from './material-layers.ts';
 import {sawArt} from './engine-native/permanent-art.ts';
 import {bakeArt,type ModelPose} from './engine-native/models.ts';
 import type {EffectStamp} from './engine-native/effect-sprites.ts';
@@ -32,14 +33,14 @@ export class SawDamage{
   for(let j=0;j<=steps;j++){
    const x=X+(U-X)*j/steps,y=Y+(V-Y)*j/steps,ix=Math.round(x/CELL),iy=Math.round(y/CELL),key=ix+','+iy;
    if(seen.has(key))continue;seen.add(key);
-   const material=materialAt(ix*CELL/390,iy*CELL/this.H);if(material>=4)continue;
+   const material=materialAt(ix*CELL/390,iy*CELL/this.H);if(material>=LAYER.VOID)continue;
    let c=this.cells.get(key);
    if(!c){if(this.count>=MAX_CELLS)continue;c={ix,iy,x:ix*CELL,y:iy*CELL,depth:0,stage:0,angle:angle??0,seed:Math.random()};this.cells.set(key,c);}
-   const old=c.stage;
-   c.depth=Math.max(c.depth,material>=3?1:material>=2?.4:0);
+   const old=c.stage,oldLayer=layerAt('saw',c.depth);
+   c.depth=Math.max(c.depth,layerFloor('saw',material));
    c.depth=through?Math.max(c.depth,2.2):Math.min(2.5,c.depth+Math.max(.008,Math.min(.05,dt)*Math.min(1,CELL/Math.max(CELL,dist))));
    c.stage=sawStage(c.depth);if(angle!==undefined&&old===0)c.angle=angle;
-   this.stage=Math.max(this.stage,c.stage);if(old!==c.stage)this.mark(c);
+   this.stage=Math.max(this.stage,c.stage);if(old!==c.stage||oldLayer!==layerAt('saw',c.depth))this.mark(c);
    if(old<2&&c.stage>=2&&this.lines.length<22&&t-this.lastFault>.25){
     const vertical=this.lines.length%3!==2,extent=vertical?390:this.H;
     const at=clamp((vertical?c.x:c.y)+(c.seed-.5)*24,2,extent-2);

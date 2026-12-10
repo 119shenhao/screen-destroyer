@@ -1,3 +1,4 @@
+import {LAYER,layerAt,layerFloor} from './material-layers.ts';
 import {weaponFX,muzzle} from './engine-native/weapon-fx.ts';
 import {ink,type Point} from './engine-native/shapes.ts';
 import {drillArt} from './engine-native/permanent-art.ts';
@@ -19,13 +20,13 @@ export function drillStage(depth:number){return depth>=1.5?4:depth>=.8?3:depth>=
 export class DrillDamage{
  holes:Bore[]=[];revision=0;stage=0;private dirty=new Set<Bore>();
  contact(x:number,y:number,w:number,h:number,dt:number,material=0){
-  if(material>=4)return;
+  if(material>=LAYER.VOID)return;
   x=clamp(x,0,1);y=clamp(y,0,1);if(dt<=0||!w||!h)return;
   const radius=10*w/390;
   let hole:Bore|undefined,best=radius;
   for(const a of this.holes){const dist=Math.hypot((a.x-x)*w,(a.y-y)*h);if(dist<best){best=dist;hole=a;}}
   if(!hole){if(this.holes.length>=1200)return;hole={x,y,depth:0,seed:Math.random(),level:0};this.holes.push(hole);}
-  const before=hole.level;hole.depth=Math.max(hole.depth,material>=3?1.5:material>=2?.8:0);hole.depth=Math.min(3.1,hole.depth+Math.min(.12,dt));hole.level=Math.floor(hole.depth*20)+1;
+  const before=hole.level;hole.depth=Math.max(hole.depth,layerFloor('drill',material));hole.depth=Math.min(3.1,hole.depth+Math.min(.12,dt));hole.level=Math.floor(hole.depth*20)+1;
   this.stage=Math.max(this.stage,drillStage(hole.depth));
   if(before!==hole.level){this.dirty.add(hole);this.revision++;}
   return hole;

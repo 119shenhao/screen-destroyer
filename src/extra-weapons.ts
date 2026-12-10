@@ -1,3 +1,4 @@
+import {LAYER,layerAt,layerFloor} from './material-layers.ts';
 import {weaponFX,muzzle} from './engine-native/weapon-fx.ts';
 import {ink,type Point as NativePoint} from './engine-native/shapes.ts';
 import {BulletMarks} from './engine-native/bullet-marks.ts';
@@ -38,7 +39,7 @@ export class ExtraState{
  // Quantize only the paint signature; physics keeps its full precision.
  private visual(c:Cell){let v=freezeStressStage(c.coldDepth);for(const n of [thermalStage(c.thermalDepth),laserLevel(c.laserDepth),Math.floor(c.burn*12),frostLevel(c.ice),acidLevel(c.acid),acidStage(c.acid),Math.floor(c.hole*12),Math.floor(c.wet*6)])v=v*16+n;return v*16+Number(c.shattered)*8+Number(c.burn>.66)*4+Number(c.acid>.64)*2+Number(c.hole>.8);}
  private materialKeys=new WeakMap<Cell,number>();
- private checkMaterial(c:Cell){const k=((((((thermalStage(c.thermalDepth)*16+laserLevel(c.laserDepth))*2+Number(c.laserDepth>=1))*2+Number(c.laserDepth>=1.75))*8+acidStage(c.acid))*8+freezeStressStage(c.coldDepth))*2+Number(c.hole>.8));if(this.materialKeys.get(c)!==k){this.materialKeys.set(c,k);this.materialRevision++;}}
+ private checkMaterial(c:Cell){const k=((((layerAt('thermal',c.thermalDepth)*16+laserLevel(c.laserDepth))*8+layerAt('laser',c.laserDepth))*8+layerAt('acid',c.acid))*8+layerAt('freeze',c.coldDepth))*2+Number(c.hole>.8);if(this.materialKeys.get(c)!==k){this.materialKeys.set(c,k);this.materialRevision++;}}
  private mark(c:Cell){this.checkMaterial(c);const pad=Math.max(c.thermalDepth>0?THERMAL_SUPPORT:15,c.laserDepth>0?LASER_SUPPORT:15,c.acid>0?ACID_SUPPORT:15);for(let x=Math.floor((c.x-pad)/DAMAGE_TILE);x<=Math.floor((c.x+pad)/DAMAGE_TILE);x++)for(let y=Math.floor((c.y-pad)/DAMAGE_TILE);y<=Math.floor((c.y+pad)/DAMAGE_TILE);y++)this.dirty.add(x+':'+y);this.revision++;}
  private track(c:Cell,t:number){if(c.heat>0||c.wet>0||c.fireUntil>t)this.dynamic.add(c);else this.dynamic.delete(c);}
  takeDirty(){const out=[...this.dirty];this.dirty.clear();return out;}
@@ -54,12 +55,12 @@ export class ExtraState{
  private key(x:number,y:number){return Math.round(x/GRID)+':'+Math.round(y/GRID);}
  cell(x:number,y:number){const k=this.key(x,y);let c=this.cells.get(k);if(!c){if(this.cells.size>=MAX_CELLS)return; c={x:Math.round(x/GRID)*GRID,y:Math.round(y/GRID)*GRID,coldDepth:0,heat:0,thermalDepth:0,laserDepth:0,ice:0,acid:0,burn:0,wet:0,seed:Math.random()*TAU,fireUntil:0,hole:0,shattered:false,spread:0,spreadAt:0};this.cells.set(k,c);}return c;}
  dose(kind:FieldMode,x:number,y:number,amount:number,t:number,weight=1){
-  const material=this.materialAt(Math.round(x/GRID)*GRID,Math.round(y/GRID)*GRID);if(material>=4){if(kind==='freeze'){const old=this.cells.get(this.key(x,y));if(old){old.heat=Math.max(0,old.heat-amount);old.fireUntil=Math.min(old.fireUntil,t);old.ice=0;this.mark(old);this.track(old,t);}}return;}
+  const material=this.materialAt(Math.round(x/GRID)*GRID,Math.round(y/GRID)*GRID);if(material>=LAYER.VOID){if(kind==='freeze'){const old=this.cells.get(this.key(x,y));if(old){old.heat=Math.max(0,old.heat-amount);old.fireUntil=Math.min(old.fireUntil,t);old.ice=0;this.mark(old);this.track(old,t);}}return;}
   const c=this.cell(x,y);if(!c)return;const before=this.visual(c);
-  if(kind==='laser')c.laserDepth=Math.max(c.laserDepth,material>=3?1:material>=2?.25:0);
-  if(kind==='flamethrower')c.thermalDepth=Math.max(c.thermalDepth,material>=3?1.35:material>=2?.70:0);
-  if(kind==='acid')c.acid=Math.max(c.acid,material>=3?.56:material>=2?.28:0);
-  if(kind==='freeze'){c.heat=Math.max(0,c.heat-amount);c.fireUntil=Math.min(c.fireUntil,t);c.ice=Math.max(c.ice,Math.min(weight,c.ice+amount*weight));c.wet=0;c.shattered=false;if(c.ice>=.68&&weight>=.55)c.coldDepth=Math.min(4.6,Math.max(c.coldDepth,material>=3?2.9:material>=2?1.3:0)+amount*weight*.85);}
+  if(kind==='laser')c.laserDepth=Math.max(c.laserDepth,material>=LAYER.LCD?Math.max(.25,layerFloor('laser',material)):0);
+  if(kind==='flamethrower')c.thermalDepth=Math.max(c.thermalDepth,layerFloor('thermal',material));
+  if(kind==='acid')c.acid=Math.max(c.acid,layerFloor('acid',material));
+  if(kind==='freeze'){c.heat=Math.max(0,c.heat-amount);c.fireUntil=Math.min(c.fireUntil,t);c.ice=Math.max(c.ice,Math.min(weight,c.ice+amount*weight));c.wet=0;c.shattered=false;if(c.ice>=.68&&weight>=.55)c.coldDepth=Math.min(4.6,Math.max(c.coldDepth,layerFloor('freeze',material))+amount*weight*.85);}
   else if(kind==='acid'){c.acid=clamp(c.acid+amount*(1+c.heat*.4),0,1);}
   else if(kind==='laser'){c.laserDepth=Math.min(LASER_MAX_DEPTH,c.laserDepth+amount);c.ice=0;c.wet=0;c.shattered=false;c.heat=clamp(c.heat+amount,0,1);}
   else {const melt=Math.min(c.ice,amount*1.4);c.ice-=melt;c.wet=clamp(c.wet+melt,0,1);c.heat=clamp(c.heat+amount,0,1);c.burn=clamp(c.burn+amount*.32,0,1);c.thermalDepth=Math.min(3.2,c.thermalDepth+amount*weight);if(c.heat>.55){if(c.fireUntil<=t){c.spread=2;c.spreadAt=t+.45;}c.fireUntil=Math.max(c.fireUntil,t+2.8);}}
@@ -128,7 +129,7 @@ export class ExtraState{
   for(const c of this.dynamic){const before=this.visual(c);if(c.heat>0)c.heat=Math.max(0,c.heat-dt*.48);if(c.wet>0)c.wet=Math.max(0,c.wet-dt*.13);if(c.fireUntil>t){c.burn=Math.min(1,c.burn+dt*.13);c.thermalDepth=Math.min(3.2,c.thermalDepth+dt*.10);this.stage=Math.max(this.stage,thermalStage(c.thermalDepth),c.burn>.45?3:1);
     if(c.spread>0&&t>=c.spreadAt&&spread.length<4){const a=c.seed+c.spread*2.399963;const x=c.x+Math.round(Math.cos(a))*GRID,y=c.y+Math.round(Math.sin(a))*GRID;if(x>=0&&x<=w&&y>=0&&y<=h){spread.push({x,y,depth:c.spread-1});}c.spread=0;}
    }if(before!==this.visual(c))this.mark(c);this.track(c,t);}
-  for(const p of spread){const c=this.cell(p.x,p.y);if(!c||this.materialAt(c.x,c.y)>=4||c.ice>.15||c.fireUntil>t||c.burn>.7)continue;c.heat=Math.max(c.heat,.56);c.burn=Math.max(c.burn,.2);c.fireUntil=t+1.8;c.spread=p.depth;c.spreadAt=t+.55;this.mark(c);this.track(c,t);hit('flamethrower',c.x,c.y,14,.08);}
+  for(const p of spread){const c=this.cell(p.x,p.y);if(!c||this.materialAt(c.x,c.y)>=LAYER.VOID||c.ice>.15||c.fireUntil>t||c.burn>.7)continue;c.heat=Math.max(c.heat,.56);c.burn=Math.max(c.burn,.2);c.fireUntil=t+1.8;c.spread=p.depth;c.spreadAt=t+.55;this.mark(c);this.track(c,t);hit('flamethrower',c.x,c.y,14,.08);}
 
  }
  get animating(){return this.held||this.pools.length>0||this.acidPending.size>0||this.dynamic.size>0;}

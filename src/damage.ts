@@ -1,3 +1,4 @@
+import {layerFloor} from './material-layers.ts';
 import {FaultState} from './fault-state.ts';
 export class Damage {
   readonly faults=new FaultState();
@@ -14,7 +15,7 @@ export class Damage {
     let i=-1,best=48;
     for(let n=0;n<this.count;n++){const d=Math.hypot((this.data[n*4]-x)*w,(this.data[n*4+1]-y)*h);if(!blast&&d<best&&!(material>=2&&this.blastSlots[n])){i=n;best=d;}}
     if(i<0){if(this.count===16){this.data.copyWithin(0,4);this.localHits.copyWithin(0,1);this.blastSlots.copyWithin(0,1);this.impactIds.copyWithin(0,1);i=15;}else i=this.count++;this.localHits[i]=0;this.blastSlots[i]=blast?1:0;this.impactIds[i]=this.nextImpactId++;this.data.set([x,y,0,Math.random()*31+1],i*4);}
-    if(!blast&&material>=2)this.localHits[i]=Math.max(this.localHits[i],material===2?3:4);
+    if(!blast&&material>=2)this.localHits[i]=Math.max(this.localHits[i],layerFloor('impact',material));
     this.localHits[i]+=blast?7:1;
     this.data[i*4+2]=Math.min(8,this.localHits[i]);
     if(blast){this.faults.onBlast(this.impactIds[i],x,y,w,h);}else this.faults.onImpact(this.impactIds[i],this.localHits[i],x,y,w,h);
