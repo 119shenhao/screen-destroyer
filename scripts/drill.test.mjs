@@ -2,20 +2,22 @@ import test from 'node:test';
 import {glassFleck,glassAlpha} from '../src/glass-spray.ts';
 import assert from 'node:assert/strict';
 import {DrillDamage,drillStage,drillHeat,drillShake} from '../src/drill.ts';
+import {SawDamage} from '../src/saw.ts';
+import {DRILL_IGNITION_SECONDS,SAW_IGNITION_SECONDS,SAW_IGNITION_RATIO} from '../src/material-layers.ts';
 import {fireParticle,advanceFire,fireEnvelope,fireColor,FireSimulation,FireField} from '../src/fire-particles.ts';
 import {drillSamples,drillGlassBurst,drillFireVolume} from '../src/drill-audio.ts';
 test('drill accumulates four stages, revisiting retains depth and reset clears',()=>{
- const d=new DrillDamage();for(let j=0;j<6;j++)d.contact(.3,.4,390,844,.05);assert.equal(d.stage,2);
- for(let j=0;j<12;j++)d.contact(.3,.4,390,844,.05);assert.equal(d.stage,3);
- for(let j=0;j<15;j++)d.contact(.3,.4,390,844,.05);assert.equal(d.stage,4);assert.equal(d.holes.length,1);
+ const d=new DrillDamage();for(let j=0;j<3;j++)d.contact(.3,.4,390,844,.05);assert.equal(d.stage,2);
+ for(let j=0;j<6;j++)d.contact(.3,.4,390,844,.05);assert.equal(d.stage,3);
+ for(let j=0;j<8;j++)d.contact(.3,.4,390,844,.05);assert.equal(d.stage,4);assert.equal(d.holes.length,1);
  const depth=d.holes[0].depth;d.contact(.7,.4,390,844,.05);assert.equal(d.holes.length,2);assert.equal(d.holes[0].depth,depth);d.reset();assert.equal(d.stage,0);assert.equal(d.holes.length,0);
 });
 test('material loops are bounded and distinct',()=>{const a=['drill-motor','drill-glass','drill-board','drill-bug'].map(k=>drillSamples(24000,k,()=>.7));for(const v of a){assert(v.every(n=>Number.isFinite(n)&&Math.abs(n)<=1));assert(v.some(n=>Math.abs(n)>.06));assert.equal(v[0],0);assert.equal(v.at(-1),0);}assert.notDeepEqual(a[0],a[1]);assert.equal(drillStage(0),0);});
 
 test('board contact smokes first, only prolonged boring ignites, heat thresholds are ordered',()=>{
  assert.equal(drillHeat(1.49),'none');assert.equal(drillHeat(1.5),'smoke');assert.equal(drillHeat(2.64),'smoke');assert.equal(drillHeat(2.65),'fire');
- const d=new DrillDamage();for(let j=0;j<31;j++)d.contact(.5,.5,390,844,.05);assert.equal(drillHeat(d.holes[0].depth),'smoke');
- for(let j=0;j<24;j++)d.contact(.5,.5,390,844,.05);assert.equal(drillHeat(d.holes[0].depth),'fire');
+ const d=new DrillDamage();for(let j=0;j<16;j++)d.contact(.5,.5,390,844,.05);assert.equal(drillHeat(d.holes[0].depth),'smoke');
+ for(let j=0;j<12;j++)d.contact(.5,.5,390,844,.05);assert.equal(drillHeat(d.holes[0].depth),'fire');
 });
 test('drill shake follows motor speed and board resistance',()=>{
  const a=drillShake(.123,0,4),b=drillShake(.123,1,2),c=drillShake(.123,1,4);
@@ -145,4 +147,14 @@ test('multi-tile fire uses one upload and one draw, stays anchored across seams 
   field.draw(canvas,0,[],1);
   assert.equal(at(uploads[2],draws[2],145,380),0,'Reused frame must not contain stale flame pixels');
  }finally{if(original===undefined)delete globalThis.document;else globalThis.document=original;}
+});
+
+test('drill ignites in half its old contact time and saw takes exactly 1.3 times as long',()=>{
+ assert.equal(DRILL_IGNITION_SECONDS,2.65/2);assert.equal(SAW_IGNITION_RATIO,1.3);assert.equal(SAW_IGNITION_SECONDS,DRILL_IGNITION_SECONDS*1.3);
+ for(const fps of [20,30,60,120,144]){const dt=1/fps,d=new DrillDamage(),s=new SawDamage();let drill=0,saw=0;
+  for(let i=1;i<=fps*3;i++){const b=d.contact(.5,.5,390,840,dt),[c]=s.contact(.5,.5,.5,.5,390,840,dt,i*dt);if(!drill&&drillHeat(b.depth)==='fire')drill=i*dt;if(!saw&&c.stage===4)saw=i*dt;}
+  assert(drill>=DRILL_IGNITION_SECONDS-1e-9&&drill<=DRILL_IGNITION_SECONDS+dt+1e-9);
+  assert(saw>=SAW_IGNITION_SECONDS-1e-9&&saw<=SAW_IGNITION_SECONDS+dt+1e-9);
+  assert(Math.abs(saw-drill*1.3)<=2.3*dt);
+ }
 });

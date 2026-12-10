@@ -13,9 +13,9 @@ test('blast and hammer cores use irregular local shapes and preserve other areas
 test('deepest material wins regardless of weapon update order and reset clears all',()=>{
  const d=new Damage(),drill=new DrillDamage(),saw=new SawDamage(),extra=new ExtraState(),f=new MaterialField();
  d.strike(.5,.5,390,840,1,true);
- for(let i=0;i<17;i++)drill.contact(.5,.5,390,840,.1);
+ for(let i=0;i<9;i++)drill.contact(.5,.5,390,840,.1);
  f.replace('drill',drillMaterials(drill,840));f.replace('impact',impactMaterials(d,840));assert.equal(f.at(195,420),4);
- for(let i=0;i<12;i++)drill.contact(.5,.5,390,840,.1);
+ for(let i=0;i<6;i++)drill.contact(.5,.5,390,840,.1);
  f.replace('drill',drillMaterials(drill,840));assert.equal(f.at(195,420),5);
  saw.contact(.5,.5,.5,.5,390,840,.05,1,true);
  f.replace('saw',sawMaterials(saw,840));extra.dose('laser',195,420,.25,1);f.replace('extra',extraMaterials(extra));

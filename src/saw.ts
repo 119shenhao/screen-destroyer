@@ -1,4 +1,4 @@
-import {LAYER,layerAt,layerFloor} from './material-layers.ts';
+import {LAYER,layerAt,layerFloor,SAW_DAMAGE_RATE} from './material-layers.ts';
 import {sawArt} from './engine-native/permanent-art.ts';
 import {bakeArt,type ModelPose} from './engine-native/models.ts';
 import type {EffectStamp} from './engine-native/effect-sprites.ts';
@@ -38,7 +38,7 @@ export class SawDamage{
    if(!c){if(this.count>=MAX_CELLS)continue;c={ix,iy,x:ix*CELL,y:iy*CELL,depth:0,stage:0,angle:angle??0,seed:Math.random()};this.cells.set(key,c);}
    const old=c.stage,oldLayer=layerAt('saw',c.depth);
    c.depth=Math.max(c.depth,layerFloor('saw',material));
-   c.depth=through?Math.max(c.depth,2.2):Math.min(2.5,c.depth+Math.max(.008,Math.min(.05,dt)*Math.min(1,CELL/Math.max(CELL,dist))));
+   c.depth=through?Math.max(c.depth,2.2):Math.min(2.5,c.depth+SAW_DAMAGE_RATE*Math.max(Math.min(.008,dt),Math.min(.05,dt)*Math.min(1,CELL/Math.max(CELL,dist))));
    c.stage=sawStage(c.depth);if(angle!==undefined&&old===0)c.angle=angle;
    this.stage=Math.max(this.stage,c.stage);if(old!==c.stage||oldLayer!==layerAt('saw',c.depth))this.mark(c);
    if(old<2&&c.stage>=2&&this.lines.length<22&&t-this.lastFault>.25){

@@ -1,4 +1,4 @@
-import {LAYER,layerAt,layerFloor} from './material-layers.ts';
+import {LAYER,layerAt,layerFloor,DRILL_DAMAGE_RATE} from './material-layers.ts';
 import {weaponFX,muzzle} from './engine-native/weapon-fx.ts';
 import {ink,type Point} from './engine-native/shapes.ts';
 import {drillArt} from './engine-native/permanent-art.ts';
@@ -26,9 +26,9 @@ export class DrillDamage{
   let hole:Bore|undefined,best=radius;
   for(const a of this.holes){const dist=Math.hypot((a.x-x)*w,(a.y-y)*h);if(dist<best){best=dist;hole=a;}}
   if(!hole){if(this.holes.length>=1200)return;hole={x,y,depth:0,seed:Math.random(),level:0};this.holes.push(hole);}
-  const before=hole.level;hole.depth=Math.max(hole.depth,layerFloor('drill',material));hole.depth=Math.min(3.1,hole.depth+Math.min(.12,dt));hole.level=Math.floor(hole.depth*20)+1;
+  const before=hole.level,oldLayer=layerAt('drill',hole.depth);hole.depth=Math.max(hole.depth,layerFloor('drill',material));hole.depth=Math.min(3.1,hole.depth+Math.min(.12,dt)*DRILL_DAMAGE_RATE);hole.level=Math.floor(hole.depth*20)+1;
   this.stage=Math.max(this.stage,drillStage(hole.depth));
-  if(before!==hole.level){this.dirty.add(hole);this.revision++;}
+  if(before!==hole.level||oldLayer!==layerAt('drill',hole.depth)){this.dirty.add(hole);this.revision++;}
   return hole;
  }
  takeDirty(){const a=[...this.dirty];this.dirty.clear();return a;}

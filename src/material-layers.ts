@@ -19,3 +19,11 @@ export const THRESHOLDS={
 export type DepthTool=keyof typeof THRESHOLDS;
 export function layerAt(tool:DepthTool,value:number):Layer{const thresholds=THRESHOLDS[tool];for(let i=5;i>=1;i--)if(value>=thresholds[i])return i as Layer;return 0;}
 export function layerFloor(tool:DepthTool,layer:number){return THRESHOLDS[tool][Math.max(0,Math.min(5,Math.floor(layer)))]??0;}
+
+// Ignition timing on intact material under stationary continuous contact.
+// Keep material thresholds unchanged; calibrate the physical accumulation rates.
+export const DRILL_DAMAGE_RATE=2;
+export const DRILL_IGNITION_SECONDS=THRESHOLDS.drill[5]/DRILL_DAMAGE_RATE;
+export const SAW_IGNITION_RATIO=1.3;
+export const SAW_IGNITION_SECONDS=DRILL_IGNITION_SECONDS*SAW_IGNITION_RATIO;
+export const SAW_DAMAGE_RATE=THRESHOLDS.saw[5]/SAW_IGNITION_SECONDS;
