@@ -8,7 +8,7 @@ export function acidSplashPose(i:number,age:number,seed:number){const rand=rng(M
 export function acidWeight(d:number){const f=clamp(1-d/ACID_IMPACT_RADIUS);return f*f*(3-2*f);}
 export function acidStage(v:number){return v>=.88?4:v>=.56?3:v>=.28?2:v>0?1:0;}
 export function acidLevel(v:number){return v>0?Math.min(8,Math.ceil(v*8)):0;}
-function rng(seed:number){let n=(seed>>>0)||1;return()=>{n=(Math.imul(n,1664525)+1013904223)>>>0;return n/4294967296;};}
+function rng(seed:number,skip=0){let n=(seed>>>0)||1,a=1664525,b=1013904223;while(skip>0){if(skip&1)n=(Math.imul(a,n)+b)>>>0;b=Math.imul(b,a+1)>>>0;a=Math.imul(a,a)>>>0;skip>>>=1;}return()=>{n=(Math.imul(n,1664525)+1013904223)>>>0;return n/4294967296;};}
 type AcidCell={x:number;y:number;acid:number;seed:number};
 function outline(c:GPUVector,x:number,y:number,r:number,seed:number,stretch=1){
  const rand=rng(seed);const a0=rand()*TAU;
@@ -19,8 +19,7 @@ type Pit={x:number;y:number;r:number;ry:number;a:number};
 const pitsCache=new Map<number,Pit[]>();
 function pits(variant:number,level:number){
  const key=level*8+variant;let out=pitsCache.get(key);if(out)return out;
- const v=level/8,rand=rng(1279+variant*577),r=28+v*8;
- for(let i=0;i<96*96;i++)rand();
+ const v=level/8,rand=rng(1279+variant*577,96*96),r=28+v*8;
  out=[];for(let i=0;i<30;i++){const a=rand()*TAU,d=Math.sqrt(rand())*r*.78,x=48+Math.cos(a)*d,y=48+Math.sin(a)*d,rr=.7+rand()*(1+v*3);out.push({x,y,r:rr,ry:rr*(.55+rand()*.4),a});}
  pitsCache.set(key,out);return out;
 }

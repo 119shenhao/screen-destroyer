@@ -38,15 +38,15 @@ export function shardOverlay(screen:HTMLCanvasElement){
  return (d:Damage,t:number,w:number,h:number)=>{
   if(layer.width!==w||layer.height!==h){layer.width=w;layer.height=h;}
   if(w<1||h<1)return;
-  const c=pass.beginNative(w,h);
   if(resetSeen!==d.resetRevision){particles=[];seen=d.resetRevision;resetSeen=d.resetRevision;}
-  if(d.hits===0){particles=[];seen=d.revision;layer.dataset.active='0';layer.dataset.bursts='[]';pass.finish();pass.setContentVisible(false);return;}
+  if(d.hits===0){particles=[];seen=d.revision;layer.dataset.active='0';layer.dataset.bursts='[]';pass.setContentVisible(false);return;}
   particles=particles.filter(p=>t-p.born<p.life);
   // Events are captured at actual contact, including multiple taps between frames.
   for(const burst of d.bursts)if(burst.revision>seen&&burst.glass!==false)emit(burst.x,burst.y,burst.strength,burst.time,burst.revision,burst.blast);
   seen=d.revision;
   particles=particles.filter(p=>t-p.born<p.life);
-  const s=w/390,logicalH=h/s;
+  if(!particles.length){pass.setContentVisible(false);layer.dataset.active='0';layer.dataset.bursts='[]';return;}
+  const c=pass.beginNative(w,h),s=w/390,logicalH=h/s;
   let visible=0;
   const groups:Record<string,number>={};
   for(const p of particles){

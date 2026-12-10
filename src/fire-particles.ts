@@ -162,7 +162,9 @@ export class GPUFireField extends FireSimulation{
  private vao:WebGLVertexArrayObject;private buffer:WebGLBuffer;
  private target:WebGLTexture;private noiseTex:WebGLTexture;private fbo:WebGLFramebuffer;
  private width=0;private height=0;private clock=0;private half:boolean;
- private data=new Float32Array(8192);private n=0;
+ private data=new Float32Array(8192);private n=0;private capacity=0;
+ private fieldUniforms!: {size:WebGLUniformLocation|null;encode:WebGLUniformLocation|null;ember:WebGLUniformLocation|null};
+ private shadeUniforms!: {field:WebGLUniformLocation|null;noiseTex:WebGLUniformLocation|null;size:WebGLUniformLocation|null;clock:WebGLUniformLocation|null;encode:WebGLUniformLocation|null};
  private layer:HTMLCanvasElement;
  private sharedContext=false;
  constructor(layer:HTMLCanvasElement,context?:WebGL2RenderingContext){
@@ -211,6 +213,8 @@ export class GPUFireField extends FireSimulation{
     float temp=clamp(f.g/max(.001,m)*.83+min(.16,density*.06)+(n-.5)*.23-height*.10,0.,1.);
     color=vec4(ramp(temp)*a,a);
   }`);
+  this.fieldUniforms={size:gl.getUniformLocation(this.field,'size'),encode:gl.getUniformLocation(this.field,'encode'),ember:gl.getUniformLocation(this.field,'ember')};
+  this.shadeUniforms={field:gl.getUniformLocation(this.shade,'field'),noiseTex:gl.getUniformLocation(this.shade,'noiseTex'),size:gl.getUniformLocation(this.shade,'size'),clock:gl.getUniformLocation(this.shade,'clock'),encode:gl.getUniformLocation(this.shade,'encode')};
   this.vao=gl.createVertexArray()!;this.buffer=gl.createBuffer()!;
   gl.bindVertexArray(this.vao);gl.bindBuffer(gl.ARRAY_BUFFER,this.buffer);
   for(let i=0;i<2;i++){gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,4,gl.FLOAT,false,32,i*16);gl.vertexAttribDivisor(i,1);}
@@ -235,13 +239,13 @@ export class GPUFireField extends FireSimulation{
  }
  private push(x:number,y:number,rx:number,ry:number,a:number,b:number,c:number,d:number){
   if(this.n+8>this.data.length){const next=new Float32Array(this.data.length*2);next.set(this.data);this.data=next;}
-  this.data.set([x,y,rx,ry,a,b,c,d],this.n);this.n+=8;
+  const i=this.n,v=this.data;v[i]=x;v[i+1]=y;v[i+2]=rx;v[i+3]=ry;v[i+4]=a;v[i+5]=b;v[i+6]=c;v[i+7]=d;this.n+=8;
  }
  private batch(sizeX:number,sizeY:number,encode:number,ember:boolean){
   const gl=this.gl;gl.useProgram(this.field);gl.bindVertexArray(this.vao);gl.bindBuffer(gl.ARRAY_BUFFER,this.buffer);
-  gl.uniform2f(gl.getUniformLocation(this.field,'size'),sizeX,sizeY);
-  gl.uniform1f(gl.getUniformLocation(this.field,'encode'),encode);gl.uniform1i(gl.getUniformLocation(this.field,'ember'),Number(ember));
-  if(this.n){gl.bufferData(gl.ARRAY_BUFFER,this.data.subarray(0,this.n),gl.DYNAMIC_DRAW);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,this.n/8);}
+  const u=this.fieldUniforms;gl.uniform2f(u.size,sizeX,sizeY);
+  gl.uniform1f(u.encode,encode);gl.uniform1i(u.ember,Number(ember));
+  if(this.n){if(this.capacity<this.n*4){this.capacity=this.data.byteLength;gl.bufferData(gl.ARRAY_BUFFER,this.capacity,gl.DYNAMIC_DRAW);}gl.bufferSubData(gl.ARRAY_BUFFER,0,this.data,0,this.n);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,this.n/8);}
  }
  drawGPU(dt:number,sources:FireSource[],scale:number,w:number,h:number,output?:{framebuffer:WebGLFramebuffer;width:number;height:number}){
   this.clock+=clamp(dt,0,.12);this.step(sources,dt);
@@ -254,14 +258,20 @@ export class GPUFireField extends FireSimulation{
   const densityEncode=this.half?1:.25;
   gl.bindFramebuffer(gl.FRAMEBUFFER,this.fbo);gl.viewport(0,0,this.width,this.height);
   gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE);
-  this.n=0;
-  for(const p of this.particles){if(p.ember)continue;const u=p.age/p.life,rad=p.size/scale*(.75+u*.65)*(1-.46*smooth((u-.62)/.38));this.push(p.x/scale,p.y/scale,rad,rad*(1.55+u*.45),fireEnvelope(u),1-u*.82,p.oy/scale,0);}
+  this.n=0;let left=Infinity,top=Infinity,right=-Infinity,bottom=-Infinity;
+  for(const p of this.particles){if(p.ember)continue;const u=p.age/p.life,rad=p.size/scale*(.75+u*.65)*(1-.46*smooth((u-.62)/.38)),x=p.x/scale,y=p.y/scale,ry=rad*(1.55+u*.45);this.push(x,y,rad,ry,fireEnvelope(u),1-u*.82,p.oy/scale,0);left=Math.min(left,x-rad);right=Math.max(right,x+rad);top=Math.min(top,y-ry);bottom=Math.max(bottom,y+ry);}
   const blobs=this.n/8;this.batch(sx,sy,densityEncode,false);
   gl.bindFramebuffer(gl.FRAMEBUFFER,output?.framebuffer??null);gl.viewport(0,0,output?.width??this.layer.width,output?.height??this.layer.height);if(output){gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);}else{gl.clear(gl.COLOR_BUFFER_BIT);gl.disable(gl.BLEND);}
-  gl.useProgram(this.shade);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,this.target);gl.uniform1i(gl.getUniformLocation(this.shade,'field'),0);
-  gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,this.noiseTex);gl.uniform1i(gl.getUniformLocation(this.shade,'noiseTex'),1);
-  gl.uniform2f(gl.getUniformLocation(this.shade,'size'),sx,sy);gl.uniform1f(gl.getUniformLocation(this.shade,'clock'),this.clock);gl.uniform1f(gl.getUniformLocation(this.shade,'encode'),densityEncode);
-  gl.bindVertexArray(this.vao);gl.drawArrays(gl.TRIANGLES,0,3);
+  if(blobs){const ow=output?.width??this.layer.width,oh=output?.height??this.layer.height;
+   // Expand by several field texels to include the complete bilinear sampling fringe.
+   const x0=Math.max(0,Math.floor((left/sx-3/this.width)*ow)),x1=Math.min(ow,Math.ceil((right/sx+3/this.width)*ow));
+   const y0=Math.max(0,Math.floor((1-bottom/sy-3/this.height)*oh)),y1=Math.min(oh,Math.ceil((1-top/sy+3/this.height)*oh));
+   if(x1>x0&&y1>y0){gl.enable(gl.SCISSOR_TEST);gl.scissor(x0,y0,x1-x0,y1-y0);const u=this.shadeUniforms;
+    gl.useProgram(this.shade);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,this.target);gl.uniform1i(u.field,0);
+    gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,this.noiseTex);gl.uniform1i(u.noiseTex,1);
+    gl.uniform2f(u.size,sx,sy);gl.uniform1f(u.clock,this.clock);gl.uniform1f(u.encode,densityEncode);
+    gl.bindVertexArray(this.vao);gl.drawArrays(gl.TRIANGLES,0,3);gl.disable(gl.SCISSOR_TEST);}
+  }
   this.n=0;
   for(const p of this.particles){if(!p.ember)continue;const dx=p.vx*.015/scale,dy=p.vy*.015/scale;this.push(p.x/scale-dx/2,p.y/scale-dy/2,Math.max(.5,p.size/scale/2),Math.max(.5,Math.hypot(dx,dy)/2),fireEnvelope(p.age/p.life)*.82,p.age/p.life,0,Math.atan2(-dx,dy));}
   gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);this.batch(sx,sy,1,true);gl.disable(gl.BLEND);

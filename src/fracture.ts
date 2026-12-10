@@ -92,7 +92,8 @@ export function fractureOverlay(screen:HTMLCanvasElement){
   if(layer.width!==w||layer.height!==h){layer.width=w;layer.height=h;}
   revision=d.revision;const s=w/390,c=pass.beginNative(w,h);
   for(let i=0;i<d.count;i++){
-   const k=i*4;impact(c,d.data[k]*390,d.data[k+1]*h/s,d.data[k+2],d.data[k+3]);
+   const k=i*4,x=d.data[k]*390,y=d.data[k+1]*h/s,n=d.data[k+2],seed=d.data[k+3];
+   c.cachedSolid('fracture:'+n+':'+seed,x,y,()=>impact(c,x,y,n,seed));
   }
   // Erase all dead-display silhouettes after every fracture is drawn.
   c.erase();

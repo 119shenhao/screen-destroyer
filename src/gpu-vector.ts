@@ -153,8 +153,14 @@ export class GPUVector implements ArtContext{
  }
  clip(){this.clips.push(this.paths.map(p=>({points:p.points.slice(),closed:true})));this.rebuildClips();}
  private rebuildClips(){
-  const gl=this.gl;this.mesh.flush();gl.stencilMask(255);gl.clearStencil(0);gl.clear(gl.STENCIL_BUFFER_BIT);
+  const gl=this.gl;this.mesh.flush();gl.disable(gl.SCISSOR_TEST);
   if(!this.clips.length){gl.disable(gl.STENCIL_TEST);return;}
+  // Axis-aligned damage tiles need only a pixel-aligned scissor, not full-target stencil clears.
+  let l=0,t=0,r=this.target.w,b=this.target.h,rectangular=true;
+  for(const paths of this.clips){const p=paths[0]?.points;if(paths.length!==1||!p||p.length!==4||p[0][1]!==p[1][1]||p[1][0]!==p[2][0]||p[2][1]!==p[3][1]||p[3][0]!==p[0][0]){rectangular=false;break;}
+   l=Math.max(l,Math.ceil(Math.min(p[0][0],p[2][0])-.5));r=Math.min(r,Math.ceil(Math.max(p[0][0],p[2][0])-.5));t=Math.max(t,Math.ceil(Math.min(p[0][1],p[2][1])-.5));b=Math.min(b,Math.ceil(Math.max(p[0][1],p[2][1])-.5));}
+  if(rectangular){gl.disable(gl.STENCIL_TEST);gl.enable(gl.SCISSOR_TEST);gl.scissor(l,this.target.h-Math.max(t,b),Math.max(0,r-l),Math.max(0,b-t));return;}
+  gl.stencilMask(255);gl.clearStencil(0);gl.clear(gl.STENCIL_BUFFER_BIT);
   gl.enable(gl.STENCIL_TEST);gl.colorMask(false,false,false,false);
   for(let i=0;i<this.clips.length;i++){gl.stencilFunc(gl.EQUAL,i,255);gl.stencilOp(gl.KEEP,gl.KEEP,gl.INCR);this.shape(this.clips[i],[1,1,1,1]);this.mesh.flush();}
   gl.colorMask(true,true,true,true);gl.stencilMask(0);gl.stencilFunc(gl.EQUAL,this.clips.length,255);gl.stencilOp(gl.KEEP,gl.KEEP,gl.KEEP);
