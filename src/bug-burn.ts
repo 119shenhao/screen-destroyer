@@ -1,3 +1,4 @@
+import {GPUVector} from './gpu-vector.ts';
 // Attached virtual insect combustion. Timers follow the insect, not the screen.
 const clamp=(v:number)=>Math.max(0,Math.min(1,v));
 export const BODY_BURN_MIN=1,BODY_BURN_MAX=2,BODY_SMOKE_MIN=1,BODY_SMOKE_MAX=2,BODY_HEAT_RATE=.43;
@@ -46,21 +47,14 @@ export function renderBodyFlame(out:Uint8ClampedArray,frame:number){
   out[k]=Math.round(195+60*hot);out[k+1]=Math.round(31+211*hot);out[k+2]=Math.round(3+182*hot*hot*hot);out[k+3]=Math.round(a*245);
  }
 }
-const frames:HTMLCanvasElement[]=[];
-function sprite(frame:number){
- if(frames[frame])return frames[frame];
- const cv=document.createElement('canvas');cv.width=W;cv.height=H;const ctx=cv.getContext('2d');
- if(ctx){const data=ctx.createImageData(W,H);renderBodyFlame(data.data,frame);ctx.putImageData(data,0,0);}
- frames[frame]=cv;return cv;
-}
-export function paintBodyBurn(c:CanvasRenderingContext2D,b:BodyBurn|undefined,x:number,y:number,size:number,angle:number){
+export function paintBodyBurn(c:GPUVector,b:BodyBurn|undefined,x:number,y:number,size:number,angle:number){
  const power=bodyFirePower(b);if(!b||power<=0)return;
- const scale=size/36;c.save();c.globalAlpha=power;c.imageSmoothingEnabled=true;
+ const scale=size/36;c.save();c.globalAlpha=power;
  for(let i=0;i<3;i++){
   const along=(i-1)*9*scale,px=x+Math.cos(angle)*along,py=y+Math.sin(angle)*along;
   const frame=Math.floor((b.clock*24+b.seed*FRAMES+i*5)%FRAMES);
   const w=(22+i%2*5)*scale,h=(32+i%2*8)*scale*(.78+.22*power);
-  c.drawImage(sprite(frame),px-w/2,py-h+5*scale,w,h);
+  c.effect(7,px-w/2,py-h+5*scale,w,h,0,frame/FRAMES*TAU);
  }
  c.restore();
 }
