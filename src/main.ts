@@ -1,3 +1,4 @@
+import {presentWeaponVectors} from './gpu-vector.ts';
 import {AppBridge} from './app-bridge';
 import {setupMonetization} from './monetization';
 import {initDockNeon} from './dock-neon';
@@ -195,7 +196,7 @@ try{
    game.dataset.drillShake='true';
    if(t>=nextDrillVibration){nextDrillVibration=t+.12;vibrate(32);}
   }else{game.dataset.drillShake='false';shake(t);}
-  gun.draw(t);drill.draw(t);saw.draw(t);bomb.draw(t);tesla.draw(t);extra.draw(t);surface.draw();
+  gun.draw(t);drill.draw(t);saw.draw(t);bomb.draw(t);tesla.draw(t);extra.draw(t);presentWeaponVectors(game);surface.draw();
   if(drill.fireVolume>0&&!document.hidden)audio.loop('drill-fire','drill-fire',drill.fireVolume);else audio.stopLoop('drill-fire');
   if(saw.fireVolume>0&&!document.hidden)audio.loop('saw-fire','drill-fire',saw.fireVolume);else audio.stopLoop('saw-fire');
   game.dataset.sawFireAudio=String(audio.isLooping('saw-fire'));
