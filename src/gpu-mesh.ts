@@ -28,6 +28,7 @@ export class GPUMesh{
  private program:WebGLProgram;private vao:WebGLVertexArrayObject;private buffer:WebGLBuffer;
  private size:WebGLUniformLocation|null;private mode:WebGLUniformLocation|null;private tex:WebGLUniformLocation|null;private shade:WebGLUniformLocation|null;
  private data=new Float32Array(8192);private used=0;
+ private gradientUniforms:Record<string,WebGLUniformLocation|null>={};
  constructor(gl:WebGL2RenderingContext){
   this.gl=gl;
   const compile=(kind:number,source:string)=>{const sh=gl.createShader(kind)!;gl.shaderSource(sh,source);gl.compileShader(sh);if(!gl.getShaderParameter(sh,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(sh)||'Mesh shader failed');return sh;};
@@ -36,13 +37,22 @@ export class GPUMesh{
  void main(){p=pos;uv=vec2(pos.x/size.x,1.-pos.y/size.y);gl_Position=vec4(uv*2.-1.,0.,1.);v=tint;}`);
   const fs=compile(gl.FRAGMENT_SHADER,`#version 300 es
  precision highp float;in vec4 v;in vec2 uv;in vec2 p;uniform int mode;uniform sampler2D board;uniform vec3 shade;out vec4 color;
- void main(){if(mode==1){float d=length(p-shade.xy)/max(.01,shade.z);float a=d<.72?mix(0.,.18,clamp((d-.42)/.30,0.,1.)):mix(.18,.72,clamp((d-.72)/.41,0.,1.));color=vec4(texture(board,uv).rgb*(1.-a),1.);}else color=vec4(v.rgb*v.a,v.a);}`);
+ uniform vec3 invX,invY;uniform vec4 gradAB;uniform vec2 radii;uniform int stopCount;uniform float offsets[8];uniform vec4 colors[8];
+ vec4 gradientColor(float t){vec4 c=colors[0];for(int i=1;i<8;i++){if(i>=stopCount)break;float lo=offsets[i-1],hi=offsets[i];if(t>=lo)c=mix(colors[i-1],colors[i],clamp((t-lo)/max(.00001,hi-lo),0.,1.));}return c;}
+ void main(){
+  if(mode==1){float d=length(p-shade.xy)/max(.01,shade.z);float a=d<.72?mix(0.,.18,clamp((d-.42)/.30,0.,1.)):mix(.18,.72,clamp((d-.72)/.41,0.,1.));color=vec4(texture(board,uv).rgb*(1.-a),1.);}
+  else if(mode>=2){vec2 q=vec2(dot(invX,vec3(p,1.)),dot(invY,vec3(p,1.)));vec2 d=q-gradAB.xy,b=gradAB.zw-gradAB.xy;float t=0.;
+   if(mode==2)t=dot(d,b)/max(.00001,dot(b,b));
+   else{float dr=radii.y-radii.x,a=dot(b,b)-dr*dr,B=-2.*(dot(d,b)+radii.x*dr),C=dot(d,d)-radii.x*radii.x;if(dot(b,b)<.00001)t=(length(d)-radii.x)/max(.00001,dr);else if(abs(a)<.00001)t=-C/(abs(B)<.00001?.00001:B);else{float z=sqrt(max(0.,B*B-4.*a*C));float t1=(-B-z)/(2.*a),t2=(-B+z)/(2.*a);t=max(radii.x+t1*dr>=0.?t1:-10000.,radii.x+t2*dr>=0.?t2:-10000.);}}
+   color=gradientColor(clamp(t,0.,1.))*v.a;
+  }else color=vec4(v.rgb*v.a,v.a);
+ }`);
   const p=gl.createProgram()!;gl.attachShader(p,vs);gl.attachShader(p,fs);gl.linkProgram(p);gl.deleteShader(vs);gl.deleteShader(fs);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p)||'Mesh link failed');
-  this.program=p;this.size=gl.getUniformLocation(p,'size');this.mode=gl.getUniformLocation(p,'mode');this.tex=gl.getUniformLocation(p,'board');this.shade=gl.getUniformLocation(p,'shade');
+  this.program=p;for(const name of ['invX','invY','gradAB','radii','stopCount','offsets[0]','colors[0]'])this.gradientUniforms[name]=gl.getUniformLocation(p,name);this.size=gl.getUniformLocation(p,'size');this.mode=gl.getUniformLocation(p,'mode');this.tex=gl.getUniformLocation(p,'board');this.shade=gl.getUniformLocation(p,'shade');
   this.vao=gl.createVertexArray()!;this.buffer=gl.createBuffer()!;gl.bindVertexArray(this.vao);gl.bindBuffer(gl.ARRAY_BUFFER,this.buffer);gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,2,gl.FLOAT,false,24,0);gl.enableVertexAttribArray(1);gl.vertexAttribPointer(1,4,gl.FLOAT,false,24,8);
  }
- begin(w:number,h:number,W=390,H=h/w*W){
-  const gl=this.gl;this.used=0;gl.viewport(0,0,w,h);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);
+ begin(w:number,h:number,W=390,H=h/w*W,clear=true){
+  const gl=this.gl;this.used=0;gl.viewport(0,0,w,h);if(clear){gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);}
   gl.useProgram(this.program);gl.bindVertexArray(this.vao);gl.bindBuffer(gl.ARRAY_BUFFER,this.buffer);gl.uniform2f(this.size,W,H);gl.uniform1i(this.mode,0);gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
  }
  private vertex(p:Point,c:Color){if(this.used+6>this.data.length){const n=new Float32Array(this.data.length*2);n.set(this.data);this.data=n;}this.data.set([p[0],p[1],...c],this.used);this.used+=6;}
@@ -50,7 +60,7 @@ export class GPUMesh{
  polygon(pts:Point[],paint:Paint){for(const [a,b,c] of triangles(pts))this.triangle(a,b,c,paint);}
  fan(center:Point,pts:Point[],paint:Paint){for(let i=0;i<pts.length;i++)this.triangle(center,pts[i],pts[(i+1)%pts.length],paint);}
  rect(x:number,y:number,w:number,h:number,paint:Paint){this.polygon([[x,y],[x+w,y],[x+w,y+h],[x,y+h]],paint);}
- path(pts:Point[],width:number,paint:Paint,closed=false){
+ path(pts:Point[],width:number,paint:Paint,closed=false,roundCaps=true){
   if(pts.length<2||width<=0)return;
   const p=pts.filter((v,i)=>i===0||Math.hypot(v[0]-pts[i-1][0],v[1]-pts[i-1][1])>1e-7);
   if(p.length<2)return;
@@ -64,9 +74,18 @@ export class GPUMesh{
    left.push([p[i][0]+v[0]*r,p[i][1]+v[1]*r]);right.push([p[i][0]-v[0]*r,p[i][1]-v[1]*r]);
   }
   for(let i=0;i<(closed?n:n-1);i++){const j=(i+1)%n;this.triangle(left[i],right[i],left[j],paint);this.triangle(right[i],right[j],left[j],paint);}
-  if(!closed){for(const i of [0,n-1]){const a=i===0?p[1]:p[n-2],b=p[i],theta=Math.atan2(b[1]-a[1],b[0]-a[0]);let prev:Point=[b[0]+Math.cos(theta-Math.PI*.5)*r,b[1]+Math.sin(theta-Math.PI*.5)*r];for(let j=1;j<=8;j++){const t=theta-Math.PI*.5+j*Math.PI/8,next:Point=[b[0]+Math.cos(t)*r,b[1]+Math.sin(t)*r];this.triangle(b,prev,next,paint);prev=next;}}}
+  if(!closed&&roundCaps){for(const i of [0,n-1]){const a=i===0?p[1]:p[n-2],b=p[i],theta=Math.atan2(b[1]-a[1],b[0]-a[0]);let prev:Point=[b[0]+Math.cos(theta-Math.PI*.5)*r,b[1]+Math.sin(theta-Math.PI*.5)*r];for(let j=1;j<=8;j++){const t=theta-Math.PI*.5+j*Math.PI/8,next:Point=[b[0]+Math.cos(t)*r,b[1]+Math.sin(t)*r];this.triangle(b,prev,next,paint);prev=next;}}}
  }
  flush(){if(!this.used)return;const gl=this.gl;gl.bufferData(gl.ARRAY_BUFFER,this.data.subarray(0,this.used),gl.DYNAMIC_DRAW);gl.drawArrays(gl.TRIANGLES,0,this.used/6);this.used=0;}
+ gradient(kind:2|3,inverse:number[],ab:number[],radii:number[],stops:[number,Color][]){
+  this.flush();const gl=this.gl,u=this.gradientUniforms;
+  gl.uniform1i(this.mode,kind);gl.uniform3f(u.invX,inverse[0],inverse[2],inverse[4]);gl.uniform3f(u.invY,inverse[1],inverse[3],inverse[5]);
+  gl.uniform4fv(u.gradAB,ab);gl.uniform2fv(u.radii,radii);
+  const sorted=stops.slice(0,8),offsets=new Float32Array(8),colors=new Float32Array(32);
+  sorted.forEach(([t,c],i)=>{offsets[i]=t;colors.set([c[0]*c[3],c[1]*c[3],c[2]*c[3],c[3]],i*4);});
+  gl.uniform1i(u.stopCount,sorted.length);gl.uniform1fv(u['offsets[0]'],offsets);gl.uniform4fv(u['colors[0]'],colors);
+ }
+ solid(){this.flush();this.gl.uniform1i(this.mode,0);}
  erase(){this.flush();this.gl.blendFunc(this.gl.ZERO,this.gl.ONE_MINUS_SRC_ALPHA);}
  normal(){this.flush();this.gl.blendFunc(this.gl.ONE,this.gl.ONE_MINUS_SRC_ALPHA);}
  board(texture:WebGLTexture,center:Point,r:number,pts:Point[]){
