@@ -1,4 +1,5 @@
 import {bakeArt,type ModelPose} from './engine-native/models.ts';
+import type {EffectStamp} from './engine-native/effect-sprites.ts';
 import {nativeScene} from './engine-native/scene.ts';
 import {renderRatio,renderSize} from './resolution.ts';
 import {FireSimulation,type FireSource} from './fire-particles.ts';
@@ -211,8 +212,9 @@ return {grad,round};};const barArt=(g:CanvasRenderingContext2D)=>{const {grad,ro
   if(!g)return;const pw=Math.round(w*ratio),ph=Math.round(h*ratio);if(tool.width!==pw||tool.height!==ph){tool.width=pw;tool.height=ph;}
   g.setTransform(ratio,0,0,ratio,0,0);g.clearRect(0,0,w,h);
   const fireDt=lastDraw?clamp(t-lastDraw,0,.12):0,dt=Math.min(.05,fireDt);lastDraw=t;const s=Math.min(w/390,h/350);
-  let far=0;flecks=flecks.filter(p=>p.age<p.life);
+  let far=0;flecks=flecks.filter(p=>p.age<p.life);const gpu:EffectStamp[]=[],u=390/w;
   for(const p of flecks){p.age+=dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=260*s*dt;g.globalAlpha=glassAlpha(p.age,p.life);
+   if(host.nativeObjects){const alpha=glassAlpha(p.age,p.life);if(p.kind==='glass'&&alpha>.4&&Math.hypot(p.x-p.ox,p.y-p.oy)>45*s&&p.x>=0&&p.x<=w&&p.y>=0&&p.y<=h)far++;if(p.kind==='glass')gpu.push({kind:'glass',x:p.x*u,y:p.y*u,w:p.size*2.5*u,h:p.size*2.5*u,alpha,angle:p.angle+p.spin*p.age});else if(p.kind==='spark'){const dx=p.vx*.021,dy=p.vy*.021;gpu.push({kind:'white',x:(p.x-dx*.5)*u,y:(p.y-dy*.5)*u,w:Math.hypot(dx,dy)*u,h:p.size*.56*u,alpha,angle:Math.atan2(dy,dx),tint:p.age<.12?[1,240/255,165/255]:[239/255,140/255,43/255]});}else gpu.push({kind:'white',x:(p.x+p.size*.5)*u,y:(p.y+p.size*.5)*u,w:p.size*u,h:p.size*u,alpha,angle:0,tint:p.kind==='bug'?[173/255,135/255,84/255]:[157/255,166/255,155/255]});continue;}
    if(p.kind==='glass'){if(g.globalAlpha>.4&&Math.hypot(p.x-p.ox,p.y-p.oy)>45*s&&p.x>=0&&p.x<=w&&p.y>=0&&p.y<=h)far++;
     g.save();g.translate(p.x,p.y);g.rotate(p.angle+p.spin*p.age);paintGlassFleck(g,p.size);g.restore();}
    else if(p.kind==='spark'){g.strokeStyle=p.age<.12?'#fff0a5':'#ef8c2b';g.lineWidth=p.size*.56;g.beginPath();g.moveTo(p.x,p.y);g.lineTo(p.x-p.vx*.021,p.y-p.vy*.021);g.stroke();}
@@ -225,8 +227,8 @@ return {grad,round};};const barArt=(g:CanvasRenderingContext2D)=>{const {grad,ro
    if(t<a.fire){fires++;const tip=held&&key===tipHot;const fade=clamp((a.fire-t)/.85,0,1);sources.push({id:key,x:X,y:Y,scale:s,rate:tip?160:120,fade});}
   }
   if(smoke.length>85)smoke.splice(0,smoke.length-85);smoke=smoke.filter(p=>p.age<p.life);
-  for(const p of smoke){p.age+=dt;p.x+=p.vx*dt+Math.sin(p.age*4)*dt*5*s;p.y+=p.vy*dt;const u=p.age/p.life,size=p.size*(1+u*2.4);g.globalAlpha=Math.min(1,u*8)*(1-u)*.54;g.drawImage(sprite,p.x-size/2,p.y-size/2,size,size);}g.globalAlpha=1;
-  fire.step(sources,fireDt);collectFire(game,'saw',fire.particles);fireVolume=drillFireVolume(fires,fire.particles.length);
+  for(const p of smoke){p.age+=dt;p.x+=p.vx*dt+Math.sin(p.age*4)*dt*5*s;p.y+=p.vy*dt;const u=p.age/p.life,size=p.size*(1+u*2.4);const alpha=Math.min(1,u*8)*(1-u)*.54;if(host.nativeObjects)gpu.push({kind:'saw-smoke',x:p.x*390/w,y:p.y*390/w,w:size*390/w,h:size*390/w,alpha,angle:0});else{g.globalAlpha=alpha;g.drawImage(sprite,p.x-size/2,p.y-size/2,size,size);}}g.globalAlpha=1;
+  host.setForeground('saw',gpu);fire.step(sources,fireDt);collectFire(game,'saw',fire.particles);fireVolume=drillFireVolume(fires,fire.particles.length);
   if(active)model(g,w,h,t);
   tool.dataset.active=String(active);tool.dataset.running=String(held);tool.dataset.spin=spin.toFixed(3);tool.dataset.material=String(material);tool.dataset.farGlass=String(far);tool.dataset.smoke=String(smokers);tool.dataset.flames=String(fires);tool.dataset.fireParticles=String(fire.particles.length);tool.dataset.phase=phase.toFixed(2);tool.dataset.burnCarry=String(stroke.carry);tool.dataset.moveSpeed=(t-lastMotion<.10?inputSpeed:0).toFixed(1);damage.dataset.throughCells=String([...state.cells.values()].filter(c=>c.stage===4).length);
  }

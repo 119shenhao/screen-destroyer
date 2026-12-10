@@ -15,6 +15,7 @@ import {acidJetProfile,ACID_DROPLETS} from './acid-effects.ts';
 import {paintGlassFleck} from './glass-spray.ts';
 import {NativeDamageSurface} from './engine-native/surface.ts';
 import {nativeScene} from './engine-native/scene.ts';
+import {drawNativeLiquid,liquidStamps,type LiquidContact} from './engine-native/liquid.ts';
 export const EXTRA_MODES=['laser','flamethrower','freeze','acid','shotgun'] as const;
 export type ExtraMode=typeof EXTRA_MODES[number];
 export type FieldMode='laser'|'flamethrower'|'freeze'|'acid';
@@ -207,7 +208,7 @@ export function createExtras(game:HTMLElement,nav:HTMLElement){
    let exposed=0,through=0,lasered=0,frozen=0,acidHoles=0;for(const c of state.cells.values()){if(acidStage(c.acid)===4)acidHoles++;if(c.ice>0)frozen++;if(c.laserDepth>0)lasered++;const level=thermalStage(c.thermalDepth);if(level===3)exposed++;if(level===4)through++;}damage.dataset.thermalBoard=String(exposed);damage.dataset.thermalHoles=String(through);damage.dataset.laserCells=String(lasered);damage.dataset.frostCells=String(frozen);damage.dataset.acidHoles=String(acidHoles);
   }
   damage.dataset.paintCells=String(painted);
-  const drawOverlay=!!active||state.dynamic.size>0||state.pools.length>0||particles.length>0;
+  const drawOverlay=(!!active&&!host.nativeObjects)||active==='shotgun'||state.held&&(active==='laser'||active==='freeze');
   if(drawOverlay||overlayVisible){g.setTransform(s,0,0,s,0,0);g.clearRect(0,0,390,hh);}overlayVisible=drawOverlay;
   const a=state.aim,tip=active==='shotgun'?{x:a.x>195?135:255,y:Math.max(50,hh-146)}:{x:a.x>195?66:324,y:Math.max(45,hh-87)};
   const angle=Math.atan2(a.y-tip.y,a.x-tip.x);
@@ -220,16 +221,12 @@ export function createExtras(game:HTMLElement,nav:HTMLElement){
   const gpuStamps:EffectStamp[]=[];const stampGPU=(kind:EffectStamp['kind'],x:number,y:number,w:number,h:number,alpha:number,angle=0)=>gpuStamps.push({kind,x,y,w,h,alpha,angle});
   if(state.held&&active==='acid'){const dx=a.x-tip.x,dy=a.y-tip.y,d=Math.hypot(dx,dy);if(d>=1){const ux=dx/d,uy=dy/d;for(let i=0;i<ACID_DROPLETS;i++){const u=(t*(1.8+(i%3)*.22)+i*.61803398875)%1,side=i%2?1:-1,spread=side*(3+Math.abs(Math.sin(i*2.39996))*12)*u*u,p=acidJetProfile(u,t),rad=.9+(i%4)*.37,y=p.offset+spread;stampGPU('drop',tip.x+ux*u*d-uy*y,tip.y+uy*u*d+ux*y,rad*2,rad*4,.52+.42*u,angle-Math.PI/2+side*u*.24);}}}
   for(const c of state.dynamic)if(c.heat>.1&&(c.laserDepth===0||c.thermalDepth>0||c.fireUntil>t))stampGPU('heat',c.x,c.y,16,16,c.heat);
-  const liquidCells=new Set<string>();
-  // Youngest wet contact wins within a small region; the rest still drive the
-  // batched physics. Splash uses analytic flight curves, not extra damage cells.
+  const liquidCells=new Set<string>(),contacts:LiquidContact[]=[];
   let splashCount=0;
-  for(let i=state.pools.length-1;i>=0;i--){const p=state.pools[i],age=Math.max(0,t-(p.born??p.expires-ACID_POOL_LIFE)),seed=p.seed??Math.round(p.expires*137);
-   if(age<.42&&splashCount<4){acidEffects.drawSplash(g,p.ox??p.x,p.oy??p.y,age,seed);splashCount++;}
-   const key=Math.round(p.x/8)+':'+Math.round(p.y/8);if(liquidCells.has(key))continue;liquidCells.add(key);
-   const fade=acidRunoffFade(p.life);
-   acidEffects.drawRunoff(g,p.x,p.y,p.ox??p.x,p.oy??p.y,age,fade,t,seed);
+  for(let i=state.pools.length-1;i>=0;i--){const p=state.pools[i],age=Math.max(0,t-(p.born??p.expires-ACID_POOL_LIFE)),seed=p.seed??Math.round(p.expires*137),splash=age<.42&&splashCount<4,key=Math.round(p.x/8)+':'+Math.round(p.y/8),runoff=!liquidCells.has(key);
+   if(splash)splashCount++;if(runoff)liquidCells.add(key);if(splash||runoff)contacts.push({x:p.x,y:p.y,ox:p.ox??p.x,oy:p.oy??p.y,age,fade:acidRunoffFade(p.life),seed,splash,runoff});
   }
+  if(contacts.length){liquidStamps(contacts,gpuStamps);host.setLiquid((_gl,pw,ph)=>drawNativeLiquid(host,contacts,t,pw,ph/pw*390));}else host.setLiquid(undefined);
   for(const p of particles){const alpha=clamp(1-p.age/p.life,0,1);if(p.kind==='glass'||p.kind==='ice'){const size=p.size*60/24;stampGPU('glass',p.x,p.y,size,size,alpha,p.kind==='glass'?p.age*5:p.age*4+p.vx*.02);}else if(p.kind==='smoke'||p.kind==='steam'){const rad=p.size*(1+p.age);stampGPU(p.kind,p.x,p.y,rad*2,rad*2,alpha);}else if(p.kind==='spark'){const dx=p.vx*.03,dy=p.vy*.03;stampGPU('spark',p.x-dx*.5,p.y-dy*.5,Math.hypot(dx,dy),1.1,alpha,Math.atan2(dy,dx));}else stampGPU('drop',p.x,p.y,p.size*1.3,p.size*2,alpha,Math.atan2(p.vy,p.vx)-Math.PI/2);}
   const sources=state.fireSources(t,scale());
   // The expensive scalar field runs at 24Hz on its own retained layer.

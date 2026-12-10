@@ -1,4 +1,5 @@
 import {bakeArt,type ModelPose} from './engine-native/models.ts';
+import type {EffectStamp} from './engine-native/effect-sprites.ts';
 import {nativeScene} from './engine-native/scene.ts';
 import {renderRatio,renderSize} from './resolution.ts';
 import {glassFleck,glassAlpha,paintGlassFleck} from './glass-spray.ts';
@@ -112,7 +113,8 @@ export function createDrill(game:HTMLElement,nav:HTMLElement){
   if(!g)return;if(tool.width!==pw||tool.height!==ph){tool.width=pw;tool.height=ph;}
   g.setTransform(ratio,0,0,ratio,0,0);g.clearRect(0,0,w,h);
   const fireDt=previousDraw?clamp(t-previousDraw,0,.12):0,dt=Math.min(.05,fireDt);previousDraw=t;
-  let farGlass=0;particles=particles.filter(p=>p.age<p.life);for(const p of particles){p.age+=dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=220*dt;
+  let farGlass=0;particles=particles.filter(p=>p.age<p.life);const gpu:EffectStamp[]=[],u=390/w;for(const p of particles){p.age+=dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=220*dt;
+   if(host.nativeObjects){const alpha=p.glass?glassAlpha(p.age,p.life):Math.max(0,1-p.age/p.life);if(p.glass&&alpha>.4&&Math.hypot(p.x-p.ox!,p.y-p.oy!)>45*Math.min(w/390,h/350)&&p.x>=0&&p.x<=w&&p.y>=0&&p.y<=h)farGlass++;const color=p.glass?0xffffff:parseInt(p.color.slice(1),16),tint:[number,number,number]=[(color>>16&255)/255,(color>>8&255)/255,(color&255)/255];gpu.push({kind:p.glass?'glass':'white',x:(p.x+(p.glass?0:p.size*(p.spark?1:.5)))*u,y:(p.y+(p.glass?0:p.size*.5))*u,w:p.size*u*(p.glass?2.5:p.spark?2:1),h:p.size*u*(p.glass?2.5:1),alpha,angle:p.glass?(p.angle??0)+(p.spin??0)*p.age:0,tint});continue;}
    if(p.glass){g.globalAlpha=glassAlpha(p.age,p.life);if(g.globalAlpha>.4&&Math.hypot(p.x-p.ox!,p.y-p.oy!)>45*Math.min(w/390,h/350)&&p.x>=0&&p.x<=w&&p.y>=0&&p.y<=h)farGlass++;g.save();g.translate(p.x,p.y);g.rotate((p.angle??0)+(p.spin??0)*p.age);paintGlassFleck(g,p.size);g.restore();}
    else{g.globalAlpha=Math.max(0,1-p.age/p.life);g.fillStyle=p.color;g.fillRect(p.x,p.y,p.spark?p.size*2:p.size,p.size);}
   }g.globalAlpha=1;tool.dataset.farGlass=String(farGlass);
@@ -131,8 +133,8 @@ export function createDrill(game:HTMLElement,nav:HTMLElement){
    }
   }
   if(smoke.length>100)smoke.splice(0,smoke.length-100);
-  smoke=smoke.filter(p=>p.age<p.life);for(const p of smoke){p.age+=dt;p.x+=p.vx*dt+Math.sin(p.age*4+p.size)*dt*5*fxScale;p.y+=p.vy*dt;const age=clamp(p.age/p.life,0,1),size=p.size*(1+age*2.6);g.globalAlpha=Math.min(1,age*9)*(1-age)*(p.dark?.60:.54);g.drawImage(sprites[p.dark?1:0],p.x-size*.5,p.y-size*.5,size,size);}g.globalAlpha=1;
-  fire.step(sources,fireDt);collectFire(game,'drill',fire.particles);
+  smoke=smoke.filter(p=>p.age<p.life);for(const p of smoke){p.age+=dt;p.x+=p.vx*dt+Math.sin(p.age*4+p.size)*dt*5*fxScale;p.y+=p.vy*dt;const age=clamp(p.age/p.life,0,1),size=p.size*(1+age*2.6);const alpha=Math.min(1,age*9)*(1-age)*(p.dark?.60:.54);if(host.nativeObjects)gpu.push({kind:p.dark?'drill-dark':'drill-smoke',x:p.x*u,y:p.y*u,w:size*u,h:size*u,alpha,angle:0});else{g.globalAlpha=alpha;g.drawImage(sprites[p.dark?1:0],p.x-size*.5,p.y-size*.5,size,size);}}g.globalAlpha=1;
+  host.setForeground('drill',gpu);fire.step(sources,fireDt);collectFire(game,'drill',fire.particles);
   fireVolume=drillFireVolume(fires,fire.particles.length);
   tool.dataset.fireParticles=String(fire.particles.length);
   tool.dataset.smoke=String(smokers);tool.dataset.flames=String(fires);tool.dataset.smokeParticles=String(smoke.length);
