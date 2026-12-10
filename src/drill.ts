@@ -103,7 +103,7 @@ export function createDrill(game:HTMLElement,nav:HTMLElement){
    revision=state.revision;drawnCount=state.holes.length;let depth=0;for(const b of state.holes)depth=Math.max(depth,b.depth);damage.dataset.depth=String(depth);c.finish();
   }
   c.setContentVisible(state.holes.length>0);damage.dataset.holes=String(state.holes.length);damage.dataset.stage=String(state.stage);
-  if(!g)return;const blank=!active&&!held&&spin<=.001&&!particles.length&&!hot.size&&!smoke.length&&!fire.particles.length,key=pw+':'+ph+':'+w+':'+h;
+  if(!g)return;const blank=!held&&spin===0&&!particles.length&&!hot.size&&!smoke.length&&!fire.particles.length,key=pw+':'+ph+':'+w+':'+h+':'+active+':'+side+':'+phase+':'+material;
   if(blank&&blankKey===key){previousDraw=t;return;}blankKey=blank?key:'';
   if(tool.width!==pw||tool.height!==ph){tool.width=pw;tool.height=ph;}
   g.setTransform(ratio,0,0,ratio,0,0);g.clearRect(0,0,w,h);
@@ -154,7 +154,7 @@ export function createDrill(game:HTMLElement,nav:HTMLElement){
   tool.dataset.active=String(active);tool.dataset.running=String(held);tool.dataset.spin=spin.toFixed(3);tool.dataset.material=String(material);tool.dataset.side=side;g.finish();g.setContentVisible(active||particles.length>0||hot.size>0||smoke.length>0||fire.particles.length>0);
  }
  let previousDraw=0;
- function reset(){state.reset();held=false;spin=0;material=0;particles=[];smoke=[];fire.reset();hot.clear();previous=0;glassBurst=false;nextGlass=0;fireVolume=0;}
+ function reset(){blankKey='';state.reset();held=false;spin=0;material=0;particles=[];smoke=[];fire.reset();hot.clear();previous=0;glassBurst=false;nextGlass=0;fireVolume=0;}
  function burnSources(t:number){const w=game.clientWidth,h=game.clientHeight,s=Math.min(w/390,h/350),out:{x:number;y:number;radius:number;strength:number}[]=[];for(const [b,hp] of hot)if(hp.fireUntil>t)out.push({x:b.x*w,y:b.y*h,radius:19*s,strength:clamp((hp.fireUntil-t)/.7,0,1)});return out;}
  return {state,button,setActive,start,stop,aim,step,draw,reset,burnSources,get active(){return active;},get held(){return held;},get material(){return material;},get glassBurst(){return glassBurst;},get fireVolume(){return fireVolume;},get spin(){return spin;},get animating(){return held||spin>.001||particles.length>0||hot.size>0||smoke.length>0||fire.particles.length>0;}};
 }

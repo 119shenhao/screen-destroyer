@@ -176,7 +176,7 @@ export function createSMG(game:HTMLElement,nav:HTMLElement){
   if(resized){damage.width=detail.width;damage.height=detail.height;}
   if(resized||revision!==state.revision){paintHoles(detail.width,detail.height,resized||state.holes.length===0);revision=state.revision;}
   if(!g)return;
-  const blank=!active&&!particles.length,key=pw+':'+ph+':'+w+':'+h;
+  const blank=!particles.length&&(!active||(t-last>=.16&&t-sideChanged>=.13)),key=pw+':'+ph+':'+w+':'+h+':'+active+':'+side+':'+aimX+':'+aimY;
   if(blank&&blankKey===key)return;blankKey=blank?key:'';
   if(weapon.width!==pw||weapon.height!==ph){weapon.width=pw;weapon.height=ph;}
   g.setTransform(ratio,0,0,ratio,0,0);g.clearRect(0,0,w,h);
@@ -191,7 +191,7 @@ export function createSMG(game:HTMLElement,nav:HTMLElement){
   paintCrosshair(g,w,h,t);g.finish();g.setContentVisible(active||particles.length>0);
   weapon.dataset.farGlass=String(farGlass);weapon.dataset.active=String(active);weapon.dataset.particles=String(particles.length);weapon.dataset.firing=String(active&&t-last<.10);
  }
- function reset(){state.reset();painted=0;particles=[];last=-10;shotCount=0;weapon.dataset.shots='0';}
+ function reset(){blankKey='';state.reset();painted=0;particles=[];last=-10;shotCount=0;weapon.dataset.shots='0';}
  weapon.dataset.shots='0';
  return {button,state,setActive,aim,fire,draw,reset,get active(){return active;},get animating(){return particles.length>0||(active&&performance.now()/1000-sideChanged<.13);},get last(){return last;}};
 }

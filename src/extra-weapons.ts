@@ -26,7 +26,7 @@ export class ExtraState{
  pelletImpact?:(x:number,y:number)=>{glass:boolean;after:number};
  cells=new Map<string,Cell>();readonly pelletHoles:BulletHole[]=[];private pelletId=0;pools:Pool[]=[];private acidPending=new Map<string,AcidDose>();private nextAcid=0;private nextPool=0;readonly dynamic=new Set<Cell>();readonly dirty=new Set<string>();full=true;stage=0;revision=0;materialRevision=0;thermalRevision=0;private materialSignatures=new Map<Cell,string>();private thermalSignatures=new Map<Cell,number>();hits=0;held=false;mode?:ExtraMode;aim:Point={x:195,y:150};last:Point={x:195,y:150};next=0;flash=-10;
  // Quantize only the paint signature; physics keeps its full precision.
- private visual(c:Cell){return [freezeStressStage(c.coldDepth),thermalStage(c.thermalDepth),laserLevel(c.laserDepth),Math.floor(c.burn*12),frostLevel(c.ice),acidLevel(c.acid),acidStage(c.acid),Math.floor(c.hole*12),Math.floor(c.wet*6),c.shattered?1:0,c.burn>.66?1:0,c.acid>.64?1:0,c.hole>.8?1:0].join(':');}
+ private visual(c:Cell){let v=freezeStressStage(c.coldDepth);v=v*16+thermalStage(c.thermalDepth);v=v*16+laserLevel(c.laserDepth);v=v*16+Math.floor(c.burn*12);v=v*16+frostLevel(c.ice);v=v*16+acidLevel(c.acid);v=v*16+acidStage(c.acid);v=v*16+Math.floor(c.hole*12);v=v*16+Math.floor(c.wet*6);return v*16+Number(c.shattered)*8+Number(c.burn>.66)*4+Number(c.acid>.64)*2+Number(c.hole>.8);}
  private mark(c:Cell){
   const thermal=thermalStage(c.thermalDepth),material=[thermal>=2?thermal:0,c.laserDepth>0?laserLevel(c.laserDepth):0,c.laserDepth>=1?1:0,c.laserDepth>=1.75?1:0,Math.max(0,acidStage(c.acid)-1),Math.max(0,freezeStressStage(c.coldDepth)-1),c.hole>.8?1:0].join(':');
   const empty='0:0:0:0:0:0:0';if((this.materialSignatures.get(c)??empty)!==material){this.materialSignatures.set(c,material);this.materialRevision++;}
@@ -178,7 +178,7 @@ export function createExtras(game:HTMLElement,nav:HTMLElement){
  function step(t:number,hit:Hit){const dt=last?clamp(t-last,0,.05):0;last=t;const before=state.hits;state.step(t,dt,390,H(),hitWrap(hit));if(state.held&&state.mode&&state.hits!==before){const a=state.aim;if(state.mode==='flamethrower'){emit(a.x,a.y,'smoke',2);for(const c of state.dynamic){if(c.wet>.05&&Math.hypot(c.x-a.x,c.y-a.y)<18){emit(a.x,a.y,'steam',2);break;}}}}
  if(t>=nextVapor&&state.pools.length){nextVapor=t+.24;const p=state.pools[Math.floor(Math.random()*state.pools.length)];emit(p.x,p.y,'steam',1);}
  for(const p of particles){p.age+=dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=(p.kind==='smoke'||p.kind==='steam'?-65:150)*dt;}particles=particles.filter(p=>p.age<p.life);}
- function draw(t:number){
+ function draw(t:number,sharedSources?:FireSource[]){
   const w=game.clientWidth,h=game.clientHeight,r=renderRatio(w,h,'soft'),W=Math.round(w*r),HH=Math.round(h*r);if(!W||!HH)return;
   // Retain static weapon damage; don't clear/composite an empty effects layer on every other weapon frame.
   const idle=!state.animating&&!state.dirty.size&&!state.full&&!particles.length&&!fire.particles.length&&!fireVisible&&!jetVisible&&!puffsVisible&&(active!=='shotgun'||t-state.flash>=.16);
@@ -240,7 +240,7 @@ export function createExtras(game:HTMLElement,nav:HTMLElement){
   }
   for(const p of particles){g.globalAlpha=clamp(1-p.age/p.life,0,1);if(p.kind==='glass'){g.save();g.translate(p.x,p.y);g.rotate(p.age*5);paintGlassFleck(g,p.size);g.restore();}else if(p.kind==='smoke'||p.kind==='steam'){const rad=p.size*(1+p.age);puffs.add(p.x,p.y,rad,p.kind,clamp(1-p.age/p.life,0,1));}else if(p.kind==='spark')line(g,p.x,p.y,p.x-p.vx*.03,p.y-p.vy*.03,'#ffd492',1.1);else if(p.kind==='ice'){g.save();g.translate(p.x,p.y);g.rotate(p.age*4+p.vx*.02);paintGlassFleck(g,p.size);g.restore();}else acidEffects.drawDrop(g,p.x,p.y,p.size,p.vx,p.vy);}g.globalAlpha=1;
   if(vectorActive)g.finish();g.setContentVisible(vectorActive);
-  const sources=state.fireSources(t,scale());
+  const sources=sharedSources??state.fireSources(t,scale());
   // GPU density field runs at up to 48Hz on its own retained layer.
   // Input, spray, smoke and all other effects keep the regular animation cadence.
   if(sources.length||fire.particles.length||fireVisible||jetActive||jetVisible||puffs.length||puffsVisible||modelMode||modelVisible){

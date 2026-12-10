@@ -179,8 +179,9 @@ try{
    if(saw.held&&saw.material>0&&!document.hidden)audio.loop('saw-contact',saw.material===5?'drill-bug':saw.material>=3?'saw-board':saw.material===2?'saw-display':'saw-glass',saw.burnCarry?.42:.36);else audio.stopLoop('saw-contact');
    if(saw.glassBurst&&audio.state==='running'&&!document.hidden)audio.play('drill-shards',.76);
   }
-  if(t>=nextBurnContact){nextBurnContact=t+.10;const scale=game.clientWidth/390;
-   const fires=[...drill.burnSources(t),...saw.burnSources(t),...extra.jetBurnSources(),...extra.state.fireSources(t,scale).map(f=>({x:f.x,y:f.y,radius:19*scale,strength:f.fade??1}))];
+  let extraSources:ReturnType<typeof extra.state.fireSources>|undefined;
+  if(t>=nextBurnContact){nextBurnContact=t+.10;const scale=game.clientWidth/390;extraSources=extra.state.fireSources(t,Math.max(.01,scale));
+   const fires=[...drill.burnSources(t),...saw.burnSources(t),...extra.jetBurnSources(),...extraSources.map(f=>({x:f.x,y:f.y,radius:19*scale,strength:f.fade??1}))];
    if(fires.length)bugs.burnSources(fires,.085);
   }
   game.dataset.sawMotorAudio=String(audio.isLooping('saw-motor'));
@@ -198,7 +199,7 @@ try{
    game.dataset.drillShake='true';
    if(t>=nextDrillVibration){nextDrillVibration=t+.12;vibrate(32);}
   }else{game.dataset.drillShake='false';shake(t);}
-  gun.draw(t);drill.draw(t);saw.draw(t);bomb.draw(t);tesla.draw(t);extra.draw(t);surface.draw();presentWeaponVectors(game);
+  gun.draw(t);drill.draw(t);saw.draw(t);bomb.draw(t);tesla.draw(t);extra.draw(t,extraSources);surface.draw();presentWeaponVectors(game);
   if(drill.fireVolume>0&&!document.hidden)audio.loop('drill-fire','drill-fire',drill.fireVolume);else audio.stopLoop('drill-fire');
   if(saw.fireVolume>0&&!document.hidden)audio.loop('saw-fire','drill-fire',saw.fireVolume);else audio.stopLoop('saw-fire');
   game.dataset.sawFireAudio=String(audio.isLooping('saw-fire'));

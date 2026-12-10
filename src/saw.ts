@@ -199,7 +199,7 @@ export function createSaw(game:HTMLElement,nav:HTMLElement){
  function draw(t:number){
   const w=game.clientWidth,h=game.clientHeight,ratio=renderRatio(w,h,'motion');if(!w||!h)return;
   drawDamage(w,h,renderRatio(w,h,'model'));c.setContentVisible(state.count>0||state.lines.length>0);damage.dataset.cells=String(state.count);damage.dataset.stage=String(state.stage);damage.dataset.lines=String(state.lines.length);
-  if(!g)return;const pw=Math.round(w*ratio),ph=Math.round(h*ratio),blank=!active&&!held&&spin<=.001&&!flecks.length&&!hot.size&&!smoke.length&&!fire.particles.length,key=pw+':'+ph+':'+w+':'+h;
+  if(!g)return;const pw=Math.round(w*ratio),ph=Math.round(h*ratio),blank=!held&&spin===0&&!flecks.length&&!hot.size&&!smoke.length&&!fire.particles.length,key=pw+':'+ph+':'+w+':'+h+':'+active+':'+phase+':'+material;
   if(blank&&blankKey===key){lastDraw=t;return;}blankKey=blank?key:'';
   if(tool.width!==pw||tool.height!==ph){tool.width=pw;tool.height=ph;}
   g.setTransform(ratio,0,0,ratio,0,0);g.clearRect(0,0,w,h);
@@ -224,7 +224,7 @@ export function createSaw(game:HTMLElement,nav:HTMLElement){
   if(active)model(g,w,h,t);
   tool.dataset.active=String(active);tool.dataset.running=String(held);tool.dataset.spin=spin.toFixed(3);tool.dataset.material=String(material);tool.dataset.farGlass=String(far);tool.dataset.smoke=String(smokers);tool.dataset.flames=String(fires);tool.dataset.fireParticles=String(fire.particles.length);tool.dataset.phase=phase.toFixed(2);tool.dataset.burnCarry=String(stroke.carry);tool.dataset.moveSpeed=(t-lastMotion<.10?inputSpeed:0).toFixed(1);g.finish();g.setContentVisible(active||flecks.length>0||hot.size>0||smoke.length>0||fire.particles.length>0);
  }
- function reset(){state.reset();stop();held=false;spin=0;material=0;phase=0;last=0;flecks=[];smoke=[];hot.clear();fire.reset();fireVolume=0;glassBurst=false;}
+ function reset(){blankKey='';state.reset();stop();held=false;spin=0;material=0;phase=0;last=0;flecks=[];smoke=[];hot.clear();fire.reset();fireVolume=0;glassBurst=false;}
  function burnSources(t:number){const w=game.clientWidth,h=game.clientHeight,s=Math.min(w/390,h/350),out:{x:number;y:number;radius:number;strength:number}[]=[];for(const a of hot.values())if(a.fire>t)out.push({x:a.x*w,y:a.y*h,radius:19*s,strength:clamp((a.fire-t)/.85,0,1)});return out;}
  return {state,button,aim,start,stop,setActive,step,draw,reset,burnSources,get active(){return active;},get held(){return held;},get spin(){return spin;},get material(){return material;},get burnCarry(){return stroke.carry;},get fireVolume(){return fireVolume;},get glassBurst(){return glassBurst;},get animating(){return held||spin>.001||flecks.length>0||smoke.length>0||hot.size>0||fire.particles.length>0;}};
 }

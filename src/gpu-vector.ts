@@ -59,6 +59,23 @@ class Group{
   precision highp float;in vec2 uv;uniform sampler2D image;out vec4 color;void main(){if(any(lessThan(uv,vec2(0.)))||any(greaterThan(uv,vec2(1.))))discard;color=texture(image,uv);}`);
   const p=gl.createProgram()!;gl.attachShader(p,vs);gl.attachShader(p,fs);gl.linkProgram(p);gl.deleteShader(vs);gl.deleteShader(fs);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p)||'Weapon compositor link failed');
   this.program=p;this.vao=gl.createVertexArray()!;this.rectUniform=gl.getUniformLocation(p,'rect');this.imageUniform=gl.getUniformLocation(p,'image');
+  this.prewarm();
+ }
+ // Submit representative shader work into a disposable tiny offscreen surface.
+ // No GPU readback, finish() stall, visible pixels, or full-size texture allocation.
+ private prewarm(){
+  const gl=this.gl,tex=gl.createTexture(),fbo=gl.createFramebuffer();if(!tex||!fbo){if(tex)gl.deleteTexture(tex);if(fbo)gl.deleteFramebuffer(fbo);return;}
+  try{
+   gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,tex);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,8,8,0,gl.RGBA,gl.UNSIGNED_BYTE,null);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);gl.bindFramebuffer(gl.FRAMEBUFFER,fbo);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,tex,0);
+   if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE)return;
+   const mesh=this.mesh,m=[1,0,0,1,0,0],stops:[number,Color][]=[[0,[1,1,1,1]],[1,[0,0,0,0]]];
+   mesh.begin(8,8,8,8,true);mesh.rect(0,0,8,8,[1,1,1,1]);mesh.flush();
+   for(const mode of [2,3] as const){mesh.gradient(mode,m,[4,4,4,4],[0,4],stops);mesh.rect(0,0,8,8,[1,1,1,1]);mesh.solid();}
+   for(const mode of [4,5,6,7,8]){mesh.effect(mode,m,[0,0,8,8],[1,0,1,0]);mesh.rect(0,0,8,8,[1,1,1,1]);mesh.solid();}
+   this.smoke.draw([{x:4,y:4,size:8,alpha:1,stops:[[0,'rgba(255,255,255,1)'],[.5,'rgba(128,128,128,.5)'],[1,'rgba(0,0,0,0)']]}], [1,0,0,1,0,0],8,8);
+   this.acid.draw([{x:4,y:4,w:4,h:6,angle:0,ox:-2,oy:-3,alpha:1}],[1,0,0,1,0,0],8,8,false);
+   this.host.dataset.prewarm='submitted';
+  }finally{gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.bindVertexArray(null);gl.bindBuffer(gl.ARRAY_BUFFER,null);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,null);gl.deleteFramebuffer(fbo);gl.deleteTexture(tex);}
  }
  add(layer:HTMLCanvasElement,order:number):Target{
   const target={layer,tex:this.gl.createTexture()!,fbo:this.gl.createFramebuffer()!,w:0,h:0,valid:false,order};
