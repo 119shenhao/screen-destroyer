@@ -44,6 +44,17 @@ try{
   const model=await page.evaluate(id=>({weapon:id,instances:Number(document.querySelector('#screen').dataset.nativeModelInstances),groups:document.querySelector('#screen').dataset.nativeModelGroups,contexts:window.__nativeContexts.size,error:document.querySelector('#screen').getContext('webgl2').getError()}),id);
   report.models.push(model);console.log('NATIVE_MODEL',JSON.stringify(model));assert.equal(model.contexts,1);assert.equal(model.error,0);assert.deepEqual(report.errors,[]);
  }
+ // Observe the actual render pose on the impact frame for mirrored taps.
+ await choose('repair');await choose('hammer');
+ report.hammerContacts=[];
+ for(const [x,y] of [[98,310],[325,420]]){
+  await page.evaluate(()=>{window.__hammerCapture=[];window.__hammerCapturing=true;const f=()=>{if(!window.__hammerCapturing)return;const d=document.querySelector('#impact-overlay').dataset;const game=document.querySelector('#game');if(d.phase==='contact')window.__hammerCapture.push({faceX:Number(d.faceX),faceY:Number(d.faceY),targetX:Number(d.targetX),targetY:Number(d.targetY),mirror:d.mirror,hits:Number(game.dataset.hits)});requestAnimationFrame(f);};requestAnimationFrame(f);});
+  await page.touchscreen.tap(x,y);await page.waitForTimeout(450);
+  const frames=await page.evaluate(()=>{window.__hammerCapturing=false;return window.__hammerCapture;});
+  assert(frames.length>0,'Steel face contact must render for at least one frame');for(const f of frames){assert(Math.hypot(f.faceX-f.targetX,f.faceY-f.targetY)<.01);assert.equal(f.mirror,String(x>390*.68));assert(f.hits>0);}
+  report.hammerContacts.push(frames[0]);
+ }
+ console.log('NATIVE_HAMMER_CONTACT',JSON.stringify(report.hammerContacts));
  report.activeWeapons=[];
  for(const id of ['smg','drill','saw','tesla','laser','shotgun','bomb']){
   await choose('repair');await choose(id);

@@ -8,7 +8,7 @@ export class Damage {
   private nextImpactId=1;
   readonly data = new Float32Array(16*4);
   readonly bursts:{x:number;y:number;strength:number;time:number;revision:number;blast?:boolean;glass?:boolean}[]=[];
-  revision=0; resetRevision=0; swingTime=-10; swingAt:[number,number]=[0,0]; strength=1;
+  revision=0; resetRevision=0; swingTime=-10; swingContactTime=-10; swingAt:[number,number]=[0,0]; strength=1;
   count=0; hits=0; stage=0; last:[number,number]=[0,0]; time=-10;
   strike(x:number,y:number,w:number,h:number,t:number,blast=false,material=0,glass=true){
     x=Math.max(0,Math.min(1,x));y=Math.max(0,Math.min(1,y));
@@ -25,5 +25,5 @@ export class Damage {
     if(this.bursts.length>32)this.bursts.shift();
     return this.strength;
   }
-  reset(){this.faults.clear();this.localHits.fill(0);this.blastSlots.fill(0);this.impactIds.fill(0);this.nextImpactId=1;this.bursts.length=0;this.revision++;this.resetRevision=this.revision;this.swingTime=-10;this.strength=1;this.data.fill(0);this.count=0;this.hits=0;this.stage=0;this.time=-10;}
+  reset(){this.faults.clear();this.localHits.fill(0);this.blastSlots.fill(0);this.impactIds.fill(0);this.nextImpactId=1;this.bursts.length=0;this.revision++;this.resetRevision=this.revision;this.swingTime=this.swingContactTime=-10;this.strength=1;this.data.fill(0);this.count=0;this.hits=0;this.stage=0;this.time=-10;}
 }

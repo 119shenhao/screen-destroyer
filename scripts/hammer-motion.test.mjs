@@ -1,0 +1,28 @@
+import test from 'node:test';import assert from 'node:assert/strict';
+import {hammerSwing,hammerPoint,HAMMER_FACE,HAMMER_GRIP,HAMMER_CONTACT,HAMMER_HOLD,HAMMER_REBOUND,HAMMER_RECOVER} from '../src/hammer-motion.ts';
+const distance=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
+test('steel face lands at tap on both sides, grip never occupies target',()=>{
+ for(const [W,H] of [[390,844],[390,300],[320,568],[768,1024]])for(const x of [W*.1,W*.5,W*.9])for(const y of [H*.12,H*.5,H*.88]){
+  const p=hammerSwing(x,y,W,H,HAMMER_CONTACT,HAMMER_CONTACT);
+  assert.equal(p.phase,'contact');assert(distance(hammerPoint(p,HAMMER_FACE),[x,y])<1e-8);
+  assert(distance(hammerPoint(p,HAMMER_GRIP),[x,y])>45);
+  assert.equal(p.sx<0,x>W*.68);
+  const shaft=hammerPoint(p,[55,0]);assert(distance(shaft,[x,y])>25);
+ }
+});
+test('hammer rotates around grip with accelerating final downstroke and visible rebound',()=>{
+ for(const x of [100,330]){
+  const pose=t=>hammerSwing(x,320,390,844,t,HAMMER_CONTACT);
+  const start=pose(0),mid=pose(.05),late=pose(.075),hit=pose(.1),bounce=pose(.1+HAMMER_HOLD+.055);
+  const f=p=>hammerPoint(p,HAMMER_FACE),g=p=>hammerPoint(p,HAMMER_GRIP);
+  assert(f(start)[1]<f(mid)[1]&&f(mid)[1]<f(late)[1]&&f(late)[1]<f(hit)[1]);
+  assert(distance(f(late),f(hit))>distance(f(start),f(mid)));
+  assert(distance(g(start),g(mid))<1e-8&&distance(g(mid),g(hit))<1e-8);
+  assert(f(bounce)[1]<f(hit)[1]-15);assert.equal(bounce.phase,'rebound');
+  assert.equal(pose(.1+HAMMER_HOLD+HAMMER_REBOUND+HAMMER_RECOVER+.001).phase,'idle');
+ }
+});
+test('late callback preserves contact phase and pins steel face for a visible hold',()=>{
+ const start=hammerSwing(100,320,390,844,.18,-1);assert.equal(start.phase,'strike');
+ const late=hammerSwing(100,320,390,844,.184,.18);assert.equal(late.phase,'contact');assert(distance(hammerPoint(late,HAMMER_FACE),[100,320])<1e-8);
+});

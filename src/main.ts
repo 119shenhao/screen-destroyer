@@ -4,6 +4,7 @@ import {setupMonetization} from './monetization';
 import {initDockNeon} from './dock-neon';
 import {initWeaponScroll} from './weapon-scroll';
 import {Damage} from './damage';
+import {HAMMER_CONTACT_MS} from './hammer-motion.ts';
 import {createMaterialSurface} from './material-surface';
 import {BoardDebris} from './engine-native/board-debris.ts';
 import {applySceneLayers} from './scene-layers';
@@ -123,7 +124,7 @@ try{
  let held:number|undefined,aimX=.5,aimY=.35,nextShot=0;
  function stopFire(){extra.stop();audio.stopLoop('extra-weapon');drill.stop();saw.stop();tesla.stop();bugs.releaseElectric();audio.stopLoop('tesla-arc');game.dataset.teslaAudio='false';render();audio.stopLoop('drill-contact');audio.stopLoop('saw-contact');if(held!==undefined){const id=held;held=undefined;if(canvas.hasPointerCapture(id))canvas.releasePointerCapture(id);}}
  function select(mode:'hammer'|'bugs'|'smg'|'drill'|'saw'|'bomb'|'tesla'|ExtraMode){
-  stopFire();for(const timer of pending)clearTimeout(timer);pending.clear();d.swingTime=-10;
+  stopFire();for(const timer of pending)clearTimeout(timer);pending.clear();d.swingTime=d.swingContactTime=-10;
   bugs.setActive(mode==='bugs');gun.setActive(mode==='smg');drill.setActive(mode==='drill');saw.setActive(mode==='saw');bomb.setActive(mode==='bomb');tesla.setActive(mode==='tesla');extra.setActive(EXTRA_MODES.includes(mode as ExtraMode)?mode as ExtraMode:undefined);if(mode!=='drill')audio.stopLoop('drill-motor');if(mode!=='saw')audio.stopLoop('saw-motor');
   bugs.hammer.setAttribute('aria-pressed',String(mode==='hammer'));
   game.dataset.mode=mode;menu(mode==='bugs');render();
@@ -229,11 +230,12 @@ try{
    resumeAudio();held=e.pointerId;canvas.setPointerCapture(e.pointerId);aimX=x;aimY=y;gun.aim(x,y);
    const t=performance.now()/1000;shoot(t);nextShot=t+SHOT_INTERVAL;render();return;
   }
-  d.swingAt=[x,y];d.swingTime=performance.now()/1000;
+  d.swingAt=[x,y];const swingStart=d.swingTime=performance.now()/1000;d.swingContactTime=-10;
   // Resume audio during the trusted touch event; sound starts when the hammer makes contact.
   resumeAudio();
   const timer=window.setTimeout(()=>{
    pending.delete(timer);
+   const now=performance.now()/1000;if(d.swingTime===swingStart)d.swingContactTime=now;
    if(extra.shatter(x,y)){audio.play('drill-shards',.8);extraStatus();}
    if(bugs.strike(x*canvas.clientWidth,y*canvas.clientHeight)){
     vibrate(15);
@@ -242,9 +244,9 @@ try{
    }
    surface.sync();const depth=materialAt(x,y);
    if(depth===LAYER.VOID){audio.play('hammer',.4);vibrate(15);render();return;}
-   const now=performance.now()/1000;materialContact(x,y,'hammer',now,depth);const n=d.strike(x,y,canvas.clientWidth,canvas.clientHeight,now,false,depth,depth<2);
+   materialContact(x,y,'hammer',now,depth);const n=d.strike(x,y,canvas.clientWidth,canvas.clientHeight,now,false,depth,depth<2);
    if(depth<2)play(n);else audio.play('hammer',.48);vibrate(n>=3?38:23);update();render();
-  },70);
+  },HAMMER_CONTACT_MS);
   pending.add(timer);render();
  });
  canvas.addEventListener('pointermove',e=>{if(held!==e.pointerId)return;[aimX,aimY]=coords(e);if(extra.active)extra.aim(aimX,aimY);else if(tesla.active)tesla.aim(aimX,aimY);else if(saw.active)saw.aim(aimX,aimY);else if(drill.active)drill.aim(aimX,aimY);else gun.aim(aimX,aimY);});

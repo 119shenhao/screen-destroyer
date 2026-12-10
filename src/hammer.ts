@@ -1,6 +1,7 @@
 import {bakeArt,type ModelPose} from './engine-native/models.ts';
 import {nativeScene} from './engine-native/scene.ts';
 import type {Damage} from './damage';
+import {hammerSwing,hammerIdle,hammerPoint,HAMMER_FACE} from './hammer-motion.ts';
 
 // The hammer pivots around the grip; the steel striking face reaches the touch point at contact.
 export function hammerOverlay(screen:HTMLCanvasElement){
@@ -37,19 +38,15 @@ export function hammerOverlay(screen:HTMLCanvasElement){
   if(!selected){canvas.dataset.pose='hidden';return;}
   const swing=t-d.swingTime;
   const s=w/390;const asset=()=>host.modelAtlas.asset('hammer',()=>bakeArt(154,76,30,38,ctx=>{ctx.shadowColor='rgba(0,0,0,.28)';ctx.shadowBlur=4;ctx.shadowOffsetY=2;hammer(ctx);}));
-  if(swing<0||swing>=.34){
-   // Use exactly the same model as the impact animation; grip sits near lower-right corner.
-   const W=w/s,H=h/s,scale=Math.min(1,H/350);
-   host.setModels('hammer',[{asset:asset(),x:W-103*scale,y:H-92*scale,left:-30,top:-38,w:154,h:76,angle:.70,sx:scale,sy:scale}]);canvas.dataset.pose='idle';return;
-
-  }
-  canvas.dataset.pose='swing';
-  const x=d.swingAt[0]*w/s,y=d.swingAt[1]*h/s;
-  const contact=.070;
-  const pre=Math.max(0,1-swing/contact),post=Math.max(0,(swing-contact)/(.34-contact));
-  const lift=swing<contact?36*pre*pre:42*Math.sin(post*Math.PI*.5);
-  const angle=swing<contact?-.12-.80*pre: -.12-.54*Math.sin(post*Math.PI*.8);
-  const fade=1-Math.max(0,(post-.53)/.47);
-  const m=x>275?-1:1,K=1+.10*pre,items:ModelPose[]=[],a=asset();const stamp=(distance:number,rotation:number,alpha:number)=>({asset:a,x:x+m*Math.sin(angle)*distance*K,y:y-lift-Math.cos(angle)*distance*K,left:-30,top:-38,w:154,h:76,angle:rotation*m,sx:K*m,sy:K,alpha});if(swing<contact&&pre<.8)items.push(stamp(35,angle-.18,.13));items.push(stamp(25,angle,fade));host.setModels('hammer',items);return;
+  const W=w/s,H=h/s;
+  const pose=swing<0?hammerIdle(W,H):hammerSwing(d.swingAt[0]*W,d.swingAt[1]*H,W,H,swing,d.swingContactTime<d.swingTime?-1:d.swingContactTime-d.swingTime);
+  const {phase,...model}=pose;
+  const a=asset();host.setModels('hammer',[{asset:a,left:-30,top:-38,w:154,h:76,...model}]);
+  canvas.dataset.pose=phase==='idle'?'idle':'swing';canvas.dataset.phase=phase;
+  const [fx,fy]=hammerPoint(pose,HAMMER_FACE);
+  canvas.dataset.faceX=String(fx);canvas.dataset.faceY=String(fy);
+  canvas.dataset.targetX=String(d.swingAt[0]*W);canvas.dataset.targetY=String(d.swingAt[1]*H);
+  canvas.dataset.angle=String(pose.angle);canvas.dataset.mirror=String(pose.sx<0);
+  return;
  };
 }
