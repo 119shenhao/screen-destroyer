@@ -55,7 +55,7 @@ class Group{
  }
  finish(){if(this.active){this.mesh.flush();this.active=undefined;}}
  present(){
-  this.finish();const gl=this.gl,targets=this.targets.filter(t=>t.valid),w=Math.max(1,...targets.map(t=>t.w)),h=Math.max(1,...targets.map(t=>t.h));
+  this.finish();const gl=this.gl,targets=this.targets.filter(t=>t.valid&&!t.layer.hidden&&t.layer.style.display!=='none'),w=Math.max(1,...targets.map(t=>t.w)),h=Math.max(1,...targets.map(t=>t.h));
   if(!this.dirty&&this.host.width===w&&this.host.height===h)return;
   if(this.host.width!==w||this.host.height!==h){this.host.width=w;this.host.height=h;}
   gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,w,h);gl.disable(gl.STENCIL_TEST);gl.disable(gl.SCISSOR_TEST);gl.colorMask(true,true,true,true);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
@@ -82,6 +82,7 @@ export class GPUVector implements ArtContext{
  get framebuffer(){return this.target.fbo;}
  flush(){this.mesh.flush();}
  finish(){this.group.finish();}
+ present(){this.group.present();}
  // Rebind after a custom GPU effect has rendered into this target.
  resume(){this.gl.bindFramebuffer(this.gl.FRAMEBUFFER,this.target.fbo);this.mesh.begin(this.target.w,this.target.h,this.target.w,this.target.h,false);this.rebuildClips();}
  setTransform(a:number,b:number,c:number,d:number,e:number,f:number){this.group.bind(this.target);this.matrix=[a,b,c,d,e,f];this.stack=[];this.clips=[];this.beginPath();}
@@ -128,4 +129,10 @@ export class GPUVector implements ArtContext{
   gl.colorMask(true,true,true,true);gl.stencilMask(0);gl.stencilFunc(gl.EQUAL,this.clips.length,255);gl.stencilOp(gl.KEEP,gl.KEEP,gl.KEEP);
  }
  softSmoke(x:number,y:number,size:number,stops:[number,string][]){const g=this.createRadialGradient(x,y,size/64,x,y,size/2);for(const [t,c] of stops)g.addColorStop(t,c);const old=this.fillStyle;this.fillStyle=g;this.fillRect(x-size/2,y-size/2,size,size);this.fillStyle=old;}
+ effect(kind:4|5|6|7|8,x:number,y:number,w:number,h:number,seed=0,time=0,amount=0){
+  if(w<=0||h<=0)return;
+  this.mesh.effect(kind,inverse(this.matrix),[x,y,w,h],[seed,time,amount,0]);
+  this.mesh.polygon(this.corners(x,y,w,h),[1,1,1,this.globalAlpha]);this.mesh.solid();
+ }
+
 }
