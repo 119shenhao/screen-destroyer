@@ -87,4 +87,27 @@ export class GPUThermalDamage{
   }
   gl.activeTexture(gl.TEXTURE0);
  }
+ // The shared material field must be the final opaque pass, regardless of
+ // which weapon made a hole. Its coordinates and texture are screen-aligned.
+ drawMaterials(patches:Iterable<{depth:2|3|4;points:ThermalPoint[];color?:string}>){
+  const gl=this.gl;gl.disable(gl.BLEND);
+  const groups=new Map<string,{depth:number;color:string;points:ThermalPoint[][]}>();
+  for(const p of patches){
+   const color=p.color??(p.depth===3?'board':p.depth===4?'#030405':'#020305');
+   const key=p.depth+':'+color;let group=groups.get(key);
+   if(!group){group={depth:p.depth,color,points:[]};groups.set(key,group);}
+   group.points.push(p.points);
+  }
+  for(const group of [...groups.values()].sort((a,b)=>a.depth-b.depth||(a.color===b.color?0:a.color==='board'?-1:b.color==='board'?1:a.color.localeCompare(b.color)))){
+   const hex=group.color==='board'?0xffffff:Number.parseInt(group.color.slice(1),16);
+   const color=rgba(hex>>16&255,hex>>8&255,hex&255);
+   for(const pts of group.points){
+    if(pts.length<3)continue;
+    const center:ThermalPoint=[0,0];for(const p of pts){center[0]+=p[0]/pts.length;center[1]+=p[1]/pts.length;}
+    this.mesh.polygon(center,pts,color);
+   }
+   this.flush(group.color==='board');
+  }
+ }
+
 }
