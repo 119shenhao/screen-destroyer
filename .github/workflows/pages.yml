@@ -35,6 +35,31 @@ jobs:
         run: npm run test:release
       - name: Build and validate assets
         run: npm run build
+      # Preserve the production build at the site root; publish an independently
+      # built, verified experimental snapshot at /webgl2/ for side-by-side testing.
+      - name: Checkout verified WebGL2 preview snapshot
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: d60ae31ca61bca9834b2680adccc1673df49a030
+          path: .webgl2-preview-source
+          persist-credentials: false
+      - name: Build independent WebGL2 preview
+        working-directory: .webgl2-preview-source
+        run: |
+          if [ -f package-lock.json ]; then
+            npm ci --no-audit --no-fund
+          else
+            npm install --no-audit --no-fund
+          fi
+          npm run build
+      - name: Assemble side-by-side preview
+        run: |
+          test -f dist/index.html
+          test -f .webgl2-preview-source/dist/index.html
+          test ! -e dist/webgl2
+          mkdir -p dist/webgl2
+          cp -a .webgl2-preview-source/dist/. dist/webgl2/
+          node scripts/check-dist.mjs dist
       - name: Upload validated game
         uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5
         with:
