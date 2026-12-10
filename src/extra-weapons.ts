@@ -209,8 +209,9 @@ export function createExtras(game:HTMLElement,nav:HTMLElement){
   if(drawOverlay||overlayVisible){g.setTransform(s,0,0,s,0,0);g.clearRect(0,0,390,hh);}overlayVisible=drawOverlay;
   const a=state.aim,tip=active==='shotgun'?{x:a.x>195?135:255,y:Math.max(50,hh-146)}:{x:a.x>195?66:324,y:Math.max(45,hh-87)};
   const angle=Math.atan2(a.y-tip.y,a.x-tip.x);
+  host.clearModels('extra');
   if(active==='shotgun')shotgunModel(g,tip.x,tip.y,angle,Math.max(0,1-(t-state.flash)/.16)*8,t-state.flash,shotgunFlashSeed);
-  else if(active){g.save();g.translate(tip.x,tip.y);g.rotate(angle);g.drawImage(modelSprite(active),-102,-31,108,72);g.restore();}
+  else if(active){if(host.nativeObjects){const mode=active,asset=host.modelAtlas.asset('extra-'+mode,()=>modelSprite(mode));host.setModels('extra',[{asset,x:tip.x,y:tip.y,left:-102,top:-31,w:108,h:72,angle,sx:1,sy:1}]);}else{g.save();g.translate(tip.x,tip.y);g.rotate(angle);g.drawImage(modelSprite(active),-102,-31,108,72);g.restore();}}
   if(state.held&&active==='laser'){line(g,tip.x,tip.y,a.x,a.y,'rgba(255,31,14,.25)',9);line(g,tip.x,tip.y,a.x,a.y,'#ff7056',2.4);line(g,tip.x,tip.y,a.x,a.y,'#fff5db',.85);glow(g,a.x,a.y,15,'#fff0a7');}
   effect.dataset.muzzleStyle=active==='shotgun'?'forward-fan':'';effect.dataset.muzzleFlash=String(active==='shotgun'&&muzzleFlashAlpha(t-state.flash,SHOTGUN_FLASH_DURATION)>0);
   if(state.held&&active==='freeze'){const d=Math.hypot(a.x-tip.x,a.y-tip.y);if(d>=1){g.save();g.translate(tip.x,tip.y);g.rotate(angle);coldMist.drawFlecks(g,d,clamp(13+d*.065,16,35),t);g.restore();}}

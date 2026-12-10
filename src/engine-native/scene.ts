@@ -3,6 +3,7 @@
 // No dynamic Canvas readback or per-frame Canvas-to-WebGL transfers.
 import {program} from './renderer.ts';
 import {NativeShapes,ink} from './shapes.ts';
+import {ModelBatch,type ModelPose} from './models.ts';
 import {makeBoard} from '../board.ts';
 import type {MaterialField,MaterialPatch} from '../material-surface.ts';
 const vertex=`#version 300 es
@@ -23,7 +24,7 @@ export class NativeScene{
  private w=0;private h=0;private dirty=true;private extra?:WebGLTexture;
  private lower:LayerGroup={ids:lowerIds,key:''};private upper:LayerGroup={ids:['shotgun-damage'],key:''};
  private revisions=new Map<string,number>();private shapes?:NativeShapes;private board?:WebGLTexture;private materialRevision=-1;
- private material?:MaterialField;private effect?:NativePass;private models?:NativePass;private staticBuilds=0;private uploads=0;
+ private material?:MaterialField;private effect?:NativePass;private bugs?:NativePass;private modelBatch?:ModelBatch;private modelGroups=new Map<string,readonly ModelPose[]>();nativeObjects=true;private staticBuilds=0;private uploads=0;
  constructor(canvas:HTMLCanvasElement){this.canvas=canvas;
   const gl=canvas.getContext('webgl2',{alpha:false,antialias:false,premultipliedAlpha:true,depth:false,stencil:false,preserveDrawingBuffer:false});if(!gl)throw Error('Native WebGL2 unavailable');this.gl=gl;
   this.copy=program(gl,vertex,fragment);this.flip=gl.getUniformLocation(this.copy,'flip');this.vao=gl.createVertexArray()!;gl.useProgram(this.copy);gl.uniform1i(gl.getUniformLocation(this.copy,'image'),0);
@@ -38,7 +39,10 @@ export class NativeScene{
  setRevision(id:string,value:number){if(this.revisions.get(id)!==value){this.revisions.set(id,value);this.dirty=true;}}
  setMaterial(field:MaterialField){if(this.material!==field){this.material=field;this.materialRevision=-1;this.dirty=true;}}
  setEffects(pass?:NativePass){this.effect=pass;}
- setModels(pass?:NativePass){this.models=pass;}
+ get modelAtlas(){return this.modelBatch??(this.modelBatch=new ModelBatch(this.gl));}
+ setBugs(pass?:NativePass){this.bugs=pass;}
+ setModels(key:string,items:readonly ModelPose[]){this.modelGroups.set(key,items);}
+ clearModels(key:string){this.modelGroups.delete(key);}
  private source(id:string){return this.canvas.parentElement?.querySelector<HTMLCanvasElement>('#'+id);}
  private group(group:LayerGroup){const gl=this.gl;
   const sources=group.ids.map(id=>({id,cv:this.source(id),revision:this.revisions.get(id)??0}));
@@ -59,8 +63,8 @@ export class NativeScene{
  present(){if(!this.w||!this.h||this.gl.isContextLost())return;const gl=this.gl;this.uploads=0;this.group(this.lower);this.group(this.upper);this.updateMaterial();
   if(this.dirty){gl.bindFramebuffer(gl.FRAMEBUFFER,this.staticFbo);gl.viewport(0,0,this.w,this.h);gl.disable(gl.SCISSOR_TEST);this.blit(this.lcd,false,false);if(this.lower.tex)this.blit(this.lower.tex,true);if(this.extra)this.blit(this.extra);if(this.upper.tex)this.blit(this.upper.tex,true);this.materialBoard();this.staticBuilds++;this.dirty=false;}
   gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,this.w,this.h);gl.disable(gl.SCISSOR_TEST);this.blit(this.staticImage,false,false);
-  this.effect?.(gl,this.w,this.h);this.models?.(gl,this.w,this.h);gl.disable(gl.BLEND);
-  this.canvas.dataset.nativeStaticBuilds=String(this.staticBuilds);this.canvas.dataset.nativeStaticUpload=String(this.uploads);
+  this.effect?.(gl,this.w,this.h);this.bugs?.(gl,this.w,this.h);if(this.nativeObjects&&this.modelBatch){for(const items of this.modelGroups.values())this.modelBatch.draw(items,390,this.h/this.w*390);}gl.disable(gl.BLEND);
+  this.canvas.dataset.nativeObjects=String(this.nativeObjects);this.canvas.dataset.nativeModelInstances=String(this.nativeObjects?[...this.modelGroups.values()].reduce((n,a)=>n+a.length,0):0);this.canvas.dataset.nativeStaticBuilds=String(this.staticBuilds);this.canvas.dataset.nativeStaticUpload=String(this.uploads);
  }
  hideSources(){for(const id of [...this.lower.ids,...this.upper.ids,'extra-damage','material-cores','extra-flames']){const c=this.source(id);if(c)c.style.visibility='hidden';}this.canvas.style.zIndex='70';}
 }

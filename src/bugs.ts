@@ -4,6 +4,10 @@ import {igniteBody,advanceBodyBurn,extinguishBody,bodyFirePower,bodySmokePower,p
 import {chooseDeath,deathPose,deathLimb,advanceDeath,type DeathAnimation,type DeathCause} from './bug-death.ts';
 import {FrostSurface} from './freeze-effects.ts';
 import {renderRatio,renderSize} from './resolution.ts';
+import {nativeScene} from './engine-native/scene.ts';
+import {NativeLines} from './engine-native/lines.ts';
+import {bakeArt,type ModelPose} from './engine-native/models.ts';
+import {ink,type Point} from './engine-native/shapes.ts';
 // Persistent crawling insects, independent of selected tool. Coordinates are CSS pixels.
 export const palettes=[
  {name:'amber',light:'#bc824c',mid:'#89512b',dark:'#4d2916',edge:'#2c170d',shield:'#d2a168',leg:'#a66e40'},
@@ -285,6 +289,26 @@ function ellipse(c:CanvasRenderingContext2D,x:number,y:number,rx:number,ry:numbe
 }
 const healthyShells=new Map<number,HTMLCanvasElement>();
 function paintHealthyShell(c:CanvasRenderingContext2D,p:ReturnType<typeof frozenPalette>){const body=c.createLinearGradient(0,-8,0,8);body.addColorStop(0,p.edge);body.addColorStop(.20,p.light);body.addColorStop(.4,p.mid);body.addColorStop(.75,p.dark);body.addColorStop(1,p.edge);ellipse(c,-4,0,13,7.2,body);const shield=c.createRadialGradient(8,-2,1,8,0,8);shield.addColorStop(0,p.shield);shield.addColorStop(.55,p.mid);shield.addColorStop(1,p.edge);ellipse(c,8,0,7,6.7,shield);ellipse(c,14,0,4.4,3.8,p.dark);ellipse(c,15,-2.4,1.2,1.1,'#18100c');ellipse(c,15,2.4,1.2,1.1,'#18100c');}
+// Native moving skeleton for ordinary crawling bugs. All original leg and
+// antenna phase equations are preserved. Exceptional art remains on the
+// original renderer until its own visual parity gate passes.
+function canNativeBugs(scene:BugScene){if(scene.marks.length||scene.electricSmoke.puffs.length)return false;
+ for(const b of scene.bugs){if(b.injury||b.air||b.dead||(b.cold??0)>0||(b.acidCoat??0)>.025||bodyFirePower(b.burn)>0||bodySmokePower(b.burn)>0||(b.electric?.stun??0)>0||electricPower(b.electric)>0||[1,2,3,4,5,6,7,8].some(k=>damageOf(b,k)>0))return false;}
+ for(let i=0;i<scene.bugs.length;i++)for(let j=i+1;j<scene.bugs.length;j++){const a=scene.bugs[i],b=scene.bugs[j];if(Math.hypot(a.x-b.x,a.y-b.y)<(a.size+b.size)*1.25)return false;}
+ return true;
+}
+function paintNativeShell(c:CanvasRenderingContext2D,p:ReturnType<typeof frozenPalette>){paintHealthyShell(c,p);c.strokeStyle=p.edge;c.lineWidth=.8;c.beginPath();c.moveTo(3,0);c.quadraticCurveTo(-7,.6,-16,0);c.stroke();c.strokeStyle=p.shield;c.globalAlpha=.24;c.lineWidth=.55;for(const side of [-1,1])for(let i=0;i<4;i++){c.beginPath();c.moveTo(-1-i*3,side*1.5);c.lineTo(-5-i*2.7,side*5.2);c.stroke();}c.globalAlpha=1;}
+function nativeBugPass(host:ReturnType<typeof nativeScene>,lines:NativeLines,bugs:readonly Bug[],cssW:number,clock:number){const gl=host.gl,batch=host.modelAtlas,s=390/cssW,h=host.canvas.height/host.canvas.width*390,shadows:ModelPose[]=[],bodies:ModelPose[]=[];
+ const shadow=batch.asset('bug-shadow',()=>bakeArt(38,20,19,10,c=>ellipse(c,0,0,17,8,'#000')));
+ for(const b of bugs){const scale=b.size/36*s,sy=scale*b.shape,p=frozenPalette(b.palette,0),a=b.angle,C=Math.cos(a),S=Math.sin(a),x=b.x*s,y=visualY(b)*s,transform=(X:number,Y:number):Point=>[x+C*X*scale-S*Y*sy,y+S*X*scale+C*Y*sy],path=(points:Point[],width:number,color:string)=>lines.path(points.map(q=>transform(q[0],q[1])),width*Math.sqrt(scale*sy),ink(parseInt(color.slice(1),16)));
+  shadows.push({asset:shadow,x:(b.x+1.5)*s,y:(b.y+2.5)*s,left:-19,top:-10,w:38,h:20,angle:a,sx:scale,sy,alpha:.29});
+  for(const side of [-1,1]){for(let i=0;i<3;i++){const X=8-i*8,step=Math.sin(b.phase+i*Math.PI+(side===1?0:Math.PI))*limbMotion(b),knee=X+(i===0?5:i===2?-6:0)+step*3,toe=knee+(i===0?5:-5)+step*2.7;const pts:Point[]=[[X,side*3],[knee,side*9],[toe,side*(14+step*1.8)]];path(pts,1.6,p.dark);path(pts.slice(0,2),.65,p.leg);}
+   const wave=b.phase*.36+clock*.004,motion=limbMotion(b),A:Point=[14,side*2],B:Point=[20,side*(2+Math.sin(wave)*motion*2)],D:Point=[29*b.antenna,side*(8+Math.sin(wave+.8)*motion*4)],E:Point=[36*b.antenna,side*(12+Math.sin(wave+1.2)*motion*5)],pts:Point[]=[];for(let i=0;i<=12;i++){const t=i/12,u=1-t;pts.push([u*u*u*A[0]+3*u*u*t*B[0]+3*u*t*t*D[0]+t*t*t*E[0],u*u*u*A[1]+3*u*u*t*B[1]+3*u*t*t*D[1]+t*t*t*E[1]]);}path(pts,.75,p.dark);
+  }
+  const asset=batch.asset('bug-body-'+b.palette,()=>bakeArt(40,20,20,10,c=>paintNativeShell(c,p)));bodies.push({asset,x,y,left:-20,top:-10,w:40,h:20,angle:a,sx:scale,sy});
+ }
+ batch.draw(shadows,390,h);lines.draw(390,h,390/host.canvas.width);batch.draw(bodies,390,h);
+}
 function drawBug(c:CanvasRenderingContext2D,b:Bug){
  const z=b.air?.z??0,scale=b.size/36;
  c.save();c.translate(b.x+1.5+z*.20,b.y+2.5+z*.16);c.rotate(b.angle);c.scale(scale*(1+z*.006),scale*b.shape*(1+z*.006));
@@ -566,7 +590,8 @@ export function createBugMode(game:HTMLElement,nav:HTMLElement){
  const c=overlay.getContext('2d');
  const button=nav.querySelector<HTMLButtonElement>('#bugs')!;
  const hammer=nav.querySelector<HTMLButtonElement>('#hammer')!;
- let selected=false,frame=0,last=0,w=0,h=0;
+ const host=nativeScene(game.querySelector<HTMLCanvasElement>('#screen')!);let nativeLines:NativeLines|undefined;
+ let selected=false,frame=0,last=0,w=0,h=0,wakeMain:(()=>void)|undefined;
  const scene=new BugScene();
  function resize(){
   const nw=game.clientWidth,nh=game.clientHeight,ratio=renderRatio(nw,nh,'model');
@@ -577,14 +602,15 @@ export function createBugMode(game:HTMLElement,nav:HTMLElement){
  }
  function report(){overlay.dataset.active=String(scene.bugs.length);overlay.dataset.squashed=String(scene.squashed);overlay.dataset.deadAirborne=String(scene.bugs.filter(b=>b.dead&&b.air).length);overlay.dataset.strikes=String(scene.strikes);overlay.dataset.stunned=String(scene.bugs.filter(b=>!b.dead&&(b.electric?.stun??0)>0).length);overlay.dataset.electricSmoke=String(scene.electricSmoke.puffs.length);overlay.dataset.burnSmoke=String(scene.electricSmoke.puffs.length);overlay.dataset.deathAnimations=JSON.stringify(scene.marks.filter(m=>m.death).map(m=>({kind:m.death!.kind,age:m.age,duration:m.death!.duration,activity:deathPose(m.death!,m.age).activity,x:m.x,y:m.y})));overlay.dataset.burning=String([...scene.bugs,...scene.marks].filter(b=>bodyFirePower(b.burn)>0).length);overlay.dataset.afterFireSmoke=String([...scene.bugs,...scene.marks].filter(b=>!bodyFirePower(b.burn)&&bodySmokePower(b.burn)>0).length);overlay.dataset.charged=String(scene.bugs.filter(b=>!b.dead&&electricPower(b.electric)>0).length);overlay.dataset.shocks=String(scene.shocks);overlay.dataset.airborne=String(scene.bugs.filter(b=>b.air&&b.air.z>.5).length);overlay.dataset.injured=String(scene.bugs.filter(b=>b.injury).length);overlay.dataset.headless=String(scene.bugs.filter(b=>b.injury?.headless).length);overlay.dataset.spray=String(scene.marks.reduce((n,m)=>n+m.spray.filter(f=>f.kind==='drop').length,0));overlay.dataset.fragments=String(scene.marks.reduce((n,m)=>n+m.spray.filter(f=>f.kind!=='drop').length,0));overlay.dataset.bursts=JSON.stringify(scene.marks.map(m=>({pattern:m.pattern,age:m.age,drops:m.spray.filter(f=>f.kind==='drop').length,fragments:m.spray.filter(f=>f.kind!=='drop').length})));overlay.dataset.targets=JSON.stringify(scene.bugs.map(b=>[Math.round(b.x),Math.round(visualY(b))]));overlay.dataset.variants=JSON.stringify(scene.bugs.map(b=>({size:b.size,color:palettes[b.palette].name,dead:!!b.dead,limbMotion:limbMotion(b),injured:!!b.injury,headless:!!b.injury?.headless,angle:b.angle,shape:b.shape,height:b.air?.z??0,panic:panicLevel(b),capacity:crawlCapacity(b),drive:crawlDrive(b),baseSpeed:b.speed,ground:[b.x,b.y],electricAfter:b.electric?.after??0,electricPower:electricPower(b.electric),electricMobility:electricMobility(b.electric),thermal:b.thermal??0,burnRemaining:b.burn?.remaining??0,burnSmokeRemaining:b.burn?.smoke??0,damage:b.damage??Array(9).fill(0)})));if(selected)game.dataset.mode='bugs';else if(!game.dataset.mode||game.dataset.mode==='bugs')game.dataset.mode='hammer';}
  function visibility(on:boolean){overlay.hidden=!on;overlay.style.display=on?'block':'none';}
- function wake(){if(!frame&&c){visibility(true);last=0;frame=requestAnimationFrame(tick);}}
- function reset(){cancelAnimationFrame(frame);frame=0;last=0;scene.reset();c?.clearRect(0,0,w,h);visibility(false);report();}
+ function wake(){if(!frame&&c){last=0;frame=1;}wakeMain?.();}
+ function reset(){frame=0;last=0;scene.reset();host.setBugs(undefined);host.nativeObjects=true;c?.clearRect(0,0,w,h);visibility(false);report();}
  function tick(ms:number){
   if(!c){frame=0;return;}
   resize();const dt=last?Math.max(0,Math.min(.05,(ms-last)/1000)):0;last=ms;
   scene.advance(dt,w,h);
-  c.clearRect(0,0,w,h);for(const m of scene.marks)drawMark(c,m);for(const b of scene.bugs)drawBug(c,b);for(const m of scene.marks)paintBodyBurn(c,m.burn,m.x,m.y,m.size,m.angle);for(const b of scene.bugs)paintBodyBurn(c,b.burn,b.x,visualY(b),b.size*liftScale(b),b.angle);scene.electricSmoke.draw(c);report();
-  if(scene.bugs.length||scene.marks.length||scene.electricSmoke.puffs.length)frame=requestAnimationFrame(tick);else{frame=0;visibility(false);}
+  host.nativeObjects=canNativeBugs(scene);if(host.nativeObjects){if(!overlay.hidden)c.clearRect(0,0,w,h);visibility(false);overlay.dataset.renderer='native-skeleton';host.setBugs(()=>{nativeLines??=new NativeLines(host.gl);nativeBugPass(host,nativeLines,scene.bugs,w,ms);});}
+  else{host.setBugs(undefined);visibility(true);overlay.dataset.renderer='legacy-complex';c.clearRect(0,0,w,h);for(const m of scene.marks)drawMark(c,m);for(const b of scene.bugs)drawBug(c,b);for(const m of scene.marks)paintBodyBurn(c,m.burn,m.x,m.y,m.size,m.angle);for(const b of scene.bugs)paintBodyBurn(c,b.burn,b.x,visualY(b),b.size*liftScale(b),b.angle);scene.electricSmoke.draw(c);}report();
+  if(scene.bugs.length||scene.marks.length||scene.electricSmoke.puffs.length)frame=1;else{frame=0;visibility(false);host.setBugs(undefined);host.nativeObjects=true;}
  }
  function setActive(on:boolean){
   selected=on;
@@ -599,5 +625,5 @@ export function createBugMode(game:HTMLElement,nav:HTMLElement){
  function electrocute(x:number,y:number){resize();const affected=scene.electrocute(x,y,w/390);report();if(affected)wake();return affected;}
  function blast(x:number,y:number){resize();const affected=scene.blast(x,y,w/390);report();if(affected||scene.bugs.some(b=>b.air))wake();return affected;}
  resize();if(c){scene.start(w,h);if(scene.bugs.length)wake();}
- report();return {button,hammer,setActive,place,placeRandom,strike,blast,burnSources,electrocute,releaseElectric(){scene.releaseElectric();report();},field,reset,get active(){return selected;},get impactStrength(){return scene.lastImpact;}};
+ report();return {button,hammer,setWake(fn:()=>void){wakeMain=fn;},advance(ms:number){if(frame)tick(ms);},get animating(){return !!frame;},setActive,place,placeRandom,strike,blast,burnSources,electrocute,releaseElectric(){scene.releaseElectric();report();},field,reset,get active(){return selected;},get impactStrength(){return scene.lastImpact;}};
 }
