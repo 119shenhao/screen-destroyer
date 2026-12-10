@@ -19,7 +19,7 @@ try{
   await choose('repair');await choose('hammer');
   for(let i=0;i<5;i++){await page.touchscreen.tap(195,340);await page.waitForTimeout(330);}
   await choose(id);
-  await page.evaluate(()=>{window.__nativeFrames=[];window.__nativeSampling=true;let last=0;const f=t=>{if(!window.__nativeSampling)return;if(last)window.__nativeFrames.push(t-last);last=t;requestAnimationFrame(f);};requestAnimationFrame(f);});
+  await page.evaluate(()=>{window.__nativeFrames=[];window.__nativeWork=[];window.__nativeSampling=true;let last=0;const f=t=>{if(!window.__nativeSampling)return;if(last){window.__nativeFrames.push(t-last);const s=document.querySelector('#screen').dataset,fl=document.querySelector('#extra-flames').dataset;window.__nativeWork.push([Number(s.nativeStaticUpload)||0,Number(s.nativeStaticPixels)||0,Number(fl.fireShadePixels)||0]);}last=t;requestAnimationFrame(f);};requestAnimationFrame(f);});
   await page.mouse.move(150,315);await page.mouse.down();
   try{
    for(let i=0;i<10;i++){await page.mouse.move(150+i%4*24,315+Math.floor(i/4)*34);await page.waitForTimeout(350);}
@@ -31,7 +31,7 @@ try{
   await page.waitForTimeout(1000);
   const row=await page.evaluate(id=>{
    window.__nativeSampling=false;const a=window.__nativeFrames.sort((a,b)=>a-b),d=document.querySelector('#extra-damage'),f=document.querySelector('#extra-flames');
-   return {weapon:id,frames:a.length,p95:a[Math.floor((a.length-1)*.95)],cells:Number(d.dataset.cells),atlas:Number(d.dataset.nativeAtlas),draws:Number(d.dataset.nativeDraws),uploads:Number(d.dataset.nativeUploadBytes),renderer:d.dataset.renderer,fireRenderer:f.dataset.renderer,damageGL:document.querySelector('#screen').getContext('webgl2')?.getError(),fireGL:0,contexts:window.__nativeContexts.size,staticBuilds:Number(document.querySelector('#screen').dataset.nativeStaticBuilds),ready:document.querySelector('#game').dataset.ready};
+   const work=window.__nativeWork,mean=i=>Math.round(work.reduce((n,v)=>n+v[i],0)/Math.max(1,work.length));return {weapon:id,meanStaticUpload:mean(0),meanStaticPixels:mean(1),meanFireShadePixels:mean(2),frames:a.length,p95:a[Math.floor((a.length-1)*.95)],cells:Number(d.dataset.cells),atlas:Number(d.dataset.nativeAtlas),draws:Number(d.dataset.nativeDraws),uploads:Number(d.dataset.nativeUploadBytes),renderer:d.dataset.renderer,fireRenderer:f.dataset.renderer,damageGL:document.querySelector('#screen').getContext('webgl2')?.getError(),fireGL:0,contexts:window.__nativeContexts.size,staticBuilds:Number(document.querySelector('#screen').dataset.nativeStaticBuilds),ready:document.querySelector('#game').dataset.ready};
   },id);
   report.rows.push(row);console.log('NATIVE_REAL_GAME',JSON.stringify(row));
   assert.equal(row.renderer,'native-webgl2-damage');assert.equal(row.damageGL,0);assert.equal(row.contexts,1);assert(row.frames>0);assert.equal(row.fireGL,0);assert(row.cells>0);assert.equal(row.ready,'true');assert(row.atlas>=75);
@@ -53,6 +53,9 @@ try{
   const item=await page.evaluate(id=>({weapon:id,contexts:window.__nativeContexts.size,error:document.querySelector('#screen').getContext('webgl2').getError(),staticPasses:Number(document.querySelector('#screen').dataset.nativeStaticPasses),scene2D:[...window.__scene2D],stage:Number(document.querySelector('#game').dataset.stage),hits:Number(document.querySelector('#game').dataset.hits)}),id);
   console.log('NATIVE_ACTIVE_WEAPON',JSON.stringify(item));report.activeWeapons.push(item);assert.equal(item.contexts,1);assert.equal(item.error,0);assert(item.staticPasses>=8);assert.equal(item.scene2D.length,0);assert.deepEqual(report.errors,[]);await page.screenshot({path:'native-game-results/active-'+id+'.png',timeout:60000});
  }
+ await choose('repair');await choose('smg');
+ report.incremental=[];for(let i=0;i<10;i++){await page.touchscreen.tap(55+(i%5)*65,170+Math.floor(i/5)*105);await page.waitForTimeout(230);const row=await page.evaluate(()=>{const s=document.querySelector('#screen').dataset,d=document.querySelector('#shot-damage').dataset,work=JSON.parse(s.nativeStaticWork??'{}')['shot-damage'];return {holes:Number(d.holes),items:work?.items??0,bytes:work?.bytes??0,gl:document.querySelector('#screen').getContext('webgl2').getError()};});report.incremental.push(row);assert.equal(row.gl,0);if(i>0&&row.holes>report.incremental[i-1].holes)assert.equal(row.items,row.holes-report.incremental[i-1].holes);}
+ assert(report.incremental.at(-1).holes>=4);console.log('NATIVE_INCREMENTAL_SHOTS',JSON.stringify(report.incremental));
  await choose('repair');await choose('bugs');await page.touchscreen.tap(65,150);
  await page.waitForFunction(()=>document.querySelector('#bug-overlay').dataset.renderer==='native-skeleton'&&Number(document.querySelector('#bug-overlay').dataset.active)>0);
  await choose('hammer');await page.screenshot({path:'native-game-results/native-bug.png',timeout:60000});

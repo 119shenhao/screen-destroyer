@@ -63,10 +63,10 @@ export class NativeDamageSurface{
    }
    flush();
    for(const c of list){const l=acidLevel(c.acid);if(l)stamp('acid:'+Math.floor(c.seed*7)%6+':'+l,c.x,c.y,13+l*.75);}flush();
-   for(const [stage,radius,color] of [[3,7.6,0x65702c],[3,5.9,0x242f15],[4,8.1,0x77783a],[4,6.6,0x303621],[4,5.3,0x070b08]]){const tint=ink(color);for(const c of list)if(acidStage(c.acid)>=stage){let pts=this.acidUnits.get(c);if(!pts){pts=acidOutline(0,0,1,Math.floor(c.seed*19331),1.12);this.acidUnits.set(c,pts);}this.outlines.add(c.x,c.y,radius,pts,tint);}}
+   for(const [stage,radius,color] of [[3,7.6,0x65702c],[3,5.9,0x242f15],[4,8.1,0x77783a],[4,6.6,0x303621],[4,5.3,0x070b08]]){const tint=ink(color);for(const c of list)if(acidStage(c.acid)>=stage){let pts=this.acidUnits.get(c);if(!pts){pts=acidOutline(0,0,1,Math.floor(c.seed*19331),1.12);this.acidUnits.set(c,pts);}this.outlines.add(c.x,c.y,radius,pts,tint,3);}}
    {const bytes=this.outlines.draw(390,H,this.board);if(bytes){shapeBytes+=bytes;shapeDraws++;}}
    if(this.retainedCracks.drawRetained(390,H,390/this.regionW))shapeDraws++;
-   for(const [stage,radius,color,board] of [[2,12,0x402c25,0],[2,10.7,0x14151b,0],[3,10,0x342a23,0],[3,8.8,0x171a16,0],[3,7.9,0xffffff,1],[4,8.8,0x30261e,0],[4,7.5,0x13100f,0],[4,6.5,0x030405,0]]){const tint=ink(color);for(const c of list)if(thermalStage(c.thermalDepth)>=stage){let pts=this.thermalUnits.get(c);if(!pts){pts=thermalOutline({...c,x:0,y:0},1);this.thermalUnits.set(c,pts);}this.outlines.add(c.x,c.y,radius,pts,tint,board);}}
+   for(const [stage,radius,color,board] of [[2,12,0x402c25,0],[2,10.7,0x14151b,0],[3,10,0x342a23,0],[3,8.8,0x171a16,0],[3,7.9,0xffffff,1],[4,8.8,0x30261e,0],[4,7.5,0x13100f,0],[4,6.5,0x030405,0]]){const tint=ink(color);for(const c of list)if(thermalStage(c.thermalDepth)>=stage){let pts=this.thermalUnits.get(c);if(!pts){pts=thermalOutline({...c,x:0,y:0},1);this.thermalUnits.set(c,pts);}this.outlines.add(c.x,c.y,radius,pts,tint,board===1?1:stage===4&&radius===6.5?0:2);}}
    {const bytes=this.outlines.draw(390,H,this.board);if(bytes){shapeBytes+=bytes;shapeDraws++;}}
    for(const c of list){const l=laserLevel(c.laserDepth);if(l)stamp('laser:'+l,c.x,c.y,laserRadius(l)+5.5);}flush();
    for(const c of list){const l=laserLevel(c.laserDepth);if(l)g.circle(c.x,c.y,laserRadius(l),ink(0x040405),32);}geom();

@@ -16,6 +16,7 @@ export class NativeLines{
   this.vao=gl.createVertexArray()!;this.buffer=gl.createBuffer()!;this.size=gl.getUniformLocation(this.p,'size');this.pixel=gl.getUniformLocation(this.p,'pixel');
  }
  path(points:Point[],width:number,color:Ink,dx=0,dy=0){for(let i=1;i<points.length;i++){const a=points[i-1],b=points[i];if(a[0]===b[0]&&a[1]===b[1])continue;if(this.n+9>this.data.length){const d=new Float32Array(this.data.length*2);d.set(this.data);this.data=d;}const d=this.data,j=this.n;d[j]=a[0]+dx;d[j+1]=a[1]+dy;d[j+2]=b[0]+dx;d[j+3]=b[1]+dy;d[j+4]=color[0];d[j+5]=color[1];d[j+6]=color[2];d[j+7]=color[3];d[j+8]=width*.5;this.n+=9;}}
+ seal(){this.retained?.seal();}
  dispose(){this.gl.deleteBuffer(this.buffer);this.gl.deleteVertexArray(this.vao);this.retained?.dispose();}
  retain(append=false){if(!this.n&&!this.retained)return 0;this.retained??=new RetainedBuffer(this.gl,[[0,4,0],[1,4,16],[2,1,32]],36,true);const bytes=this.retained.update(this.data,this.n,append);this.retainedCount=this.retained.length/9;this.n=0;return bytes;}
  drawRetained(w:number,h:number,pixel:number){if(!this.retainedCount)return false;const gl=this.gl;gl.useProgram(this.p);gl.bindVertexArray(this.retained!.vao);gl.uniform2f(this.size,w,h);gl.uniform1f(this.pixel,pixel);gl.enable(gl.BLEND);gl.blendEquation(gl.FUNC_ADD);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,this.retainedCount);return true;}
