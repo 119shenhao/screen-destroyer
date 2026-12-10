@@ -1,5 +1,6 @@
+import {GPUVector} from './gpu-vector.ts';
 import type {Damage} from './damage';
-import {GPUMesh,overlayContext,triangles,hex,type Point,type Color} from './gpu-mesh.ts';
+import {GPUMesh,triangles,hex,type Point,type Color} from './gpu-mesh.ts';
 
 type Gradient={a:Point;b:Point;stops:[number,Color][]};
 type Fill=string|Gradient;
@@ -62,17 +63,17 @@ function drawHammer(c:GPUMesh,x:number,y:number,angle:number,scale:number,mirror
 // Retain the original pivot, impact timing, handedness and swing trajectory.
 export function hammerOverlay(screen:HTMLCanvasElement){
  const canvas=document.createElement('canvas');canvas.id='impact-overlay';canvas.setAttribute('aria-hidden','true');canvas.style.pointerEvents='none';screen.after(canvas);
- const c=new GPUMesh(overlayContext(canvas));
+ const pass=new GPUVector(screen.parentElement!,canvas,90,90);
  return (d:Damage,t:number,w:number,h:number)=>{
   if(w<1||h<1)return;
   if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;}
-  c.begin(w,h);
-  if(screen.parentElement?.dataset.mode!=='hammer'){canvas.dataset.pose='hidden';return;}
+  const c=pass.beginNative(w,h);
+  if(screen.parentElement?.dataset.mode!=='hammer'){canvas.dataset.pose='hidden';pass.finish();return;}
   const swing=t-d.swingTime,s=w/390,H=h/s;
   if(swing<0||swing>=.34){
    const scale=Math.min(1,H/350),x=390-103*scale,y=H-92*scale;
    drawHammer(c,x,y+2,.70,scale,1,1,true);drawHammer(c,x,y,.70,scale,1,1);
-   canvas.dataset.pose='idle';c.flush();return;
+   canvas.dataset.pose='idle';pass.finish();return;
   }
   canvas.dataset.pose='swing';
   const x=d.swingAt[0]*390,y=d.swingAt[1]*H,contact=.070;
@@ -82,6 +83,6 @@ export function hammerOverlay(screen:HTMLCanvasElement){
   const px=x+mirror*scale*25*Math.sin(angle),py=y-lift-scale*25*Math.cos(angle);
   if(swing<contact&&pre<.8)drawHammer(c,px,py-10,angle-.18,scale,mirror,.13);
   drawHammer(c,px,py+2,angle,scale,mirror,fade,true);drawHammer(c,px,py,angle,scale,mirror,fade);
-  c.flush();
+  pass.finish();
  };
 }
