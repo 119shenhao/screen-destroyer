@@ -37,12 +37,13 @@ class RadialBatch{
   if(!n)return;gl.useProgram(this.program);gl.bindVertexArray(this.vao);gl.bindBuffer(gl.ARRAY_BUFFER,this.buffer);if(this.capacity<this.data.byteLength){this.capacity=this.data.byteLength;gl.bufferData(gl.ARRAY_BUFFER,this.capacity,gl.DYNAMIC_DRAW);}gl.bufferSubData(gl.ARRAY_BUFFER,0,this.data,0,n);gl.uniform2f(this.size,w,h);gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,n/17);
  }
 }
+type DirtyRect=[number,number,number,number];
 type Target={layer:HTMLCanvasElement;tex:WebGLTexture;fbo:WebGLFramebuffer;w:number;h:number;valid:boolean;order:number;contentVisible?:boolean;stencil?:WebGLRenderbuffer};
 class Group{
  readonly host:HTMLCanvasElement;readonly gl:WebGL2RenderingContext;readonly mesh:GPUMesh;readonly smoke:RadialBatch;
  private stencils=new Map<string,WebGLRenderbuffer>();private visibleKey='';private program:WebGLProgram;private vao:WebGLVertexArrayObject;private rectUniform:WebGLUniformLocation|null;private imageUniform:WebGLUniformLocation|null;
  private targets:Target[]=[];private active?:Target;private dirty=true;
- private staticTex:WebGLTexture;private staticFbo:WebGLFramebuffer;private staticW=0;private staticH=0;private staticDirty=true;private staticKey='';
+ private staticTex:WebGLTexture;private staticFbo:WebGLFramebuffer;private staticW=0;private staticH=0;private staticDirty=true;private staticKey='';private staticFull=true;private staticRegion?:DirtyRect;
  private callbacks=new Map<number,FrameRequestCallback>();private nextFrame=1;private raf=0;private running=false;
  constructor(private game:HTMLElement){
   // One viewport surface. Scene-local textures get the game's CSS shake transform at composition; viewport shards do not.
@@ -62,29 +63,31 @@ class Group{
   const target={layer,tex:this.gl.createTexture()!,fbo:this.gl.createFramebuffer()!,w:0,h:0,valid:false,order};
   this.targets.push(target);if(layer.id==='screen')layer.style.opacity='0';else layer.style.visibility='hidden';layer.dataset.renderer='webgl2';layer.dataset.gpuGroup=this.host.id;return target;
  }
- bind(t:Target){
+ bind(t:Target,partial=false){
   if(this.active)this.mesh.flush();
   const gl=this.gl,w=t.layer.width,h=t.layer.height;
   if(w<1||h<1)throw Error('Invalid weapon target size');
   gl.disable(gl.SCISSOR_TEST);gl.disable(gl.STENCIL_TEST);gl.disable(gl.DEPTH_TEST);gl.disable(gl.CULL_FACE);gl.colorMask(true,true,true,true);gl.bindFramebuffer(gl.FRAMEBUFFER,t.fbo);
-  const resized=w!==t.w||h!==t.h;
+  const resized=w!==t.w||h!==t.h,wasValid=t.valid;
   if(resized){t.w=w;t.h=h;gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,t.tex);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,w,h,0,gl.RGBA,gl.UNSIGNED_BYTE,null);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,t.tex,0);}
   // Reuse a stencil per size instead of reallocating on each layer switch.
   const key=w+':'+h;let stencil=this.stencils.get(key);if(!stencil){stencil=gl.createRenderbuffer()!;gl.bindRenderbuffer(gl.RENDERBUFFER,stencil);gl.renderbufferStorage(gl.RENDERBUFFER,gl.STENCIL_INDEX8,w,h);this.stencils.set(key,stencil);}
   if(t.stencil!==stencil||resized){const old=t.stencil;gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.STENCIL_ATTACHMENT,gl.RENDERBUFFER,stencil);t.stencil=stencil;if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE)throw Error('Weapon target framebuffer incomplete');if(old&&old!==stencil&&!this.targets.some(target=>target.stencil===old)){for(const [k,v] of this.stencils)if(v===old){this.stencils.delete(k);break;}gl.deleteRenderbuffer(old);}}
   // Stencil is cleared on demand by rebuildClips, not on every target bind.
-  this.mesh.begin(w,h,w,h,resized||!t.valid);t.valid=true;this.active=t;this.dirty=true;if(t.order<=60)this.staticDirty=true;
+  this.mesh.begin(w,h,w,h,resized||!t.valid);t.valid=true;this.active=t;this.dirty=true;if(t.order<=60){this.staticDirty=true;if(!partial||resized||!wasValid)this.staticFull=true;}
  }
+ markRegion(t:Target,l:number,top:number,r:number,bottom:number){if(t.order>60||this.staticFull)return;const rect:DirtyRect=[Math.max(0,(l-2)/t.w),Math.max(0,(top-2)/t.h),Math.min(1,(r+2)/t.w),Math.min(1,(bottom+2)/t.h)];if(rect[2]<=rect[0]||rect[3]<=rect[1])return;const old=this.staticRegion;this.staticRegion=old?[Math.min(old[0],rect[0]),Math.min(old[1],rect[1]),Math.max(old[2],rect[2]),Math.max(old[3],rect[3])]:rect;}
  finish(){if(this.active){this.mesh.flush();this.active=undefined;}}
  requestFrame(callback:FrameRequestCallback){const id=this.nextFrame++;this.callbacks.set(id,callback);if(!this.raf)this.raf=requestAnimationFrame(this.tick);return id;}
  cancelFrame(id:number){this.callbacks.delete(id);if(!this.callbacks.size&&this.raf){cancelAnimationFrame(this.raf);this.raf=0;}}
  private tick=(ms:number)=>{this.raf=0;this.running=true;const ids=[...this.callbacks.keys()];try{for(const id of ids){const callback=this.callbacks.get(id);if(callback){this.callbacks.delete(id);callback(ms);}}}finally{this.running=false;this.present();}};
  requestPresent(){if(!this.running)this.present();}
- private setupComposite(framebuffer:WebGLFramebuffer|null,w:number,h:number){const gl=this.gl;gl.bindFramebuffer(gl.FRAMEBUFFER,framebuffer);gl.viewport(0,0,w,h);gl.disable(gl.STENCIL_TEST);gl.disable(gl.SCISSOR_TEST);gl.disable(gl.DEPTH_TEST);gl.disable(gl.CULL_FACE);gl.colorMask(true,true,true,true);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);gl.enable(gl.BLEND);gl.blendEquation(gl.FUNC_ADD);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);gl.useProgram(this.program);gl.bindVertexArray(this.vao);gl.activeTexture(gl.TEXTURE0);gl.uniform1i(this.imageUniform,0);}
+ private setupComposite(framebuffer:WebGLFramebuffer|null,w:number,h:number,region?:DirtyRect){const gl=this.gl;gl.bindFramebuffer(gl.FRAMEBUFFER,framebuffer);gl.viewport(0,0,w,h);gl.disable(gl.STENCIL_TEST);gl.disable(gl.SCISSOR_TEST);gl.disable(gl.DEPTH_TEST);gl.disable(gl.CULL_FACE);gl.colorMask(true,true,true,true);gl.clearColor(0,0,0,0);if(region){const l=Math.max(0,Math.floor(region[0]*w)-1),r=Math.min(w,Math.ceil(region[2]*w)+1),top=Math.max(0,Math.floor(region[1]*h)-1),bottom=Math.min(h,Math.ceil(region[3]*h)+1);gl.enable(gl.SCISSOR_TEST);gl.scissor(l,h-bottom,r-l,bottom-top);}gl.clear(gl.COLOR_BUFFER_BIT);gl.enable(gl.BLEND);gl.blendEquation(gl.FUNC_ADD);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);gl.useProgram(this.program);gl.bindVertexArray(this.vao);gl.activeTexture(gl.TEXTURE0);gl.uniform1i(this.imageUniform,0);}
  private drawTexture(tex:WebGLTexture){const gl=this.gl;gl.bindTexture(gl.TEXTURE_2D,tex);gl.drawArrays(gl.TRIANGLES,0,3);}
  private rebuildStatic(targets:Target[],w:number,h:number){const gl=this.gl,key=targets.map(t=>t.layer.id).join(':');if(!this.staticDirty&&this.staticKey===key&&this.staticW===w&&this.staticH===h)return;
+  const partial=!this.staticFull&&this.staticKey===key&&this.staticW===w&&this.staticH===h?this.staticRegion:undefined;
   if(this.staticW!==w||this.staticH!==h){gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,this.staticTex);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,w,h,0,gl.RGBA,gl.UNSIGNED_BYTE,null);gl.bindFramebuffer(gl.FRAMEBUFFER,this.staticFbo);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,this.staticTex,0);if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE)throw Error('Retained scene framebuffer incomplete');this.staticW=w;this.staticH=h;}
-  this.setupComposite(this.staticFbo,w,h);gl.uniform4f(this.rectUniform,0,0,1,1);for(const t of targets)this.drawTexture(t.tex);this.staticDirty=false;this.staticKey=key;
+  this.setupComposite(this.staticFbo,w,h,partial);gl.uniform4f(this.rectUniform,0,0,1,1);for(const t of targets)this.drawTexture(t.tex);gl.disable(gl.SCISSOR_TEST);this.staticDirty=false;this.staticFull=false;this.staticRegion=undefined;this.staticKey=key;this.host.dataset.staticComposite=partial?'partial':'full';
  }
  present(){
   this.finish();const gl=this.gl,targets=this.targets.filter(t=>t.valid&&t.contentVisible!==false&&!t.layer.hidden&&t.layer.style.display!=='none'),w=Math.max(1,...targets.map(t=>t.w)),h=Math.max(1,...targets.map(t=>t.h));
@@ -123,13 +126,14 @@ export class GPUVector implements ArtContext{
  setContentVisible(visible:boolean){this.target.contentVisible=visible;}
  beginNative(w:number,h:number,W=390,H=h/w*W){this.group.bind(this.target);this.mesh.begin(w,h,W,H,true);return this.mesh;}
  // Begin a custom native shader pass without clearing retained damage tiles.
- bindRetained(){this.group.bind(this.target);return this.target.fbo;}
+ bindRetained(partial=false){this.group.bind(this.target,partial);return this.target.fbo;}
+ markDirtyPixels(l:number,top:number,r:number,bottom:number){this.group.markRegion(this.target,l,top,r,bottom);}
  flush(){this.mesh.flush();}
  finish(){this.group.finish();}
  present(){this.group.requestPresent();}
  // Rebind after a custom GPU effect has rendered into this target.
  resume(){this.gl.bindFramebuffer(this.gl.FRAMEBUFFER,this.target.fbo);this.mesh.begin(this.target.w,this.target.h,this.target.w,this.target.h,false);this.rebuildClips();}
- setTransform(a:number,b:number,c:number,d:number,e:number,f:number){this.group.bind(this.target);this.matrix=[a,b,c,d,e,f];this.stack=[];this.clips=[];this.beginPath();}
+ setTransform(a:number,b:number,c:number,d:number,e:number,f:number,partial=false){this.group.bind(this.target,partial);this.matrix=[a,b,c,d,e,f];this.stack=[];this.clips=[];this.beginPath();}
  translate(x:number,y:number){this.matrix=multiply(this.matrix,[1,0,0,1,x,y]);}
  scale(x:number,y:number){this.matrix=multiply(this.matrix,[x,0,0,y,0,0]);}
  rotate(a:number){const c=Math.cos(a),s=Math.sin(a);this.matrix=multiply(this.matrix,[c,s,-s,c,0,0]);}
@@ -165,6 +169,7 @@ export class GPUVector implements ArtContext{
  strokeRect(x:number,y:number,w:number,h:number){this.paint(this.strokeStyle,c=>this.mesh.path(this.corners(x,y,w,h),this.lineWidth*this.strokeScale(),c,true));}
  clearRect(x:number,y:number,w:number,h:number){
   const [a,b,c,d,e,f]=this.matrix;
+  if(b===0&&c===0&&a>0&&d>0&&w>0&&h>0)this.markDirtyPixels(a*x+e,d*y+f,a*(x+w)+e,d*(y+h)+f);
   // Exact full-target clear, including rounded backing-store pixel dimensions.
   if(!this.clips.length&&b===0&&c===0&&a>0&&d>0&&w>0&&h>0&&a*x+e<=0&&d*y+f<=0&&a*(x+w)+e>=this.target.w-.49&&d*(y+h)+f>=this.target.h-.49){this.mesh.flush();this.gl.clearColor(0,0,0,0);this.gl.clear(this.gl.COLOR_BUFFER_BIT);return;}
   this.mesh.erase();this.mesh.polygon(this.corners(x,y,w,h),[0,0,0,1]);this.mesh.normal();

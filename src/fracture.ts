@@ -90,7 +90,7 @@ export function fractureOverlay(screen:HTMLCanvasElement){
   if(w<1||h<1)return;
   if(layer.width===w&&layer.height===h&&revision===d.revision)return;
   if(layer.width!==w||layer.height!==h){layer.width=w;layer.height=h;}
-  revision=d.revision;const s=w/390,c=pass.beginNative(w,h);
+  revision=d.revision;if(!d.count){pass.setContentVisible(false);return;}pass.setContentVisible(true);const s=w/390,c=pass.beginNative(w,h);
   for(let i=0;i<d.count;i++){
    const k=i*4,x=d.data[k]*390,y=d.data[k+1]*h/s,n=d.data[k+2],seed=d.data[k+3];
    c.cachedSolid('fracture:'+n+':'+seed,x,y,()=>impact(c,x,y,n,seed));

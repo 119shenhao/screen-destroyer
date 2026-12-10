@@ -97,7 +97,7 @@ export function createDrill(game:HTMLElement,nav:HTMLElement){
   const pw=Math.round(w*ratio),ph=Math.round(h*ratio),detail=renderSize(w,h,'model'),resized=damage.width!==detail.width||damage.height!==detail.height,scale=detail.width/390,H=detail.height/scale;
   if(resized){damage.width=detail.width;damage.height=detail.height;}
   if(c&&(resized||revision!==state.revision)){
-   c.setTransform(scale,0,0,scale,0,0);const dirty=state.takeDirty();
+   c.setTransform(scale,0,0,scale,0,0,!resized&&state.holes.length>=drawnCount&&state.holes.length>0);const dirty=state.takeDirty();
    if(resized||state.holes.length<drawnCount||!state.holes.length){c.clearRect(0,0,390,H);for(const b of state.holes)paintBore(c,b,H);}
    else for(const b of dirty){const X=b.x*390,Y=b.y*H,R=55;c.save();c.beginPath();c.rect(X-R,Y-R,R*2,R*2);c.clip();c.clearRect(X-R,Y-R,R*2,R*2);for(const a of state.holes)if(Math.abs(a.x*390-X)<R+55&&Math.abs(a.y*H-Y)<R+55)paintBore(c,a,H);c.restore();}
    revision=state.revision;drawnCount=state.holes.length;c.finish();

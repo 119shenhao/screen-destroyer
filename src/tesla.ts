@@ -58,7 +58,7 @@ export function createTesla(game:HTMLElement,nav:HTMLElement){
     const g=dc.createRadialGradient(x,y,0,x,y,r);g.addColorStop(0,m.dose>=.52?'rgba(5,8,17,.96)':'rgba(46,26,54,.58)');g.addColorStop(.45,'rgba(39,19,43,'+m.dose*.87+')');g.addColorStop(.76,'rgba(139,67,36,'+m.dose*.53+')');g.addColorStop(1,'rgba(95,42,22,0)');dc.fillStyle=g;dc.fillRect(x-r,y-r,r*2,r*2);
     if(m.dose>=.52){dc.save();dc.beginPath();dc.arc(x,y,r*.76,0,TAU);dc.clip();for(let i=0;i<5;i++){dc.fillStyle=['#1d9cd5','#bc42ad','#54bf75'][i%3];dc.globalAlpha=.45;dc.fillRect(x+(i-2)*3,y-r*.65+Math.sin(m.seed+i)*4,1.1,r*1.3);}dc.restore();}
    }
-   dc.finish();seen=state.revision;damage.dataset.scars=String(state.scars.size);damage.dataset.stage=String(state.stage);
+   dc.finish();dc.setContentVisible(state.scars.size>0);seen=state.revision;damage.dataset.scars=String(state.scars.size);damage.dataset.stage=String(state.stage);
   }
   if(!dirty&&!state.held)return;
   c.setTransform(s,0,0,s,0,0);c.clearRect(0,0,390,hh);

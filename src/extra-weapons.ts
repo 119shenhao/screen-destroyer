@@ -188,7 +188,7 @@ export function createExtras(game:HTMLElement,nav:HTMLElement){
   if(damage.width!==W||damage.height!==HH){for(const c of [damage,flames,effect]){c.width=W;c.height=HH;}seen=-1;state.full=true;fireVisible=false;jetVisible=false;puffsVisible=false;modelVisible=false;lastTime=0;}
   const s=W/390,hh=HH/s;
   let painted=0;
-  if(state.full||(seen!==state.revision&&(!(active==='acid'||state.pools.length)||t-lastPaint>=.05))){lastPaint=t;dc.setTransform(s,0,0,s,0,0);
+  if(state.full||(seen!==state.revision&&(!(active==='acid'||state.pools.length)||t-lastPaint>=.05))){lastPaint=t;dc.setTransform(s,0,0,s,0,0,!state.full);
    function paint(c:Cell){
     const {x,y}=c;
     if(c.burn>.015)glow(dc,x,y,8+c.burn*6,'rgba(28,13,8,'+Math.min(.96,c.burn*1.5)+')');
@@ -210,11 +210,12 @@ export function createExtras(game:HTMLElement,nav:HTMLElement){
     for(const c of near){paint(c);painted++;}
     acidEffects.drawScars(dc,near);laserScars.draw(dc,near);frostSurface.draw(dc,near);dc.restore();
    }
-   dc.finish();seen=state.revision;
+   dc.finish();dc.setContentVisible(state.cells.size>0);seen=state.revision;
    let exposed=0,through=0,lasered=0,frozen=0,acidHoles=0;for(const c of state.cells.values()){if(acidStage(c.acid)===4)acidHoles++;if(c.ice>0)frozen++;if(c.laserDepth>0)lasered++;const level=thermalStage(c.thermalDepth);if(level===3)exposed++;if(level===4)through++;}damage.dataset.thermalBoard=String(exposed);damage.dataset.thermalHoles=String(through);damage.dataset.laserCells=String(lasered);damage.dataset.frostCells=String(frozen);damage.dataset.acidHoles=String(acidHoles);
   }
   damage.dataset.paintCells=String(painted);
-  g.setTransform(s,0,0,s,0,0);g.clearRect(0,0,390,hh);
+  const vectorActive=active==='shotgun'||(state.held&&(active==='laser'||active==='freeze'||active==='acid'))||state.pools.length>0||particles.some(p=>p.kind!=='smoke'&&p.kind!=='steam');
+  if(vectorActive){g.setTransform(s,0,0,s,0,0);g.clearRect(0,0,390,hh);}
   const a=state.aim,tip=active==='shotgun'?{x:a.x>195?135:255,y:Math.max(50,hh-146)}:{x:a.x>195?66:324,y:Math.max(45,hh-87)};
   const angle=Math.atan2(a.y-tip.y,a.x-tip.x);
   if(active==='shotgun')shotgunModel(g,tip.x,tip.y,angle,Math.max(0,1-(t-state.flash)/.16)*8,t-state.flash,shotgunFlashSeed);
@@ -237,7 +238,7 @@ export function createExtras(game:HTMLElement,nav:HTMLElement){
    acidEffects.drawRunoff(g,p.x,p.y,p.ox??p.x,p.oy??p.y,age,fade,t,seed);
   }
   for(const p of particles){g.globalAlpha=clamp(1-p.age/p.life,0,1);if(p.kind==='glass'){g.save();g.translate(p.x,p.y);g.rotate(p.age*5);paintGlassFleck(g,p.size);g.restore();}else if(p.kind==='smoke'||p.kind==='steam'){const rad=p.size*(1+p.age);puffs.add(p.x,p.y,rad,p.kind,clamp(1-p.age/p.life,0,1));}else if(p.kind==='spark')line(g,p.x,p.y,p.x-p.vx*.03,p.y-p.vy*.03,'#ffd492',1.1);else if(p.kind==='ice'){g.save();g.translate(p.x,p.y);g.rotate(p.age*4+p.vx*.02);paintGlassFleck(g,p.size);g.restore();}else acidEffects.drawDrop(g,p.x,p.y,p.size,p.vx,p.vy);}g.globalAlpha=1;
-  g.finish();g.setContentVisible(!!active||state.pools.length>0||particles.length>0);
+  if(vectorActive)g.finish();g.setContentVisible(vectorActive);
   const sources=state.fireSources(t,scale());
   // GPU density field runs at up to 48Hz on its own retained layer.
   // Input, spray, smoke and all other effects keep the regular animation cadence.

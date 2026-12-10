@@ -9,7 +9,8 @@ export function faultOverlay(screen:HTMLCanvasElement){
   if(!c)return;
   if(layer.width===w&&layer.height===h&&revision===d.faults.revision)return;
   if(layer.width!==w||layer.height!==h){layer.width=w;layer.height=h;}revision=d.faults.revision;
-  const s=w/390,H=h/s;c.setTransform(s,0,0,s,0,0);c.clearRect(0,0,390,H);
+  if(!d.faults.lines.length){c.setContentVisible(false);layer.dataset.vertical='0';layer.dataset.horizontal='0';layer.dataset.lines='[]';return;}
+  c.setContentVisible(true);const s=w/390,H=h/s;c.setTransform(s,0,0,s,0,0);c.clearRect(0,0,390,H);
   let vertical=0,horizontal=0;
   for(const line of d.faults.lines){
    c.fillStyle=line.color;c.globalAlpha=line.alpha;

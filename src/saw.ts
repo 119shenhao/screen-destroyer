@@ -153,7 +153,7 @@ export function createSaw(game:HTMLElement,nav:HTMLElement){
   const pw=Math.round(w*ratio),ph=Math.round(h*ratio),resized=damage.width!==pw||damage.height!==ph;
   if(resized){damage.width=pw;damage.height=ph;}
   if(!c||(!resized&&revision===state.revision))return;
-  const sx=pw/390,sy=ph/state.H;c.setTransform(sx,0,0,sy,0,0);
+  const sx=pw/390,sy=ph/state.H;c.setTransform(sx,0,0,sy,0,0,!resized&&!state.full);
   const dirty=state.takeDirty(),all=[...state.cells.values()];
   function region(X:number,Y:number,W:number,H:number,cells:Cut[]){
    c!.save();c!.beginPath();c!.rect(X,Y,W,H);c!.clip();c!.clearRect(X,Y,W,H);

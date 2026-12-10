@@ -119,7 +119,7 @@ export function createSMG(game:HTMLElement,nav:HTMLElement){
   const s=w/390,H=h/s;c.setTransform(s,0,0,s,0,0);
   if(clear||painted>state.holes.length){c.clearRect(0,0,390,H);painted=0;}
   for(let k=painted;k<state.holes.length;k++)paintBulletHole(c,state.holes[k],H);
-  painted=state.holes.length;c.finish();
+  painted=state.holes.length;c.finish();c.setContentVisible(painted>0);
   damage.dataset.holes=String(state.holes.length);damage.dataset.shots=String(state.shots);damage.dataset.stage=String(state.stage);
  }
  function paintCrosshair(ctx:GPUVector,w:number,h:number,t:number){

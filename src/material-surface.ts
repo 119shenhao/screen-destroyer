@@ -189,7 +189,7 @@ export function createMaterialSurface(game:HTMLElement,d:Damage,drill:DrillDamag
   if(!field.dirty.size)return;
   // Cache one stationary board texture and repaint only dirty tiles; the
   // shared opaque cores are composited after the thermal fracture/rim passes.
-  const framebuffer=pass.bindRetained();
+  const framebuffer=pass.bindRetained(true);
   const texture=board.getTexture(w,h,s);
   gpu.bindFramebuffer(gpu.FRAMEBUFFER,framebuffer);
   gpu.viewport(0,0,w,h);gpu.clearColor(0,0,0,0);gpu.colorMask(true,true,true,true);
@@ -200,7 +200,7 @@ export function createMaterialSurface(game:HTMLElement,d:Damage,drill:DrillDamag
     const [a,b]=key.split(':').map(Number),x=a*TILE,y=b*TILE;
     const l=Math.max(0,Math.round(x*s)),r=Math.min(w,Math.round((x+TILE)*s)),top=Math.max(0,Math.round(y*s)),bottom=Math.min(h,Math.round((y+TILE)*s));
     if(r<=l||bottom<=top)continue;
-    gpu.scissor(l,h-bottom,r-l,bottom-top);gpu.clear(gpu.COLOR_BUFFER_BIT);
+    pass.markDirtyPixels(l,top,r,bottom);gpu.scissor(l,h-bottom,r-l,bottom-top);gpu.clear(gpu.COLOR_BUFFER_BIT);
     damage.draw(thermalTiles.get(key)??[],390,h/s,texture);
     damage.drawMaterials(field.inTile(key));
    }

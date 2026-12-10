@@ -66,7 +66,8 @@ export function boardOverlay(screen:HTMLCanvasElement,fracture:HTMLCanvasElement
   // Texture is generated lazily, once per render size, on this GPU context.
   let texture:WebGLTexture|undefined;
   for(let i=0;i<d.count;i++){if(d.data[i*4+2]>=4&&!d.blastSlots[i]){texture=board.getTexture(w,h,s);break;}}
-  const c=pass.beginNative(w,h);
+  if(!texture){pass.setContentVisible(false);layer.dataset.holes='0';return;}
+  const c=pass.beginNative(w,h);pass.setContentVisible(true);
   for(let i=0;i<d.count;i++){
    const k=i*4,n=d.data[k+2];if(n<4||d.blastSlots[i]||!texture)continue;
    holes++;
