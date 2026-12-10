@@ -1,17 +1,10 @@
 import type {Damage} from './damage';
+import {GPUMesh,overlayContext,rgba,type Point} from './gpu-mesh.ts';
 import {blotRadius,BLOT_Y_SCALE} from './blot';
 
-type Point=[number,number];
 function random(seed:number){
  let state=(Math.floor(seed*1000003)>>>0)||1;
  return ()=>{state=(Math.imul(1664525,state)+1013904223)>>>0;return state/4294967296;};
-}
-function path(c:CanvasRenderingContext2D,pts:Point[]){
- c.beginPath();c.moveTo(...pts[0]);for(let k=1;k<pts.length;k++)c.lineTo(...pts[k]);
-}
-function crack(c:CanvasRenderingContext2D,pts:Point[],width:number,alpha:number){
- c.save();c.translate(.65,.78);path(c,pts);c.strokeStyle='rgba(13,19,28,'+alpha*.75+')';c.lineWidth=width+1.0;c.stroke();c.restore();
- path(c,pts);c.strokeStyle='rgba(242,249,255,'+alpha+')';c.lineWidth=width;c.stroke();
 }
 const point=(a:number,r:number):Point=>[Math.cos(a)*r,Math.sin(a)*r];
 const TAU=Math.PI*2;
@@ -19,8 +12,12 @@ function interpolate(ray:Point[],t:number):Point{
  const f=Math.max(0,Math.min(ray.length-1,t*(ray.length-1)));const i=Math.min(ray.length-2,Math.floor(f));const k=f-i;
  return [ray[i][0]*(1-k)+ray[i+1][0]*k,ray[i][1]*(1-k)+ray[i+1][1]*k];
 }
-function impact(c:CanvasRenderingContext2D,x:number,y:number,n:number,seed:number){
- c.save();c.translate(x,y);c.lineCap='round';c.lineJoin='round';
+function impact(c:GPUMesh,x:number,y:number,n:number,seed:number){
+ const world=(pts:Point[],dx=0,dy=0):Point[]=>pts.map(p=>[p[0]+x+dx,p[1]+y+dy]);
+ const crack=(_c:GPUMesh,pts:Point[],width:number,alpha:number)=>{
+  c.path(world(pts,.65,.78),width+1,rgba(13,19,28,alpha*.75));
+  c.path(world(pts),width,rgba(242,249,255,alpha));
+ };
  // Each hit adds a seeded layer. Existing fractures never change direction or disappear.
  for(let level=1;level<=n;level++){
   const rng=random(seed+level*91.73);
@@ -47,7 +44,7 @@ function impact(c:CanvasRenderingContext2D,x:number,y:number,n:number,seed:numbe
      const t=.035+k*.095+rng()*.025,u=t+.045+rng()*.07;
      if(rng()<.32)continue;
      const poly=[interpolate(a,t),interpolate(b,t*(.8+rng()*.4)),interpolate(b,u),interpolate(a,u)];
-     path(c,poly);c.closePath();c.fillStyle=rng()<.5?'rgba(216,239,255,.12)':'rgba(10,17,26,.16)';c.fill();
+     c.polygon(world(poly),rng()<.5?rgba(216,239,255,.12):rgba(10,17,26,.16));
     }
    }
   }
@@ -81,37 +78,33 @@ function impact(c:CanvasRenderingContext2D,x:number,y:number,n:number,seed:numbe
    const a=rng()*TAU,r=3+rng()*core,b=a+(rng()-.5)*1.15;
    const u=point(a,r),v=point(b,r+2+rng()*13),m:Point=[(u[0]+v[0])*.5+(rng()-.5)*3,(u[1]+v[1])*.5+(rng()-.5)*3];
    crack(c,[u,m,v],.24+rng()*.42,.45+rng()*.43);
-   if(rng()<.42){c.fillStyle='rgba(245,251,255,.65)';c.fillRect(u[0],u[1],.6+rng()*1.2,.6+rng());}
+   if(rng()<.42){c.rect(x+u[0],y+u[1],.6+rng()*1.2,.6+rng(),rgba(245,251,255,.65));}
   }
  }
- c.restore();
 }
 export function fractureOverlay(screen:HTMLCanvasElement){
  const layer=document.createElement('canvas');layer.id='fracture-overlay';layer.setAttribute('aria-hidden','true');layer.style.pointerEvents='none';screen.after(layer);
- const c=layer.getContext('2d');let revision=-1;
+ const c=new GPUMesh(overlayContext(layer,true));let revision=-1;
  return (d:Damage,w:number,h:number)=>{
-  if(!c)return;
+  if(w<1||h<1)return;
   if(layer.width===w&&layer.height===h&&revision===d.revision)return;
-  layer.width=w;layer.height=h;revision=d.revision;
-  const s=w/390;c.scale(s,s);
+  if(layer.width!==w||layer.height!==h){layer.width=w;layer.height=h;}
+  revision=d.revision;const s=w/390;c.begin(w,h);
   for(let i=0;i<d.count;i++){
-   const k=i*4;impact(c,d.data[k]*w/s,d.data[k+1]*h/s,d.data[k+2],d.data[k+3]);
+   const k=i*4;impact(c,d.data[k]*390,d.data[k+1]*h/s,d.data[k+2],d.data[k+3]);
   }
-  // Erase the union of all dead-display silhouettes AFTER drawing every impact.
-  // Otherwise later neighboring strikes can paint glass veins back over an existing black hole.
-  c.save();c.globalCompositeOperation='destination-out';c.fillStyle='#000';
+  // Erase all dead-display silhouettes after every fracture is drawn.
+  c.erase();
   for(let i=0;i<d.count;i++){
    const k=i*4,n=d.data[k+2];if(n<3)continue;
-   const x=d.data[k]*390,y=d.data[k+1]*h/s,seed=d.data[k+3];
-   c.beginPath();
-   for(let j=0;j<=240;j++){
+   const x=d.data[k]*390,y=d.data[k+1]*h/s,seed=d.data[k+3],pts:Point[]=[];
+   for(let j=0;j<240;j++){
     const a=j*TAU/240,dx=Math.cos(a),dy=Math.sin(a);
     const r=(blotRadius(a,n,seed)+1.6)/Math.hypot(dx,dy*BLOT_Y_SCALE);
-    const px=x+dx*r,py=y+dy*r;
-    if(j===0)c.moveTo(px,py);else c.lineTo(px,py);
+    pts.push([x+dx*r,y+dy*r]);
    }
-   c.closePath();c.fill();
+   c.fan([x,y],pts,[0,0,0,1]);
   }
-  c.restore();
+  c.normal();
  };
 }
