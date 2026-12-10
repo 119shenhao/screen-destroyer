@@ -14,7 +14,7 @@ try{
  page.on('pageerror',e=>{report.errors.push(e.message);console.error('NATIVE_PAGE_ERROR',e.stack??e.message);});
  page.on('console',m=>{if(m.type()==='error')console.error(m.text());});
  await page.goto(url,{waitUntil:'networkidle'});await page.waitForSelector('#game[data-ready="true"]');await page.waitForSelector('#extra-damage[data-renderer="native-webgl2-damage"]',{state:'attached',timeout:15000});assert.deepEqual(report.errors,[]);
- const waitHammerHidden=()=>page.waitForFunction(()=>{const g=document.querySelector('#game'),d=document.querySelector('#impact-overlay').dataset,s=document.querySelector('#screen').dataset;return g.dataset.mode==='hammer'&&d.phase==='hidden'&&!(s.nativeModelGroups??'').split(',').some(v=>v.startsWith('hammer:'));},{},{timeout:5000});
+ const waitHammerHidden=()=>page.waitForFunction(()=>{const g=document.querySelector('#game'),d=document.querySelector('#impact-overlay').dataset,s=document.querySelector('#screen').dataset;return g.dataset.mode==='hammer'&&d.phase==='hidden'&&d.trailInstances==='0'&&!(s.nativeModelGroups??'').split(',').some(v=>v.startsWith('hammer:'));},{},{timeout:5000});
  await waitHammerHidden();assert.equal(await page.locator('#hammer').getAttribute('aria-pressed'),'true');
  const choose=async id=>{if(!(await page.locator('#tool-menu').isVisible()))await page.locator('#tools').click();await page.locator('#'+id).click();};
  for(const id of ['acid','flamethrower','freeze']){
@@ -55,7 +55,7 @@ try{
   await page.touchscreen.tap(x,y);
   await page.waitForFunction(serial=>{const value=document.querySelector('#impact-overlay').dataset.contactFrame;return value&&JSON.parse(value).serial>serial;},oldSerial,{timeout:5000});
   const frame=JSON.parse(await page.locator('#impact-overlay').getAttribute('data-contact-frame'));
-  assert(Math.hypot(frame.faceX-frame.targetX,frame.faceY-frame.targetY)<.01);assert.equal(frame.mirror,String(x>390*.68));assert(Number(await page.locator('#game').getAttribute('data-hits'))>0);
+  assert(Math.hypot(frame.faceX-frame.targetX,frame.faceY-frame.targetY)<.01);assert.equal(frame.trailInstances,2);assert.equal(frame.mirror,String(x>390*.68));assert(Number(await page.locator('#game').getAttribute('data-hits'))>0);
   report.hammerContacts.push(frame);await waitHammerHidden();await page.waitForTimeout(350);
  }
  await choose('repair');await waitHammerHidden();console.log('NATIVE_HAMMER_IDLE_HIDDEN',true);

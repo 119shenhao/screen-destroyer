@@ -7,7 +7,7 @@ export const HAMMER_REBOUND=.075;
 export const HAMMER_RECOVER=.095;
 export const HAMMER_FACE=[-3,25.5] as const;
 export const HAMMER_GRIP=[94,0] as const;
-const CONTACT_ANGLE=.49,RAISED_ANGLE=1.43;
+const CONTACT_ANGLE=.49,RAISED_ANGLE=1.74;
 type Point=readonly [number,number];
 export type HammerPose={x:number;y:number;angle:number;sx:number;sy:number;alpha:number;phase:'raised'|'strike'|'contact'|'rebound'|'recover'|'idle'};
 const clamp=(n:number)=>Math.max(0,Math.min(1,n));
@@ -35,8 +35,9 @@ export function hammerSwing(x:number,y:number,W:number,H:number,age:number,conta
  };
  if(age<0)return hammerIdle(W,H);
  if(contactAge<0||age<contactAge){
-  const u=clamp(age/HAMMER_CONTACT),a=RAISED_ANGLE+(CONTACT_ANGLE-RAISED_ANGLE)*hammerDownstroke(u);
-  return pivot(a,base*(1+.08*(1-u)),1,u<.28?'raised':'strike');
+  const u=clamp(age/HAMMER_CONTACT),travel=hammerDownstroke(u),a=RAISED_ANGLE+(CONTACT_ANGLE-RAISED_ANGLE)*travel;
+  // A small wrist lift adds real head travel without changing the contact anchor.
+  return pivot(a,base*(1+.08*(1-u)),1,u<.28?'raised':'strike',12*base*(1-travel));
  }
  const since=age-contactAge;
  if(since<=HAMMER_HOLD)return pivot(CONTACT_ANGLE,base,1,'contact');
@@ -45,4 +46,16 @@ export function hammerSwing(x:number,y:number,W:number,H:number,age:number,conta
  const v=(r-HAMMER_REBOUND)/HAMMER_RECOVER;
  if(v>=1)return hammerIdle(W,H);
  const u=clamp(v);return pivot(CONTACT_ANGLE+.58+.12*u,base*(1+.025*(1-u)),1-u*u,'recover',base*(8+20*u),base*12*u);
+}
+
+// Sample two very recent head poses on the exact incoming arc. At the first
+// rendered contact frame retain a short incoming smear even on 60Hz phones.
+// Never trail the handle, the rebound, or the idle model.
+export function hammerTrail(x:number,y:number,W:number,H:number,age:number,contactAge:number):HammerPose[]{
+ let end:number,fade=1;
+ if(contactAge>=0&&age>=contactAge){const since=age-contactAge;if(since>=.016)return [];end=HAMMER_CONTACT;fade=1-since/.016;}
+ else {if(age<HAMMER_CONTACT*.58||age>HAMMER_CONTACT+.008)return [];end=Math.min(age,HAMMER_CONTACT);fade=clamp((end/HAMMER_CONTACT-.58)/.25);}
+ const out:HammerPose[]=[];
+ for(const [lag,opacity] of [[.0064,.075],[.0032,.145]]){const p=hammerSwing(x,y,W,H,Math.max(0,end-lag),-1);out.push({...p,alpha:opacity*fade});}
+ return out;
 }
