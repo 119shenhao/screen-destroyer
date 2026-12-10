@@ -67,7 +67,11 @@ class Group{
  }
 }
 const groups=new WeakMap<HTMLElement,Map<number,Group>>();
-function group(game:HTMLElement,z:number){let map=groups.get(game);if(!map){map=new Map();groups.set(game,map);}let g=map.get(z);if(!g){g=new Group(game,z);map.set(z,g);}return g;}
+function group(game:HTMLElement,z:number){
+ // Depths 10–60 are contiguous retained damage passes, with no live canvas between them.
+ // Their individual target order is unchanged; use a single physical context.
+ if(z===50||z===60)z=30;
+ let map=groups.get(game);if(!map){map=new Map();groups.set(game,map);}let g=map.get(z);if(!g){g=new Group(game,z);map.set(z,g);}return g;}
 export function presentWeaponVectors(game:HTMLElement){for(const g of groups.get(game)?.values()??[])g.present();}
 type Style=string|CanvasGradient|CanvasPattern;
 type Saved={matrix:Matrix;fill:Style;stroke:Style;alpha:number;width:number;cap:CanvasLineCap;join:CanvasLineJoin;shadowColor:string;shadowBlur:number;clips:Subpath[][]};
@@ -85,6 +89,8 @@ export class GPUVector implements ArtContext{
  // Empty transient targets must not consume a full-screen compositor draw.
  setContentVisible(visible:boolean){this.target.contentVisible=visible;}
  beginNative(w:number,h:number,W=390,H=h/w*W){this.group.bind(this.target);this.mesh.begin(w,h,W,H,true);return this.mesh;}
+ // Begin a custom native shader pass without clearing retained damage tiles.
+ bindRetained(){this.group.bind(this.target);return this.target.fbo;}
  flush(){this.mesh.flush();}
  finish(){this.group.finish();}
  present(){this.group.present();}

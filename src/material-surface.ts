@@ -5,6 +5,7 @@ import {laserLevel,laserRadius} from './laser-scars.ts';
 import {thermalStage} from './thermal-damage.ts';
 import {acidStage} from './acid-effects.ts';
 import {GPUBoard} from './gpu-board.ts';
+import {GPUVector} from './gpu-vector.ts';
 import {GPUThermalDamage} from './gpu-thermal-damage.ts';
 import {THERMAL_SUPPORT,type ThermalCell} from './thermal-damage.ts';
 import {renderSize} from './resolution.ts';
@@ -143,8 +144,8 @@ export class MaterialField{
 export function createMaterialSurface(game:HTMLElement,d:Damage,drill:DrillDamage,saw:SawDamage,extra:ExtraState){
  const field=new MaterialField(),progress=new PenetrationState(),layer=document.createElement('canvas');
  layer.id='material-cores';layer.setAttribute('aria-hidden','true');Object.assign(layer.style,{pointerEvents:'none',zIndex:'0'});game.append(layer);
- const gl=layer.getContext('webgl2',{alpha:true,premultipliedAlpha:true,antialias:false,preserveDrawingBuffer:true});if(!gl)throw Error('WebGL2 required for material surface');
- const gpu=gl,board=new GPUBoard(gpu),damage=new GPUThermalDamage(gpu);let H=0,rev=[-1,-1,-1,-1,-1],thermalRevision=-1;
+ const pass=new GPUVector(game,layer,60,60);
+ const gpu=pass.gl,board=new GPUBoard(gpu),damage=new GPUThermalDamage(gpu);let H=0,rev=[-1,-1,-1,-1,-1],thermalRevision=-1;
  let thermalTiles=new Map<string,ThermalCell[]>(),thermalPrevious=new Map<string,{signature:string;tiles:string[]}>();
  layer.dataset.renderer='webgl2';
  function sync(){
@@ -175,9 +176,11 @@ export function createMaterialSurface(game:HTMLElement,d:Damage,drill:DrillDamag
   sync();syncThermal();layer.dataset.penetrationStage=String(progress.stage);
   if(!field.count&&!thermalPrevious.size){
    if(layer.width!==1||layer.height!==1){layer.width=1;layer.height=1;}
-   field.dirty.clear();layer.style.display='none';layer.dataset.cores='0';layer.dataset.thermalCells='0';return;
+   // Invalidate the retained texture too: reset followed by damage at the same size must not resurrect old holes.
+   if(layer.style.display!=='none'){pass.bindRetained();gpu.clearColor(0,0,0,0);gpu.clear(gpu.COLOR_BUFFER_BIT);pass.finish();}
+   field.dirty.clear();layer.style.display='none';pass.setContentVisible(false);layer.dataset.cores='0';layer.dataset.thermalCells='0';return;
   }
-  layer.style.display='block';const {width:w,height:h}=renderSize(game.clientWidth,game.clientHeight,'detail'),s=w/390;
+  layer.style.display='block';pass.setContentVisible(true);const {width:w,height:h}=renderSize(game.clientWidth,game.clientHeight,'detail'),s=w/390;
   if(w<1||h<1)return;
   if(layer.width!==w||layer.height!==h){
    layer.width=w;layer.height=h;for(const key of field.keys())field.dirty.add(key);for(const key of thermalTiles.keys())field.dirty.add(key);
@@ -186,8 +189,9 @@ export function createMaterialSurface(game:HTMLElement,d:Damage,drill:DrillDamag
   if(!field.dirty.size)return;
   // Cache one stationary board texture and repaint only dirty tiles; the
   // shared opaque cores are composited after the thermal fracture/rim passes.
-  gpu.bindFramebuffer(gpu.FRAMEBUFFER,null);
+  const framebuffer=pass.bindRetained();
   const texture=board.getTexture(w,h,s);
+  gpu.bindFramebuffer(gpu.FRAMEBUFFER,framebuffer);
   gpu.viewport(0,0,w,h);gpu.clearColor(0,0,0,0);gpu.colorMask(true,true,true,true);
   gpu.disable(gpu.DEPTH_TEST);gpu.disable(gpu.STENCIL_TEST);gpu.disable(gpu.CULL_FACE);
   gpu.enable(gpu.SCISSOR_TEST);
@@ -200,7 +204,7 @@ export function createMaterialSurface(game:HTMLElement,d:Damage,drill:DrillDamag
     damage.draw(thermalTiles.get(key)??[],390,h/s,texture);
     damage.drawMaterials(field.inTile(key));
    }
-  }finally{gpu.disable(gpu.SCISSOR_TEST);}
+  }finally{gpu.disable(gpu.SCISSOR_TEST);pass.finish();}
   field.dirty.clear();
  }
  return {sync,draw,progress,hit:(x:number,y:number,tool:PenetrationTool)=>progress.hit(x*390,y*H,tool,field.at(x*390,y*H)),at:(x:number,y:number,exclude='')=>field.at(x*390,y*H,exclude),atLogical:(x:number,y:number)=>field.at(x,y)};
