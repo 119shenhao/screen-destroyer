@@ -63,13 +63,15 @@ function drawHammer(c:GPUMesh,x:number,y:number,angle:number,scale:number,mirror
 // Retain the original pivot, impact timing, handedness and swing trajectory.
 export function hammerOverlay(screen:HTMLCanvasElement){
  const canvas=document.createElement('canvas');canvas.id='impact-overlay';canvas.setAttribute('aria-hidden','true');canvas.style.pointerEvents='none';screen.after(canvas);
- const pass=new GPUVector(screen.parentElement!,canvas,90,90);
+ const pass=new GPUVector(screen.parentElement!,canvas,90,90);let staticKey='';
  return (d:Damage,t:number,w:number,h:number)=>{
   if(w<1||h<1)return;
+  const active=screen.parentElement?.dataset.mode==='hammer',swing=t-d.swingTime,staticPose=!active?'hidden':swing<0||swing>=.34?'idle':'',key=staticPose+':'+w+':'+h;
+  if(staticPose&&staticKey===key&&canvas.width===w&&canvas.height===h)return;staticKey=staticPose?key:'';
   if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;}
-  const c=pass.beginNative(w,h);
-  if(screen.parentElement?.dataset.mode!=='hammer'){canvas.dataset.pose='hidden';pass.finish();return;}
-  const swing=t-d.swingTime,s=w/390,H=h/s;
+  const c=pass.beginNative(w,h);pass.setContentVisible(active);
+  if(!active){canvas.dataset.pose='hidden';pass.finish();return;}
+  const s=w/390,H=h/s;
   if(swing<0||swing>=.34){
    const scale=Math.min(1,H/350),x=390-103*scale,y=H-92*scale;
    drawHammer(c,x,y+2,.70,scale,1,1,true);drawHammer(c,x,y,.70,scale,1,1);

@@ -73,7 +73,7 @@ export function createTesla(game:HTMLElement,nav:HTMLElement){
     const glow=c.createRadialGradient(target.x,target.y,0,target.x,target.y,32);glow.addColorStop(0,'rgba(210,242,255,.78)');glow.addColorStop(.22,'rgba(91,165,255,.39)');glow.addColorStop(1,'rgba(57,80,255,0)');c.fillStyle=glow;c.fillRect(target.x-32,target.y-32,64,64);
    }
   }
-  layer.dataset.held=String(state.held);layer.dataset.pulses=String(state.pulses);layer.dataset.arcs=String(active&&state.held?arcs.length:0);dirty=false;c.finish();
+  layer.dataset.held=String(state.held);layer.dataset.pulses=String(state.pulses);layer.dataset.arcs=String(active&&state.held?arcs.length:0);dirty=false;c.finish();c.setContentVisible(active);
  }
  return {button,state,get active(){return active;},setActive(v:boolean){active=v;dirty=true;button.setAttribute('aria-pressed',String(v));},start(x:number,y:number,t:number){state.start(x,y,t);dirty=true;},aim(x:number,y:number){state.aim(x,y);dirty=true;},stop(){state.stop();dirty=true;},step:(t:number,pulse:(x:number,y:number)=>void)=>state.step(t,game.clientWidth,game.clientHeight,pulse),draw,reset(){state.reset();dirty=true;}};
 }

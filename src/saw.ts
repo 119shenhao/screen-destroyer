@@ -106,7 +106,7 @@ export function createSaw(game:HTMLElement,nav:HTMLElement){
  const faults=game.querySelector('#display-faults');if(faults)faults.before(damage);else game.append(damage);game.append(tool);tool.style.zIndex='1';
  const c=new GPUVector(game,damage,30,32),g=new GPUVector(game,tool,90,93),button=nav.querySelector<HTMLButtonElement>('#saw')!;
  const fire=new GPUFireField(tool,g.gl),hot=new Map<string,Hot>(),stroke=new SawStroke();let smoke:Smoke[]=[],flecks:Fleck[]=[];
- let active=false,held=false,x=.5,y=.35,lx=x,ly=y,spin=0,material=0,phase=0,last=0,lastDraw=0,revision=-1,fireVolume=0,glassBurst=false,nextGlass=0,nextSpark=0,angle=0;
+ let blankKey='',active=false,held=false,x=.5,y=.35,lx=x,ly=y,spin=0,material=0,phase=0,last=0,lastDraw=0,revision=-1,fireVolume=0,glassBurst=false,nextGlass=0,nextSpark=0,angle=0;
  let inputSpeed=0,lastMotion=0,lastAim=0,pendingFast=false,tipHot='';
  function aim(nx:number,ny:number,t=performance.now()/1000){
   const w=game.clientWidth,h=game.clientHeight,dist=Math.hypot((nx-x)*390,(ny-y)*h*390/Math.max(1,w));
@@ -199,7 +199,9 @@ export function createSaw(game:HTMLElement,nav:HTMLElement){
  function draw(t:number){
   const w=game.clientWidth,h=game.clientHeight,ratio=renderRatio(w,h,'motion');if(!w||!h)return;
   drawDamage(w,h,renderRatio(w,h,'model'));damage.dataset.cells=String(state.count);damage.dataset.stage=String(state.stage);damage.dataset.lines=String(state.lines.length);
-  if(!g)return;const pw=Math.round(w*ratio),ph=Math.round(h*ratio);if(tool.width!==pw||tool.height!==ph){tool.width=pw;tool.height=ph;}
+  if(!g)return;const pw=Math.round(w*ratio),ph=Math.round(h*ratio),blank=!active&&!held&&spin<=.001&&!flecks.length&&!hot.size&&!smoke.length&&!fire.particles.length,key=pw+':'+ph+':'+w+':'+h;
+  if(blank&&blankKey===key){lastDraw=t;return;}blankKey=blank?key:'';
+  if(tool.width!==pw||tool.height!==ph){tool.width=pw;tool.height=ph;}
   g.setTransform(ratio,0,0,ratio,0,0);g.clearRect(0,0,w,h);
   const fireDt=lastDraw?clamp(t-lastDraw,0,.12):0,dt=Math.min(.05,fireDt);lastDraw=t;const s=Math.min(w/390,h/350);
   let far=0;flecks=flecks.filter(p=>p.age<p.life);
@@ -219,7 +221,7 @@ export function createSaw(game:HTMLElement,nav:HTMLElement){
   for(const p of smoke){p.age+=dt;p.x+=p.vx*dt+Math.sin(p.age*4)*dt*5*s;p.y+=p.vy*dt;const u=p.age/p.life,size=p.size*(1+u*2.4);g.globalAlpha=Math.min(1,u*8)*(1-u)*.54;g.softSmoke(p.x,p.y,size,[[0,'rgba(70,73,77,.75)'],[.5,'rgba(110,113,117,.37)'],[1,'rgba(130,135,140,0)']]);}g.globalAlpha=1;
   if(sources.length||fire.particles.length){g.flush();fire.drawGPU(fireDt,sources,s,w,h,{framebuffer:g.framebuffer,width:pw,height:ph});g.resume();}fireVolume=drillFireVolume(fires,fire.particles.length);
   if(active)model(g,w,h,t);
-  tool.dataset.active=String(active);tool.dataset.running=String(held);tool.dataset.spin=spin.toFixed(3);tool.dataset.material=String(material);tool.dataset.farGlass=String(far);tool.dataset.smoke=String(smokers);tool.dataset.flames=String(fires);tool.dataset.fireParticles=String(fire.particles.length);tool.dataset.phase=phase.toFixed(2);tool.dataset.burnCarry=String(stroke.carry);tool.dataset.moveSpeed=(t-lastMotion<.10?inputSpeed:0).toFixed(1);damage.dataset.throughCells=String([...state.cells.values()].filter(c=>c.stage===4).length);g.finish();
+  tool.dataset.active=String(active);tool.dataset.running=String(held);tool.dataset.spin=spin.toFixed(3);tool.dataset.material=String(material);tool.dataset.farGlass=String(far);tool.dataset.smoke=String(smokers);tool.dataset.flames=String(fires);tool.dataset.fireParticles=String(fire.particles.length);tool.dataset.phase=phase.toFixed(2);tool.dataset.burnCarry=String(stroke.carry);tool.dataset.moveSpeed=(t-lastMotion<.10?inputSpeed:0).toFixed(1);damage.dataset.throughCells=String([...state.cells.values()].filter(c=>c.stage===4).length);g.finish();g.setContentVisible(active||flecks.length>0||hot.size>0||smoke.length>0||fire.particles.length>0);
  }
  function reset(){state.reset();stop();held=false;spin=0;material=0;phase=0;last=0;flecks=[];smoke=[];hot.clear();fire.reset();fireVolume=0;glassBurst=false;}
  function burnSources(t:number){const w=game.clientWidth,h=game.clientHeight,s=Math.min(w/390,h/350),out:{x:number;y:number;radius:number;strength:number}[]=[];for(const a of hot.values())if(a.fire>t)out.push({x:a.x*w,y:a.y*h,radius:19*s,strength:clamp((a.fire-t)/.85,0,1)});return out;}

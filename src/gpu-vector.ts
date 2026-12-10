@@ -19,7 +19,7 @@ class Gradient implements CanvasGradient{
  addColorStop(t:number,c:string){this.stops.push([t,color(c)]);this.stops.sort((a,b)=>a[0]-b[0]);}
 }
 type Subpath={points:Point[];closed:boolean};
-type Target={layer:HTMLCanvasElement;tex:WebGLTexture;fbo:WebGLFramebuffer;w:number;h:number;valid:boolean;order:number;stencil?:WebGLRenderbuffer};
+type Target={layer:HTMLCanvasElement;tex:WebGLTexture;fbo:WebGLFramebuffer;w:number;h:number;valid:boolean;order:number;contentVisible?:boolean;stencil?:WebGLRenderbuffer};
 class Group{
  readonly host:HTMLCanvasElement;readonly gl:WebGL2RenderingContext;readonly mesh:GPUMesh;
  private stencils=new Map<string,WebGLRenderbuffer>();private visibleKey='';private program:WebGLProgram;private vao:WebGLVertexArrayObject;
@@ -55,7 +55,7 @@ class Group{
  }
  finish(){if(this.active){this.mesh.flush();this.active=undefined;}}
  present(){
-  this.finish();const gl=this.gl,targets=this.targets.filter(t=>t.valid&&!t.layer.hidden&&t.layer.style.display!=='none'),w=Math.max(1,...targets.map(t=>t.w)),h=Math.max(1,...targets.map(t=>t.h));
+  this.finish();const gl=this.gl,targets=this.targets.filter(t=>t.valid&&t.contentVisible!==false&&!t.layer.hidden&&t.layer.style.display!=='none'),w=Math.max(1,...targets.map(t=>t.w)),h=Math.max(1,...targets.map(t=>t.h));
   const visibleKey=targets.map(t=>t.layer.id).join(':');
   if(!this.dirty&&this.visibleKey===visibleKey&&this.host.width===w&&this.host.height===h)return;
   this.visibleKey=visibleKey;
@@ -82,6 +82,8 @@ export class GPUVector implements ArtContext{
   this.group=group(game,z);this.gl=this.group.gl;this.mesh=this.group.mesh;this.target=this.group.add(layer,order);
  }
  get framebuffer(){return this.target.fbo;}
+ // Empty transient targets must not consume a full-screen compositor draw.
+ setContentVisible(visible:boolean){this.target.contentVisible=visible;}
  beginNative(w:number,h:number,W=390,H=h/w*W){this.group.bind(this.target);this.mesh.begin(w,h,W,H,true);return this.mesh;}
  flush(){this.mesh.flush();}
  finish(){this.group.finish();}
@@ -122,7 +124,12 @@ export class GPUVector implements ArtContext{
  private corners(x:number,y:number,w:number,h:number){return [map(this.matrix,x,y),map(this.matrix,x+w,y),map(this.matrix,x+w,y+h),map(this.matrix,x,y+h)];}
  fillRect(x:number,y:number,w:number,h:number){this.paint(this.fillStyle,c=>this.mesh.polygon(this.corners(x,y,w,h),c));}
  strokeRect(x:number,y:number,w:number,h:number){this.paint(this.strokeStyle,c=>this.mesh.path(this.corners(x,y,w,h),this.lineWidth*this.strokeScale(),c,true));}
- clearRect(x:number,y:number,w:number,h:number){this.mesh.erase();this.mesh.polygon(this.corners(x,y,w,h),[0,0,0,1]);this.mesh.normal();}
+ clearRect(x:number,y:number,w:number,h:number){
+  const [a,b,c,d,e,f]=this.matrix;
+  // Exact full-target clear, including rounded backing-store pixel dimensions.
+  if(!this.clips.length&&b===0&&c===0&&a>0&&d>0&&w>0&&h>0&&a*x+e<=0&&d*y+f<=0&&a*(x+w)+e>=this.target.w-.49&&d*(y+h)+f>=this.target.h-.49){this.mesh.flush();this.gl.clearColor(0,0,0,0);this.gl.clear(this.gl.COLOR_BUFFER_BIT);return;}
+  this.mesh.erase();this.mesh.polygon(this.corners(x,y,w,h),[0,0,0,1]);this.mesh.normal();
+ }
  clip(){this.clips.push(this.paths.map(p=>({points:p.points.slice(),closed:true})));this.rebuildClips();}
  private rebuildClips(){
   const gl=this.gl;this.mesh.flush();gl.stencilMask(255);gl.clearStencil(0);gl.clear(gl.STENCIL_BUFFER_BIT);

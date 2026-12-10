@@ -91,7 +91,7 @@ export function createSMG(game:HTMLElement,nav:HTMLElement){
  game.append(weapon);weapon.style.zIndex='1';
  const c=new GPUVector(game,damage,30,30),g=new GPUVector(game,weapon,90,91);
  const button=nav.querySelector<HTMLButtonElement>('#smg')!;
- let active=false,last=-10,aimX=.5,aimY=.35,flashSeed=.5,particles:Fleck[]=[],revision=-1,painted=0,shotCount=0,impactX=.5,impactY=.35,impactFlash=false;
+ let blankKey='',active=false,last=-10,aimX=.5,aimY=.35,flashSeed=.5,particles:Fleck[]=[],revision=-1,painted=0,shotCount=0,impactX=.5,impactY=.35,impactFlash=false;
  let side:'left'|'right'='right',sideChanged=-10;
  function setActive(on:boolean){if(on&&!active){aimX=.5;aimY=.35;side='right';sideChanged=-10;last=-10;}active=on;button.setAttribute('aria-pressed',String(on));if(!on){last=-10;particles=particles.filter(p=>p.kind==='glass');}}
  function aim(x:number,y:number){
@@ -176,6 +176,8 @@ export function createSMG(game:HTMLElement,nav:HTMLElement){
   if(resized){damage.width=detail.width;damage.height=detail.height;}
   if(resized||revision!==state.revision){paintHoles(detail.width,detail.height,resized||state.holes.length===0);revision=state.revision;}
   if(!g)return;
+  const blank=!active&&!particles.length,key=pw+':'+ph+':'+w+':'+h;
+  if(blank&&blankKey===key)return;blankKey=blank?key:'';
   if(weapon.width!==pw||weapon.height!==ph){weapon.width=pw;weapon.height=ph;}
   g.setTransform(ratio,0,0,ratio,0,0);g.clearRect(0,0,w,h);
   let farGlass=0;particles=particles.filter(p=>t-p.born<p.life);
@@ -186,7 +188,7 @@ export function createSMG(game:HTMLElement,nav:HTMLElement){
    g.restore();
   }
   if(active){paintGun(g,w,h,t);const P=pose(w,h,t);weapon.dataset.side=P.side;weapon.dataset.pose=JSON.stringify({x:P.x,y:P.y,mx:P.mx,my:P.my,angle:P.a,mirror:P.mirror,target:[aimX*w,aimY*h]});}
-  paintCrosshair(g,w,h,t);g.finish();
+  paintCrosshair(g,w,h,t);g.finish();g.setContentVisible(active||particles.length>0);
   weapon.dataset.farGlass=String(farGlass);weapon.dataset.active=String(active);weapon.dataset.particles=String(particles.length);weapon.dataset.firing=String(active&&t-last<.10);
  }
  function reset(){state.reset();painted=0;particles=[];last=-10;shotCount=0;weapon.dataset.shots='0';}

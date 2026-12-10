@@ -60,7 +60,7 @@ export function createDrill(game:HTMLElement,nav:HTMLElement){
  damage.id='drill-damage';tool.id='drill-overlay';for(const e of [damage,tool]){e.style.pointerEvents='none';e.setAttribute('aria-hidden','true');}
  const faults=game.querySelector('#display-faults');if(faults)faults.before(damage);else game.append(damage);game.append(tool);tool.style.zIndex='1';
  const c=new GPUVector(game,damage,30,31),g=new GPUVector(game,tool,90,92),button=nav.querySelector<HTMLButtonElement>('#drill')!;
- let active=false,held=false,x=.5,y=.35,side:'left'|'right'='right',lastX=.5,lastY=.35,previous=0,spin=0,phase=0,material=0,particles:Dust[]=[],revision=-1,drawnCount=0;
+ let blankKey='',active=false,held=false,x=.5,y=.35,side:'left'|'right'='right',lastX=.5,lastY=.35,previous=0,spin=0,phase=0,material=0,particles:Dust[]=[],revision=-1,drawnCount=0;
  let glassBurst=false,nextGlass=0,fireVolume=0;
  const hot=new Map<Bore,HotSpot>();let smoke:Smoke[]=[];const fire=new GPUFireField(tool,g.gl);
  function heat(b:Bore,t:number){
@@ -103,7 +103,9 @@ export function createDrill(game:HTMLElement,nav:HTMLElement){
    revision=state.revision;drawnCount=state.holes.length;c.finish();
   }
   damage.dataset.holes=String(state.holes.length);damage.dataset.stage=String(state.stage);damage.dataset.depth=String(Math.max(0,...state.holes.map(b=>b.depth)));
-  if(!g)return;if(tool.width!==pw||tool.height!==ph){tool.width=pw;tool.height=ph;}
+  if(!g)return;const blank=!active&&!held&&spin<=.001&&!particles.length&&!hot.size&&!smoke.length&&!fire.particles.length,key=pw+':'+ph+':'+w+':'+h;
+  if(blank&&blankKey===key){previousDraw=t;return;}blankKey=blank?key:'';
+  if(tool.width!==pw||tool.height!==ph){tool.width=pw;tool.height=ph;}
   g.setTransform(ratio,0,0,ratio,0,0);g.clearRect(0,0,w,h);
   const fireDt=previousDraw?clamp(t-previousDraw,0,.12):0,dt=Math.min(.05,fireDt);previousDraw=t;
   let farGlass=0;particles=particles.filter(p=>p.age<p.life);for(const p of particles){p.age+=dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=220*dt;
@@ -148,7 +150,7 @@ export function createDrill(game:HTMLElement,nav:HTMLElement){
    poly([[108,44],[139,44],[144,57],[105,57]],grad(105,44,144,57,['#cfab39','#72571c','#30383e']));
    g.fillStyle='#26313a';for(let j=0;j<5;j++)g.fillRect(113+j*4,-9,2,14);g.fillStyle='#56616a';g.fillRect(72,-7,8,14);g.restore();g.restore();
   }
-  tool.dataset.active=String(active);tool.dataset.running=String(held);tool.dataset.spin=spin.toFixed(3);tool.dataset.material=String(material);tool.dataset.side=side;g.finish();
+  tool.dataset.active=String(active);tool.dataset.running=String(held);tool.dataset.spin=spin.toFixed(3);tool.dataset.material=String(material);tool.dataset.side=side;g.finish();g.setContentVisible(active||particles.length>0||hot.size>0||smoke.length>0||fire.particles.length>0);
  }
  let previousDraw=0;
  function reset(){state.reset();held=false;spin=0;material=0;particles=[];smoke=[];fire.reset();hot.clear();previous=0;glassBurst=false;nextGlass=0;fireVolume=0;}
