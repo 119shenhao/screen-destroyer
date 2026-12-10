@@ -29,6 +29,8 @@ export function applySceneLayers(game:HTMLElement){
  game.style.zIndex=String(VIEWPORT_LAYERS.scene);
  // Array.from works with the project's DOM lib without DOM.Iterable.
  for(const layer of Array.from(game.querySelectorAll<HTMLCanvasElement>(':scope > canvas'))){
+  // Shared GPU compositor canvases already have their explicit group depth.
+  if(layer.id.startsWith('gpu-weapon-group-')&&layer.dataset?.gpuGroup){layer.style.zIndex=layer.dataset.gpuGroup;layer.style.pointerEvents='none';continue;}
   const z=SCENE_LAYERS[layer.id as keyof typeof SCENE_LAYERS];
   if(z===undefined){console.warn('Unregistered scene canvas:',layer.id);continue;}
   layer.style.zIndex=String(z);
