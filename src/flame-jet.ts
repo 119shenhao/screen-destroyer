@@ -66,3 +66,62 @@ export class FlameJet{
  }
  reset(){this.last=-Infinity;this.length=0;}
 }
+
+/** Draw the same advected flame field directly into the shared GPU fire layer. */
+export class GPUFlameJet{
+ private gl:WebGL2RenderingContext;private program:WebGLProgram;private vao:WebGLVertexArrayObject;private tex:WebGLTexture;
+ private size:WebGLUniformLocation|null;private pose:WebGLUniformLocation|null;private shape:WebGLUniformLocation|null;
+ constructor(layer:HTMLCanvasElement){
+  const gl=layer.getContext('webgl2');if(!gl)throw Error('WebGL2 required for flame jet');this.gl=gl;
+  const compile=(type:number,src:string)=>{const sh=gl.createShader(type)!;gl.shaderSource(sh,src);gl.compileShader(sh);if(!gl.getShaderParameter(sh,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(sh)||'Jet shader failed');return sh;};
+  const vs=compile(gl.VERTEX_SHADER,`#version 300 es
+  uniform vec2 size;uniform vec4 pose;uniform vec4 shape;out vec2 uv;
+  void main(){
+   uv=vec2(float(gl_VertexID&1),float((gl_VertexID>>1)&1));
+   vec2 p=vec2(uv.x*shape.x,(uv.y*2.-1.)*shape.y);
+   vec2 world=pose.xy+vec2(p.x*pose.z-p.y*pose.w,p.x*pose.w+p.y*pose.z);
+   gl_Position=vec4(world.x/size.x*2.-1.,1.-world.y/size.y*2.,0.,1.);
+  }`);
+  const fs=compile(gl.FRAGMENT_SHADER,`#version 300 es
+  precision highp float;
+  uniform vec4 shape;uniform sampler2D noiseTex;in vec2 uv;out vec4 color;
+  float smooth01(float x){x=clamp(x,0.,1.);return x*x*(3.-2.*x);}
+  float ns(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return texture(noiseTex,(i+f+.5)/64.).r;}
+  vec3 ramp(float heat){
+   vec3 c[6]=vec3[6](vec3(91,16,4),vec3(191,40,5),vec3(249,89,9),vec3(255,157,37),vec3(255,218,113),vec3(255,247,213));
+   float h=clamp(heat,0.,1.)*5.;int i=int(floor(h));return mix(c[i],c[min(i+1,5)],fract(h))/255.;
+  }
+  void main(){
+   float u=uv.x,v=uv.y*2.-1.,t=shape.w,flow=u*clamp(shape.z,12.,1000.)*.044-t*19.;
+   float taper=smooth01((1.-u)/.19);
+   float center=(ns(vec2(flow*.72,11.3))-.5)*(.06+.28*u)+(ns(vec2(flow*1.15,32.7))-.5)*.12*u;
+   float radius=(.12+.68*pow(u,.64))*(.78+.38*ns(vec2(flow*.83,5.2)))*(.48+.52*taper);
+   float axial=smooth01(u/.022)*(1.-smooth01((u-.87)/.13)),lateral=(v-center)/radius;
+   if(abs(lateral)>1.42||axial<=0.){color=vec4(0.);return;}
+   float n=ns(vec2(flow+v*2.8,v*5.2+t*2.2));
+   float fine=ns(vec2(flow*2.6+v*4.8,v*13.1-t*4.));
+   float fold=ns(vec2(flow*1.4-v*2.3,v*8.4+6.1));
+   float density=1.-abs(lateral)+(.7*n+.3*fine-.5)*(.36+.8*u);
+   float a=smooth01((density-.025)/.44)*axial*(.97-.20*u)*(.78+.22*fold);
+   float heat=clamp(.24+.55*(1.-min(1.,abs(lateral)))+.17*(1.-u)+(n-.5)*.43+(fine-.5)*.17-(1.-fold)*.12,0.,1.);
+   color=vec4(ramp(heat)*a,a);
+  }`);
+  const p=gl.createProgram()!;gl.attachShader(p,vs);gl.attachShader(p,fs);gl.linkProgram(p);
+  if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p)||'Jet program link failed');
+  gl.deleteShader(vs);gl.deleteShader(fs);this.program=p;this.vao=gl.createVertexArray()!;this.tex=gl.createTexture()!;
+  this.size=gl.getUniformLocation(p,'size');this.pose=gl.getUniformLocation(p,'pose');this.shape=gl.getUniformLocation(p,'shape');
+  gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,this.tex);
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.R8,N,N,0,gl.RED,gl.UNSIGNED_BYTE,Uint8Array.from(noise,n=>Math.round(n*255)));
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.REPEAT);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.REPEAT);
+  gl.useProgram(p);gl.uniform1i(gl.getUniformLocation(p,'noiseTex'),2);gl.activeTexture(gl.TEXTURE0);
+ }
+ draw(x:number,y:number,targetX:number,targetY:number,t:number,w:number,h:number){
+  const dx=targetX-x,dy=targetY-y,d=Math.hypot(dx,dy);if(d<1)return false;
+  const gl=this.gl;gl.useProgram(this.program);gl.bindVertexArray(this.vao);gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,this.tex);
+  gl.uniform2f(this.size,w,h);gl.uniform4f(this.pose,x,y,dx/d,dy/d);
+  gl.uniform4f(this.shape,d+Math.min(10,d*.06),clamp(13+d*.085,16,38),d,t);
+  gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);gl.drawArrays(gl.TRIANGLE_STRIP,0,4);gl.disable(gl.BLEND);gl.activeTexture(gl.TEXTURE0);
+  return true;
+ }
+}
