@@ -72,6 +72,21 @@ jobs:
             npm install --no-audit --no-fund
           fi
           npm run build
+      - name: Checkout isolated native engine prototype
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: e2621e00b6fda22e5bf8820eacb847804e04676d
+          path: .native-engine-source
+          persist-credentials: false
+      - name: Build isolated native engine prototype
+        working-directory: .native-engine-source
+        run: |
+          if [ -f package-lock.json ]; then
+            npm ci --no-audit --no-fund
+          else
+            npm install --no-audit --no-fund
+          fi
+          npm run build
       - name: Assemble side-by-side preview
         run: |
           test -f dist/index.html
@@ -79,6 +94,11 @@ jobs:
           test ! -e dist/webgl2
           mkdir -p dist/webgl2
           cp -a .webgl2-preview-source/dist/. dist/webgl2/
+          test -f .native-engine-source/dist/engine-lab.html
+          test ! -e dist/native-engine
+          mkdir -p dist/native-engine
+          cp -a .native-engine-source/dist/. dist/native-engine/
+          cp dist/native-engine/engine-lab.html dist/native-engine/index.html
           node scripts/check-dist.mjs dist
       - name: Upload validated game
         uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5
