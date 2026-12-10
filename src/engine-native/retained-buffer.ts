@@ -1,19 +1,19 @@
+// Retained geometry stays on the GPU. Reallocation uses GPU-to-GPU copy;
+// only the new or changed vertex data crosses the JS/GL boundary.
 export class RetainedBuffer{
- private gl:WebGL2RenderingContext;readonly buffer:WebGLBuffer;readonly vao:WebGLVertexArrayObject;
- private count=0;private mirror=new Float32Array(0);private capacity=0;
- constructor(gl:WebGL2RenderingContext,layout:readonly (readonly [number,number,number])[],stride:number,instance:boolean){this.gl=gl;this.buffer=gl.createBuffer()!;this.vao=gl.createVertexArray()!;gl.bindVertexArray(this.vao);gl.bindBuffer(gl.ARRAY_BUFFER,this.buffer);for(const [i,n,offset] of layout){gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,n,gl.FLOAT,false,stride,offset);if(instance)gl.vertexAttribDivisor(i,1);}}
- update(data:Float32Array,n:number,append=false){const gl=this.gl,at=append?this.count:0,total=at+n;gl.bindBuffer(gl.ARRAY_BUFFER,this.buffer);
-  if(!append){this.count=n;if(!n){this.mirror=new Float32Array(0);if(this.capacity){gl.bufferData(gl.ARRAY_BUFFER,0,gl.STATIC_DRAW);this.capacity=0;}return 0;}if(this.capacity<n){this.capacity=Math.ceil(Math.max(n,1024)*1.5);gl.bufferData(gl.ARRAY_BUFFER,this.capacity*4,gl.STATIC_DRAW);}gl.bufferSubData(gl.ARRAY_BUFFER,0,data,0,n);if(this.mirror.length){this.mirror=new Float32Array(0);}return n*4;}
-  if(!n)return 0;
-  // The append path is entered from empty storage or an earlier append.
-  // If a previous non-append build exists, the caller resets first.
-  if(at&&this.mirror.length<at)throw Error('Retained append requires append-managed storage');
-  if(this.mirror.length<total){const next=new Float32Array(Math.max(total,1024,this.mirror.length*2));next.set(this.mirror.subarray(0,at));this.mirror=next;}
-  this.mirror.set(data.subarray(0,n),at);this.count=total;
-  if(total>this.capacity){this.capacity=this.mirror.length;gl.bufferData(gl.ARRAY_BUFFER,this.capacity*4,gl.STATIC_DRAW);gl.bufferSubData(gl.ARRAY_BUFFER,0,this.mirror,0,total);return total*4;}
-  gl.bufferSubData(gl.ARRAY_BUFFER,at*4,data,0,n);return n*4;
+ private gl:WebGL2RenderingContext;buffer:WebGLBuffer;readonly vao:WebGLVertexArrayObject;
+ private layout:readonly (readonly [number,number,number])[];private stride:number;private instance:boolean;
+ private count=0;private capacity=0;
+ constructor(gl:WebGL2RenderingContext,layout:readonly (readonly [number,number,number])[],stride:number,instance:boolean){this.gl=gl;this.layout=layout;this.stride=stride;this.instance=instance;this.buffer=gl.createBuffer()!;this.vao=gl.createVertexArray()!;this.bindLayout();}
+ private bindLayout(){const gl=this.gl;gl.bindVertexArray(this.vao);gl.bindBuffer(gl.ARRAY_BUFFER,this.buffer);for(const [i,n,offset] of this.layout){gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,n,gl.FLOAT,false,this.stride,offset);if(this.instance)gl.vertexAttribDivisor(i,1);}}
+ private resize(capacity:number,preserve:number){const gl=this.gl,old=this.buffer,next=gl.createBuffer();if(!next)throw Error('Retained geometry buffer allocation failed');gl.bindBuffer(gl.COPY_WRITE_BUFFER,next);gl.bufferData(gl.COPY_WRITE_BUFFER,capacity*4,gl.STATIC_DRAW);if(preserve){gl.bindBuffer(gl.COPY_READ_BUFFER,old);gl.copyBufferSubData(gl.COPY_READ_BUFFER,gl.COPY_WRITE_BUFFER,0,0,preserve*4);}gl.bindBuffer(gl.COPY_READ_BUFFER,null);gl.bindBuffer(gl.COPY_WRITE_BUFFER,null);this.buffer=next;this.capacity=capacity;this.bindLayout();gl.deleteBuffer(old);}
+ update(data:Float32Array,n:number,append=false){const gl=this.gl,at=append?this.count:0,total=at+n;
+  if(!total){if(this.capacity){gl.bindBuffer(gl.ARRAY_BUFFER,this.buffer);gl.bufferData(gl.ARRAY_BUFFER,0,gl.STATIC_DRAW);}this.count=this.capacity=0;return 0;}
+  if(total>this.capacity||(!append&&total<this.capacity/4))this.resize(Math.max(64,Math.ceil(total*1.5/64)*64),at);
+  gl.bindBuffer(gl.ARRAY_BUFFER,this.buffer);if(n)gl.bufferSubData(gl.ARRAY_BUFFER,at*4,data,0,n);this.count=total;return n*4;
  }
- seal(){this.mirror=new Float32Array(0);}
- dispose(){this.gl.deleteBuffer(this.buffer);this.gl.deleteVertexArray(this.vao);this.count=this.capacity=0;this.mirror=new Float32Array(0);}
+ // Completed chunks never need a CPU mirror. Trim significant spare capacity.
+ seal(){if(this.count&&this.capacity>this.count*1.3)this.resize(this.count,this.count);}
+ dispose(){this.gl.deleteVertexArray(this.vao);this.gl.deleteBuffer(this.buffer);this.count=this.capacity=0;}
  get length(){return this.count;}
 }
