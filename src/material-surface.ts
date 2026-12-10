@@ -16,15 +16,15 @@ import type {SawDamage} from './saw';
 import type {ExtraState} from './extra-weapons';
 type Point=[number,number];
 export type {MaterialDepth} from './material-layers.ts';
-export type MaterialPatch={id:string;depth:CoreLayer;points:Point[];signature:string;color?:string;bounds:[number,number,number,number]};
+export type MaterialPatch={id:string;depth:CoreLayer;points:Point[];signature:string;color?:string;style?:'blast';bounds:[number,number,number,number]};
 const TAU=Math.PI*2,TILE=64;
 function rng(seed:number){let n=seed>>>0;return()=>{n=(Math.imul(n,1664525)+1013904223)>>>0;return n/4294967296;};}
 function radial(x:number,y:number,n:number,r:(a:number)=>number,stretch=1,shift=0):Point[]{
  return Array.from({length:n},(_,i)=>{const a=i*TAU/n+shift,d=r(a);return [x+Math.cos(a)*d,y+Math.sin(a)*d*stretch];});
 }
-function patch(id:string,depth:CoreLayer,points:Point[],color?:string):MaterialPatch{
+function patch(id:string,depth:CoreLayer,points:Point[],color?:string,style?:'blast'):MaterialPatch{
  const xs=points.map(p=>p[0]),ys=points.map(p=>p[1]);
- const pad=id.startsWith('thermal')?3:depth===LAYER.VOID?3:0;return {id,depth,points,color,bounds:[Math.min(...xs)-pad,Math.min(...ys)-pad,Math.max(...xs)+pad,Math.max(...ys)+pad],signature:depth+':'+(color??'')+':'+points.map(p=>p.map(v=>v.toFixed(3)).join(',')).join(';')};
+ const pad=id.startsWith('thermal')||style==='blast'||depth===LAYER.VOID?3:depth===LAYER.BACKLIGHT?1.5:0;return {id,depth,points,color,style,bounds:[Math.min(...xs)-pad,Math.min(...ys)-pad,Math.max(...xs)+pad,Math.max(...ys)+pad],signature:depth+':'+(color??'')+':'+(style??'')+':'+points.map(p=>p.map(v=>v.toFixed(3)).join(',')).join(';')};
 }
 function capsule(x:number,y:number,angle:number,r:number,stretch=1):Point[]{
  // Match the rounded 7.6px saw segments, including their resized Y axis.
@@ -110,8 +110,12 @@ export function penetrationMaterials(state:PenetrationState):MaterialPatch[]{
  const out:MaterialPatch[]=[];
  for(const c of state.cells.values())for(const depth of CORE_LAYERS){
   const radius=c.cores[depth-2];if(!radius)continue;
-  const rand=rng(Math.floor(c.seed*4294967295)),shift=rand()*TAU;
-  out.push(patch('penetration:'+c.id+':'+depth,depth,radial(c.x,c.y,20,()=>radius*(.83+rand()*.31),.92,shift),depth===LAYER.LCD?'#181621':undefined));
+  const rand=rng(Math.floor(c.seed*4294967295)),shift=rand()*TAU,blast=!!(c.blastCores&(1<<(depth-2)));
+  const phase=rand()*TAU,phase2=rand()*TAU;
+  // Broad irregular torn lobes, with coherent nested contours and fewer hard
+  // alternating polygon corners. Other tools keep their small original shapes.
+  const points=blast?radial(c.x,c.y,36,a=>radius*(1+.085*Math.sin(3*a+phase)+.055*Math.sin(5*a+phase2)+.025*Math.sin(9*a+shift)),.92,shift):radial(c.x,c.y,20,()=>radius*(.83+rand()*.31),.92,shift);
+  out.push(patch('penetration:'+c.id+':'+depth,depth,points,depth===LAYER.LCD?'#181621':undefined,blast?'blast':undefined));
  }
  return out;
 }
@@ -131,6 +135,7 @@ function contains(p:MaterialPatch,x:number,y:number){
 }
 // The same stage geometry drives hit testing and the GPU core. Only cosmetic
 // heat rims extend beyond the core; no damage thresholds or radii are changed.
+export const isBlastPatch=(p:MaterialPatch)=>p.style==='blast';
 export const isThermalPatch=(p:MaterialPatch)=>p.id.startsWith('thermal:')||p.id.startsWith('thermal-');
 export function thermalRimWidth(depth:CoreLayer){return depth===5?2.6:depth===4?1.7:depth===3?1.9:2.6;}
 export class MaterialField{

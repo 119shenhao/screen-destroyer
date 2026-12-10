@@ -24,6 +24,16 @@ vec3 burnedPCB(vec2 p,vec3 board){
  c=mix(c,board*vec3(.94,.68,.40),copper*.66);
  return clamp(c+vec3(.022)*(grain-.5),vec3(.035),vec3(.78));
 }
+vec3 tornFilm(vec2 p){
+ float cloud=lcdNoise(p*.055+vec2(6.,11.)),warp=lcdNoise(p*.11);
+ float a=p.x*.17+p.y*.41+warp*3.8;
+ float crease=pow(.5+.5*sin(a),18.);
+ float ridge=pow(.5+.5*sin(a+.58),12.);
+ vec3 base=mix(vec3(.25,.275,.30),vec3(.37,.395,.42),cloud);
+ base+=vec3(.10,.105,.11)*ridge-vec3(.085,.09,.095)*crease;
+ base+=vec3(.026)*(lcdHash(floor(p*2.3))-.5);
+ return clamp(base,vec3(.17),vec3(.63));
+}
 vec3 scorchedRim(vec2 p,vec3 tint){
  float char=lcdNoise(p*.19+vec2(2.,5.)),grain=lcdHash(floor(p*2.3));
  return clamp(tint*(.76+.43*char)+vec3(.025)*(grain-.5),vec3(.025),vec3(.8));

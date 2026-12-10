@@ -48,13 +48,13 @@ try{
  await choose('repair');await choose('hammer');
  report.hammerContacts=[];
  for(const [x,y] of [[98,310],[325,420]]){
-  const before=await page.locator('#impact-overlay').getAttribute('data-contact-frame');
+  const windBefore=Number(await page.locator('#game').getAttribute('data-hammer-wind')??0);const before=await page.locator('#impact-overlay').getAttribute('data-contact-frame');
   const oldSerial=before?JSON.parse(before).serial:0;
   await page.touchscreen.tap(x,y);
   await page.waitForFunction(serial=>{const value=document.querySelector('#impact-overlay').dataset.contactFrame;return value&&JSON.parse(value).serial>serial;},oldSerial,{timeout:5000});
   const frame=JSON.parse(await page.locator('#impact-overlay').getAttribute('data-contact-frame'));
   assert(Math.hypot(frame.faceX-frame.targetX,frame.faceY-frame.targetY)<.01);assert.equal(frame.mirror,String(x>390*.68));assert(Number(await page.locator('#game').getAttribute('data-hits'))>0);
-  report.hammerContacts.push(frame);await page.waitForTimeout(500);
+  assert.equal(Number(await page.locator('#game').getAttribute('data-hammer-wind')),windBefore+1);report.hammerContacts.push(frame);await page.waitForTimeout(500);
  }
  console.log('NATIVE_HAMMER_CONTACT',JSON.stringify(report.hammerContacts));
  report.activeWeapons=[];
@@ -70,6 +70,10 @@ try{
  await page.mouse.move(145,320);await page.mouse.down();try{await page.waitForTimeout(1350);await page.mouse.move(220,320,{steps:12});await page.waitForTimeout(1350);}finally{await page.mouse.up();}
  await page.waitForTimeout(3300);await page.screenshot({path:'native-game-results/thermal-continuous-film.png',timeout:60000});
  const thermal=await page.evaluate(()=>({stage:Number(document.querySelector('#material-cores').dataset.materialStage),cells:Number(document.querySelector('#extra-damage').dataset.cells),contexts:window.__nativeContexts.size,error:document.querySelector('#screen').getContext('webgl2').getError()}));console.log('NATIVE_THERMAL_FILM',JSON.stringify(thermal));assert(thermal.stage>=3&&thermal.cells>1);assert.equal(thermal.contexts,1);assert.equal(thermal.error,0);
+ await choose('repair');await choose('bomb');
+ for(const x of [175,194,213]){for(let i=0;i<2;i++){await page.touchscreen.tap(x,315);await page.waitForTimeout(1450);}}
+ await page.waitForTimeout(1200);await page.screenshot({path:'native-game-results/overlapping-blast-film.png',timeout:60000});
+ const overlap=await page.evaluate(()=>({stage:Number(document.querySelector('#material-cores').dataset.materialStage),error:document.querySelector('#screen').getContext('webgl2').getError()}));console.log('NATIVE_BLAST_UNION',JSON.stringify(overlap));assert(overlap.stage>=3);assert.equal(overlap.error,0);
  await choose('repair');await choose('bomb');
  const blastStages=[],materialPixels=[];for(let i=0;i<4;i++){await page.touchscreen.tap(195,320);await page.waitForTimeout(2450);blastStages.push(await page.evaluate(()=>Number(document.querySelector('#material-cores').dataset.penetrationStage)));const png=await page.screenshot({path:'native-game-results/material-blast-'+(i+1)+'.png',timeout:60000});const sample=await page.evaluate(async(data)=>{const im=new Image();im.src='data:image/png;base64,'+data;await im.decode();const c=document.createElement('canvas');c.width=c.height=9;const g=c.getContext('2d');g.drawImage(im,191,316,9,9,0,0,9,9);const a=g.getImageData(0,0,9,9).data,r=[],green=[],b=[],dark=[];for(let i=0;i<a.length;i+=4){r.push(a[i]);green.push(a[i+1]);b.push(a[i+2]);dark.push(Math.max(a[i],a[i+1],a[i+2]));}const med=v=>v.sort((a,b)=>a-b)[Math.floor(v.length/2)];return {r:med(r),g:med(green),b:med(b),max:med(dark)};},png.toString('base64'));materialPixels.push(sample);}assert.deepEqual(blastStages,[2,3,4,5]);report.materialPixels=materialPixels;console.log('NATIVE_MATERIAL_PIXELS',JSON.stringify(materialPixels));const lcd=materialPixels[0],hole=materialPixels[3];assert(lcd.b>=45&&lcd.b-lcd.g>=12&&lcd.max>=45,'Damaged LCD must remain blue-purple and clearly visible');assert(hole.max<=8,'Through-hole center must remain pure black');
  const board=await page.evaluate(()=>({stage:Number(document.querySelector('#material-cores').dataset.penetrationStage),contacts:Number(document.querySelector('#game').dataset.bombBoardContacts),chips:Number(document.querySelector('#game').dataset.boardDebrisEmitted),film:Number(document.querySelector('#game').dataset.backlightDebrisEmitted),lcd:Number(document.querySelector('#game').dataset.lcdDebrisEmitted),gl:document.querySelector('#screen').getContext('webgl2').getError()}));console.log('NATIVE_BOARD_BLAST',JSON.stringify(board));assert.equal(board.stage,5);assert(board.contacts>0&&board.chips>0&&board.film>0&&board.lcd>0);assert.equal(board.gl,0);await page.screenshot({path:'native-game-results/board-blast.png',timeout:60000});

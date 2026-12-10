@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {PenetrationState} from '../src/penetration.ts';
-import {MaterialField,penetrationMaterials,applyBoardBlast} from '../src/material-surface.ts';
+import {MaterialField,penetrationMaterials,applyBoardBlast,isBlastPatch} from '../src/material-surface.ts';
 import {ShotDamage} from '../src/smg.ts';
 import {ExtraState} from '../src/extra-weapons.ts';
 for(const tool of ['smg','shotgun','tesla'])test(tool+' progresses locally through all layers',()=>{
@@ -45,3 +45,5 @@ test('bomb beside a void breaks surrounding exposed board without damaging dista
  const p=new PenetrationState(),f=new MaterialField();const points=Array.from({length:32},(_,i)=>[100+Math.cos(i*Math.PI/16)*45,200+Math.sin(i*Math.PI/16)*45]);f.replace('board',[{id:'board',depth:4,points,signature:'board',bounds:[55,155,145,245]}]);
  const r=applyBoardBlast(p,f,100,200,840);assert.equal(r.after,5);assert.ok(r.boardContacts.length>1);f.replace('penetration',penetrationMaterials(p));assert.equal(f.at(100,200),5);assert.equal(f.at(110,200),5);assert.equal(f.at(250,200),0);
 });
+
+test('blast retains per-core provenance, coherent nested shapes and rim bounds',()=>{const p=new PenetrationState(),f=new MaterialField();p.hit(100,200,'bomb');p.hit(100,200,'bomb',2);p.hit(118,200,'bomb');p.hit(118,200,'bomb',2);const patches=penetrationMaterials(p);assert(patches.every(isBlastPatch));f.replace('penetration',patches);for(let x=100;x<=118;x++)assert.equal(f.at(x,200),3);assert.equal(f.at(100,240),0);for(const q of patches){assert(q.bounds[0]<=Math.min(...q.points.map(v=>v[0]))-2.6);assert.equal(q.points.length,36);}p.hit(280,200,'smg');for(let i=0;i<4;i++)p.hit(280,200,'smg');assert(penetrationMaterials(p).some(q=>!isBlastPatch(q)));});

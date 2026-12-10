@@ -9,7 +9,7 @@ import {damageRegions} from './dirty-regions.ts';
 import {intersects,markTiles} from './geometry-chunks.ts';
 import type {Bounds} from './renderer.ts';
 import {makeBoard} from '../board.ts';
-import {isThermalPatch,thermalRimWidth,type MaterialField,type MaterialPatch} from '../material-surface.ts';
+import {isThermalPatch,isBlastPatch,thermalRimWidth,type MaterialField,type MaterialPatch} from '../material-surface.ts';
 import {CORE_LAYERS} from '../material-layers.ts';
 const vertex=`#version 300 es
 out vec2 uv;void main(){uv=vec2(float((gl_VertexID<<1)&2),float(gl_VertexID&2));gl_Position=vec4(uv*2.-1.,0.,1.);}`;
@@ -61,21 +61,30 @@ export class NativeScene{
  private updateMaterial(){const f=this.material;if(!f||f.revision===this.materialRevision)return;const full=this.materialRevision===-1;this.materialRevision=f.revision;const dirty=new Set(full?[...this.materialTiles.keys(),...f.keys()]:f.dirty);if(full)this.dirty=true;let rebuilt=0,bytes=0;
   for(const key of dirty){this.dirtyTiles.add(key);const old=this.materialTiles.get(key),patches=[...f.inTile(key)].sort(compare);if(!patches.length){old?.shape.dispose();this.materialTiles.delete(key);continue;}
    const shape=old?.shape??new NativeShapes(this.gl),[tx,ty]=key.split(':').map(Number),bounds={x:tx*64,y:ty*64,w:64,h:64};let board=false;const center=(p:MaterialPatch)=>{let x=0,y=0;for(const q of p.points){x+=q[0];y+=q[1];}return [x/p.points.length,y/p.points.length] as const;};
-   // Burnt rims form a union, not outlined individual heat cells. Paint
-   // every outer band in a depth first, then every interior. Identical
-   // world-space material shading erases internal boundaries. Preserve
-   // mechanical bevels and deepest-material priority across all weapons.
+   // Compose the UNION of all rims at a given depth before any core.
+   // Adjacent bomb fragments and ordinary mechanical cuts must never draw
+   // a bright bevel through another same-depth solid or black opening.
    const expand=(p:MaterialPatch,x:number,y:number,r:number)=>p.points.map(q=>{const dx=q[0]-x,dy=q[1]-y,k=1+r/Math.max(.001,Math.hypot(dx,dy));return [x+dx*k,y+dy*k] as [number,number];});
+   const rim=(p:MaterialPatch,w:number,tint:number,mode=0)=>{const [x,y]=center(p);shape.polygon(x,y,expand(p,x,y,w),ink(tint),mode);};
    for(const depth of CORE_LAYERS){
-    const layer=patches.filter(p=>p.depth===depth),burned=layer.filter(isThermalPatch);
-    for(const p of burned){const [x,y]=center(p);shape.polygon(x,y,expand(p,x,y,thermalRimWidth(depth)),ink(depth===2?0x49302a:depth===3?0x4e3b31:depth===4?0x59432e:0x65462e),6);}
+    const layer=patches.filter(p=>p.depth===depth),burned=layer.filter(isThermalPatch),normal=layer.filter(p=>!isThermalPatch(p));
+    // Outer union, including blast-specific torn edges and soft dark borders.
+    for(const p of burned)rim(p,thermalRimWidth(depth),depth===2?0x49302a:depth===3?0x4e3b31:depth===4?0x59432e:0x65462e,6);
+    for(const p of normal)if(isBlastPatch(p)){
+     if(depth===2)rim(p,2.0,0x39303d,6);
+     else if(depth===3)rim(p,1.35,0x62666c,6);
+     else if(depth===4)rim(p,1.5,0x5b5040,6);
+     else rim(p,2.6,0x826747,6);
+    }else if(depth===3)rim(p,.85,0x777d85);else if(depth===5)rim(p,2.6,0x756044);
     if(depth===5){
-     for(const p of layer)if(!isThermalPatch(p)){const [x,y]=center(p),outer=expand(p,x,y,2.6);shape.polygon(x,y,outer,ink(0x756044));shape.bevel(x,y,outer,.7,ink(0xb89565),ink(0x3b2d21));}
-     for(const p of layer){const [x,y]=center(p);shape.polygon(x,y,expand(p,x,y,1.25),ink(isThermalPatch(p)?0x30211a:0x201918),isThermalPatch(p)?6:0);}
+     // Two continuous nested edge bands, then every black center. No
+     // polygon-by-polygon bevels (which created the fish-scale artifact).
+     for(const p of layer)rim(p,1.25,isThermalPatch(p)?0x30211a:0x201918,isThermalPatch(p)||isBlastPatch(p)?6:0);
      for(const p of layer){const [x,y]=center(p);shape.polygon(x,y,p.points,ink(0x000000));}
      continue;
     }
-    for(const p of layer)if(!isThermalPatch(p)){const k=color(p),[x,y]=center(p);if(k==='board')board=true;shape.polygon(x,y,p.points,ink(k==='board'||k==='backlight'?0xffffff:parseInt(k.slice(1),16)),p.depth===2?3:k==='board'?1:k==='backlight'?2:0);if(k==='backlight')shape.bevel(x,y,p.points,.85,ink(0x9299a2),ink(0x30343b));}
+    // A single solid same-depth union; all interiors overwrite every rim.
+    for(const p of normal){const k=color(p),[x,y]=center(p);if(k==='board')board=true;shape.polygon(x,y,p.points,ink(k==='board'||k==='backlight'?0xffffff:parseInt(k.slice(1),16)),p.depth===2?3:k==='board'?1:k==='backlight'?(isBlastPatch(p)?7:2):0);}
     for(const p of burned){const [x,y]=center(p);if(depth===4)board=true;shape.polygon(x,y,p.points,ink(depth===2?0x30202a:0xffffff),depth===2?3:depth===3?4:5);}
    }
    bytes+=shape.retain();rebuilt+=patches.length;this.materialTiles.set(key,{shape,bounds,board});

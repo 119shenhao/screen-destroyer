@@ -1,18 +1,18 @@
 // Hammer art coordinates: the lower steel face strikes, never the wooden shaft.
 // Motion is constructed around the grip and transformed exactly as ModelBatch.
-export const HAMMER_CONTACT_MS=100;
+export const HAMMER_CONTACT_MS=65;
 export const HAMMER_CONTACT=HAMMER_CONTACT_MS/1000;
-export const HAMMER_HOLD=.038;
-export const HAMMER_REBOUND=.110;
-export const HAMMER_RECOVER=.145;
+export const HAMMER_HOLD=.024;
+export const HAMMER_REBOUND=.075;
+export const HAMMER_RECOVER=.095;
 export const HAMMER_FACE=[-3,25.5] as const;
 export const HAMMER_GRIP=[94,0] as const;
-const CONTACT_ANGLE=.49,RAISED_ANGLE=1.36;
+const CONTACT_ANGLE=.49,RAISED_ANGLE=1.43;
 type Point=readonly [number,number];
 export type HammerPose={x:number;y:number;angle:number;sx:number;sy:number;alpha:number;phase:'raised'|'strike'|'contact'|'rebound'|'recover'|'idle'};
 const clamp=(n:number)=>Math.max(0,Math.min(1,n));
 const easeOut=(x:number)=>1-(1-x)*(1-x);
-const easeIn=(x:number)=>x*x*x;
+const easeIn=(x:number)=>.12*x+.88*Math.pow(x,2.6);
 function rotate(p:Point,a:number,sx:number,sy:number):[number,number]{const c=Math.cos(a),s=Math.sin(a),x=p[0]*sx,y=p[1]*sy;return [c*x-s*y,s*x+c*y];}
 export function hammerPoint(p:HammerPose,point:Point):[number,number]{const [x,y]=rotate(point,p.angle,p.sx,p.sy);return [p.x+x,p.y+y];}
 export function hammerIdle(W:number,H:number):HammerPose{
