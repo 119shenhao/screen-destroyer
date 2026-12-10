@@ -1,3 +1,4 @@
+import {GPUVector} from './gpu-vector.ts';
 import {ElectricSmokeField,livingSmokeStrength,thermalSmokeStrength,corpseSmokeStrength} from './bug-electric-smoke.ts';
 import {chargeElectric,advanceElectric,releaseElectric,electricMobility,electricPower,paintBodyElectric,type ElectricState} from './bug-electric.ts';
 import {igniteBody,advanceBodyBurn,extinguishBody,bodyFirePower,bodySmokePower,paintBodyBurn,type BodyBurn} from './bug-burn.ts';
@@ -280,10 +281,10 @@ export function advanceBug(b:Bug,dt:number,w:number,h:number){
  const speed=crawlDrive(b)*(.83+.17*Math.sin(b.phase*.31));
  b.x=clamp(b.x+Math.cos(b.angle)*speed*dt,Math.min(m,cx),Math.max(w-m,cx));b.y=clamp(b.y+Math.sin(b.angle)*speed*dt,Math.min(m,cy),Math.max(h-m,cy));b.phase+=dt*(19+27*panicLevel(b))*coldMotion(b.cold??0)*electricMobility(b.electric);
 }
-function ellipse(c:CanvasRenderingContext2D,x:number,y:number,rx:number,ry:number,fill:string|CanvasGradient){
+function ellipse(c:GPUVector,x:number,y:number,rx:number,ry:number,fill:string|CanvasGradient){
  c.beginPath();c.ellipse(x,y,rx,ry,0,0,TAU);c.fillStyle=fill;c.fill();
 }
-function drawBug(c:CanvasRenderingContext2D,b:Bug){
+function drawBug(c:GPUVector,b:Bug){
  const z=b.air?.z??0,scale=b.size/36;
  c.save();c.translate(b.x+1.5+z*.20,b.y+2.5+z*.16);c.rotate(b.angle);c.scale(scale*(1+z*.006),scale*b.shape*(1+z*.006));
  c.globalAlpha=.29/(1+z*.017);c.shadowColor='rgba(0,0,0,.4)';c.shadowBlur=z*.13;ellipse(c,0,0,17,8,'#000');c.restore();
@@ -359,7 +360,7 @@ export function fragmentPose(f:Spray,age:number,s:number){
  const height=f.ballistic?(f.startHeight??0)*(1-u)+.5*540*t*(f.duration-t):Math.sin(u*Math.PI)*(f.kind==='drop'?2:7)*s;
  return {x:Math.cos(f.angle)*f.distance*travel,y:Math.sin(f.angle)*f.distance*travel+(f.ballistic?(f.startHeight??0):0)-height,rotation:f.rotation+f.spin*u};
 }
-function drawMark(c:CanvasRenderingContext2D,m:Mark){
+function drawMark(c:GPUVector,m:Mark){
  const fade=Math.max(0,Math.min(1,(5-m.age)/1.4)),s=m.size/36,p=palettes[m.palette];
  const grow=.35+.65*(1-Math.pow(1-clamp(m.age/.095,0,1),3));
  c.save();c.translate(m.x,m.y);c.globalAlpha=fade;
@@ -557,7 +558,7 @@ export function createBugMode(game:HTMLElement,nav:HTMLElement){
  Object.assign(overlay.style,{pointerEvents:'none',zIndex:'1',position:'absolute',inset:'0'});
  const impact=game.querySelector<HTMLElement>('#impact-overlay');
  if(impact){game.insertBefore(overlay,impact);impact.style.zIndex='1';}else game.append(overlay);
- const c=overlay.getContext('2d');
+ const c=new GPUVector(game,overlay,80,80);
  const button=nav.querySelector<HTMLButtonElement>('#bugs')!;
  const hammer=nav.querySelector<HTMLButtonElement>('#hammer')!;
  let selected=false,frame=0,last=0,w=0,h=0;
@@ -567,18 +568,18 @@ export function createBugMode(game:HTMLElement,nav:HTMLElement){
   if(nw!==w||nh!==h){for(const b of [...scene.bugs,...scene.marks]){b.x*=nw/Math.max(1,w);b.y*=nh/Math.max(1,h);}scene.electricSmoke.resize(nw/Math.max(1,w),nh/Math.max(1,h));w=nw;h=nh;}
   const pw=Math.round(w*ratio),ph=Math.round(h*ratio);
   if(overlay.width!==pw||overlay.height!==ph){overlay.width=pw;overlay.height=ph;}
-  c?.setTransform(ratio,0,0,ratio,0,0);
  }
  function report(){overlay.dataset.active=String(scene.bugs.length);overlay.dataset.squashed=String(scene.squashed);overlay.dataset.deadAirborne=String(scene.bugs.filter(b=>b.dead&&b.air).length);overlay.dataset.strikes=String(scene.strikes);overlay.dataset.stunned=String(scene.bugs.filter(b=>!b.dead&&(b.electric?.stun??0)>0).length);overlay.dataset.electricSmoke=String(scene.electricSmoke.puffs.length);overlay.dataset.burnSmoke=String(scene.electricSmoke.puffs.length);overlay.dataset.deathAnimations=JSON.stringify(scene.marks.filter(m=>m.death).map(m=>({kind:m.death!.kind,age:m.age,duration:m.death!.duration,activity:deathPose(m.death!,m.age).activity,x:m.x,y:m.y})));overlay.dataset.burning=String([...scene.bugs,...scene.marks].filter(b=>bodyFirePower(b.burn)>0).length);overlay.dataset.afterFireSmoke=String([...scene.bugs,...scene.marks].filter(b=>!bodyFirePower(b.burn)&&bodySmokePower(b.burn)>0).length);overlay.dataset.charged=String(scene.bugs.filter(b=>!b.dead&&electricPower(b.electric)>0).length);overlay.dataset.shocks=String(scene.shocks);overlay.dataset.airborne=String(scene.bugs.filter(b=>b.air&&b.air.z>.5).length);overlay.dataset.injured=String(scene.bugs.filter(b=>b.injury).length);overlay.dataset.headless=String(scene.bugs.filter(b=>b.injury?.headless).length);overlay.dataset.spray=String(scene.marks.reduce((n,m)=>n+m.spray.filter(f=>f.kind==='drop').length,0));overlay.dataset.fragments=String(scene.marks.reduce((n,m)=>n+m.spray.filter(f=>f.kind!=='drop').length,0));overlay.dataset.bursts=JSON.stringify(scene.marks.map(m=>({pattern:m.pattern,age:m.age,drops:m.spray.filter(f=>f.kind==='drop').length,fragments:m.spray.filter(f=>f.kind!=='drop').length})));overlay.dataset.targets=JSON.stringify(scene.bugs.map(b=>[Math.round(b.x),Math.round(visualY(b))]));overlay.dataset.variants=JSON.stringify(scene.bugs.map(b=>({size:b.size,color:palettes[b.palette].name,dead:!!b.dead,limbMotion:limbMotion(b),injured:!!b.injury,headless:!!b.injury?.headless,angle:b.angle,shape:b.shape,height:b.air?.z??0,panic:panicLevel(b),capacity:crawlCapacity(b),drive:crawlDrive(b),baseSpeed:b.speed,ground:[b.x,b.y],electricAfter:b.electric?.after??0,electricPower:electricPower(b.electric),electricMobility:electricMobility(b.electric),thermal:b.thermal??0,burnRemaining:b.burn?.remaining??0,burnSmokeRemaining:b.burn?.smoke??0,damage:b.damage??Array(9).fill(0)})));if(selected)game.dataset.mode='bugs';else if(!game.dataset.mode||game.dataset.mode==='bugs')game.dataset.mode='hammer';}
  function visibility(on:boolean){overlay.hidden=!on;overlay.style.display=on?'block':'none';}
  function wake(){if(!frame&&c){visibility(true);last=0;frame=requestAnimationFrame(tick);}}
- function reset(){cancelAnimationFrame(frame);frame=0;last=0;scene.reset();c?.clearRect(0,0,w,h);visibility(false);report();}
+ function reset(){cancelAnimationFrame(frame);frame=0;last=0;scene.reset();if(overlay.width&&overlay.height){c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,overlay.width,overlay.height);c.finish();}visibility(false);c.present();report();}
  function tick(ms:number){
   if(!c){frame=0;return;}
   resize();const dt=last?Math.max(0,Math.min(.05,(ms-last)/1000)):0;last=ms;
   scene.advance(dt,w,h);
-  c.clearRect(0,0,w,h);for(const m of scene.marks)drawMark(c,m);for(const b of scene.bugs)drawBug(c,b);for(const m of scene.marks)paintBodyBurn(c,m.burn,m.x,m.y,m.size,m.angle);for(const b of scene.bugs)paintBodyBurn(c,b.burn,b.x,visualY(b),b.size*liftScale(b),b.angle);scene.electricSmoke.draw(c);report();
-  if(scene.bugs.length||scene.marks.length||scene.electricSmoke.puffs.length)frame=requestAnimationFrame(tick);else{frame=0;visibility(false);}
+  if(!w||!h){frame=requestAnimationFrame(tick);return;}
+  c.setTransform(overlay.width/w,0,0,overlay.height/h,0,0);c.clearRect(0,0,w,h);for(const m of scene.marks)drawMark(c,m);for(const b of scene.bugs)drawBug(c,b);for(const m of scene.marks)paintBodyBurn(c,m.burn,m.x,m.y,m.size,m.angle);for(const b of scene.bugs)paintBodyBurn(c,b.burn,b.x,visualY(b),b.size*liftScale(b),b.angle);scene.electricSmoke.draw(c);c.finish();c.present();report();
+  if(scene.bugs.length||scene.marks.length||scene.electricSmoke.puffs.length)frame=requestAnimationFrame(tick);else{frame=0;visibility(false);c.present();}
  }
  function setActive(on:boolean){
   selected=on;
