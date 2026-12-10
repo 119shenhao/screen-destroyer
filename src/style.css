@@ -104,3 +104,46 @@ nav button{min-width:0;letter-spacing:.025em}#smg b{font-size:24px;transform:rot
 #tool-menu .weapon-scroll-arrow[hidden]{display:none}
 #tool-menu .weapon-scroll-arrow:focus-visible{outline:2px solid #bcefff;outline-offset:-2px}
 @media(max-height:420px){#tool-menu .weapon-scroll-arrow{height:38px}}
+
+/* Static artwork cropped from the approved neon-glass concept, one local WebP atlas.
+   Keep native DOM text, button dimensions, touch targets and the existing dock animation. */
+#tool-menu .dock-icon{
+  --dock-scale:.55;
+  display:block;pointer-events:none;max-width:100%;width:94px;height:46px;
+  flex:0 1 46px;min-height:18px;
+  background-image:url('./assets/dock-icons.webp');
+  background-repeat:no-repeat;
+  background-size:calc(720px * var(--dock-scale)) calc(264px * var(--dock-scale));
+  background-position:calc(50% + var(--dx) * var(--dock-scale)) calc(50% + var(--dy) * var(--dock-scale));
+}
+#tool-menu .utility-row .dock-icon{--dock-scale:.62;width:60px;height:28px;flex-basis:28px;min-height:16px}
+#tool-menu #bugs .dock-icon{--dock-scale:.5}
+#tool-menu #hammer .dock-icon{--dx:288px;--dy:88px}
+#tool-menu #smg .dock-icon{--dx:144px;--dy:88px}
+#tool-menu #drill .dock-icon{--dx:0px;--dy:88px}
+#tool-menu #saw .dock-icon{--dx:-144px;--dy:88px}
+#tool-menu #bomb .dock-icon{--dx:-288px;--dy:88px}
+#tool-menu #tesla .dock-icon{--dx:288px;--dy:0px}
+#tool-menu #laser .dock-icon{--dx:144px;--dy:0px}
+#tool-menu #flamethrower .dock-icon{--dx:0px;--dy:0px}
+#tool-menu #freeze .dock-icon{--dx:-144px;--dy:0px}
+#tool-menu #acid .dock-icon{--dx:-288px;--dy:0px}
+#tool-menu #shotgun .dock-icon{--dx:288px;--dy:-88px}
+#tool-menu #bugs .dock-icon{--dx:144px;--dy:-88px}
+#tool-menu #repair .dock-icon{--dx:0px;--dy:-88px}
+#tool-menu #photo .dock-icon{--dx:-144px;--dy:-88px}
+#tool-menu #settings .dock-icon{--dx:-288px;--dy:-88px}
+#tool-menu .weapon-row button,#tool-menu .utility-row button{
+  background:linear-gradient(155deg,#b6adff30 0%,#273b7670 53%,#56c8f21c 100%);
+  border-color:#a7c2ff50;border-radius:12px;
+  box-shadow:inset 0 1px 0 #d4e3ff38,inset 0 -1px 0 #83d9ff20;
+}
+#tool-menu .weapon-row button[aria-pressed=true],#tool-menu .utility-row button[aria-pressed=true]{
+  background:linear-gradient(145deg,#524badb0,#155a98c9 57%,#1499b868);
+  border-color:#b9f2ff;box-shadow:inset 0 0 10px #62dfff40,0 0 6px #65ddff8c;
+}
+@media(max-height:420px){
+  #tool-menu .weapon-row .dock-icon{--dock-scale:.35;width:65px;height:30px;flex-basis:30px}
+  #tool-menu .utility-row .dock-icon{--dock-scale:.42;width:45px;height:20px;flex-basis:20px}
+  #tool-menu #bugs .dock-icon{--dock-scale:.36}
+}
