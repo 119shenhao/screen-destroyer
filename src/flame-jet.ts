@@ -125,3 +125,46 @@ export class GPUFlameJet{
   return true;
  }
 }
+
+/** Instanced soft radial particles for smoke, steam and residual heat. */
+export class GPUWeaponPuffs{
+ private gl:WebGL2RenderingContext;
+ private program:WebGLProgram;private vao:WebGLVertexArrayObject;private buffer:WebGLBuffer;
+ private size:WebGLUniformLocation|null;private data=new Float32Array(2048);private count=0;
+ constructor(layer:HTMLCanvasElement){
+  const gl=layer.getContext('webgl2');if(!gl)throw Error('WebGL2 required for weapon particles');this.gl=gl;
+  const compile=(type:number,src:string)=>{const sh=gl.createShader(type)!;gl.shaderSource(sh,src);gl.compileShader(sh);if(!gl.getShaderParameter(sh,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(sh)||'Particle shader failed');return sh;};
+  const vs=compile(gl.VERTEX_SHADER,`#version 300 es
+  layout(location=0) in vec4 box;layout(location=1) in vec4 tint;
+  uniform vec2 size;out vec2 uv;out vec4 v;
+  void main(){
+   uv=vec2(float(gl_VertexID&1),float((gl_VertexID>>1)&1))*2.-1.;
+   vec2 pos=box.xy+uv*box.zw;
+   gl_Position=vec4(pos.x/size.x*2.-1.,1.-pos.y/size.y*2.,0.,1.);v=tint;
+  }`);
+  const fs=compile(gl.FRAGMENT_SHADER,`#version 300 es
+  precision highp float;in vec2 uv;in vec4 v;out vec4 color;
+  void main(){float a=v.a*max(0.,1.-length(uv));color=vec4(v.rgb*a,a);}
+  `);
+  const p=gl.createProgram()!;gl.attachShader(p,vs);gl.attachShader(p,fs);gl.linkProgram(p);
+  if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p)||'Particle program link failed');
+  gl.deleteShader(vs);gl.deleteShader(fs);this.program=p;this.size=gl.getUniformLocation(p,'size');
+  this.vao=gl.createVertexArray()!;this.buffer=gl.createBuffer()!;
+  gl.bindVertexArray(this.vao);gl.bindBuffer(gl.ARRAY_BUFFER,this.buffer);
+  for(let i=0;i<2;i++){gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,4,gl.FLOAT,false,32,i*16);gl.vertexAttribDivisor(i,1);}
+ }
+ begin(){this.count=0;}
+ add(x:number,y:number,r:number,kind:'heat'|'smoke'|'steam',alpha:number){
+  if(alpha<=0||r<=0)return;
+  const i=this.count*8;if(i+8>this.data.length){const next=new Float32Array(this.data.length*2);next.set(this.data);this.data=next;}
+  const tint=kind==='heat'?[255,101,20,.7]:kind==='steam'?[226,242,250,.34]:[81,75,69,.32];
+  this.data.set([x,y,r,r,tint[0]/255,tint[1]/255,tint[2]/255,tint[3]*alpha],i);this.count++;
+ }
+ get length(){return this.count;}
+ draw(w:number,h:number){
+  if(!this.count)return;
+  const gl=this.gl;gl.useProgram(this.program);gl.bindVertexArray(this.vao);gl.bindBuffer(gl.ARRAY_BUFFER,this.buffer);
+  gl.bufferData(gl.ARRAY_BUFFER,this.data.subarray(0,this.count*8),gl.DYNAMIC_DRAW);gl.uniform2f(this.size,w,h);
+  gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,this.count);gl.disable(gl.BLEND);
+ }
+}
