@@ -1,3 +1,5 @@
+import {weaponFX,muzzle} from './engine-native/weapon-fx.ts';
+import {ink,type Point} from './engine-native/shapes.ts';
 import {bakeArt,type ModelPose} from './engine-native/models.ts';
 import {nativeScene} from './engine-native/scene.ts';
 import {renderRatio,renderSize} from './resolution.ts';
@@ -24,33 +26,23 @@ function orbArt(c:CanvasRenderingContext2D,red:boolean){
  c.fillStyle='#626a70';c.fillRect(-5,-25,10,7);c.lineWidth=3;c.strokeStyle='#b89b69';c.beginPath();c.moveTo(0,-25);c.quadraticCurveTo(1,-39,13,-34);c.stroke();
  const f=c.createRadialGradient(13,-34,0,13,-34,9);f.addColorStop(0,'#fff7bf');f.addColorStop(.3,'#ffb844');f.addColorStop(1,'#ff850000');c.fillStyle=f;c.fillRect(4,-43,18,18);
 }
-function orb(c:CanvasRenderingContext2D,x:number,y:number,age:number,seed:number,body=true){c.save();c.translate(x,y);const s=.72+.28*Math.min(1,age/.10);c.scale(s,s);const red=age>.8&&Math.floor(age*25)%2===0;if(body)orbArt(c,red);
- for(let i=0;i<9;i++){const p=(age*5+i*.137)%1,a=seed+i*2.4;c.globalAlpha=1-p;c.strokeStyle=i%2?'#ffc452':'#fff5d5';c.lineWidth=1.2;c.beginPath();c.moveTo(13+Math.cos(a)*p*19,-34+Math.sin(a)*p*19+6*p*p);c.lineTo(13+Math.cos(a)*(p*19+3),-34+Math.sin(a)*(p*19+3)+6*p*p);c.stroke();}
- c.restore();
-}
 export function createBomb(game:HTMLElement,nav:HTMLElement){
  const button=nav.querySelector<HTMLButtonElement>('#bomb')!,state=new BombState();
  const layer=document.createElement('canvas');layer.id='bomb-overlay';layer.setAttribute('aria-hidden','true');layer.style.pointerEvents='none';game.append(layer);
- const c=layer.getContext('2d')!,host=nativeScene(game.querySelector<HTMLCanvasElement>('#screen')!);let active=false,dirty=true,nativeLast=host.nativeObjects;
+ const c=layer.getContext('2d')!,host=nativeScene(game.querySelector<HTMLCanvasElement>('#screen')!);let active=false,dirty=true;
  function draw(t:number){
-  if(nativeLast!==host.nativeObjects){nativeLast=host.nativeObjects;dirty=true;}
   if(!dirty&&!state.animating&&!active)return;
   const w=game.clientWidth,h=game.clientHeight,r=renderRatio(w,h,'motion');const W=Math.round(w*r),H=Math.round(h*r);
   if(!W||!H)return;
-  if(layer.width!==W||layer.height!==H){layer.width=W;layer.height=H;}
-  const s=W/390,hh=H/s;
-  c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,W,H);c.scale(s,s);
-  host.clearModels('bomb');const items:ModelPose[]=[];const charge=(x:number,y:number,age:number,seed:number)=>{if(host.nativeObjects){const red=age>.8&&Math.floor(age*25)%2===0,asset=host.modelAtlas.asset('bomb-'+red,()=>bakeArt(62,78,31,48,ctx=>orbArt(ctx,red))),scale=.72+.28*Math.min(1,age/.10);items.push({asset,x,y,left:-31,top:-48,w:62,h:78,angle:0,sx:scale,sy:scale});}orb(c,x,y,age,seed,!host.nativeObjects);};
-  if(active&&state.charges.length===0)charge(350,hh-69,0,1);
-  for(const b of state.charges)charge(b.x*390,b.y*hh,Math.max(0,t-b.born),b.seed);if(items.length)host.setModels('bomb',items);
-  for(const b of state.blasts){
-   const a=Math.max(0,t-b.at),x=b.x*390,y=b.y*hh;
-   c.save();
-   if(a<.13){const f=1-a/.13;c.fillStyle='rgba(255,246,207,'+f*.16+')';c.fillRect(0,0,390,hh);const g=c.createRadialGradient(x,y,0,x,y,45+a*600);g.addColorStop(0,'rgba(255,255,245,'+f+')');g.addColorStop(.3,'rgba(255,209,102,'+f*.85+')');g.addColorStop(1,'rgba(255,114,22,0)');c.fillStyle=g;c.fillRect(x-130,y-130,260,260);}
-   for(let i=0;i<3;i++){const p=(a-i*.035)/.34;if(p<0||p>1)continue;c.strokeStyle='rgba(255,235,186,'+(1-p)*.55+')';c.lineWidth=2.7*(1-p)+.5;c.beginPath();c.arc(x,y,8+145*p,0,TAU);c.stroke();}
-   for(let i=0;i<22;i++){const q=b.seed+i*2.399,dist=(35+i%7*10)*(1-Math.exp(-a*7)),px=x+Math.cos(q)*dist,py=y+Math.sin(q)*dist-a*22,rad=5+a*20+i%4*2,alpha=Math.sin(Math.PI*Math.min(1,a/.85))*.18;const g=c.createRadialGradient(px,py,0,px,py,rad);g.addColorStop(0,'rgba(45,42,39,'+alpha+')');g.addColorStop(1,'rgba(45,42,39,0)');c.fillStyle=g;c.fillRect(px-rad,py-rad,rad*2,rad*2);}
-   c.restore();
-  }
+  layer.width=layer.height=1;const hh=h/w*390;host.clearModels('bomb');host.setOverlay('bomb',undefined);
+  const items:ModelPose[]=[],sparks:{x:number;y:number;s:number;age:number;seed:number}[]=[],charge=(x:number,y:number,age:number,seed:number)=>{const red=age>.8&&Math.floor(age*25)%2===0,asset=host.modelAtlas.asset('bomb-'+red,()=>bakeArt(62,78,31,48,ctx=>orbArt(ctx,red))),scale=.72+.28*Math.min(1,age/.10);items.push({asset,x,y,left:-31,top:-48,w:62,h:78,angle:0,sx:scale,sy:scale});sparks.push({x,y,s:scale,age,seed});};
+  if(active&&!state.charges.length)charge(350,hh-69,0,1);for(const b of state.charges)charge(b.x*390,b.y*hh,Math.max(0,t-b.born),b.seed);if(items.length)host.setModels('bomb',items);
+  if(sparks.length||state.blasts.length)host.setOverlay('bomb',()=>{const f=weaponFX(host);for(const b of sparks)for(let i=0;i<9;i++){const p=(b.age*5+i*.137)%1,a=b.seed+i*2.4,X=b.x+(13+Math.cos(a)*p*19)*b.s,Y=b.y+(-34+Math.sin(a)*p*19+6*p*p)*b.s;f.lines.path([[X,Y],[X+Math.cos(a)*3*b.s,Y+Math.sin(a)*3*b.s]],1.2*b.s,ink(i%2?0xffc452:0xfff5d5,1-p));}f.flush();
+   for(const b of state.blasts){const a=Math.max(0,t-b.at),x=b.x*390,y=b.y*hh;if(a<.13){const k=1-a/.13;f.shapes.rect(0,0,390,hh,ink(0xfff6cf,k*.16));f.shapes.radial(x,y,45+a*600,[[0,ink(0xfffff5,k)],[.3,ink(0xffd166,k*.85)],[1,ink(0xff7216,0)]]);}
+    for(let i=0;i<3;i++){const p=(a-i*.035)/.34;if(p<0||p>1)continue;f.ring(x,y,8+145*p,2.7*(1-p)+.5,ink(0xffebba,(1-p)*.55));}f.flush();
+    for(let i=0;i<22;i++){const q=b.seed+i*2.399,dist=(35+i%7*10)*(1-Math.exp(-a*7)),px=x+Math.cos(q)*dist,py=y+Math.sin(q)*dist-a*22,r=5+a*20+i%4*2,alpha=Math.sin(Math.PI*Math.min(1,a/.85))*.18;f.shapes.radial(px,py,r,[[0,ink(0x2d2a27,alpha)],[1,ink(0x2d2a27,0)]],20);}f.flush();
+   }
+  });
   layer.dataset.pending=String(state.charges.length);layer.dataset.explosions=String(state.count);layer.dataset.blasts=String(state.blasts.length);dirty=false;
  }
  return {button,state,get active(){return active;},get animating(){return state.animating;},setActive(v:boolean){active=v;dirty=true;button.setAttribute('aria-pressed',String(v));},place(x:number,y:number,t:number){dirty=true;return state.place(x,y,t);},step(t:number,explode:(x:number,y:number)=>void){if(state.animating)dirty=true;state.step(t,explode);},shake:(t:number)=>state.shake(t),draw,reset(){state.reset();dirty=true;}};

@@ -150,9 +150,9 @@ try{
   bugs.field(kind,x,y,radius,amount);
  }
  function extraStatus(){if(extraHits!==extra.state.hits||extraStage!==extra.state.stage){extraHits=extra.state.hits;extraStage=extra.state.stage;update();}}
- let baseRevision=-1,baseWidth=0,baseHeight=0,baseDpr=0,baseAnimated=false,baseMode='',baseNativeObjects=true;
+ let baseRevision=-1,baseWidth=0,baseHeight=0,baseDpr=0,baseAnimated=false,baseMode='';
  const toolPaintKeys=new Map<string,string>();
- function drawTool(key:string,revision:number,active:boolean,animated:boolean,t:number,paint:(t:number)=>void){const signature=[revision,active,game.clientWidth,game.clientHeight,devicePixelRatio,host.nativeObjects].join(':');if(animated||toolPaintKeys.get(key)!==signature){paint(t);toolPaintKeys.set(key,signature);}}
+ function drawTool(key:string,revision:number,active:boolean,animated:boolean,t:number,paint:(t:number)=>void){const signature=[revision,active,game.clientWidth,game.clientHeight,devicePixelRatio].join(':');if(animated||toolPaintKeys.get(key)!==signature){paint(t);toolPaintKeys.set(key,signature);}}
  const tick=(ms:number)=>{
   const t=ms/1000;
   bomb.step(t,(x,y)=>{bugs.blast(x*canvas.clientWidth,y*canvas.clientHeight);surface.sync();const glass=materialAt(x,y)<2||[0,Math.PI/2,Math.PI,Math.PI*1.5].some(a=>surface.atLogical(x*390+Math.cos(a)*30,y*canvas.clientHeight/Math.max(1,canvas.clientWidth)*390+Math.sin(a)*30)<2);surface.hit(x,y,'bomb');d.strike(x,y,canvas.clientWidth,canvas.clientHeight,t,true,0,glass);if(!document.hidden){audio.play('bomb-blast',.85);vibrate(80);}update();});
@@ -185,9 +185,9 @@ try{
   }
   game.dataset.sawMotorAudio=String(audio.isLooping('saw-motor'));
   // SMG damage has its own cached overlay; don't redraw the static WebGL desktop for every bullet/frame.
-  bugs.advance(ms);const nativeObjectsChanged=baseNativeObjects!==host.nativeObjects;baseNativeObjects=host.nativeObjects;
+  bugs.advance(ms);
   const hammerAnimated=t-Math.max(d.time,d.swingTime)<2.12,w=canvas.clientWidth,h=canvas.clientHeight,ratio=devicePixelRatio||1;
-  if(nativeObjectsChanged||hammerAnimated||baseAnimated||baseRevision!==d.revision||baseWidth!==w||baseHeight!==h||baseDpr!==ratio||baseMode!==game.dataset.mode){draw(d,t);baseRevision=d.revision;baseWidth=w;baseHeight=h;baseDpr=ratio;baseMode=game.dataset.mode??'';}
+  if(hammerAnimated||baseAnimated||baseRevision!==d.revision||baseWidth!==w||baseHeight!==h||baseDpr!==ratio||baseMode!==game.dataset.mode){draw(d,t);baseRevision=d.revision;baseWidth=w;baseHeight=h;baseDpr=ratio;baseMode=game.dataset.mode??'';}
   baseAnimated=hammerAnimated;
   game.dataset.sawShake='false';
   const blastShake=bomb.shake(t);

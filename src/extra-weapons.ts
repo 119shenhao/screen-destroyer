@@ -1,3 +1,5 @@
+import {weaponFX,muzzle} from './engine-native/weapon-fx.ts';
+import {ink,type Point} from './engine-native/shapes.ts';
 import {BulletMarks} from './engine-native/bullet-marks.ts';
 import {bakeArt,type ModelPose} from './engine-native/models.ts';
 import {AcidEffects,acidStage,acidLevel,acidWeight,ACID_IMPACT_RADIUS,ACID_SUPPORT,ACID_POOL_LIFE,ACID_SETTLE_TIME,acidRunoffFade} from './acid-effects.ts';
@@ -192,7 +194,7 @@ export function createExtras(game:HTMLElement,nav:HTMLElement){
   drawPellets(w,h);
   if(!nativeDamage){nativeDamage=new NativeDamageSurface(damage,W,HH,host);state.full=true;}
   else if(nativeDamage.resize(W,HH)){seen=-1;state.full=true;}
-  if(effect.width!==W||effect.height!==HH){effect.width=W;effect.height=HH;fireVisible=false;lastTime=0;}
+  effect.width=effect.height=1;
   const s=W/390,hh=HH/s;
   let painted=0;
   if(state.full||(seen!==state.revision&&(!(active==='acid'||state.pools.length)||t-lastPaint>=.05))){lastPaint=t;
@@ -201,16 +203,15 @@ export function createExtras(game:HTMLElement,nav:HTMLElement){
    let exposed=0,through=0,lasered=0,frozen=0,acidHoles=0;for(const c of state.cells.values()){if(acidStage(c.acid)===4)acidHoles++;if(c.ice>0)frozen++;if(c.laserDepth>0)lasered++;const level=thermalStage(c.thermalDepth);if(level===3)exposed++;if(level===4)through++;}damage.dataset.thermalBoard=String(exposed);damage.dataset.thermalHoles=String(through);damage.dataset.laserCells=String(lasered);damage.dataset.frostCells=String(frozen);damage.dataset.acidHoles=String(acidHoles);
   }
   damage.dataset.paintCells=String(painted);
-  const drawOverlay=(!!active&&!host.nativeObjects)||active==='shotgun'||state.held&&(active==='laser'||active==='freeze');
-  if(drawOverlay||overlayVisible){g.setTransform(s,0,0,s,0,0);g.clearRect(0,0,390,hh);}overlayVisible=drawOverlay;
+  host.setOverlay('extra',undefined);
   const a=state.aim,tip=active==='shotgun'?{x:a.x>195?135:255,y:Math.max(50,hh-146)}:{x:a.x>195?66:324,y:Math.max(45,hh-87)};
   const angle=Math.atan2(a.y-tip.y,a.x-tip.x);
   host.clearModels('extra');
-  if(active==='shotgun'){const recoil=Math.max(0,1-(t-state.flash)/.16)*8;if(host.nativeObjects){const asset=host.modelAtlas.asset('shotgun',()=>bakeArt(182,48,177,18,shotgunArt));host.setModels('extra',[{asset,x:tip.x-Math.cos(angle)*recoil,y:tip.y-Math.sin(angle)*recoil,left:-177,top:-18,w:182,h:48,angle,sx:1,sy:Math.cos(angle)<0?-1:1}]);}shotgunModel(g,tip.x,tip.y,angle,recoil,t-state.flash,shotgunFlashSeed,!host.nativeObjects);}
-  else if(active){if(host.nativeObjects){const mode=active,asset=host.modelAtlas.asset('extra-'+mode,()=>modelSprite(mode));host.setModels('extra',[{asset,x:tip.x,y:tip.y,left:-102,top:-31,w:108,h:72,angle,sx:1,sy:1}]);}else{g.save();g.translate(tip.x,tip.y);g.rotate(angle);g.drawImage(modelSprite(active),-102,-31,108,72);g.restore();}}
-  if(state.held&&active==='laser'){line(g,tip.x,tip.y,a.x,a.y,'rgba(255,31,14,.25)',9);line(g,tip.x,tip.y,a.x,a.y,'#ff7056',2.4);line(g,tip.x,tip.y,a.x,a.y,'#fff5db',.85);glow(g,a.x,a.y,15,'#fff0a7');}
+  if(active==='shotgun'){const recoil=Math.max(0,1-(t-state.flash)/.16)*8,asset=host.modelAtlas.asset('shotgun',()=>bakeArt(182,48,177,18,shotgunArt)),X=tip.x-Math.cos(angle)*recoil,Y=tip.y-Math.sin(angle)*recoil,mirror=Math.cos(angle)<0?-1:1;host.setModels('extra',[{asset,x:X,y:Y,left:-177,top:-18,w:182,h:48,angle,sx:1,sy:mirror}]);host.setOverlay('extra',()=>muzzle(weaponFX(host),X,Y,angle,1,mirror,t-state.flash,shotgunFlashSeed,true));}
+  else if(active){const mode=active,asset=host.modelAtlas.asset('extra-'+mode,()=>modelSprite(mode));host.setModels('extra',[{asset,x:tip.x,y:tip.y,left:-102,top:-31,w:108,h:72,angle,sx:1,sy:1}]);}
+  if(state.held&&active==='laser')host.setOverlay('extra',()=>{const f=weaponFX(host);for(const [width,color,alpha] of [[9,0xff1f0e,.25],[2.4,0xff7056,1],[.85,0xfff5db,1]])f.lines.path([[tip.x,tip.y],[a.x,a.y]],width,ink(color,alpha));f.shapes.radial(a.x,a.y,15,[[0,ink(0xfff0a7)],[1,ink(0xfff0a7,0)]]);f.flush();});
   effect.dataset.muzzleStyle=active==='shotgun'?'forward-fan':'';effect.dataset.muzzleFlash=String(active==='shotgun'&&muzzleFlashAlpha(t-state.flash,SHOTGUN_FLASH_DURATION)>0);
-  if(state.held&&active==='freeze'){const d=Math.hypot(a.x-tip.x,a.y-tip.y);if(d>=1){g.save();g.translate(tip.x,tip.y);g.rotate(angle);coldMist.drawFlecks(g,d,clamp(13+d*.065,16,35),t);g.restore();}}
+  if(state.held&&active==='freeze'){const d=Math.hypot(a.x-tip.x,a.y-tip.y);if(d>=1){const half=clamp(13+d*.065,16,35),C=Math.cos(angle),S=Math.sin(angle),p=(X:number,Y:number):Point=>[tip.x+C*X-S*Y,tip.y+S*X+C*Y],smooth=(x:number)=>{x=clamp(x,0,1);return x*x*(3-2*x);};host.setOverlay('extra',()=>{const f=weaponFX(host);for(let i=0;i<12;i++){const u=(t*(1.65+(i%4)*.23)+i*.61803398875)%1,v=Math.sin(i*12.9898)*half*(.12+.72*u)+Math.sin(t*8+i)*2*u,r=.45+(i%3)*.24,X=u*d,alpha=.55*smooth(u/.08)*(1-smooth((u-.72)/.28));f.poly([p(X+r*1.8,v),p(X-r,v-r*.8),p(X-r*.6,v+r)],ink(0xf4fcff,alpha));}f.flush();});}}
   const gpuStamps:EffectStamp[]=[];const stampGPU=(kind:EffectStamp['kind'],x:number,y:number,w:number,h:number,alpha:number,angle=0)=>gpuStamps.push({kind,x,y,w,h,alpha,angle});
   if(state.held&&active==='acid'){const dx=a.x-tip.x,dy=a.y-tip.y,d=Math.hypot(dx,dy);if(d>=1){const ux=dx/d,uy=dy/d;for(let i=0;i<ACID_DROPLETS;i++){const u=(t*(1.8+(i%3)*.22)+i*.61803398875)%1,side=i%2?1:-1,spread=side*(3+Math.abs(Math.sin(i*2.39996))*12)*u*u,p=acidJetProfile(u,t),rad=.9+(i%4)*.37,y=p.offset+spread;stampGPU('drop',tip.x+ux*u*d-uy*y,tip.y+uy*u*d+ux*y,rad*2,rad*4,.52+.42*u,angle-Math.PI/2+side*u*.24);}}}
   for(const c of state.dynamic)if(c.heat>.1&&(c.laserDepth===0||c.thermalDepth>0||c.fireUntil>t))stampGPU('heat',c.x,c.y,16,16,c.heat);

@@ -34,19 +34,16 @@ export function hammerOverlay(screen:HTMLCanvasElement){
   c.strokeStyle='#f4f8fc90';c.beginPath();c.moveTo(-16,17);c.lineTo(7,17);c.stroke();
  }
  return (d:Damage,t:number,w:number,h:number)=>{
-  if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;}
-  c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,w,h);
+  canvas.width=canvas.height=1;
   host.clearModels('hammer');const selected=screen.parentElement?.dataset.mode==='hammer';
   if(!selected){canvas.dataset.pose='hidden';return;}
   const swing=t-d.swingTime;
-  const s=w/390;c.scale(s,s);const asset=()=>host.modelAtlas.asset('hammer',()=>bakeArt(154,76,30,38,ctx=>{ctx.shadowColor='rgba(0,0,0,.28)';ctx.shadowBlur=4;ctx.shadowOffsetY=2;hammer(ctx);}));
+  const s=w/390;const asset=()=>host.modelAtlas.asset('hammer',()=>bakeArt(154,76,30,38,ctx=>{ctx.shadowColor='rgba(0,0,0,.28)';ctx.shadowBlur=4;ctx.shadowOffsetY=2;hammer(ctx);}));
   if(swing<0||swing>=.34){
    // Use exactly the same model as the impact animation; grip sits near lower-right corner.
    const W=w/s,H=h/s,scale=Math.min(1,H/350);
-   if(host.nativeObjects){host.setModels('hammer',[{asset:asset(),x:W-103*scale,y:H-92*scale,left:-30,top:-38,w:154,h:76,angle:.70,sx:scale,sy:scale}]);canvas.dataset.pose='idle';return;}
-   c.save();c.translate(W-103*scale,H-92*scale);c.rotate(.70);c.scale(scale,scale);
-   c.shadowColor='rgba(0,0,0,.28)';c.shadowBlur=4;c.shadowOffsetY=2;
-   hammer(c);c.restore();canvas.dataset.pose='idle';return;
+   host.setModels('hammer',[{asset:asset(),x:W-103*scale,y:H-92*scale,left:-30,top:-38,w:154,h:76,angle:.70,sx:scale,sy:scale}]);canvas.dataset.pose='idle';return;
+
   }
   canvas.dataset.pose='swing';
   const x=d.swingAt[0]*w/s,y=d.swingAt[1]*h/s;
@@ -55,15 +52,6 @@ export function hammerOverlay(screen:HTMLCanvasElement){
   const lift=swing<contact?36*pre*pre:42*Math.sin(post*Math.PI*.5);
   const angle=swing<contact?-.12-.80*pre: -.12-.54*Math.sin(post*Math.PI*.8);
   const fade=1-Math.max(0,(post-.53)/.47);
-  if(host.nativeObjects){const m=x>275?-1:1,K=1+.10*pre,items:ModelPose[]=[],a=asset();const stamp=(distance:number,rotation:number,alpha:number)=>({asset:a,x:x+m*Math.sin(angle)*distance*K,y:y-lift-Math.cos(angle)*distance*K,left:-30,top:-38,w:154,h:76,angle:rotation*m,sx:K*m,sy:K,alpha});if(swing<contact&&pre<.8)items.push(stamp(35,angle-.18,.13));items.push(stamp(25,angle,fade));host.setModels('hammer',items);return;}
-  c.save();c.translate(x,y);if(x>275)c.scale(-1,1);
-  c.translate(0,-lift);c.rotate(angle);c.scale(1+.10*pre,1+.10*pre);
-  // Anchor at the lower steel face, exactly at the impact point on contact.
-  c.translate(0,-25);
-  if(swing<contact&&pre<.8){
-   c.save();c.globalAlpha=.13;c.translate(0,-10);c.rotate(-.18);hammer(c);c.restore();
-  }
-  c.globalAlpha=fade;c.shadowColor='rgba(0,0,0,.30)';c.shadowBlur=4;c.shadowOffsetY=2;
-  hammer(c);c.restore();
+  const m=x>275?-1:1,K=1+.10*pre,items:ModelPose[]=[],a=asset();const stamp=(distance:number,rotation:number,alpha:number)=>({asset:a,x:x+m*Math.sin(angle)*distance*K,y:y-lift-Math.cos(angle)*distance*K,left:-30,top:-38,w:154,h:76,angle:rotation*m,sx:K*m,sy:K,alpha});if(swing<contact&&pre<.8)items.push(stamp(35,angle-.18,.13));items.push(stamp(25,angle,fade));host.setModels('hammer',items);return;
  };
 }

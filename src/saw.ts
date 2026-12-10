@@ -134,11 +134,11 @@ export function createSaw(game:HTMLElement,nav:HTMLElement){
  let markW=0,markH=0;
  function drawDamage(w:number,h:number,ratio:number){const pw=Math.round(w*ratio),ph=Math.round(h*ratio),resized=markW!==pw||markH!==ph;markW=pw;markH=ph;damage.width=damage.height=1;damage.dataset.renderer='native-saw-art';if(!resized&&revision===state.revision)return;state.takeDirty();state.full=false;sawArt(host,damage.id,state.cells.values(),state.lines,state.H,h/w*390,state.revision+':'+pw+':'+ph);revision=state.revision;}
  const host=nativeScene(game.querySelector<HTMLCanvasElement>('#screen')!);
- function model(g:CanvasRenderingContext2D,w:number,h:number,t:number){
+ function model(w:number,h:number,t:number){
   const s=Math.min(w/390,h/350),right=held?x<=.5:true,bx=right?w-36*s:36*s,by=h-12*s;
   const tx=held?x*w:w*.47,ty=held?y*h:h*.72,a=Math.atan2(ty-by,tx-bx);
   const tipX=held?tx:bx+Math.cos(a)*195*s,tipY=held?ty:by+Math.sin(a)*195*s;
-  g.save();g.translate(tipX,tipY);g.rotate(a+Math.PI);g.scale(s,s*(right?1:-1));
+
   const tools=(g:CanvasRenderingContext2D)=>{  const grad=(x1:number,y1:number,x2:number,y2:number,colors:string[])=>{const z=g.createLinearGradient(x1,y1,x2,y2);colors.forEach((v,i)=>z.addColorStop(i/(colors.length-1),v));return z;};
   const round=(x:number,y:number,w:number,h:number,r:number,fill:string|CanvasGradient,stroke='#242a2e',lw=1)=>{g.beginPath();g.roundRect(x,y,w,h,r);g.fillStyle=fill;g.fill();g.strokeStyle=stroke;g.lineWidth=lw;g.stroke();};
 return {grad,round};};const barArt=(g:CanvasRenderingContext2D)=>{const {grad,round}=tools(g);  // Steel guide bar and continuous moving chain around its rounded nose.
@@ -153,7 +153,7 @@ return {grad,round};};const barArt=(g:CanvasRenderingContext2D)=>{const {grad,ro
   g.strokeStyle='#282e32';g.lineWidth=9;g.beginPath();g.moveTo(188,6);g.lineTo(213,11);g.lineTo(218,32);g.lineTo(181,32);g.lineTo(175,24);g.stroke();
   g.strokeStyle='#61686a';g.lineWidth=2;g.stroke();};
   const angle=a+Math.PI,mirror=right?1:-1,C=Math.cos(angle),S=Math.sin(angle),u=390/w,items:ModelPose[]=[],pose=(asset:ReturnType<typeof host.modelAtlas.asset>,px:number,py:number,left:number,top:number,w:number,h:number,rot=0)=>({asset,x:(tipX+C*px*s-S*py*s*mirror)*u,y:(tipY+S*px*s+C*py*s*mirror)*u,left,top,w,h,angle:angle+rot*mirror,sx:s*u,sy:s*mirror*u});
-  if(host.nativeObjects){items.push(pose(host.modelAtlas.asset('saw-guide',()=>bakeArt(128,32,3,16,barArt)),0,0,-3,-16,128,32));}else barArt(g);
+  {items.push(pose(host.modelAtlas.asset('saw-guide',()=>bakeArt(128,32,3,16,barArt)),0,0,-3,-16,128,32));}
   const pathLength=2*96+TAU*11;
   for(let i=0;i<Math.floor(pathLength/6);i++){
    let d=(i*6+phase)%pathLength,px=0,py=0,rot=0;
@@ -161,26 +161,18 @@ return {grad,round};};const barArt=(g:CanvasRenderingContext2D)=>{const {grad,ro
    else if((d-=96)<Math.PI*11){const z=-Math.PI/2+d/11;px=109+Math.cos(z)*11;py=Math.sin(z)*11;rot=z+Math.PI/2;}
    else if((d-=Math.PI*11)<96){px=109-d;py=11;rot=Math.PI;}
    else{d-=96;const z=Math.PI/2+d/11;px=13+Math.cos(z)*11;py=Math.sin(z)*11;rot=z+Math.PI/2;}
-   if(host.nativeObjects){const color=i%2?'#d5dfe5':'#818b92',asset=host.modelAtlas.asset('saw-link-'+i%2,()=>bakeArt(8,9,4,5,ctx=>{ctx.fillStyle='#30363a';ctx.fillRect(-2.5,-2,5,4);ctx.fillStyle=color;ctx.fillRect(-1.8,-3.8,3.5,2.2);}));items.push(pose(asset,px,py,-4,-5,8,9,rot));}else{
-   g.save();g.translate(px,py);g.rotate(rot);g.fillStyle='#30363a';g.fillRect(-2.5,-2,5,4);g.fillStyle=i%2?'#d5dfe5':'#818b92';g.fillRect(-1.8,-3.8,3.5,2.2);g.restore();
-   }
+   {const color=i%2?'#d5dfe5':'#818b92',asset=host.modelAtlas.asset('saw-link-'+i%2,()=>bakeArt(8,9,4,5,ctx=>{ctx.fillStyle='#30363a';ctx.fillRect(-2.5,-2,5,4);ctx.fillStyle=color;ctx.fillRect(-1.8,-3.8,3.5,2.2);}));items.push(pose(asset,px,py,-4,-5,8,9,rot));}
   }
-  const jx=held?Math.sin(t*TAU*35)*spin:0,jy=held?Math.cos(t*TAU*30)*spin:0;if(host.nativeObjects){items.push(pose(host.modelAtlas.asset('saw-motor',()=>bakeArt(120,88,-108,46,motorArt)),jx,jy,108,-46,120,88));host.setModels('saw',items);}else{g.translate(jx,jy);motorArt(g);}g.restore();
+  const jx=held?Math.sin(t*TAU*35)*spin:0,jy=held?Math.cos(t*TAU*30)*spin:0;{items.push(pose(host.modelAtlas.asset('saw-motor',()=>bakeArt(120,88,-108,46,motorArt)),jx,jy,108,-46,120,88));host.setModels('saw',items);}
  }
  function draw(t:number){host.clearModels('saw');
   const w=game.clientWidth,h=game.clientHeight,ratio=renderRatio(w,h,'motion');if(!w||!h)return;
   drawDamage(w,h,renderRatio(w,h,'model'));damage.dataset.cells=String(state.count);damage.dataset.stage=String(state.stage);damage.dataset.lines=String(state.lines.length);
-  if(!g)return;const pw=Math.round(w*ratio),ph=Math.round(h*ratio);if(tool.width!==pw||tool.height!==ph){tool.width=pw;tool.height=ph;}
-  g.setTransform(ratio,0,0,ratio,0,0);g.clearRect(0,0,w,h);
+  tool.width=tool.height=1;
   const fireDt=lastDraw?clamp(t-lastDraw,0,.12):0,dt=Math.min(.05,fireDt);lastDraw=t;const s=Math.min(w/390,h/350);
   let far=0;flecks=flecks.filter(p=>p.age<p.life);const gpu:EffectStamp[]=[],u=390/w;
-  for(const p of flecks){p.age+=dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=260*s*dt;g.globalAlpha=glassAlpha(p.age,p.life);
-   if(host.nativeObjects){const alpha=glassAlpha(p.age,p.life);if(p.kind==='glass'&&alpha>.4&&Math.hypot(p.x-p.ox,p.y-p.oy)>45*s&&p.x>=0&&p.x<=w&&p.y>=0&&p.y<=h)far++;if(p.kind==='glass')gpu.push({kind:'glass',x:p.x*u,y:p.y*u,w:p.size*2.5*u,h:p.size*2.5*u,alpha,angle:p.angle+p.spin*p.age});else if(p.kind==='spark'){const dx=p.vx*.021,dy=p.vy*.021;gpu.push({kind:'white',x:(p.x-dx*.5)*u,y:(p.y-dy*.5)*u,w:Math.hypot(dx,dy)*u,h:p.size*.56*u,alpha,angle:Math.atan2(dy,dx),tint:p.age<.12?[1,240/255,165/255]:[239/255,140/255,43/255]});}else gpu.push({kind:'white',x:(p.x+p.size*.5)*u,y:(p.y+p.size*.5)*u,w:p.size*u,h:p.size*u,alpha,angle:0,tint:p.kind==='bug'?[173/255,135/255,84/255]:[157/255,166/255,155/255]});continue;}
-   if(p.kind==='glass'){if(g.globalAlpha>.4&&Math.hypot(p.x-p.ox,p.y-p.oy)>45*s&&p.x>=0&&p.x<=w&&p.y>=0&&p.y<=h)far++;
-    g.save();g.translate(p.x,p.y);g.rotate(p.angle+p.spin*p.age);paintGlassFleck(g,p.size);g.restore();}
-   else if(p.kind==='spark'){g.strokeStyle=p.age<.12?'#fff0a5':'#ef8c2b';g.lineWidth=p.size*.56;g.beginPath();g.moveTo(p.x,p.y);g.lineTo(p.x-p.vx*.021,p.y-p.vy*.021);g.stroke();}
-   else{g.fillStyle=p.kind==='bug'?'#ad8754':'#9da69b';g.fillRect(p.x,p.y,p.size,p.size);}
-  }g.globalAlpha=1;
+  for(const p of flecks){p.age+=dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=260*s*dt;
+   const alpha=glassAlpha(p.age,p.life);if(p.kind==='glass'&&alpha>.4&&Math.hypot(p.x-p.ox,p.y-p.oy)>45*s&&p.x>=0&&p.x<=w&&p.y>=0&&p.y<=h)far++;if(p.kind==='glass')gpu.push({kind:'glass',x:p.x*u,y:p.y*u,w:p.size*2.5*u,h:p.size*2.5*u,alpha,angle:p.angle+p.spin*p.age});else if(p.kind==='spark'){const dx=p.vx*.021,dy=p.vy*.021;gpu.push({kind:'white',x:(p.x-dx*.5)*u,y:(p.y-dy*.5)*u,w:Math.hypot(dx,dy)*u,h:p.size*.56*u,alpha,angle:Math.atan2(dy,dx),tint:p.age<.12?[1,240/255,165/255]:[239/255,140/255,43/255]});}else gpu.push({kind:'white',x:(p.x+p.size*.5)*u,y:(p.y+p.size*.5)*u,w:p.size*u,h:p.size*u,alpha,angle:0,tint:p.kind==='bug'?[173/255,135/255,84/255]:[157/255,166/255,155/255]});  }
   let fires=0,smokers=0;const sources:FireSource[]=[];
   for(const [key,a] of hot){if(t>=a.smoke&&t>=a.fire){hot.delete(key);continue;}
    const X=a.x*w,Y=a.y*h;
@@ -188,9 +180,9 @@ return {grad,round};};const barArt=(g:CanvasRenderingContext2D)=>{const {grad,ro
    if(t<a.fire){fires++;const tip=held&&key===tipHot;const fade=clamp((a.fire-t)/.85,0,1);sources.push({id:key,x:X,y:Y,scale:s,rate:tip?160:120,fade});}
   }
   if(smoke.length>85)smoke.splice(0,smoke.length-85);smoke=smoke.filter(p=>p.age<p.life);
-  for(const p of smoke){p.age+=dt;p.x+=p.vx*dt+Math.sin(p.age*4)*dt*5*s;p.y+=p.vy*dt;const u=p.age/p.life,size=p.size*(1+u*2.4);const alpha=Math.min(1,u*8)*(1-u)*.54;if(host.nativeObjects)gpu.push({kind:'saw-smoke',x:p.x*390/w,y:p.y*390/w,w:size*390/w,h:size*390/w,alpha,angle:0});else{g.globalAlpha=alpha;g.drawImage(sprite,p.x-size/2,p.y-size/2,size,size);}}g.globalAlpha=1;
+  for(const p of smoke){p.age+=dt;p.x+=p.vx*dt+Math.sin(p.age*4)*dt*5*s;p.y+=p.vy*dt;const u=p.age/p.life,size=p.size*(1+u*2.4);const alpha=Math.min(1,u*8)*(1-u)*.54;gpu.push({kind:'saw-smoke',x:p.x*390/w,y:p.y*390/w,w:size*390/w,h:size*390/w,alpha,angle:0});}
   host.setForeground('saw',gpu);fire.step(sources,fireDt);collectFire(game,'saw',fire.particles);fireVolume=drillFireVolume(fires,fire.particles.length);
-  if(active)model(g,w,h,t);
+  if(active)model(w,h,t);
   tool.dataset.active=String(active);tool.dataset.running=String(held);tool.dataset.spin=spin.toFixed(3);tool.dataset.material=String(material);tool.dataset.farGlass=String(far);tool.dataset.smoke=String(smokers);tool.dataset.flames=String(fires);tool.dataset.fireParticles=String(fire.particles.length);tool.dataset.phase=phase.toFixed(2);tool.dataset.burnCarry=String(stroke.carry);tool.dataset.moveSpeed=(t-lastMotion<.10?inputSpeed:0).toFixed(1);damage.dataset.throughCells=String([...state.cells.values()].filter(c=>c.stage===4).length);
  }
  function reset(){state.reset();stop();held=false;spin=0;material=0;phase=0;last=0;flecks=[];smoke=[];hot.clear();fire.reset();fireVolume=0;glassBurst=false;}

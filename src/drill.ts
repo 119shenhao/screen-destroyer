@@ -1,3 +1,5 @@
+import {weaponFX,muzzle} from './engine-native/weapon-fx.ts';
+import {ink,type Point} from './engine-native/shapes.ts';
 import {drillArt} from './engine-native/permanent-art.ts';
 import {bakeArt,type ModelPose} from './engine-native/models.ts';
 import type {EffectStamp} from './engine-native/effect-sprites.ts';
@@ -82,14 +84,10 @@ export function createDrill(game:HTMLElement,nav:HTMLElement){
   markW=detail.width;markH=detail.height;damage.width=damage.height=1;damage.dataset.renderer='native-drill-art';
   if(resized||revision!==state.revision){state.takeDirty();drillArt(host,damage.id,state.holes,H,state.revision+':'+H);revision=state.revision;}
   damage.dataset.holes=String(state.holes.length);damage.dataset.stage=String(state.stage);damage.dataset.depth=String(Math.max(0,...state.holes.map(b=>b.depth)));
-  if(!g)return;if(tool.width!==pw||tool.height!==ph){tool.width=pw;tool.height=ph;}
-  g.setTransform(ratio,0,0,ratio,0,0);g.clearRect(0,0,w,h);
+  tool.width=tool.height=1;host.setOverlay('drill',undefined);
   const fireDt=previousDraw?clamp(t-previousDraw,0,.12):0,dt=Math.min(.05,fireDt);previousDraw=t;
   let farGlass=0;particles=particles.filter(p=>p.age<p.life);const gpu:EffectStamp[]=[],u=390/w;for(const p of particles){p.age+=dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=220*dt;
-   if(host.nativeObjects){const alpha=p.glass?glassAlpha(p.age,p.life):Math.max(0,1-p.age/p.life);if(p.glass&&alpha>.4&&Math.hypot(p.x-p.ox!,p.y-p.oy!)>45*Math.min(w/390,h/350)&&p.x>=0&&p.x<=w&&p.y>=0&&p.y<=h)farGlass++;const color=p.glass?0xffffff:parseInt(p.color.slice(1),16),tint:[number,number,number]=[(color>>16&255)/255,(color>>8&255)/255,(color&255)/255];gpu.push({kind:p.glass?'glass':'white',x:(p.x+(p.glass?0:p.size*(p.spark?1:.5)))*u,y:(p.y+(p.glass?0:p.size*.5))*u,w:p.size*u*(p.glass?2.5:p.spark?2:1),h:p.size*u*(p.glass?2.5:1),alpha,angle:p.glass?(p.angle??0)+(p.spin??0)*p.age:0,tint});continue;}
-   if(p.glass){g.globalAlpha=glassAlpha(p.age,p.life);if(g.globalAlpha>.4&&Math.hypot(p.x-p.ox!,p.y-p.oy!)>45*Math.min(w/390,h/350)&&p.x>=0&&p.x<=w&&p.y>=0&&p.y<=h)farGlass++;g.save();g.translate(p.x,p.y);g.rotate((p.angle??0)+(p.spin??0)*p.age);paintGlassFleck(g,p.size);g.restore();}
-   else{g.globalAlpha=Math.max(0,1-p.age/p.life);g.fillStyle=p.color;g.fillRect(p.x,p.y,p.spark?p.size*2:p.size,p.size);}
-  }g.globalAlpha=1;tool.dataset.farGlass=String(farGlass);
+   const alpha=p.glass?glassAlpha(p.age,p.life):Math.max(0,1-p.age/p.life);if(p.glass&&alpha>.4&&Math.hypot(p.x-p.ox!,p.y-p.oy!)>45*Math.min(w/390,h/350)&&p.x>=0&&p.x<=w&&p.y>=0&&p.y<=h)farGlass++;const color=p.glass?0xffffff:parseInt(p.color.slice(1),16),tint:[number,number,number]=[(color>>16&255)/255,(color>>8&255)/255,(color&255)/255];gpu.push({kind:p.glass?'glass':'white',x:(p.x+(p.glass?0:p.size*(p.spark?1:.5)))*u,y:(p.y+(p.glass?0:p.size*.5))*u,w:p.size*u*(p.glass?2.5:p.spark?2:1),h:p.size*u*(p.glass?2.5:1),alpha,angle:p.glass?(p.angle??0)+(p.spin??0)*p.age:0,tint});  }tool.dataset.farGlass=String(farGlass);
   // Smoke is anchored to the drilled hole, not to the moving drill.
   let fires=0,smokers=0;const sources:FireSource[]=[];const fxScale=Math.min(w/390,h/350);
   for(const [b,hp] of hot){
@@ -105,7 +103,7 @@ export function createDrill(game:HTMLElement,nav:HTMLElement){
    }
   }
   if(smoke.length>100)smoke.splice(0,smoke.length-100);
-  smoke=smoke.filter(p=>p.age<p.life);for(const p of smoke){p.age+=dt;p.x+=p.vx*dt+Math.sin(p.age*4+p.size)*dt*5*fxScale;p.y+=p.vy*dt;const age=clamp(p.age/p.life,0,1),size=p.size*(1+age*2.6);const alpha=Math.min(1,age*9)*(1-age)*(p.dark?.60:.54);if(host.nativeObjects)gpu.push({kind:p.dark?'drill-dark':'drill-smoke',x:p.x*u,y:p.y*u,w:size*u,h:size*u,alpha,angle:0});else{g.globalAlpha=alpha;g.drawImage(sprites[p.dark?1:0],p.x-size*.5,p.y-size*.5,size,size);}}g.globalAlpha=1;
+  smoke=smoke.filter(p=>p.age<p.life);for(const p of smoke){p.age+=dt;p.x+=p.vx*dt+Math.sin(p.age*4+p.size)*dt*5*fxScale;p.y+=p.vy*dt;const age=clamp(p.age/p.life,0,1),size=p.size*(1+age*2.6);const alpha=Math.min(1,age*9)*(1-age)*(p.dark?.60:.54);gpu.push({kind:p.dark?'drill-dark':'drill-smoke',x:p.x*u,y:p.y*u,w:size*u,h:size*u,alpha,angle:0});}
   host.setForeground('drill',gpu);fire.step(sources,fireDt);collectFire(game,'drill',fire.particles);
   fireVolume=drillFireVolume(fires,fire.particles.length);
   tool.dataset.fireParticles=String(fire.particles.length);
@@ -116,7 +114,7 @@ export function createDrill(game:HTMLElement,nav:HTMLElement){
    // Local +x points from tip back to the motor; the grip is mirrored downward.
    const angle=a+Math.PI,mirror=side==='right'?1:-1;
    const tipX=held?tx:bx+Math.cos(a)*145*s,tipY=held?ty:by+Math.sin(a)*145*s;
-   g.save();g.translate(tipX,tipY);g.rotate(angle);g.scale(s,s*mirror);
+
    const tools=(g:CanvasRenderingContext2D)=>{
    const grad=(x1:number,y1:number,x2:number,y2:number,colors:string[])=>{const z=g.createLinearGradient(x1,y1,x2,y2);colors.forEach((v,j)=>z.addColorStop(j/(colors.length-1),v));return z;};
    const poly=(pts:number[][],fill:string|CanvasGradient)=>{g.beginPath();pts.forEach(([px,py],j)=>j?g.lineTo(px,py):g.moveTo(px,py));g.closePath();g.fillStyle=fill;g.fill();g.strokeStyle='#252b30';g.lineWidth=1;g.stroke();};
@@ -129,9 +127,8 @@ return {grad,poly};};
    poly([[108,44],[139,44],[144,57],[105,57]],grad(105,44,144,57,['#cfab39','#72571c','#30383e']));
    g.fillStyle='#26313a';for(let j=0;j<5;j++)g.fillRect(113+j*4,-9,2,14);g.fillStyle='#56616a';g.fillRect(72,-7,8,14);};
    const jx=held?Math.sin(t*TAU*43)*.8*spin:0,jy=held?Math.cos(t*TAU*37)*.9*spin:0;
-   if(host.nativeObjects){const u=390/w,C=Math.cos(angle),S=Math.sin(angle),bit=host.modelAtlas.asset('drill-bit',()=>bakeArt(48,12,2,6,bitArt)),body=host.modelAtlas.asset('drill-motor',()=>bakeArt(110,82,-40,21,bodyArt));host.setModels('drill',[{asset:bit,x:tipX*u,y:tipY*u,left:-2,top:-6,w:48,h:12,angle,sx:s*u,sy:s*mirror*u},{asset:body,x:(tipX+C*jx*s-S*jy*s*mirror)*u,y:(tipY+S*jx*s+C*jy*s*mirror)*u,left:40,top:-21,w:110,h:82,angle,sx:s*u,sy:s*mirror*u}]);}else bitArt(g);
-   g.save();g.beginPath();g.rect(4,-3,40,6);g.clip();g.strokeStyle='#34404a';g.lineWidth=2;for(let j=-1;j<10;j++){const z=j*6+(phase/TAU)*6;g.beginPath();g.moveTo(z,-4);g.lineTo(z+5,4);g.stroke();}g.restore();
-   if(!host.nativeObjects){g.save();g.translate(jx,jy);bodyArt(g);g.restore();}g.restore();
+   {const u=390/w,C=Math.cos(angle),S=Math.sin(angle),bit=host.modelAtlas.asset('drill-bit',()=>bakeArt(48,12,2,6,bitArt)),body=host.modelAtlas.asset('drill-motor',()=>bakeArt(110,82,-40,21,bodyArt));host.setModels('drill',[{asset:bit,x:tipX*u,y:tipY*u,left:-2,top:-6,w:48,h:12,angle,sx:s*u,sy:s*mirror*u},{asset:body,x:(tipX+C*jx*s-S*jy*s*mirror)*u,y:(tipY+S*jx*s+C*jy*s*mirror)*u,left:40,top:-21,w:110,h:82,angle,sx:s*u,sy:s*mirror*u}]);}
+   const u=390/w,C=Math.cos(angle),S=Math.sin(angle),p=(X:number,Y:number):Point=>[(tipX+C*X*s-S*Y*s*mirror)*u,(tipY+S*X*s+C*Y*s*mirror)*u];host.setOverlay('drill',()=>{const f=weaponFX(host);for(let j=-1;j<10;j++){const z=j*6+phase/TAU*6,x0=Math.max(4,z+.625),x1=Math.min(43,z+4.375);if(x1>x0)f.lines.path([p(x0,-4+(x0-z)*1.6),p(x1,-4+(x1-z)*1.6)],2*s*u,ink(0x34404a));}f.flush();});
   }
   tool.dataset.active=String(active);tool.dataset.running=String(held);tool.dataset.spin=spin.toFixed(3);tool.dataset.material=String(material);tool.dataset.side=side;
  }

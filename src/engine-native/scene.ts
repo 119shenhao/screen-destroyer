@@ -26,7 +26,7 @@ export class NativeScene{
  private w=0;private h=0;private dirty=true;private dirtyTiles=new Set<string>();private extra?:WebGLTexture;
  private staticPasses=new Map<string,StaticPass>();
  private revisions=new Map<string,number>();private sourcePresence=new Map<string,boolean>();private sourceElements=new Map<string,HTMLCanvasElement>();private shapes?:NativeShapes;private board?:WebGLTexture;private dummy?:WebGLTexture;private materialRevision=-1;private materialHasBoard=false;private extraHasBoard=false;
- private material?:MaterialField;private effect?:NativePass;private liquid?:NativePass;private bugs?:NativePass;private foreground?:EffectSprites;private foregroundGroups=new Map<string,readonly EffectStamp[]>();private modelBatch?:ModelBatch;private modelGroups=new Map<string,readonly ModelPose[]>();nativeObjects=true;private staticBuilds=0;private uploads=0;
+ private material?:MaterialField;private effect?:NativePass;private liquid?:NativePass;private bugs?:NativePass;private foreground?:EffectSprites;private foregroundGroups=new Map<string,readonly EffectStamp[]>();private modelBatch?:ModelBatch;private modelGroups=new Map<string,readonly ModelPose[]>();private overlays=new Map<string,NativePass>();private staticBuilds=0;private uploads=0;
  constructor(canvas:HTMLCanvasElement){this.canvas=canvas;
   const gl=canvas.getContext('webgl2',{alpha:false,antialias:false,premultipliedAlpha:true,depth:false,stencil:false,preserveDrawingBuffer:false});if(!gl)throw Error('Native WebGL2 unavailable');this.gl=gl;
   this.copy=program(gl,vertex,fragment);this.flip=gl.getUniformLocation(this.copy,'flip');this.vao=gl.createVertexArray()!;gl.useProgram(this.copy);gl.uniform1i(gl.getUniformLocation(this.copy,'image'),0);
@@ -49,6 +49,7 @@ export class NativeScene{
  setBugs(pass?:NativePass){this.bugs=pass;}
  setModels(key:string,items:readonly ModelPose[]){this.modelGroups.set(key,items);}
  clearModels(key:string){this.modelGroups.delete(key);}
+ setOverlay(key:string,pass?:NativePass){if(pass)this.overlays.set(key,pass);else this.overlays.delete(key);}
  private source(id:string){let cv=this.sourceElements.get(id);if(!cv){cv=this.canvas.parentElement?.querySelector<HTMLCanvasElement>('#'+id)??undefined;if(cv)this.sourceElements.set(id,cv);}return cv;}
  private staticLayer(id:string){const p=this.staticPasses.get(id);if(p?.has)p.draw(this.gl,this.w,this.h);}
  drawRetainedImage(t:WebGLTexture){this.blit(t,false,true);}
@@ -68,10 +69,10 @@ export class NativeScene{
   if(this.board&&!this.materialHasBoard&&!this.extraHasBoard&&!this.staticPasses.get('internal-board')?.has){gl.deleteTexture(this.board);this.board=undefined;}
   this.canvas.dataset.nativeStaticPixels=String(area);this.canvas.dataset.nativeStaticPasses=String(this.staticPasses.size);
   gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,this.w,this.h);gl.disable(gl.SCISSOR_TEST);this.blit(this.staticImage,false,false);
-  this.liquid?.(gl,this.w,this.h);this.effect?.(gl,this.w,this.h);this.bugs?.(gl,this.w,this.h);if(this.nativeObjects&&this.foregroundGroups.size){this.foreground??=new EffectSprites(gl);for(const items of this.foregroundGroups.values())this.foreground.draw(items,390,this.h/this.w*390);}if(this.nativeObjects&&this.modelBatch){for(const key of ['hammer','smg','drill','saw','tesla','extra','bomb']){const items=this.modelGroups.get(key);if(items)this.modelBatch.draw(items,390,this.h/this.w*390);}}gl.disable(gl.BLEND);
-  this.canvas.dataset.nativeParticleInstances=String(this.nativeObjects?[...this.foregroundGroups.values()].reduce((n,a)=>n+a.length,0):0);this.canvas.dataset.nativeObjects=String(this.nativeObjects);this.canvas.dataset.nativeModelInstances=String(this.nativeObjects?[...this.modelGroups.values()].reduce((n,a)=>n+a.length,0):0);const groups=this.nativeObjects?Array.from(this.modelGroups,([k,v])=>k+':'+v.length).join(','):'';if(this.canvas.dataset.nativeModelGroups!==groups)this.canvas.dataset.nativeModelGroups=groups;this.canvas.dataset.nativeStaticBuilds=String(this.staticBuilds);this.canvas.dataset.nativeStaticUpload=String(this.uploads);
+  this.liquid?.(gl,this.w,this.h);this.effect?.(gl,this.w,this.h);this.bugs?.(gl,this.w,this.h);if(this.foregroundGroups.size){this.foreground??=new EffectSprites(gl);for(const items of this.foregroundGroups.values())this.foreground.draw(items,390,this.h/this.w*390);}for(const key of ['hammer','smg','drill','saw','tesla','extra','bomb','shards']){const items=this.modelGroups.get(key);if(items)this.modelAtlas.draw(items,390,this.h/this.w*390);this.overlays.get(key)?.(gl,this.w,this.h);}gl.disable(gl.BLEND);
+  this.canvas.dataset.nativeParticleInstances=String([...this.foregroundGroups.values()].reduce((n,a)=>n+a.length,0));this.canvas.dataset.nativeObjects='true';this.canvas.dataset.nativeModelInstances=String([...this.modelGroups.values()].reduce((n,a)=>n+a.length,0));const groups=Array.from(this.modelGroups,([k,v])=>k+':'+v.length).join(',');if(this.canvas.dataset.nativeModelGroups!==groups)this.canvas.dataset.nativeModelGroups=groups;this.canvas.dataset.nativeStaticBuilds=String(this.staticBuilds);this.canvas.dataset.nativeStaticUpload=String(this.uploads);
  }
- hideSources(){for(const id of [...lowerIds,'shotgun-damage','extra-damage','material-cores','extra-flames']){const c=this.source(id);if(c)c.style.visibility='hidden';}this.canvas.style.zIndex='70';}
+ hideSources(){for(const id of [...lowerIds,'shotgun-damage','extra-damage','material-cores','extra-flames','impact-overlay','smg-overlay','drill-overlay','saw-overlay','tesla-overlay','extra-overlay','bomb-overlay','bug-overlay']){const c=this.source(id);if(c)c.style.visibility='hidden';}this.canvas.style.zIndex='70';}
 }
 const hosts=new WeakMap<HTMLCanvasElement,NativeScene>();
 export function nativeScene(canvas:HTMLCanvasElement){let h=hosts.get(canvas);if(!h){h=new NativeScene(canvas);hosts.set(canvas,h);}return h;}
