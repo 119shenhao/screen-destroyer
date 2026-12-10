@@ -117,7 +117,7 @@ nav button{min-width:0;letter-spacing:.025em}#smg b{font-size:24px;transform:rot
   background-position:calc(50% + var(--dx) * var(--dock-scale)) calc(50% + var(--dy) * var(--dock-scale));
 }
 #tool-menu .utility-row .dock-icon{--dock-scale:.62;width:60px;height:28px;flex-basis:28px;min-height:16px}
-#tool-menu #bugs .dock-icon{--dock-scale:.5}
+#tool-menu #bugs .dock-icon{background-image:url('./assets/dock-cockroach.webp');background-size:contain;background-position:center}
 #tool-menu #hammer .dock-icon{--dx:288px;--dy:88px}
 #tool-menu #smg .dock-icon{--dx:144px;--dy:88px}
 #tool-menu #drill .dock-icon{--dx:0px;--dy:88px}
@@ -129,7 +129,6 @@ nav button{min-width:0;letter-spacing:.025em}#smg b{font-size:24px;transform:rot
 #tool-menu #freeze .dock-icon{--dx:-144px;--dy:0px}
 #tool-menu #acid .dock-icon{--dx:-288px;--dy:0px}
 #tool-menu #shotgun .dock-icon{--dx:288px;--dy:-88px}
-#tool-menu #bugs .dock-icon{--dx:144px;--dy:-88px}
 #tool-menu #repair .dock-icon{--dx:0px;--dy:-88px}
 #tool-menu #photo .dock-icon{--dx:-144px;--dy:-88px}
 #tool-menu #settings .dock-icon{--dx:-288px;--dy:-88px}
@@ -145,5 +144,4 @@ nav button{min-width:0;letter-spacing:.025em}#smg b{font-size:24px;transform:rot
 @media(max-height:420px){
   #tool-menu .weapon-row .dock-icon{--dock-scale:.35;width:50px;height:30px;flex-basis:30px}
   #tool-menu .utility-row .dock-icon{--dock-scale:.42;width:45px;height:20px;flex-basis:20px}
-  #tool-menu #bugs .dock-icon{--dock-scale:.36}
 }
