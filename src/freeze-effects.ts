@@ -6,6 +6,7 @@ const smooth=(v:number)=>{v=clamp(v);return v*v*(3-2*v);};
 function random(seed:number){let n=seed>>>0;return()=>{n=(Math.imul(n,1664525)+1013904223)>>>0;return n/4294967296;};}
 const N=64,table=new Float32Array(N*N),rand=random(71109);
 for(let i=0;i<table.length;i++)table[i]=rand();
+export function coldMistNoise(){return table;}
 function noise(x:number,y:number){
  const ix=Math.floor(x),iy=Math.floor(y),fx=smooth(x-ix),fy=smooth(y-iy);
  const a=table[(ix&63)+(iy&63)*N],b=table[((ix+1)&63)+(iy&63)*N],c=table[(ix&63)+((iy+1)&63)*N],d=table[((ix+1)&63)+((iy+1)&63)*N];
@@ -42,7 +43,9 @@ export class ColdMist{
   const half=clamp(13+d*.065,16,35);
   c.save();c.translate(x,y);c.rotate(Math.atan2(dy,dx));c.imageSmoothingEnabled=true;
   c.drawImage(this.canvas,0,-half,d+Math.min(9,d*.05),half*2);
-  // A handful of tiny fast-moving angular ice flecks, never large glowing beads.
+  this.drawFlecks(c,d,half,t);c.restore();
+ }
+ drawFlecks(c:CanvasRenderingContext2D,d:number,half:number,t:number){
   c.fillStyle='#f4fcff';
   for(let i=0;i<12;i++){
    const u=(t*(1.65+(i%4)*.23)+i*.61803398875)%1;
@@ -51,7 +54,6 @@ export class ColdMist{
    const r=.45+(i%3)*.24,px=u*d;
    c.beginPath();c.moveTo(px+r*1.8,v);c.lineTo(px-r,v-r*.8);c.lineTo(px-r*.6,v+r);c.closePath();c.fill();
   }
-  c.restore();
  }
  reset(){this.last=-Infinity;this.length=0;}
 }

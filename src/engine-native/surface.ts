@@ -1,5 +1,7 @@
 import {NativeRenderer,unionDamage,type Sprite,type Bounds} from './renderer.ts';
 import {NativeShapes,ink} from './shapes.ts';
+import {NativeLines} from './lines.ts';
+import {damageRegions} from './dirty-regions.ts';
 import {makeScar,acidLevel,acidStage,acidOutline} from '../acid-effects.ts';
 import {frostTexture,frostLevel,FROST_RADIUS,FROST_VARIANTS,brokenFrostPaths} from '../freeze-effects.ts';
 import {makeLaserScar,laserLevel,laserRadius} from '../laser-scars.ts';
@@ -8,12 +10,12 @@ import {makeBoard} from '../board.ts';
 type Cell={x:number;y:number;seed:number;acid:number;ice:number;burn:number;wet:number;hole:number;thermalDepth:number;laserDepth:number;coldDepth:number;shattered:boolean};
 function glow(color:string){const c=document.createElement('canvas');c.width=c.height=64;const g=c.getContext('2d')!,gradient=g.createRadialGradient(32,32,0,32,32,32);gradient.addColorStop(0,color);gradient.addColorStop(1,'rgba(0,0,0,0)');g.fillStyle=gradient;g.beginPath();g.arc(32,32,32,0,Math.PI*2);g.fill();return c;}
 export class NativeDamageSurface{
- private renderer:NativeRenderer;private shapes:NativeShapes;private board:WebGLTexture;
+ private renderer:NativeRenderer;private shapes:NativeShapes;private lines:NativeLines;private board:WebGLTexture;
  private crackCache=new WeakMap<Cell,ReturnType<typeof thermalCrackPaths>>();private frostCache=new WeakMap<Cell,ReturnType<typeof brokenFrostPaths>>();
  private regionW=0;private regionH=0;
  private canvas:HTMLCanvasElement;
  constructor(canvas:HTMLCanvasElement,w:number,h:number){this.canvas=canvas;
-  this.renderer=new NativeRenderer(canvas,390,h/w*390);this.shapes=new NativeShapes(this.renderer.gl);this.board=this.renderer.gl.createTexture()!;
+  this.renderer=new NativeRenderer(canvas,390,h/w*390);this.shapes=new NativeShapes(this.renderer.gl);this.lines=new NativeLines(this.renderer.gl);this.board=this.renderer.gl.createTexture()!;
   const a=this.renderer.atlas;for(let v=0;v<6;v++)for(let level=1;level<=8;level++)a.add('acid:'+v+':'+level,makeScar(v,level));
   for(let v=0;v<FROST_VARIANTS;v++)for(const cr of [false,true])a.add('frost:'+v+':'+Number(cr),frostTexture(v,cr));
   for(let i=1;i<=9;i++)a.add('laser:'+i,makeLaserScar(i));a.add('burn',glow('rgb(28,13,8)'));a.add('wet',glow('rgb(145,199,234)'));
@@ -27,8 +29,13 @@ export class NativeDamageSurface{
   gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,makeBoard(w,h,w/390));gl.activeTexture(gl.TEXTURE0);return true;
  }
  paint(cells:Iterable<Cell>,keys:Iterable<string>,tile:number,full:boolean){
-  const r=this.renderer,H=r.logicalH,region=full?undefined:unionDamage(keys,tile,390,H);
-  if(!full&&!region)return 0;
+  const r=this.renderer,H=r.logicalH,regions=full?[undefined]:damageRegions(keys,tile,390,H);
+  if(!regions.length)return 0;r.beginFrame();let total=0,bytes=0,draws=0;
+  const all=[...cells];for(const region of regions){const result=this.paintRegion(all,region);total+=result.cells;bytes+=result.bytes;draws+=result.draws;}r.present([],0);
+  this.canvas.dataset.nativeDraws=String(r.stats.draws+draws);this.canvas.dataset.nativeUploadBytes=String(r.stats.uploads+bytes);this.canvas.dataset.nativeAtlas=String(r.atlas.count);this.canvas.dataset.nativeRegions=String(regions.length);return total;
+ }
+ private paintRegion(cells:Iterable<Cell>,region?:Bounds){
+  const r=this.renderer,H=r.logicalH;
   const area=region??{x:0,y:0,w:390,h:H};
   // Include full 34px support and keep original deterministic order.
   const list=[...cells].filter(c=>c.x+35>=area.x&&c.x-35<=area.x+area.w&&c.y+35>=area.y&&c.y-35<=area.y+area.h).sort((a,b)=>a.y-b.y||a.x-b.x);
@@ -36,8 +43,8 @@ export class NativeDamageSurface{
   const sprites:Sprite[]=[];const stamp=(key:string,x:number,y:number,radius:number,alpha=1)=>sprites.push({x,y,w:radius*2,h:radius*2,uv:r.atlas.get(key),alpha});
   const flush=()=>{r.draw(sprites,0,area);sprites.length=0;};
   const geom=()=>{const bytes=this.shapes.draw(390,H,this.board);if(bytes){shapeBytes+=bytes;shapeDraws++;}};
-  const g=this.shapes;
-  r.beginFrame();r.updateDamage([],region,()=>{
+  const g=this.shapes,lines=this.lines;const flushLines=()=>{const bytes=lines.draw(390,H,390/this.regionW);if(bytes){shapeBytes+=bytes;shapeDraws++;}};
+  r.updateDamage([],region,()=>{
    // Burn/wet stamps have the same radius and opacity as production. Rare
    // broken/legacy holes split the batch to preserve cell-local paint order.
    for(const c of list){
@@ -45,7 +52,7 @@ export class NativeDamageSurface{
     if(c.hole>.05||c.shattered||(c.coldDepth>=.4&&c.coldDepth<1.3)){
      flush();
      if(c.hole>.05){g.circle(c.x,c.y,2+c.hole*5,ink(0x10121a));if(c.hole>.8){g.rect(c.x-3,c.y-3,6,6,ink(0x274d3b));g.path([[c.x-3,c.y-3],[c.x+3,c.y+3]],.7,ink(0xb29c5a));}}
-     if(c.shattered||(c.coldDepth>=.4&&c.coldDepth<1.3)){let paths=this.frostCache.get(c);if(!paths){paths=brokenFrostPaths(c.x,c.y,c.seed);this.frostCache.set(c,paths);}for(const p of paths)g.path(p.points,p.width,ink(0xdef4fc,.65));}
+     if(c.shattered||(c.coldDepth>=.4&&c.coldDepth<1.3)){let paths=this.frostCache.get(c);if(!paths){paths=brokenFrostPaths(c.x,c.y,c.seed);this.frostCache.set(c,paths);}geom();for(const p of paths)lines.path(p.points,p.width,ink(0xdef4fc,.65));flushLines();}
      geom();
     }
     if(c.wet>.05)stamp('wet',c.x,c.y,8,c.wet*.32);
@@ -54,16 +61,14 @@ export class NativeDamageSurface{
    for(const c of list){const l=acidLevel(c.acid);if(l)stamp('acid:'+Math.floor(c.seed*7)%6+':'+l,c.x,c.y,13+l*.75);}flush();
    for(const [stage,radius,color] of [[3,7.6,0x65702c],[3,5.9,0x242f15],[4,8.1,0x77783a],[4,6.6,0x303621],[4,5.3,0x070b08]])for(const c of list)if(acidStage(c.acid)>=stage)g.polygon(c.x,c.y,acidOutline(c.x,c.y,radius,Math.floor(c.seed*19331),1.12),ink(color));
    geom();
-   for(const c of list){if(thermalStage(c.thermalDepth)<1)continue;let paths=this.crackCache.get(c);if(!paths){paths=thermalCrackPaths(c);this.crackCache.set(c,paths);}for(const p of paths){g.path(p.points,p.width+.75,ink(0x100c13,p.alpha*.85),.5,.65);g.path(p.points,p.width,ink(0xe9f1f4,p.alpha));}}
-   geom();
+   for(const c of list){if(thermalStage(c.thermalDepth)<1)continue;let paths=this.crackCache.get(c);if(!paths){paths=thermalCrackPaths(c);this.crackCache.set(c,paths);}for(const p of paths){lines.path(p.points,p.width+.75,ink(0x100c13,p.alpha*.85),.5,.65);lines.path(p.points,p.width,ink(0xe9f1f4,p.alpha));}}
+   flushLines();
    for(const [stage,radius,color,board] of [[2,12,0x402c25,0],[2,10.7,0x14151b,0],[3,10,0x342a23,0],[3,8.8,0x171a16,0],[3,7.9,0xffffff,1],[4,8.8,0x30261e,0],[4,7.5,0x13100f,0],[4,6.5,0x030405,0]])for(const c of list)if(thermalStage(c.thermalDepth)>=stage)g.polygon(c.x,c.y,thermalOutline(c,radius),ink(color),board);
    geom();
    for(const c of list){const l=laserLevel(c.laserDepth);if(l)stamp('laser:'+l,c.x,c.y,laserRadius(l)+5.5);}flush();
    for(const c of list){const l=laserLevel(c.laserDepth);if(l)g.circle(c.x,c.y,laserRadius(l),ink(0x040405),32);}geom();
    for(const c of list){const l=frostLevel(c.ice);if(l)stamp('frost:'+Math.floor(c.seed*7)%FROST_VARIANTS+':0',c.x,c.y,FROST_RADIUS,.79*Math.pow(l/8,1.65));}flush();
    for(const c of list){const l=frostLevel(c.ice);if(l>=3)stamp('frost:'+Math.floor(c.seed*7)%FROST_VARIANTS+':1',c.x,c.y,FROST_RADIUS,.85*Math.pow((l-2)/6,1.35));}flush();
-  });r.present([],0);
-  this.canvas.dataset.nativeDraws=String(r.stats.draws+shapeDraws);this.canvas.dataset.nativeUploadBytes=String(r.stats.uploads+shapeBytes);this.canvas.dataset.nativeAtlas=String(r.atlas.count);
-  return list.length;
+  });return {cells:list.length,bytes:shapeBytes,draws:shapeDraws};
  }
 }

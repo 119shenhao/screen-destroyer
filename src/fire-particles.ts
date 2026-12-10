@@ -39,7 +39,7 @@ export class FireSimulation{
  constructor(random:()=>number=Math.random){this.random=random;}
  step(sources:FireSource[],dt:number){
   dt=clamp(dt,0,.12);
-  this.particles=this.particles.filter(p=>advanceFire(p,dt));
+  let write=0;for(const p of this.particles)if(advanceFire(p,dt))this.particles[write++]=p;this.particles.length=write;
   const demand=sources.reduce((sum,s)=>sum+clamp(s.rate,0,200),0),factor=Math.min(1,FIRE_RATE_BUDGET/Math.max(1,demand));
   const next=new Map<FireSource['id'],Emission>();
   for(const s of sources){

@@ -31,7 +31,7 @@ void main(){
  vec3 c=texture(home,uv).rgb;float dead=0.;
  for(int i=0;i<16;i++){
   if(i>=count)break;
-  vec4 hit=impacts[i];vec2 q=p-hit.xy*size;float r=length(q);float a=atan(q.y,q.x);float n=hit.z;float seed=hit.w;
+  vec4 hit=impacts[i];vec2 q=p-hit.xy*size;float r=length(q);float n=hit.z;float seed=hit.w;
   if(n>=3.){
    // OLED/LCD dead pixels form an irregular spreading ink blot, with a colored bruised rim.
    float edge=blotEdge(q,n,seed);
@@ -39,7 +39,7 @@ void main(){
    float distance=max(0.,edge);
    float fringe=smoothstep(-.8,1.7,edge)*exp(-distance*.095);
    if(fringe>.008){
-    vec2 dir=q/max(r,.1);
+    float a=atan(q.y,q.x);vec2 dir=q/max(r,.1);
     float spokes=.5+.5*sin(a*35.+seed+sin(a*13.)*2.);
     float warp=(4.+4.*spokes)*fringe;
     vec2 sampleUV=uv+dir*warp/size;
