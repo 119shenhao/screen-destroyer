@@ -1,3 +1,4 @@
+import {GPUVector} from './gpu-vector.ts';
 import {AcidEffects,acidStage,acidLevel,acidWeight,ACID_IMPACT_RADIUS,ACID_SUPPORT,ACID_POOL_LIFE,ACID_SETTLE_TIME,acidRunoffFade} from './acid-effects.ts';
 import {ColdMist,FrostSurface,frostLevel,frostWeight,FREEZE_CONTACT_RADIUS,paintBrokenFrost} from './freeze-effects.ts';
 import {LaserScars,laserLevel,LASER_SUPPORT,LASER_MAX_DEPTH} from './laser-scars.ts';
@@ -121,11 +122,11 @@ export class ExtraState{
  get animating(){return this.held||this.pools.length>0||this.acidPending.size>0||this.dynamic.size>0;}
 }
 const COLORS:Record<ExtraMode,string>={laser:'#ef5747',flamethrower:'#db883a',freeze:'#83d9f5',acid:'#a7cf55',shotgun:'#a4afb7'};
-function circle(c:CanvasRenderingContext2D,x:number,y:number,r:number,fill:string|CanvasGradient){c.fillStyle=fill;c.beginPath();c.arc(x,y,r,0,TAU);c.fill();}
-function glow(c:CanvasRenderingContext2D,x:number,y:number,r:number,core:string,edge='rgba(0,0,0,0)'){const g=c.createRadialGradient(x,y,0,x,y,r);g.addColorStop(0,core);g.addColorStop(1,edge);circle(c,x,y,r,g);}
-function line(c:CanvasRenderingContext2D,x:number,y:number,X:number,Y:number,color:string,width:number){c.strokeStyle=color;c.lineWidth=width;c.beginPath();c.moveTo(x,y);c.lineTo(X,Y);c.stroke();}
+function circle(c:GPUVector,x:number,y:number,r:number,fill:string|CanvasGradient){c.fillStyle=fill;c.beginPath();c.arc(x,y,r,0,TAU);c.fill();}
+function glow(c:GPUVector,x:number,y:number,r:number,core:string,edge='rgba(0,0,0,0)'){const g=c.createRadialGradient(x,y,0,x,y,r);g.addColorStop(0,core);g.addColorStop(1,edge);circle(c,x,y,r,g);}
+function line(c:GPUVector,x:number,y:number,X:number,Y:number,color:string,width:number){c.strokeStyle=color;c.lineWidth=width;c.beginPath();c.moveTo(x,y);c.lineTo(X,Y);c.stroke();}
 // Original fictional long-gun silhouette. This is cosmetic canvas art only.
-function shotgunModel(c:CanvasRenderingContext2D,x:number,y:number,a:number,recoil:number,flashAge:number,flashSeed:number){
+function shotgunModel(c:GPUVector,x:number,y:number,a:number,recoil:number,flashAge:number,flashSeed:number){
  c.save();c.translate(x,y);c.rotate(a);if(Math.cos(a)<0)c.scale(1,-1);c.translate(-recoil,0);
  const metal=c.createLinearGradient(0,-12,0,13);metal.addColorStop(0,'#b4c0c8');metal.addColorStop(.22,'#63717c');metal.addColorStop(.48,'#39444d');metal.addColorStop(1,'#161e25');
  const poly=(pts:number[],fill:string|CanvasGradient,stroke='#89949b')=>{c.beginPath();c.moveTo(pts[0],pts[1]);for(let i=2;i<pts.length;i+=2)c.lineTo(pts[i],pts[i+1]);c.closePath();c.fillStyle=fill;c.fill();c.strokeStyle=stroke;c.lineWidth=.9;c.stroke();};
@@ -149,24 +150,22 @@ function shotgunModel(c:CanvasRenderingContext2D,x:number,y:number,a:number,reco
 export function createExtras(game:HTMLElement,nav:HTMLElement){
  const state=new ExtraState(),buttons=EXTRA_MODES.map(id=>nav.querySelector<HTMLButtonElement>('#'+id)!);
  const layer=(id:string,z:string)=>{const c=document.createElement('canvas');c.id=id;c.setAttribute('aria-hidden','true');Object.assign(c.style,{pointerEvents:'none',zIndex:z});game.append(c);return c;};
- const damage=layer('extra-damage','0'),pellets=layer('shotgun-damage','0'),flames=layer('extra-flames','1'),effect=layer('extra-overlay','1'),dc=damage.getContext('2d')!,g=effect.getContext('2d')!,fire=new GPUFireField(flames),flameJet=new GPUFlameJet(flames),puffs=new GPUWeaponPuffs(flames),weaponModel=new GPUWeaponModel(flames),laserScars=new LaserScars(),coldMist=new ColdMist(),frostSurface=new FrostSurface(),acidEffects=new AcidEffects();
- const pc=pellets.getContext('2d')!;let pelletPainted=0;
+ const damage=layer('extra-damage','0'),pellets=layer('shotgun-damage','0'),flames=layer('extra-flames','1'),effect=layer('extra-overlay','1'),dc=new GPUVector(game,damage,50,51),g=new GPUVector(game,effect,90,95),fire=new GPUFireField(flames),flameJet=new GPUFlameJet(flames),puffs=new GPUWeaponPuffs(flames),weaponModel=new GPUWeaponModel(flames),laserScars=new LaserScars(),coldMist=new ColdMist(),frostSurface=new FrostSurface(),acidEffects=new AcidEffects();
+ const pc=new GPUVector(game,pellets,50,52);let pelletPainted=0;
  pellets.dataset.holes='0';pellets.style.display='none';
  function drawPellets(w:number,h:number){
   const holes=state.pelletHoles;
-  if(!holes.length){if(pelletPainted){pc.setTransform(1,0,0,1,0,0);pc.clearRect(0,0,pellets.width,pellets.height);pellets.width=1;pellets.height=1;}pelletPainted=0;pellets.dataset.holes='0';pellets.style.display='none';return;}
+  if(!holes.length){if(pelletPainted){pc.setTransform(1,0,0,1,0,0);pc.clearRect(0,0,pellets.width,pellets.height);pc.finish();pellets.width=1;pellets.height=1;}pelletPainted=0;pellets.dataset.holes='0';pellets.style.display='none';return;}
   const detail=renderSize(w,h,'detail');
   const resized=pellets.width!==detail.width||pellets.height!==detail.height;
   if(resized){pellets.width=detail.width;pellets.height=detail.height;pelletPainted=0;}
-  if(pelletPainted>holes.length){pc.setTransform(1,0,0,1,0,0);pc.clearRect(0,0,pellets.width,pellets.height);pelletPainted=0;}
-  if(pelletPainted!==holes.length){const s=pellets.width/390,H=pellets.height/s;pc.setTransform(s,0,0,s,0,0);for(let i=pelletPainted;i<holes.length;i++)paintBulletHole(pc,holes[i],H);pelletPainted=holes.length;pellets.dataset.holes=String(holes.length);}
+  if(pelletPainted>holes.length){pc.setTransform(1,0,0,1,0,0);pc.clearRect(0,0,pellets.width,pellets.height);pc.finish();pelletPainted=0;}
+  if(pelletPainted!==holes.length){const s=pellets.width/390,H=pellets.height/s;pc.setTransform(s,0,0,s,0,0);for(let i=pelletPainted;i<holes.length;i++)paintBulletHole(pc,holes[i],H);pc.finish();pelletPainted=holes.length;pellets.dataset.holes=String(holes.length);}
   pellets.style.display='block';
  }
  let shotgunFlashSeed=.5;
  let active:ExtraMode|undefined,seen=-1,last=0,particles:Particle[]=[],lastTime=0,nextVapor=0,fireVisible=false,jetVisible=false,puffsVisible=false,modelVisible=false,lastPaint=-Infinity;
- const sprite=(color:string)=>{const cv=document.createElement('canvas');cv.width=cv.height=48;glow(cv.getContext('2d')!,24,24,24,color);return cv;};
 
- function stamp(c:CanvasRenderingContext2D,img:HTMLCanvasElement,x:number,y:number,r:number,alpha=1){c.globalAlpha=alpha;c.drawImage(img,x-r,y-r,r*2,r*2);c.globalAlpha=1;}
  const scale=()=>Math.max(.01,game.clientWidth/390),H=()=>game.clientHeight/scale();
  function emit(x:number,y:number,kind:Particle['kind'],n:number){for(let i=0;i<n&&particles.length<240;i++){const a=Math.random()*TAU,s=35+Math.random()*125;particles.push({x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s-20,age:0,life:kind==='smoke'||kind==='steam'?1.1:.25+Math.random()*.5,size:kind==='smoke'||kind==='steam'?9+Math.random()*8:1+Math.random()*3,kind});}}
  function hitWrap(hit:Hit):Hit{return (kind,x,y,r,n,glass)=>{hit(kind,x*scale(),y*scale(),r*scale(),n);if(kind==='shotgun'&&(glass??(state.materialAt(x,y)<2)))emit(x,y,'glass',4);};}
@@ -202,7 +201,7 @@ export function createExtras(game:HTMLElement,nav:HTMLElement){
     for(const c of near){paint(c);painted++;}
     acidEffects.drawScars(dc,near);laserScars.draw(dc,near);frostSurface.draw(dc,near);dc.restore();
    }
-   seen=state.revision;
+   dc.finish();seen=state.revision;
    let exposed=0,through=0,lasered=0,frozen=0,acidHoles=0;for(const c of state.cells.values()){if(acidStage(c.acid)===4)acidHoles++;if(c.ice>0)frozen++;if(c.laserDepth>0)lasered++;const level=thermalStage(c.thermalDepth);if(level===3)exposed++;if(level===4)through++;}damage.dataset.thermalBoard=String(exposed);damage.dataset.thermalHoles=String(through);damage.dataset.laserCells=String(lasered);damage.dataset.frostCells=String(frozen);damage.dataset.acidHoles=String(acidHoles);
   }
   damage.dataset.paintCells=String(painted);
@@ -243,7 +242,7 @@ export function createExtras(game:HTMLElement,nav:HTMLElement){
     lastTime=t;fireVisible=fire.particles.length>0;
    }
   }else lastTime=0;
-  damage.dataset.cells=String(state.cells.size);damage.dataset.stage=String(state.stage);effect.dataset.held=String(state.held);effect.dataset.mode=active??'';effect.dataset.particles=String(particles.length+fire.particles.length);effect.dataset.fires=String(sources.length);effect.dataset.acidPools=String(state.pools.length);effect.dataset.acidDraws=String(liquidCells.size);
+  g.finish();damage.dataset.cells=String(state.cells.size);damage.dataset.stage=String(state.stage);effect.dataset.held=String(state.held);effect.dataset.mode=active??'';effect.dataset.particles=String(particles.length+fire.particles.length);effect.dataset.fires=String(sources.length);effect.dataset.acidPools=String(state.pools.length);effect.dataset.acidDraws=String(liquidCells.size);
  }
  // Sample the visibly burning jet, not its smoke, in the same coordinates as its renderer.
  function jetBurnSources(){
