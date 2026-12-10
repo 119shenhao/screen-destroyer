@@ -22,6 +22,7 @@ try{
   await page.mouse.move(150,315);await page.mouse.down();
   try{
    for(let i=0;i<10;i++){await page.mouse.move(150+i%4*24,315+Math.floor(i/4)*34);await page.waitForTimeout(350);}
+   await page.waitForFunction(id=>document.querySelector('#extra-flames').dataset.nativeJet===id,id,{timeout:20000});
    if(id==='flamethrower')await page.waitForFunction(()=>Number(document.querySelector('#extra-flames').dataset.gpuBlobs)>0,{},{timeout:20000});
    await page.screenshot({path:'native-game-results/'+id+'.png',timeout:60000});
   }finally{await page.mouse.up();}

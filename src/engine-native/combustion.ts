@@ -1,5 +1,6 @@
 import {program} from './renderer.ts';
 import {NativeJets,type Jet} from './jets.ts';
+import {EffectSprites,type EffectStamp} from './effect-sprites.ts';
 import {combustionNoise,fireEnvelope,type FireParticle} from '../fire-particles.ts';
 import {renderSize} from '../resolution.ts';
 const sources=new WeakMap<HTMLElement,Map<string,readonly FireParticle[]>>();
@@ -36,7 +37,7 @@ class Combustion{
  private buffer:WebGLBuffer;private data=new Float32Array(4096*8);private capacity=0;private n=0;private offset=0;
  private density:WebGLTexture;private colored:WebGLTexture;private noise:WebGLTexture;private densityFbo:WebGLFramebuffer;private colorFbo:WebGLFramebuffer;private w=0;private h=0;private encode=1;
  private fieldSize:WebGLUniformLocation|null;private fieldEncode:WebGLUniformLocation|null;private fieldEmber:WebGLUniformLocation|null;private shadeSize:WebGLUniformLocation|null;private shadeClock:WebGLUniformLocation|null;private shadeEncode:WebGLUniformLocation|null;
- private visible=false;private jets?:NativeJets;
+ private visible=false;private jets?:NativeJets;private effects?:EffectSprites;
  private canvas:HTMLCanvasElement;
  constructor(canvas:HTMLCanvasElement){this.canvas=canvas;
   const gl=canvas.getContext('webgl2',{alpha:true,premultipliedAlpha:true,antialias:false,depth:false,stencil:false,preserveDrawingBuffer:false});if(!gl)throw Error('Native combustion WebGL2 unavailable');this.gl=gl;
@@ -64,12 +65,12 @@ class Combustion{
   const bytes=this.n*4;if(this.capacity<bytes||this.offset+bytes>this.capacity){this.capacity=Math.max(this.capacity,bytes*4);this.offset=0;gl.bufferData(gl.ARRAY_BUFFER,this.capacity,gl.STREAM_DRAW);}gl.bufferSubData(gl.ARRAY_BUFFER,this.offset,this.data,0,this.n);for(let i=0;i<2;i++)gl.vertexAttribPointer(i,4,gl.FLOAT,false,32,this.offset+i*16);this.offset+=bytes;
   gl.uniform2f(this.fieldSize,w,h);gl.uniform1f(this.fieldEncode,this.encode);gl.uniform1i(this.fieldEmber,Number(ember));gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,this.n/8);
  }
- draw(groups:Iterable<readonly FireParticle[]>,clock:number,cssW:number,cssH:number,jet?:Jet){
+ draw(groups:Iterable<readonly FireParticle[]>,clock:number,cssW:number,cssH:number,jet?:Jet,stamps:readonly EffectStamp[]=[]){
   const gl=this.gl,arrays=[...groups];let count=0;for(const a of arrays)count+=a.length;
   const size=renderSize(cssW,cssH,'soft');if(this.canvas.width!==size.width||this.canvas.height!==size.height){this.canvas.width=size.width;this.canvas.height=size.height;this.visible=true;}
-  if(!count&&!jet){if(this.visible){gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,this.canvas.width,this.canvas.height);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);this.visible=false;}this.canvas.style.display='none';this.canvas.dataset.gpuBlobs='0';this.canvas.dataset.gpuEmbers='0';return;}
+  if(!count&&!jet&&!stamps.length){if(this.visible){gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,this.canvas.width,this.canvas.height);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);this.visible=false;}this.canvas.style.display='none';this.canvas.dataset.gpuBlobs='0';this.canvas.dataset.gpuEmbers='0';return;}
   this.canvas.style.display='block';this.visible=true;const s=cssW/390,H=cssH/s,W=390;
-  const drawJet=()=>{if(jet){this.jets??=new NativeJets(gl);this.jets.draw(jet,W,H);this.canvas.dataset.nativeJet=jet.kind;}else this.canvas.dataset.nativeJet='';};
+  const drawJet=()=>{if(jet){this.jets??=new NativeJets(gl);this.jets.draw(jet,W,H);this.canvas.dataset.nativeJet=jet.kind;}else this.canvas.dataset.nativeJet='';if(stamps.length){this.effects??=new EffectSprites(gl);this.effects.draw(stamps,W,H);}this.canvas.dataset.nativeEffectInstances=String(stamps.length);};
   if(!count){gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,this.canvas.width,this.canvas.height);gl.disable(gl.SCISSOR_TEST);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);drawJet();this.canvas.dataset.gpuBlobs='0';this.canvas.dataset.gpuEmbers='0';return;}
   // The original Canvas combustion raster was one pixel per logical unit.
   // Shade at that same sampling density, not at high-DPR output resolution.
@@ -86,8 +87,8 @@ class Combustion{
  }
 }
 const renderers=new WeakMap<HTMLCanvasElement,Combustion>();
-export function renderSharedFire(game:HTMLElement,canvas:HTMLCanvasElement,t:number,w:number,h:number,jet?:Jet){
+export function renderSharedFire(game:HTMLElement,canvas:HTMLCanvasElement,t:number,w:number,h:number,jet?:Jet,stamps:readonly EffectStamp[]=[]){
  const map=sources.get(game);if(!map)return;let renderer=renderers.get(canvas);
- if(!renderer){if(!jet&&![...map.values()].some(p=>p.length)){canvas.style.display='none';return;}renderer=new Combustion(canvas);renderers.set(canvas,renderer);}
- renderer.draw(map.values(),t,w,h,jet);
+ if(!renderer){if(!jet&&!stamps.length&&![...map.values()].some(p=>p.length)){canvas.style.display='none';return;}renderer=new Combustion(canvas);renderers.set(canvas,renderer);}
+ renderer.draw(map.values(),t,w,h,jet,stamps);
 }

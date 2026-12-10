@@ -6,6 +6,7 @@ import {thermalStage} from './thermal-damage.ts';
 import {acidStage} from './acid-effects.ts';
 import {makeBoard} from './board.ts';
 import {renderSize} from './resolution.ts';
+import {damageRegions} from './engine-native/dirty-regions.ts';
 import {PenetrationState,type PenetrationTool} from './penetration.ts';
 import {freezeStressStage} from './extra-weapons.ts';
 import type {Damage} from './damage';
@@ -156,11 +157,10 @@ export function createMaterialSurface(game:HTMLElement,d:Damage,drill:DrillDamag
   if(layer.width!==w||layer.height!==h){layer.width=w;layer.height=h;board=undefined;for(const key of field.keys())field.dirty.add(key);}
   if(!field.dirty.size){layer.dataset.cores=String(field.count);return;}
   ctx.setTransform(s,0,0,s,0,0);
-  for(const key of field.dirty){
-   const [a,b]=key.split(':').map(Number),x=a*TILE,y=b*TILE;
-   if(x>=390||y>=H||x+TILE<=0||y+TILE<=0)continue;
-   ctx.save();ctx.beginPath();ctx.rect(x,y,TILE,TILE);ctx.clip();ctx.clearRect(x,y,TILE,TILE);
-   const patches=[...field.inTile(key)];
+  for(const area of damageRegions(field.dirty,TILE,390,H)){
+   const {x,y,w:rw,h:rh}=area;ctx.save();ctx.beginPath();ctx.rect(x,y,rw,rh);ctx.clip();ctx.clearRect(x,y,rw,rh);
+   const unique=new Set<MaterialPatch>();for(let a=Math.floor(x/TILE);a<Math.ceil((x+rw)/TILE);a++)for(let b=Math.floor(y/TILE);b<Math.ceil((y+rh)/TILE);b++)for(const p of field.inTile(a+':'+b))unique.add(p);
+   const patches=[...unique];
    for(const depth of [2,3,4] as const){
     const group=patches.filter(p=>p.depth===depth);if(!group.length)continue;
     const colors=new Map<string,MaterialPatch[]>();
