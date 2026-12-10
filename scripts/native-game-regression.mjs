@@ -47,5 +47,8 @@ try{
  await choose('repair');await choose('bugs');await page.touchscreen.tap(65,150);
  await page.waitForFunction(()=>document.querySelector('#bug-overlay').dataset.renderer==='native-skeleton'&&Number(document.querySelector('#bug-overlay').dataset.active)>0);
  await choose('hammer');await page.screenshot({path:'native-game-results/native-bug.png',timeout:60000});
+ const target=await page.evaluate(()=>JSON.parse(document.querySelector('#bug-overlay').dataset.targets)[0]);if(target){await page.touchscreen.tap(target[0],target[1]);await page.waitForTimeout(500);}
+ assert.equal(await page.locator('#bug-overlay').getAttribute('data-renderer'),'native-skeleton');assert.equal(await page.locator('#screen').getAttribute('data-native-objects'),'true');
+ await page.screenshot({path:'native-game-results/native-bug-hit.png',timeout:60000});
  assert.deepEqual(report.errors,[]);
 }finally{await fs.writeFile('native-game-results/report.json',JSON.stringify(report,null,2));await browser.close();}

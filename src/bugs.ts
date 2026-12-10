@@ -1,13 +1,13 @@
 import {ElectricSmokeField,livingSmokeStrength,thermalSmokeStrength,corpseSmokeStrength} from './bug-electric-smoke.ts';
-import {chargeElectric,advanceElectric,releaseElectric,electricMobility,electricPower,paintBodyElectric,type ElectricState} from './bug-electric.ts';
-import {igniteBody,advanceBodyBurn,extinguishBody,bodyFirePower,bodySmokePower,paintBodyBurn,type BodyBurn} from './bug-burn.ts';
+import {chargeElectric,advanceElectric,releaseElectric,electricMobility,electricPower,bodyArcPaths,type ElectricState} from './bug-electric.ts';
+import {igniteBody,advanceBodyBurn,extinguishBody,bodyFirePower,bodySmokePower,bodyFlameTexture,type BodyBurn} from './bug-burn.ts';
 import {chooseDeath,deathPose,deathLimb,advanceDeath,type DeathAnimation,type DeathCause} from './bug-death.ts';
-import {FrostSurface} from './freeze-effects.ts';
+import {frostTexture,FROST_VARIANTS} from './freeze-effects.ts';
 import {renderRatio,renderSize} from './resolution.ts';
 import {nativeScene} from './engine-native/scene.ts';
 import {NativeLines} from './engine-native/lines.ts';
 import {bakeArt,type ModelPose} from './engine-native/models.ts';
-import {ink,type Point} from './engine-native/shapes.ts';
+import {NativeShapes,ink,type Ink,type Point} from './engine-native/shapes.ts';
 // Persistent crawling insects, independent of selected tool. Coordinates are CSS pixels.
 export const palettes=[
  {name:'amber',light:'#bc824c',mid:'#89512b',dark:'#4d2916',edge:'#2c170d',shield:'#d2a168',leg:'#a66e40'},
@@ -23,7 +23,7 @@ type Mark={x:number;y:number;angle:number;size:number;age:number;palette:number;
 const TAU=Math.PI*2;
 const rand=(a:number,b:number)=>a+Math.random()*(b-a);
 const clamp=(n:number,a:number,b:number)=>Math.max(a,Math.min(b,n));
-const insectFrost=new FrostSurface();
+
 const coldPaletteCache=new Map<number,{name:string;light:string;mid:string;dark:string;edge:string;shield:string;leg:string}>();
 function tintHex(a:string,b:string,f:number){const x=parseInt(a.slice(1),16),y=parseInt(b.slice(1),16);const mix=(shift:number)=>Math.round(((x>>shift)&255)*(1-f)+((y>>shift)&255)*f);return '#'+((mix(16)<<16)|(mix(8)<<8)|mix(0)).toString(16).padStart(6,'0');}
 export function frozenPalette(index:number,cold:number){const p=palettes[index],level=Math.round(clamp(cold,0,1)*16);if(!level)return p;const key=index*17+level;let result=coldPaletteCache.get(key);if(result)return result;const f=Math.pow(level/16,.82);result={name:p.name,light:tintHex(p.light,'#f1f9fc',f),mid:tintHex(p.mid,'#c8e3ef',f),dark:tintHex(p.dark,'#a3c6d7',f),edge:tintHex(p.edge,'#789eb3',f),shield:tintHex(p.shield,'#f4fbff',f),leg:tintHex(p.leg,'#d8eff8',f)};coldPaletteCache.set(key,result);return result;}
@@ -287,83 +287,85 @@ export function advanceBug(b:Bug,dt:number,w:number,h:number){
 function ellipse(c:CanvasRenderingContext2D,x:number,y:number,rx:number,ry:number,fill:string|CanvasGradient){
  c.beginPath();c.ellipse(x,y,rx,ry,0,0,TAU);c.fillStyle=fill;c.fill();
 }
-const healthyShells=new Map<number,HTMLCanvasElement>();
-function paintHealthyShell(c:CanvasRenderingContext2D,p:ReturnType<typeof frozenPalette>){const body=c.createLinearGradient(0,-8,0,8);body.addColorStop(0,p.edge);body.addColorStop(.20,p.light);body.addColorStop(.4,p.mid);body.addColorStop(.75,p.dark);body.addColorStop(1,p.edge);ellipse(c,-4,0,13,7.2,body);const shield=c.createRadialGradient(8,-2,1,8,0,8);shield.addColorStop(0,p.shield);shield.addColorStop(.55,p.mid);shield.addColorStop(1,p.edge);ellipse(c,8,0,7,6.7,shield);ellipse(c,14,0,4.4,3.8,p.dark);ellipse(c,15,-2.4,1.2,1.1,'#18100c');ellipse(c,15,2.4,1.2,1.1,'#18100c');}
-// Native moving skeleton for ordinary crawling bugs. All original leg and
-// antenna phase equations are preserved. Exceptional art remains on the
-// original renderer until its own visual parity gate passes.
-function canNativeBugs(scene:BugScene){if(scene.marks.length||scene.electricSmoke.puffs.length)return false;
- for(const b of scene.bugs){if(b.injury||b.air||b.dead||(b.cold??0)>0||(b.acidCoat??0)>.025||bodyFirePower(b.burn)>0||bodySmokePower(b.burn)>0||(b.electric?.stun??0)>0||electricPower(b.electric)>0||[1,2,3,4,5,6,7,8].some(k=>damageOf(b,k)>0))return false;}
- for(let i=0;i<scene.bugs.length;i++)for(let j=i+1;j<scene.bugs.length;j++){const a=scene.bugs[i],b=scene.bugs[j];if(Math.hypot(a.x-b.x,a.y-b.y)<(a.size+b.size)*1.25)return false;}
- return true;
-}
-function paintNativeShell(c:CanvasRenderingContext2D,p:ReturnType<typeof frozenPalette>){paintHealthyShell(c,p);c.strokeStyle=p.edge;c.lineWidth=.8;c.beginPath();c.moveTo(3,0);c.quadraticCurveTo(-7,.6,-16,0);c.stroke();c.strokeStyle=p.shield;c.globalAlpha=.24;c.lineWidth=.55;for(const side of [-1,1])for(let i=0;i<4;i++){c.beginPath();c.moveTo(-1-i*3,side*1.5);c.lineTo(-5-i*2.7,side*5.2);c.stroke();}c.globalAlpha=1;}
-function nativeBugPass(host:ReturnType<typeof nativeScene>,lines:NativeLines,bugs:readonly Bug[],cssW:number,clock:number){const gl=host.gl,batch=host.modelAtlas,s=390/cssW,h=host.canvas.height/host.canvas.width*390,shadows:ModelPose[]=[],bodies:ModelPose[]=[];
- const shadow=batch.asset('bug-shadow',()=>bakeArt(38,20,19,10,c=>ellipse(c,0,0,17,8,'#000')));
- for(const b of bugs){const scale=b.size/36*s,sy=scale*b.shape,p=frozenPalette(b.palette,0),a=b.angle,C=Math.cos(a),S=Math.sin(a),x=b.x*s,y=visualY(b)*s,transform=(X:number,Y:number):Point=>[x+C*X*scale-S*Y*sy,y+S*X*scale+C*Y*sy],path=(points:Point[],width:number,color:string)=>lines.path(points.map(q=>transform(q[0],q[1])),width*Math.sqrt(scale*sy),ink(parseInt(color.slice(1),16)));
-  shadows.push({asset:shadow,x:(b.x+1.5)*s,y:(b.y+2.5)*s,left:-19,top:-10,w:38,h:20,angle:a,sx:scale,sy,alpha:.29});
-  for(const side of [-1,1]){for(let i=0;i<3;i++){const X=8-i*8,step=Math.sin(b.phase+i*Math.PI+(side===1?0:Math.PI))*limbMotion(b),knee=X+(i===0?5:i===2?-6:0)+step*3,toe=knee+(i===0?5:-5)+step*2.7;const pts:Point[]=[[X,side*3],[knee,side*9],[toe,side*(14+step*1.8)]];path(pts,1.6,p.dark);path(pts.slice(0,2),.65,p.leg);}
-   const wave=b.phase*.36+clock*.004,motion=limbMotion(b),A:Point=[14,side*2],B:Point=[20,side*(2+Math.sin(wave)*motion*2)],D:Point=[29*b.antenna,side*(8+Math.sin(wave+.8)*motion*4)],E:Point=[36*b.antenna,side*(12+Math.sin(wave+1.2)*motion*5)],pts:Point[]=[];for(let i=0;i<=12;i++){const t=i/12,u=1-t;pts.push([u*u*u*A[0]+3*u*u*t*B[0]+3*u*t*t*D[0]+t*t*t*E[0],u*u*u*A[1]+3*u*u*t*B[1]+3*u*t*t*D[1]+t*t*t*E[1]]);}path(pts,.75,p.dark);
+// All visual states share native poses. Cache only immutable art; collision
+// damage, airborne pose, limb motion and terminal animation remain continuous.
+type Skin=ReturnType<typeof frozenPalette>;
+const rgb=(color:string,alpha=1):Ink=>ink(parseInt(color.slice(1),16),alpha);
+const curve=(a:Point,b:Point,c:Point,d:Point):Point[]=>{const pts:Point[]=[];for(let i=0;i<=12;i++){const t=i/12,u=1-t;pts.push([u*u*u*a[0]+3*u*u*t*b[0]+3*u*t*t*c[0]+t*t*t*d[0],u*u*u*a[1]+3*u*u*t*b[1]+3*u*t*t*c[1]+t*t*t*d[1]]);}return pts;};
+class BugDraw {
+ private host:ReturnType<typeof nativeScene>;private lines:NativeLines;private shapes:NativeShapes;
+ private W=390;private H=844;private s=1;private items:ModelPose[]=[];
+ private x=0;private y=0;private a=0;private sx=1;private sy=1;private C=1;private S=0;private alpha=1;
+ constructor(host:ReturnType<typeof nativeScene>){this.host=host;this.lines=new NativeLines(host.gl);this.shapes=new NativeShapes(host.gl);}
+ private pose(x:number,y:number,a:number,sx:number,sy:number,alpha=1){this.x=x;this.y=y;this.a=a;this.C=Math.cos(a);this.S=Math.sin(a);this.sx=sx;this.sy=sy;this.alpha=alpha;}
+ private point(x:number,y:number):Point{return [this.x+this.C*x*this.sx-this.S*y*this.sy,this.y+this.S*x*this.sx+this.C*y*this.sy];}
+ private stroke(pts:Point[],width:number,color:Ink){this.lines.path(pts.map(q=>this.point(...q)),width*Math.sqrt(Math.abs(this.sx*this.sy)),[color[0],color[1],color[2],color[3]*this.alpha]);}
+ private fill(pts:Point[],color:Ink){let x=0,y=0;const p=pts.map(q=>{const z=this.point(...q);x+=z[0];y+=z[1];return z;});this.shapes.polygon(x/p.length,y/p.length,p,[color[0],color[1],color[2],color[3]*this.alpha]);}
+ private oval(x:number,y:number,rx:number,ry:number,color:Ink){const p:Point[]=[];for(let i=0;i<32;i++){const t=i*TAU/32;p.push([x+Math.cos(t)*rx,y+Math.sin(t)*ry]);}this.fill(p,color);}
+ private flushShapes(){this.shapes.draw(this.W,this.H,this.host.emptyBoard);}
+ private flushLines(){this.lines.draw(this.W,this.H,390/this.host.canvas.width);}
+ private flushArt(){this.host.modelAtlas.draw(this.items,this.W,this.H);this.items.length=0;}
+ private stamp(key:string,make:()=>HTMLCanvasElement,x:number,y:number,w:number,h:number,opacity=1){const p=this.point(x,y),asset=this.host.modelAtlas.asset(key,make);this.items.push({asset,x:p[0],y:p[1],left:-w/2,top:-h/2,w,h,angle:this.a,sx:this.sx,sy:this.sy,alpha:opacity*this.alpha});}
+ private shell(b:Bug,p:Skin,cold:number){
+  const k=b.palette+':'+Math.round(clamp(cold,0,1)*16),rx=13*(1-damageOf(b,2)*.35),ry=7.2*(1-damageOf(b,2)*.45),hr=(b.injury?.headless?5.2:7)*(1-damageOf(b,1)*.18),hy=6.7*(1-damageOf(b,1)*.42);
+  this.stamp('abdomen:'+k,()=>bakeArt(28,16,14,8,c=>{const g=c.createLinearGradient(0,-8,0,8);g.addColorStop(0,p.edge);g.addColorStop(.20,p.light);g.addColorStop(.4,p.mid);g.addColorStop(.75,p.dark);g.addColorStop(1,p.edge);ellipse(c,0,0,13,7.2,g);}),-4,0,28*rx/13,16*ry/7.2);
+  this.stamp('shield:'+k,()=>bakeArt(16,16,8,8,c=>{const g=c.createRadialGradient(0,-2,1,0,0,8);g.addColorStop(0,p.shield);g.addColorStop(.55,p.mid);g.addColorStop(1,p.edge);ellipse(c,0,0,7,6.7,g);}),8,0,16*hr/7,16*hy/6.7);
+  if(!b.injury?.headless)this.stamp('head:'+k,()=>bakeArt(12,10,6,5,c=>{ellipse(c,0,0,4.4,3.8,p.dark);ellipse(c,1,-2.4,1.2,1.1,tintHex('#18100c','#accbd9',cold));ellipse(c,1,2.4,1.2,1.1,tintHex('#18100c','#accbd9',cold));}),14,0,12,10);
+  this.flushArt();
+  if(b.injury?.headless){this.oval(12,0,2.5,3.1,ink(0x765027));this.oval(12.7,0,1.35,1.6,ink(0x34261a));}
+  if(damageOf(b,1)>.15||damageOf(b,2)>.15){this.stroke([[5,-5],[0,-1],[-2,2],[-7,4]],1.3,rgb(p.edge));this.oval(3,-2,3,1.6,ink(0x9f722f,.55));}
+  this.stroke(curve([3,0],[-3.67,.4],[-10,.4],[-16,0]),.8,rgb(p.edge));
+  for(const side of [-1,1])for(let i=0;i<4;i++)this.stroke([[-1-i*3,side*1.5],[-5-i*2.7,side*5.2]],.55,rgb(p.shield,.24));
+  this.flushShapes();this.flushLines();
+  const coat=b.acidCoat??0;
+  if(coat>.025){this.oval(-4,0,12*(1-damageOf(b,2)*.35),6.2*(1-damageOf(b,2)*.45),ink(0x879b40,coat*.75));this.oval(8,0,5.5,5.5,ink(0xa4b64f,coat*.75));this.stroke(curve([-13,-3],[-8.33,-5],[-1.33,-5],[1,-3]),.65,ink(0xe6edac,coat*.7));this.flushShapes();this.flushLines();}
+  if(cold>.05){
+   // Frost artwork is the original texture, clipped once to each shell part
+   // and scaled with its live wound dimensions, never rasterized per frame.
+   const v=Math.abs(Math.floor(b.palette+Math.round(b.size)))%FROST_VARIANTS,parts:[number,number,number,number][]=[[-4,0,rx,ry],[8,0,hr,hy]];if(!b.injury?.headless)parts.push([14,0,4.4,3.8]);
+   const u=clamp((cold-.16)/.70,0,1),crystal=.80*u*u*(3-2*u);
+   for(let i=0;i<parts.length;i++){const [x,y,r,h]=parts[i];for(const cr of [false,true])this.stamp('body-frost:'+v+':'+Number(cr)+':'+i,()=>bakeArt(24,16,12,8,c=>{c.beginPath();c.ellipse(0,0,11,7,0,0,TAU);c.clip();c.drawImage(frostTexture((v+(i===2?3:0))%FROST_VARIANTS,cr),-12,-8,24,16);}),x,y,r*24/11,h*16/7,cr?crystal:.68*Math.pow(cold,1.15));
+    if(cold>.55){const pts:Point[]=[];for(let j=0;j<=12;j++){const a=Math.PI*(1.05+.78*j/12);pts.push([x+Math.cos(a)*r,y+Math.sin(a)*h]);}this.stroke(pts,.55,ink(0xe8f7ff,(cold-.55)/.45*.65));}
+   }this.flushArt();this.flushLines();
   }
-  const asset=batch.asset('bug-body-'+b.palette,()=>bakeArt(40,20,20,10,c=>paintNativeShell(c,p)));bodies.push({asset,x,y,left:-20,top:-10,w:40,h:20,angle:a,sx:scale,sy});
+  if(!b.dead&&b.electric&&electricPower(b.electric)>0){const e=b.electric,f=.72+.28*Math.abs(Math.sin(e.clock*73+e.seed)),arcs=bodyArcPaths(e.seed,e.clock,!!b.injury?.headless,[3,4,5,6,7,8].filter(k=>lost(b,k)));for(const [width,color,alpha] of [[3.1,0x315dff,.27],[1.55,0x55bfff,.85],[.62,0xf0fcff,1]])for(const arc of arcs)this.stroke(arc.map(q=>[q.x,q.y]),width,ink(color,alpha*f*electricPower(e)));this.flushLines();}
  }
- batch.draw(shadows,390,h);lines.draw(390,h,390/host.canvas.width);batch.draw(bodies,390,h);
-}
-function drawBug(c:CanvasRenderingContext2D,b:Bug){
- const z=b.air?.z??0,scale=b.size/36;
- c.save();c.translate(b.x+1.5+z*.20,b.y+2.5+z*.16);c.rotate(b.angle);c.scale(scale*(1+z*.006),scale*b.shape*(1+z*.006));
- c.globalAlpha=.29/(1+z*.017);c.shadowColor='rgba(0,0,0,.4)';c.shadowBlur=z*.13;ellipse(c,0,0,17,8,'#000');c.restore();
- c.save();c.translate(b.x,visualY(b));c.rotate(b.angle+((b.electric?.stun??0)>0?Math.sin((b.electric?.clock??0)*72)*.045:0)+(b.injury&&!b.dead&&!b.air?.blast?Math.sin(b.phase*1.3)*.09*limbMotion(b):0));
- const tilt=b.air?1-.30*Math.abs(Math.sin(b.air.blast?b.air.roll:b.phase*.23+b.air.roll))*Math.min(1,z/8):1;
- c.scale(scale*liftScale(b),scale*b.shape*liftScale(b)*tilt);const cold=b.cold??0,p=frozenPalette(b.palette,cold);
- c.lineCap='round';c.lineJoin='round';
- for(const side of [-1,1]){
-  for(let i=0;i<3;i++){
-   const k=(side===-1?3:6)+i;if(lost(b,k))continue;
-   const pose=b.air?.blast?airborneLimbPose(b,k):undefined;
-   const x=8-i*8,step=pose?.swing??(b.dead?-.34:Math.sin(b.phase+i*Math.PI+(side===1?0:Math.PI))*(1-damageOf(b,k)*.75)*limbMotion(b));
-   const flex=pose?.flex??0;
-   const knee=x+(i===0?5:i===2?-6:0)+step*3;
-   const toe=knee+(i===0?5:-5)+step*2.7+flex*2;
-   const kneeY=side*(9+flex*1.4),toeY=side*(14+step*1.8+flex*3);
-   c.strokeStyle=p.dark;c.lineWidth=1.6+.35*cold;c.beginPath();c.moveTo(x,side*3);c.lineTo(knee,kneeY);c.lineTo(toe,toeY);c.stroke();
-   c.strokeStyle=p.leg;c.lineWidth=.65;c.beginPath();c.moveTo(x,side*3);c.lineTo(knee,kneeY);c.stroke();
+ private live(b:Bug,ms:number){
+  const z=b.air?.z??0,s=b.size/36*this.s;
+  this.pose((b.x+1.5+z*.20)*this.s,(b.y+2.5+z*.16)*this.s,b.angle,s*(1+z*.006),s*b.shape*(1+z*.006),.29/(1+z*.017));
+  this.stamp('bug-shadow',()=>bakeArt(48,28,24,14,c=>{c.shadowColor='rgba(0,0,0,.4)';c.shadowBlur=2;ellipse(c,0,0,17,8,'#000');}),0,0,48,28);this.flushArt();
+  const a=b.angle+((b.electric?.stun??0)>0?Math.sin((b.electric?.clock??0)*72)*.045:0)+(b.injury&&!b.dead&&!b.air?.blast?Math.sin(b.phase*1.3)*.09*limbMotion(b):0),tilt=b.air?1-.30*Math.abs(Math.sin(b.air.blast?b.air.roll:b.phase*.23+b.air.roll))*Math.min(1,z/8):1,cold=b.cold??0,p=frozenPalette(b.palette,cold),lift=liftScale(b);
+  this.pose(b.x*this.s,visualY(b)*this.s,a,s*lift,s*b.shape*lift*tilt);
+  for(const side of [-1,1]){for(let i=0;i<3;i++){const k=(side===-1?3:6)+i;if(lost(b,k))continue;const pose=b.air?.blast?airborneLimbPose(b,k):undefined,x=8-i*8,step=pose?.swing??(b.dead?-.34:Math.sin(b.phase+i*Math.PI+(side===1?0:Math.PI))*(1-damageOf(b,k)*.75)*limbMotion(b)),flex=pose?.flex??0,knee=x+(i===0?5:i===2?-6:0)+step*3,toe=knee+(i===0?5:-5)+step*2.7+flex*2,pts:Point[]=[[x,side*3],[knee,side*(9+flex*1.4)],[toe,side*(14+step*1.8+flex*3)]];
+    this.stroke(pts,1.6+.35*cold,rgb(p.dark));this.stroke(pts.slice(0,2),.65,rgb(p.leg));}
+   if(!b.injury?.headless){const pose=b.air?.blast?airborneLimbPose(b,side===-1?9:10):undefined,wave=b.dead?0:b.phase*.36+ms*.004,A=pose?pose.swing:Math.sin(wave)*limbMotion(b),m=pose?pose.flex:Math.sin(wave+.8)*limbMotion(b),tip=pose?pose.swing*.55+pose.flex*.45:Math.sin(wave+1.2)*limbMotion(b);
+    this.stroke(curve([14,side*2],[20,side*(2+A*2)],[29*b.antenna,side*(8+m*4)],[36*b.antenna,side*(12+tip*5)]),.75+.27*cold,rgb(cold>.15?p.leg:p.dark));}
   }
-  if(!b.injury?.headless){
-   c.strokeStyle=cold>.15?p.leg:p.dark;c.lineWidth=.75+.27*cold;c.beginPath();c.moveTo(14,side*2);
-   const pose=b.air?.blast?airborneLimbPose(b,side===-1?9:10):undefined;
-   const wave=b.dead?0:b.phase*.36+performance.now()*.004;
-   const a=pose?pose.swing:Math.sin(wave)*limbMotion(b);
-   const m=pose?pose.flex:Math.sin(wave+.8)*limbMotion(b);
-   const tip=pose?pose.swing*.55+pose.flex*.45:Math.sin(wave+1.2)*limbMotion(b);
-   c.bezierCurveTo(20,side*(2+a*2),29*b.antenna,side*(8+m*4),36*b.antenna,side*(12+tip*5));c.stroke();
+  this.flushLines();this.shell(b,p,cold);
+ }
+ private mark(m:Mark){
+  const fade=clamp((5-m.age)/1.4,0,1),s=m.size/36*this.s,p=palettes[m.palette],grow=.35+.65*(1-Math.pow(1-clamp(m.age/.095,0,1),3)),st=m.body==='head'?.57:m.body==='stain'?.73:1,x=m.x*this.s,y=m.y*this.s;
+  this.pose(x,y,m.angle,s*grow*st,s*grow*st,fade);const rim:Point[]=m.rim.map((r,j)=>[Math.cos(j*TAU/m.rim.length)*20*r,Math.sin(j*TAU/m.rim.length)*12*r]);this.fill(rim,ink(0x97762a,.48));this.stroke([...rim,rim[0]],.75,ink(0x594119,.34));this.oval(-3,1,12,6,ink(0xcdb050,.42));this.flushShapes();this.flushLines();
+  for(const f of m.spray){const u=clamp(m.age/f.duration,0,1),pos=fragmentPose(f,m.age,m.size/36);this.pose(x+pos.x*this.s,y+pos.y*this.s,pos.rotation,this.s,this.s,fade);const r=f.radius;
+   if(f.kind==='drop'){this.oval(0,0,r*(1+(f.stretch-1)*(1-u*.65)),r*.75,ink([0xa9872f,0xd3b553,0x694b1c][f.tone],f.tone===0?.76:.68));if(r>1.4)this.oval(-r*.35,-r*.28,r*.42,r*.19,ink(0xffeca7,.45));}
+   else if(f.kind==='shell'){const pts:Point[]=[[-r*f.stretch,-r*.35],[-r*.25,-r],[r*f.stretch,-r*.25],[r*.65,r*.85],[-r*.7,r*.45]];this.fill(pts,rgb(f.tone===1?p.mid:p.dark));this.stroke([...pts,pts[0]],.55,rgb(p.edge));this.stroke([[-r,-r*.35],[r*.65,-r*.5]],.7,rgb(p.light));}
+   else this.stroke([[-r*f.stretch,-r*.5],[0,r*.3],[r*f.stretch,r*.7]],Math.max(.7,r*.34),rgb(p.dark));
+  }this.flushShapes();this.flushLines();
+  if(m.body==='stain')return;
+  this.pose(x,y,m.angle,s,s,fade);
+  if(m.body==='head'){this.oval(0,0,5,3.2,rgb(p.dark));this.oval(-1,-1,3,1.5,rgb(p.mid));for(const side of [-1,1])this.stroke(curve([2,side*1.4],[6,side*2.47],[9.33,side*4.33],[12,side*7]),.75,rgb(p.edge));this.flushShapes();this.flushLines();return;}
+  if(m.death){const pose=deathPose(m.death,m.age),roll=Math.cos(pose.roll),belly=roll<0,skin=frozenPalette(m.palette,m.cold??0),shift=this.point(0,pose.shake);this.pose(shift[0],shift[1],m.angle,s,s*Math.max(.28,Math.abs(roll)),fade);
+   this.oval(-4,0,13,7.2,rgb(belly?skin.mid:skin.dark));this.oval(7,0,m.headless?4.5:6.5,5.7,rgb(belly?skin.light:skin.mid));if(!m.headless)this.oval(14,0,4,3.3,rgb(skin.dark));this.flushShapes();
+   if(belly){for(let j=0;j<5;j++){const X=-14+j*4;this.stroke(curve([X,-4.8],[X+1.33,-1.6],[X+1.33,1.6],[X,4.8]),.65,rgb(skin.edge));}}else this.stroke(curve([-16,0],[-7.33,.67],[2.33,.67],[5,0]),.65,rgb(skin.edge));
+   for(const side of [-1,1])for(let j=0;j<3;j++){const k=(side===-1?3:6)+j;if(m.lostLegs.includes(k))continue;const leg=deathLimb(m.death,m.age,k),root=7-j*7,spread=1-.57*leg.curl,dx=leg.swing*5,dy=leg.flex*4,pts:Point[]=[[root,side*3],[root+3+dx,side*(5+7*spread+dy)],[root-4+dx*1.4,side*(7+11*spread+dy*.65)],[root+1+dx*.6,side*(5+14*spread+dy)]];this.stroke(pts,1.6,rgb(skin.edge));this.stroke(pts,.65,rgb(skin.leg));}
+   if(!m.headless)for(const side of [-1,1]){const a=deathLimb(m.death,m.age,side===-1?9:10);this.stroke(curve([14,side*2],[21,side*(3+a.swing*3)],[28,side*(6+a.flex*5)],[30-4*pose.curl,side*(9+a.swing*5)]),.75,rgb(skin.dark));}this.flushLines();return;
   }
+  const collapse=clamp(m.age/.055,0,1),shift=this.point(m.shift*collapse,0);this.pose(...shift,m.angle,s*(1+.18*collapse),s*(1-(1-m.flatten)*collapse),fade);this.oval(-3,0,13,7,rgb(p.dark));this.oval(m.headless?5:8,0,m.headless?4.5:6,5,rgb(p.mid));this.stroke([[-15,-1],[-4,2],[1,-2],[8,1]],1.15,rgb(p.edge));for(const side of [-1,1])for(let j=0;j<3;j++){if(m.lostLegs.includes((side===-1?3:6)+j))continue;this.stroke([[7-j*7,side*3],[12-j*10,side*13],[5-j*10,side*19]],1.3,rgb(p.dark));}this.flushShapes();this.flushLines();
  }
- const healthy=!b.injury&&cold===0;
- if(healthy){let sprite=healthyShells.get(b.palette);if(!sprite){sprite=document.createElement('canvas');sprite.width=120;sprite.height=60;const ctx=sprite.getContext('2d')!;ctx.scale(3,3);ctx.translate(20,10);paintHealthyShell(ctx,p);healthyShells.set(b.palette,sprite);}c.drawImage(sprite,-20,-10,40,20);}
- else{
- const body=c.createLinearGradient(0,-8,0,8);body.addColorStop(0,p.edge);body.addColorStop(.20,p.light);body.addColorStop(.4,p.mid);body.addColorStop(.75,p.dark);body.addColorStop(1,p.edge);
- ellipse(c,-4,0,13*(1-damageOf(b,2)*.35),7.2*(1-damageOf(b,2)*.45),body);
- const shield=c.createRadialGradient(8,-2,1,8,0,8);shield.addColorStop(0,p.shield);shield.addColorStop(.55,p.mid);shield.addColorStop(1,p.edge);
- ellipse(c,8,0,(b.injury?.headless?5.2:7)*(1-damageOf(b,1)*.18),6.7*(1-damageOf(b,1)*.42),shield);
- if(!b.injury?.headless){ellipse(c,14,0,4.4,3.8,p.dark);ellipse(c,15,-2.4,1.2,1.1,tintHex('#18100c','#accbd9',cold));ellipse(c,15,2.4,1.2,1.1,tintHex('#18100c','#accbd9',cold));}
- else{ellipse(c,12,0,2.5,3.1,'#765027');ellipse(c,12.7,0,1.35,1.6,'#34261a');}
+ private fire(b:BodyBurn|undefined,x:number,y:number,size:number,a:number){const power=bodyFirePower(b);if(!b||power<=0)return;const s=size/36*this.s;for(let i=0;i<3;i++){const d=(i-1)*9*s,w=(22+i%2*5)*s,h=(32+i%2*8)*s*(.78+.22*power),frame=Math.floor((b.clock*24+b.seed*16+i*5)%16);this.pose(x*this.s+Math.cos(a)*d,y*this.s+Math.sin(a)*d-h/2+5*s,0,1,1,power);this.stamp('bug-fire:'+frame,()=>bodyFlameTexture(frame),0,0,w,h);}}
+ draw(scene:BugScene,cssW:number,ms:number){this.s=390/cssW;this.H=this.host.canvas.height/this.host.canvas.width*390;for(const m of scene.marks)this.mark(m);for(const b of scene.bugs)this.live(b,ms);for(const m of scene.marks)this.fire(m.burn,m.x,m.y,m.size,m.angle);for(const b of scene.bugs)this.fire(b.burn,b.x,visualY(b),b.size*liftScale(b),b.angle);
+  for(const p of scene.electricSmoke.puffs){const u=p.age/p.life,alpha=clamp(p.age/.07,0,1)*Math.pow(1-u,1.45)*p.opacity,r=p.radius*(1+u*2.5)*this.s,i=Math.floor(p.seed*10)%4;this.pose(p.x*this.s,p.y*this.s,p.angle,1,1,alpha);this.stamp('bug-smoke:'+i,()=>scene.electricSmoke.texture(i),0,0,2*r,2*r);}this.flushArt();
  }
- if(damageOf(b,1)>.15||damageOf(b,2)>.15){c.strokeStyle=p.edge;c.lineWidth=1.3;c.beginPath();c.moveTo(5,-5);c.lineTo(0,-1);c.lineTo(-2,2);c.lineTo(-7,4);c.stroke();ellipse(c,3,-2,3,1.6,'rgba(159,114,47,.55)');}
- c.strokeStyle=p.edge;c.lineWidth=.8;c.beginPath();c.moveTo(3,0);c.quadraticCurveTo(-7,.6,-16,0);c.stroke();
- c.strokeStyle=p.shield;c.globalAlpha=.24;c.lineWidth=.55;
- for(const side of [-1,1])for(let i=0;i<4;i++){c.beginPath();c.moveTo(-1-i*3,side*1.5);c.lineTo(-5-i*2.7,side*5.2);c.stroke();}
- const coat=b.acidCoat??0;
- if(coat>.025){c.save();c.globalAlpha=coat*.75;ellipse(c,-4,0,12*(1-damageOf(b,2)*.35),6.2*(1-damageOf(b,2)*.45),'#879b40');ellipse(c,8,0,5.5,5.5,'#a4b64f');c.globalAlpha=coat*.7;c.strokeStyle='#e6edac';c.lineWidth=.65;c.beginPath();c.moveTo(-13,-3);c.quadraticCurveTo(-6,-6,1,-3);c.stroke();c.restore();}
- if(cold>.05){
-  const parts:[number,number,number,number][]=[[-4,0,13*(1-damageOf(b,2)*.35),7.2*(1-damageOf(b,2)*.45)],[8,0,(b.injury?.headless?5.2:7)*(1-damageOf(b,1)*.18),6.7*(1-damageOf(b,1)*.42)]];
-  if(!b.injury?.headless)parts.push([14,0,4.4,3.8]);
-  insectFrost.drawCoat(c,cold,b.palette+Math.round(b.size),parts);
-  // Frosted shell contour without a painted-on symbol.
-  if(cold>.55){c.globalAlpha=(cold-.55)/.45*.65;c.strokeStyle='#e8f7ff';c.lineWidth=.55;for(const [x,y,rx,ry] of parts){c.beginPath();c.ellipse(x,y,rx,ry,0,Math.PI*1.05,Math.PI*1.83);c.stroke();}}
- }
- if(!b.dead&&b.electric&&electricPower(b.electric)>0)paintBodyElectric(c,b.electric,!!b.injury?.headless,[3,4,5,6,7,8].filter(k=>lost(b,k)));
- c.restore();
 }
 // Sample all variation once per impact. Landed drops never jitter between frames.
 export function makeSquash(b:Bug,body:Mark['body']='full',intensity=1,point?:{x:number;y:number},legFragments=0):Mark{
@@ -388,74 +390,6 @@ export function fragmentPose(f:Spray,age:number,s:number){
  const travel=f.ballistic?u:1-Math.pow(1-u,2.4);
  const height=f.ballistic?(f.startHeight??0)*(1-u)+.5*540*t*(f.duration-t):Math.sin(u*Math.PI)*(f.kind==='drop'?2:7)*s;
  return {x:Math.cos(f.angle)*f.distance*travel,y:Math.sin(f.angle)*f.distance*travel+(f.ballistic?(f.startHeight??0):0)-height,rotation:f.rotation+f.spin*u};
-}
-function drawMark(c:CanvasRenderingContext2D,m:Mark){
- const fade=Math.max(0,Math.min(1,(5-m.age)/1.4)),s=m.size/36,p=palettes[m.palette];
- const grow=.35+.65*(1-Math.pow(1-clamp(m.age/.095,0,1),3));
- c.save();c.translate(m.x,m.y);c.globalAlpha=fade;
- // An asymmetric translucent wet stain expands rapidly under the collapsed shell.
- c.save();c.rotate(m.angle);const stainScale=m.body==='head'?.57:m.body==='stain'?.73:1;c.scale(s*grow*stainScale,s*grow*stainScale);
- c.beginPath();
- for(let j=0;j<m.rim.length;j++){
-  const a=j*TAU/m.rim.length,rad=m.rim[j],x=Math.cos(a)*20*rad,y=Math.sin(a)*12*rad;
-  if(j===0)c.moveTo(x,y);else c.lineTo(x,y);
- }
- c.closePath();c.fillStyle='rgba(151,118,42,.48)';c.fill();c.strokeStyle='rgba(89,65,25,.34)';c.lineWidth=.75;c.stroke();
- ellipse(c,-3,1,12,6,'rgba(205,176,80,.42)');
- c.restore();
- // Projectiles leave from the point of contact, decelerate and then stay on the glass.
- for(const f of m.spray){
-  const u=clamp(m.age/f.duration,0,1),pose=fragmentPose(f,m.age,s);
-  c.save();c.translate(pose.x,pose.y);c.rotate(pose.rotation);c.globalAlpha=fade;
-  if(f.kind==='drop'){
-   const color=['rgba(169,135,47,.76)','rgba(211,181,83,.68)','rgba(105,75,28,.68)'][f.tone];
-   ellipse(c,0,0,f.radius*(1+(f.stretch-1)*(1-u*.65)),f.radius*.75,color);
-   if(f.radius>1.4)ellipse(c,-f.radius*.35,-f.radius*.28,f.radius*.42,f.radius*.19,'rgba(255,236,167,.45)');
-  }else if(f.kind==='shell'){
-   const z=f.radius;c.beginPath();c.moveTo(-z*f.stretch,-z*.35);c.lineTo(-z*.25,-z);c.lineTo(z*f.stretch,-z*.25);c.lineTo(z*.65,z*.85);c.lineTo(-z*.7,z*.45);c.closePath();
-   c.fillStyle=f.tone===1?p.mid:p.dark;c.fill();c.strokeStyle=p.edge;c.lineWidth=.55;c.stroke();c.strokeStyle=p.light;c.lineWidth=.7;c.beginPath();c.moveTo(-z,-z*.35);c.lineTo(z*.65,-z*.5);c.stroke();
-  }else{
-   const z=f.radius;c.lineCap='round';c.strokeStyle=p.dark;c.lineWidth=Math.max(.7,z*.34);c.beginPath();c.moveTo(-z*f.stretch,-z*.5);c.lineTo(0,z*.3);c.lineTo(z*f.stretch,z*.7);c.stroke();
-  }
-  c.restore();
- }
- if(m.body==='stain'){c.restore();return;}
- c.rotate(m.angle);c.scale(s,s);
- if(m.body==='head'){
-  ellipse(c,0,0,5,3.2,p.dark);ellipse(c,-1,-1,3,1.5,p.mid);
-  for(const side of [-1,1]){c.strokeStyle=p.edge;c.lineWidth=.75;c.beginPath();c.moveTo(2,side*1.4);c.quadraticCurveTo(8,side*3,12,side*7);c.stroke();}
-  c.restore();return;
- }
- if(m.death){
-  const pose=deathPose(m.death,m.age),roll=Math.cos(pose.roll),belly=roll<0;
-  c.translate(0,pose.shake);c.scale(1,Math.max(.28,Math.abs(roll))); 
-  const skin=frozenPalette(m.palette,m.cold??0);
-  // The visible underside has transverse segments, rather than the dorsal wing seam.
-  ellipse(c,-4,0,13,7.2,belly?skin.mid:skin.dark);
-  ellipse(c,7,0,m.headless?4.5:6.5,5.7,belly?skin.light:skin.mid);
-  if(!m.headless)ellipse(c,14,0,4,3.3,skin.dark);
-  c.strokeStyle=skin.edge;c.lineWidth=.65;
-  if(belly){for(let j=0;j<5;j++){c.beginPath();c.moveTo(-14+j*4,-4.8);c.quadraticCurveTo(-12+j*4,0,-14+j*4,4.8);c.stroke();}}
-  else{c.beginPath();c.moveTo(-16,0);c.quadraticCurveTo(-3,1,5,0);c.stroke();}
-  for(const side of [-1,1])for(let j=0;j<3;j++){
-   const k=(side===-1?3:6)+j;if(m.lostLegs.includes(k))continue;
-   const leg=deathLimb(m.death,m.age,k),root=7-j*7;
-   const spread=1-.57*leg.curl,dx=leg.swing*5,dy=leg.flex*4;
-   c.strokeStyle=skin.edge;c.lineWidth=1.6;c.lineCap='round';c.beginPath();c.moveTo(root,side*3);c.lineTo(root+3+dx,side*(5+7*spread+dy));c.lineTo(root-4+dx*1.4,side*(7+11*spread+dy*.65));c.lineTo(root+1+dx*.6,side*(5+14*spread+dy));c.stroke();
-   c.strokeStyle=skin.leg;c.lineWidth=.65;c.stroke();
-  }
-  if(!m.headless)for(const side of [-1,1]){
-   const a=deathLimb(m.death,m.age,side===-1?9:10);c.strokeStyle=skin.dark;c.lineWidth=.75;c.beginPath();c.moveTo(14,side*2);c.bezierCurveTo(21,side*(3+a.swing*3),28,side*(6+a.flex*5),30-4*pose.curl,side*(9+a.swing*5));c.stroke();
-  }
-  c.restore();return;
- }
- const collapse=clamp(m.age/.055,0,1);
- c.translate(m.shift*collapse,0);c.scale(1+.18*collapse,1-(1-m.flatten)*collapse);
- ellipse(c,-3,0,13,7,p.dark);ellipse(c,m.headless?5:8,0,m.headless?4.5:6,5,p.mid);
- c.strokeStyle=p.edge;c.lineWidth=1.15;c.beginPath();c.moveTo(-15,-1);c.lineTo(-4,2);c.lineTo(1,-2);c.lineTo(8,1);c.stroke();
- c.strokeStyle=p.dark;c.lineWidth=1.3;
- for(const side of [-1,1])for(let j=0;j<3;j++){if(m.lostLegs.includes((side===-1?3:6)+j))continue;c.beginPath();c.moveTo(7-j*7,side*3);c.lineTo(12-j*10,side*13);c.lineTo(5-j*10,side*19);c.stroke();}
- c.restore();
 }
 // All real flames share one grouped contact per insect per tick. Smoke alone is harmless.
 export type BurnContact={x:number;y:number;radius:number;strength:number};
@@ -587,29 +521,25 @@ export function createBugMode(game:HTMLElement,nav:HTMLElement){
  Object.assign(overlay.style,{pointerEvents:'none',zIndex:'1',position:'absolute',inset:'0'});
  const impact=game.querySelector<HTMLElement>('#impact-overlay');
  if(impact){game.insertBefore(overlay,impact);impact.style.zIndex='1';}else game.append(overlay);
- const c=overlay.getContext('2d');
+ overlay.width=overlay.height=1;overlay.dataset.renderer='native-skeleton';
  const button=nav.querySelector<HTMLButtonElement>('#bugs')!;
  const hammer=nav.querySelector<HTMLButtonElement>('#hammer')!;
- const host=nativeScene(game.querySelector<HTMLCanvasElement>('#screen')!);let nativeLines:NativeLines|undefined;
+ const host=nativeScene(game.querySelector<HTMLCanvasElement>('#screen')!);let nativeDraw:BugDraw|undefined;
  let selected=false,frame=0,last=0,w=0,h=0,wakeMain:(()=>void)|undefined;
  const scene=new BugScene();
  function resize(){
-  const nw=game.clientWidth,nh=game.clientHeight,ratio=renderRatio(nw,nh,'model');
+  const nw=game.clientWidth,nh=game.clientHeight;
   if(nw!==w||nh!==h){for(const b of [...scene.bugs,...scene.marks]){b.x*=nw/Math.max(1,w);b.y*=nh/Math.max(1,h);}scene.electricSmoke.resize(nw/Math.max(1,w),nh/Math.max(1,h));w=nw;h=nh;}
-  const pw=Math.round(w*ratio),ph=Math.round(h*ratio);
-  if(overlay.width!==pw||overlay.height!==ph){overlay.width=pw;overlay.height=ph;}
-  c?.setTransform(ratio,0,0,ratio,0,0);
+
  }
  function report(){overlay.dataset.active=String(scene.bugs.length);overlay.dataset.squashed=String(scene.squashed);overlay.dataset.deadAirborne=String(scene.bugs.filter(b=>b.dead&&b.air).length);overlay.dataset.strikes=String(scene.strikes);overlay.dataset.stunned=String(scene.bugs.filter(b=>!b.dead&&(b.electric?.stun??0)>0).length);overlay.dataset.electricSmoke=String(scene.electricSmoke.puffs.length);overlay.dataset.burnSmoke=String(scene.electricSmoke.puffs.length);overlay.dataset.deathAnimations=JSON.stringify(scene.marks.filter(m=>m.death).map(m=>({kind:m.death!.kind,age:m.age,duration:m.death!.duration,activity:deathPose(m.death!,m.age).activity,x:m.x,y:m.y})));overlay.dataset.burning=String([...scene.bugs,...scene.marks].filter(b=>bodyFirePower(b.burn)>0).length);overlay.dataset.afterFireSmoke=String([...scene.bugs,...scene.marks].filter(b=>!bodyFirePower(b.burn)&&bodySmokePower(b.burn)>0).length);overlay.dataset.charged=String(scene.bugs.filter(b=>!b.dead&&electricPower(b.electric)>0).length);overlay.dataset.shocks=String(scene.shocks);overlay.dataset.airborne=String(scene.bugs.filter(b=>b.air&&b.air.z>.5).length);overlay.dataset.injured=String(scene.bugs.filter(b=>b.injury).length);overlay.dataset.headless=String(scene.bugs.filter(b=>b.injury?.headless).length);overlay.dataset.spray=String(scene.marks.reduce((n,m)=>n+m.spray.filter(f=>f.kind==='drop').length,0));overlay.dataset.fragments=String(scene.marks.reduce((n,m)=>n+m.spray.filter(f=>f.kind!=='drop').length,0));overlay.dataset.bursts=JSON.stringify(scene.marks.map(m=>({pattern:m.pattern,age:m.age,drops:m.spray.filter(f=>f.kind==='drop').length,fragments:m.spray.filter(f=>f.kind!=='drop').length})));overlay.dataset.targets=JSON.stringify(scene.bugs.map(b=>[Math.round(b.x),Math.round(visualY(b))]));overlay.dataset.variants=JSON.stringify(scene.bugs.map(b=>({size:b.size,color:palettes[b.palette].name,dead:!!b.dead,limbMotion:limbMotion(b),injured:!!b.injury,headless:!!b.injury?.headless,angle:b.angle,shape:b.shape,height:b.air?.z??0,panic:panicLevel(b),capacity:crawlCapacity(b),drive:crawlDrive(b),baseSpeed:b.speed,ground:[b.x,b.y],electricAfter:b.electric?.after??0,electricPower:electricPower(b.electric),electricMobility:electricMobility(b.electric),thermal:b.thermal??0,burnRemaining:b.burn?.remaining??0,burnSmokeRemaining:b.burn?.smoke??0,damage:b.damage??Array(9).fill(0)})));if(selected)game.dataset.mode='bugs';else if(!game.dataset.mode||game.dataset.mode==='bugs')game.dataset.mode='hammer';}
  function visibility(on:boolean){overlay.hidden=!on;overlay.style.display=on?'block':'none';}
- function wake(){if(!frame&&c){last=0;frame=1;}wakeMain?.();}
- function reset(){frame=0;last=0;scene.reset();host.setBugs(undefined);host.nativeObjects=true;c?.clearRect(0,0,w,h);visibility(false);report();}
+ function wake(){if(!frame){last=0;frame=1;}wakeMain?.();}
+ function reset(){frame=0;last=0;scene.reset();host.setBugs(undefined);host.nativeObjects=true;visibility(false);report();}
  function tick(ms:number){
-  if(!c){frame=0;return;}
   resize();const dt=last?Math.max(0,Math.min(.05,(ms-last)/1000)):0;last=ms;
   scene.advance(dt,w,h);
-  host.nativeObjects=canNativeBugs(scene);if(host.nativeObjects){if(!overlay.hidden)c.clearRect(0,0,w,h);visibility(false);overlay.dataset.renderer='native-skeleton';host.setBugs(()=>{nativeLines??=new NativeLines(host.gl);nativeBugPass(host,nativeLines,scene.bugs,w,ms);});}
-  else{host.setBugs(undefined);visibility(true);overlay.dataset.renderer='legacy-complex';c.clearRect(0,0,w,h);for(const m of scene.marks)drawMark(c,m);for(const b of scene.bugs)drawBug(c,b);for(const m of scene.marks)paintBodyBurn(c,m.burn,m.x,m.y,m.size,m.angle);for(const b of scene.bugs)paintBodyBurn(c,b.burn,b.x,visualY(b),b.size*liftScale(b),b.angle);scene.electricSmoke.draw(c);}report();
+  host.nativeObjects=true;visibility(false);overlay.dataset.renderer='native-skeleton';host.setBugs(()=>{nativeDraw??=new BugDraw(host);nativeDraw.draw(scene,w,ms);});report();
   if(scene.bugs.length||scene.marks.length||scene.electricSmoke.puffs.length)frame=1;else{frame=0;visibility(false);host.setBugs(undefined);host.nativeObjects=true;}
  }
  function setActive(on:boolean){
@@ -617,13 +547,13 @@ export function createBugMode(game:HTMLElement,nav:HTMLElement){
   hammer.setAttribute('aria-pressed',String(!on));button.setAttribute('aria-pressed',String(on));
   report();
  }
- function place(x:number,y:number){if(!c)return;resize();scene.place(x,y,w,h);report();wake();}
- function placeRandom(){if(!c||!selected)return;resize();const r=game.getBoundingClientRect(),dock=nav.getBoundingClientRect();const visible=nav.hidden?h:Math.max(0,Math.min(h,(dock.top-r.top)*h/Math.max(1,r.height)));const b=scene.placeRandom(w,h,visible);if(b){report();wake();}return b;}
+ function place(x:number,y:number){resize();scene.place(x,y,w,h);report();wake();}
+ function placeRandom(){if(!selected)return;resize();const r=game.getBoundingClientRect(),dock=nav.getBoundingClientRect();const visible=nav.hidden?h:Math.max(0,Math.min(h,(dock.top-r.top)*h/Math.max(1,r.height)));const b=scene.placeRandom(w,h,visible);if(b){report();wake();}return b;}
  function strike(x:number,y:number,weapon:'hammer'|'smg'|'drill'='hammer'){resize();const hit=scene.strike(x,y,Math.random,(weapon==='smg'?4.5:weapon==='drill'?6:13)*w/390,weapon);report();if(hit||scene.bugs.some(b=>b.air))wake();return hit;}
  function field(kind:'laser'|'flamethrower'|'freeze'|'acid',x:number,y:number,radius:number,amount:number){resize();const n=scene.field(kind,x,y,radius,amount);if(n){report();wake();}return n;}
  function burnSources(sources:readonly BurnContact[],amount:number){resize();const n=scene.burnSources(sources,amount);if(n){report();wake();}return n;}
  function electrocute(x:number,y:number){resize();const affected=scene.electrocute(x,y,w/390);report();if(affected)wake();return affected;}
  function blast(x:number,y:number){resize();const affected=scene.blast(x,y,w/390);report();if(affected||scene.bugs.some(b=>b.air))wake();return affected;}
- resize();if(c){scene.start(w,h);if(scene.bugs.length)wake();}
+ resize();scene.start(w,h);if(scene.bugs.length)wake();
  report();return {button,hammer,setWake(fn:()=>void){wakeMain=fn;},advance(ms:number){if(frame)tick(ms);},get animating(){return !!frame;},setActive,place,placeRandom,strike,blast,burnSources,electrocute,releaseElectric(){scene.releaseElectric();report();},field,reset,get active(){return selected;},get impactStrength(){return scene.lastImpact;}};
 }

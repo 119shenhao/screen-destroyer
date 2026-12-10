@@ -47,7 +47,7 @@ export function renderBodyFlame(out:Uint8ClampedArray,frame:number){
  }
 }
 const frames:HTMLCanvasElement[]=[];
-function sprite(frame:number){
+export function bodyFlameTexture(frame:number){
  if(frames[frame])return frames[frame];
  const cv=document.createElement('canvas');cv.width=W;cv.height=H;const ctx=cv.getContext('2d');
  if(ctx){const data=ctx.createImageData(W,H);renderBodyFlame(data.data,frame);ctx.putImageData(data,0,0);}
@@ -60,7 +60,7 @@ export function paintBodyBurn(c:CanvasRenderingContext2D,b:BodyBurn|undefined,x:
   const along=(i-1)*9*scale,px=x+Math.cos(angle)*along,py=y+Math.sin(angle)*along;
   const frame=Math.floor((b.clock*24+b.seed*FRAMES+i*5)%FRAMES);
   const w=(22+i%2*5)*scale,h=(32+i%2*8)*scale*(.78+.22*power);
-  c.drawImage(sprite(frame),px-w/2,py-h+5*scale,w,h);
+  c.drawImage(bodyFlameTexture(frame),px-w/2,py-h+5*scale,w,h);
  }
  c.restore();
 }

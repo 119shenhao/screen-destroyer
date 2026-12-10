@@ -29,7 +29,7 @@ export class ElectricSmokeField{
  }
  resize(sx:number,sy:number){for(const p of this.puffs){p.x*=sx;p.y*=sy;}}
  reset(){this.puffs.length=0;this.carry=new WeakMap();}
- private sprite(index:number){
+ texture(index:number){
   if(this.sprites[index])return this.sprites[index];
   const cv=document.createElement('canvas');cv.width=cv.height=64;const c=cv.getContext('2d');if(!c)return cv;
   for(let i=0;i<7;i++){
@@ -43,7 +43,7 @@ export class ElectricSmokeField{
  draw(c:CanvasRenderingContext2D){
   c.save();
   for(const p of this.puffs){const u=p.age/p.life,alpha=clamp(p.age/.07)*Math.pow(1-u,1.45)*p.opacity,r=p.radius*(1+u*2.5);
-   c.save();c.translate(p.x,p.y);c.rotate(p.angle);c.globalAlpha=alpha;c.drawImage(this.sprite(Math.floor(p.seed*10)%4),-r,-r,r*2,r*2);c.restore();
+   c.save();c.translate(p.x,p.y);c.rotate(p.angle);c.globalAlpha=alpha;c.drawImage(this.texture(Math.floor(p.seed*10)%4),-r,-r,r*2,r*2);c.restore();
   }
   c.restore();
  }
