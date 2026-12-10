@@ -14,6 +14,9 @@ concurrency:
 
 jobs:
   build:
+    permissions:
+      contents: read
+      actions: read
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -72,10 +75,25 @@ jobs:
             npm install --no-audit --no-fund
           fi
           npm run build
+      - name: Require passing real-game checks on the exact native preview commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for i in $(seq 1 48); do
+            result=$(gh api repos/119shenhao/screen-destroyer/actions/runs/48483151573)
+            test "$(jq -r .head_sha <<< "$result")" = bbb3d9fc2f039466224feb9ae69c8e24a47994d9
+            if [ "$(jq -r .status <<< "$result")" = completed ]; then
+              test "$(jq -r .conclusion <<< "$result")" = success
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "::error::Native preview verification not complete"
+          exit 1
       - name: Checkout isolated native engine prototype
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: e2621e00b6fda22e5bf8820eacb847804e04676d
+          ref: bbb3d9fc2f039466224feb9ae69c8e24a47994d9
           path: .native-engine-source
           persist-credentials: false
       - name: Build isolated native engine prototype
@@ -98,7 +116,7 @@ jobs:
           test ! -e dist/native-engine
           mkdir -p dist/native-engine
           cp -a .native-engine-source/dist/. dist/native-engine/
-          cp dist/native-engine/engine-lab.html dist/native-engine/index.html
+          test -f dist/native-engine/index.html
           node scripts/check-dist.mjs dist
       - name: Upload validated game
         uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5
