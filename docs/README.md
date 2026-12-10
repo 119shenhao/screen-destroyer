@@ -8,3 +8,5 @@
 - TASKS.md：待办、验证状态和阻塞。
 
 后续按实际需要补充 GAME_DESIGN.md、TESTING.md、CHANGELOG.md 等文件。
+
+- [DOCK_ICON_STANDARD.md](DOCK_ICON_STANDARD.md)：底部弹出菜单图标的长期强制开发规范（每个按钮一张独立透明 WebP）。

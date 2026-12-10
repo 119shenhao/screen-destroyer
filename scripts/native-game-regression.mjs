@@ -16,6 +16,14 @@ try{
  await page.goto(url,{waitUntil:'networkidle'});await page.waitForSelector('#game[data-ready="true"]');await page.waitForSelector('#extra-damage[data-renderer="native-webgl2-damage"]',{state:'attached',timeout:15000});assert.deepEqual(report.errors,[]);
  const waitHammerHidden=()=>page.waitForFunction(()=>{const g=document.querySelector('#game'),d=document.querySelector('#impact-overlay').dataset,s=document.querySelector('#screen').dataset;return g.dataset.mode==='hammer'&&d.phase==='hidden'&&d.trailInstances==='0'&&!(s.nativeModelGroups??'').split(',').some(v=>v.startsWith('hammer:'));},{},{timeout:5000});
  await waitHammerHidden();assert.equal(await page.locator('#hammer').getAttribute('aria-pressed'),'true');
+ report.dockIcons=await page.evaluate(async()=>{
+  const buttons=[...document.querySelectorAll('#tool-menu .weapon-row button,#tool-menu .utility-row button')];
+  return await Promise.all(buttons.map(async b=>{const img=b.querySelector('.dock-icon img');if(!img)throw Error('Missing menu icon: '+b.id);await img.decode();return {id:b.id,src:img.currentSrc,width:img.naturalWidth,height:img.naturalHeight};}));
+ });
+ assert(report.dockIcons.length>=15);assert.equal(new Set(report.dockIcons.map(x=>x.src)).size,report.dockIcons.length);
+ for(const icon of report.dockIcons){assert.equal(icon.width,256,icon.id);assert.equal(icon.height,256,icon.id);}
+ console.log('DOCK_ICONS_DECODED',report.dockIcons.length);
+
  const choose=async id=>{if(!(await page.locator('#tool-menu').isVisible()))await page.locator('#tools').click();await page.locator('#'+id).click();};
  for(const id of ['acid','flamethrower','freeze']){
   await choose('repair');await choose('hammer');
