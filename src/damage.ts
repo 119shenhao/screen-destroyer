@@ -1,10 +1,15 @@
-import {layerFloor} from './material-layers.ts';
+import {layerAt,layerFloor,LAYER} from './material-layers.ts';
 import {FaultState} from './fault-state.ts';
 // All coordinates remain normalized for rotation/resizing. Physical hits
 // merge only inside a tiny 2.5 logical-pixel neighborhood, never a whole blot.
+// Material-specific contact energy is independent of the visual/core anchor.
 export const IMPACT_MERGE=2.5;
+// Glass, LCD, backlight, PCB. Near the center a prior hit contributes a
+// full dose; the outer quarter tapers to zero to avoid hard radius edges.
+export const HAMMER_SPREAD=[22,16,12,8] as const;
+export function hammerSpreadWeight(distance:number,radius:number){return Math.max(0,Math.min(1,(radius-distance)/(radius*.25)));}
 const TILE=32;
-export type ImpactRecord={id:number;x:number;y:number;hits:number;strength:number;seed:number;blast:boolean};
+export type ImpactRecord={id:number;x:number;y:number;hits:number;strength:number;seed:number;blast:boolean;doses:[number,number,number,number]};
 export type GlassSite={id:number;x:number;y:number;seed:number;levels:number;blast:boolean};
 export class Damage {
  readonly faults=new FaultState();
@@ -27,9 +32,27 @@ export class Damage {
   x=Math.max(0,Math.min(1,x));y=Math.max(0,Math.min(1,y));const H=h/Math.max(1,w)*390,X=x*390,Y=y*H;
   let p:ImpactRecord|undefined,best=IMPACT_MERGE;
   for(const q of this.inRegion(X-IMPACT_MERGE,Y-IMPACT_MERGE,2*IMPACT_MERGE,2*IMPACT_MERGE,H)){const distance=Math.hypot((q.x-x)*390,(q.y-y)*H);if(q.blast===blast&&distance<=best){p=q;best=distance;}}
-  if(!p){p={id:this.nextImpactId++,x,y,hits:0,strength:0,seed:Math.random()*31+1,blast};this.records.set(p.id,p);this.index(p);}
+  if(!p){p={id:this.nextImpactId++,x,y,hits:0,strength:0,seed:Math.random()*31+1,blast,doses:[0,0,0,0]};this.records.set(p.id,p);this.index(p);}
   const previous=p.strength;
-  p.hits=blast?Math.max(7,p.hits):Math.max(p.hits,layerFloor('impact',material))+1;
+  if(blast)p.hits=Math.max(7,p.hits);
+  else {
+   // Only real strikes deposit dose. Do not reuse inherited damage as a new
+   // source of energy, or the damaged area could propagate on its own.
+   const depth=Math.max(material,layerAt('impact',p.strength));
+   if(depth>=LAYER.VOID)p.hits=Math.max(p.hits,layerFloor('impact',depth))+1;
+   else {
+    const i=Math.max(0,depth-1),radius=HAMMER_SPREAD[i],floor=depth<2?0:layerFloor('impact',depth),next=layerFloor('impact',Math.max(2,depth+1));
+    p.doses[i]=Math.min(next-floor,p.doses[i]+1);
+    let energy=0;
+    for(const q of this.inRegion(X-radius,Y-radius,2*radius,2*radius,H))if(!q.blast){
+     const distance=q===p?0:Math.hypot((q.x-x)*390,(q.y-y)*H);
+     energy+=q.doses[i]*hammerSpreadWeight(distance,radius);
+    }
+    // The current physical site alone receives the new core. Neighboring
+    // sites keep their own geometry; even abundant energy cannot skip layers.
+    p.hits=Math.max(p.hits+1,Math.min(next,floor+Math.max(1,Math.floor(energy+1e-8))));
+   }
+  }
   p.strength=Math.min(8,p.hits);
   if(p.strength!==previous){this.materialDirty.add(p);this.lcdDirty.add(p);}
   // Only cosmetic glass fractures may share a broader center, and only while

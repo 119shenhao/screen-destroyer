@@ -1,6 +1,6 @@
 import test from 'node:test';import assert from 'node:assert/strict';
 import {MaterialField,impactMaterials,drillMaterials,sawMaterials,extraMaterials,isThermalPatch,thermalRimWidth} from '../src/material-surface.ts';
-import {Damage} from '../src/damage.ts';
+import {Damage,HAMMER_SPREAD,hammerSpreadWeight} from '../src/damage.ts';
 import {DrillDamage} from '../src/drill.ts';
 import {SawDamage} from '../src/saw.ts';
 import {ExtraState} from '../src/extra-weapons.ts';
@@ -72,3 +72,28 @@ test('thermal cells preserve overlapping physical cores and mark only heat-speci
 test('nearby hammer contact independently inherits visible depth and punches through',()=>{for(const [w,h] of [[390,840],[780,1680],[320,700]]){const d=new Damage(),f=new MaterialField(),H=h/w*390;let tick=0;const hit=(x,y)=>{const before=f.at(x,y);if(before!==5)d.strike(x/390,y/H,w,h,tick++,false,before,before<2);f.replace('impact',impactMaterials(d,H));return f.at(x,y);};for(let i=0;i<7;i++)hit(140,250);assert.equal(f.at(140,250),5);for(const x of [153,165,180]){for(let i=0;i<7;i++)hit(x,250);assert.equal(f.at(x,250),5);assert.equal(f.at(140,250),5);}assert.equal(d.records.size,4);}});
 test('more than sixteen permanent impacts retain their cores, stable identities and reset',()=>{const d=new Damage(),f=new MaterialField(),H=840;const points=Array.from({length:24},(_,i)=>[25+i%6*65,80+Math.floor(i/6)*145]);for(const [x,y] of points){for(let j=0;j<7;j++)d.strike(x/390,y/H,390,H,j,false,0,j<3);}f.replace('impact',impactMaterials(d,H));assert.equal(d.count,24);for(const [x,y] of points)assert.equal(f.at(x,y),5);const ids=[...d.records.keys()];for(const p of d.records.values())assert(p.strength>=7);f.dirty.clear();const old=impactMaterials(d,H).find(p=>p.id==='impact-void:'+ids[0]);const last=d.records.get(ids.at(-1));d.strike(last.x,last.y,390,H,100,false,4,false);for(const p of impactMaterials(d,H).filter(p=>p.id.endsWith(':'+last.id)))f.upsert('impact',p);assert.equal(f.at(points[0][0],points[0][1]),5);assert.equal([...f.all()].find(p=>p.id===old.id).signature,old.signature);assert(f.dirty.size<10);d.reset();f.replace('impact',impactMaterials(d,H));assert.equal(d.count,0);assert.equal(f.count,0);});
 test('small aim jitter is stable but adjacent actual sites never redirect damage to a blast',()=>{const d=new Damage(),H=840;d.strike(100/390,200/H,390,H,0,true);d.strike(100/390,200/H,390,H,1,false,2,false);d.strike(101/390,201/H,390,H,2,false,3,false);assert.equal(d.count,2);assert.equal([...d.records.values()].find(p=>!p.blast).strength,5);assert.equal(d.glassSites.length,1);});
+
+test('layer-specific hammer energy spreads across realistic finger jitter without moving cores',()=>{
+ assert.deepEqual(HAMMER_SPREAD,[22,16,12,8]);assert.equal(hammerSpreadWeight(0,22),1);assert.equal(hammerSpreadWeight(16,22),1);assert.equal(hammerSpreadWeight(22,22),0);
+ for(const [w,h] of [[390,840],[428,926],[780,1680]]){
+  const d=new Damage(),field=new MaterialField(),H=h/w*390;let time=0;
+  const hit=(x,y)=>{const before=field.at(x,y);if(before<5)d.strike(x/390,y/H,w,h,time++,false,before,before<2);field.replace('impact',impactMaterials(d,H));return field.at(x,y);};
+  assert.equal(hit(100,240),0);assert.equal(hit(109,240),0);
+  assert.equal(hit(115,240),2); // three real hits, not three hits at exactly one pixel
+  assert.equal(d.records.size,3);assert.equal([...d.records.values()][2].x*390,115);
+  assert.equal(hit(115,240),3);assert.equal(hit(115,240),4);
+  assert.equal(hit(115,240),4);assert.equal(hit(115,240),5);
+  for(let i=0;i<7;i++)hit(130,240);
+  assert.equal(field.at(130,240),5);assert.equal(field.at(115,240),5);assert.equal(field.at(350,700),0);
+ }
+});
+test('board fatigue shares nearby real strikes but cannot chain inherited doses',()=>{
+ const d=new Damage(),H=840,hit=(x,depth)=>d.strike(x/390,300/H,390,H,1,false,depth,depth<2);
+ assert.equal(hit(100,4),6);assert.equal(hit(106,4),7);
+ assert.equal(hit(125,4),6);assert.equal(hit(125,4),7);
+ const e=new Damage();const glass=x=>e.strike(x/390,300/H,390,H,1,false,0,true);
+ glass(50);glass(55);assert.equal(glass(60),3);
+ assert.equal(glass(79),1); // inherited glass damage is not itself a new dose
+ assert.equal(glass(150),1);
+ assert.equal(e.records.size,5);
+});
