@@ -37,10 +37,51 @@ export class GPUMesh{
  void main(){p=pos;uv=vec2(pos.x/size.x,1.-pos.y/size.y);gl_Position=vec4(uv*2.-1.,0.,1.);v=tint;}`);
   const fs=compile(gl.FRAGMENT_SHADER,`#version 300 es
  precision highp float;in vec4 v;in vec2 uv;in vec2 p;uniform int mode;uniform sampler2D board;uniform vec3 shade;out vec4 color;
- uniform vec3 invX,invY;uniform vec4 gradAB;uniform vec2 radii;uniform int stopCount;uniform float offsets[8];uniform vec4 colors[8];
+ uniform vec3 invX,invY;uniform vec4 gradAB;uniform vec2 radii;uniform vec4 effectBox;uniform vec4 effectArgs;uniform int stopCount;uniform float offsets[8];uniform vec4 colors[8];
  vec4 gradientColor(float t){vec4 c=colors[0];for(int i=1;i<8;i++){if(i>=stopCount)break;float lo=offsets[i-1],hi=offsets[i];if(t>=lo)c=mix(colors[i-1],colors[i],clamp((t-lo)/max(.00001,hi-lo),0.,1.));}return c;}
+ float sm(float x){x=clamp(x,0.,1.);return x*x*(3.-2.*x);}
+ float hash21(vec2 p){p=fract(p*vec2(.1031,.1030));p+=dot(p,p.yx+33.33);return fract((p.x+p.y)*p.x);}
+ float noise2(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash21(i),hash21(i+vec2(1,0)),f.x),mix(hash21(i+vec2(0,1)),hash21(i+1.),f.x),f.y);}
+ vec4 procedural(int k,vec2 uv){
+  vec2 q=uv*2.-1.;float seed=effectArgs.x,t=effectArgs.y,r=length(q);
+  if(k==4){ // cold vapor, same widening envelope as the original mist
+   float u=uv.x,span=clamp(effectArgs.z,12.,1000.),flow=u*span*.035-t*18.;
+   float center=(noise2(vec2(flow*.65,13.4))-.5)*(.05+.28*u),radius=(.09+.84*pow(u,.8))*(.88+.24*noise2(vec2(flow*.8,4.1)));
+   float l=(q.y-center)/radius,broad=noise2(vec2(flow+q.y*1.7,q.y*4.8+t*.8)),fine=noise2(vec2(flow*2.1,q.y*11.3-t*2.));
+   float density=sm(1.-abs(l)/1.12)*(.34+.78*broad+.18*fine),core=exp(-l*l*5.)*(.26+.27*(1.-u));
+   float a=clamp((density*.65+core)*sm(u/.018)*(1.-sm((u-.86)/.14))*(.93-.24*u),0.,.87);
+   float white=clamp(.42+.45*broad+.13*fine,0.,1.);return vec4((vec3(185,218,237)+vec3(65,34,18)*white)/255.,a);
+  }
+  if(k==5){ // seeded frost haze
+   float n=noise2(uv*7.2+vec2(seed*7.,seed*11.)),fine=noise2(uv*37.6+vec2(seed*5.,0.));
+   float a=sm((1.-r)/.40)*clamp((1.-r*.55)*(.49+n*.51)+(fine-.5)*.27,0.,1.)*205./255.;
+   return vec4((vec3(202,228,242)+fine*vec3(39,23,13))/255.,a);
+  }
+  if(k==6){ // acid etch and fine pitting
+   float v=effectArgs.z,rr=28.+v*8.,d=length(q*48./rr),a=atan(q.y,q.x);
+   float edge=1.+.12*sin(a*5.+seed)+.08*cos(a*9.+seed*2.);
+   float f=clamp((edge-d)/.40,0.,1.),grain=hash21(floor(uv*96.)+seed*37.),deep=v*.65+clamp(1.-d,0.,1.)*.35;
+   vec3 col=(vec3(143,164,49)-vec3(99,115,25)*deep)*(.7+grain*.3)/255.;
+   return vec4(col,f*(.50+v*.44));
+  }
+  if(k==7){ // attached insect fire, animated directly in the fragment shader
+   float u=1.-uv.y,xx=uv.x*47.,yy=uv.y*63.;
+   float curl=sin(u*12.-t)*.15*u+sin(u*22.+t*2.)*.07,width=(.12+.5*sin(3.14159265*pow(u,.68)))*(1.-u*.67);
+   float n=sin(xx*.38+yy*.26+t)*.1+sin(xx*.79-yy*.48-t*2.)*.07,body=1.-abs(q.x-curl)/max(.05,width);
+   float a=sm((body+n)*2.3)*sm(u/.08)*sm((1.-u)/.18)*245./255.,hot=clamp(body*.78+(1.-u)*.48+n,0.,1.);
+   return vec4(vec3(195.+60.*hot,31.+211.*hot,3.+182.*hot*hot*hot)/255.,a);
+  }
+  // World-space smoke sprite composed from seven soft lobes in shader.
+  vec4 c=vec4(0.);
+  for(int i=0;i<7;i++){float j=float(i),a=j*2.39996+seed*.7,rad=7.+sin(j*3.+seed)*4.,rr=15.+sin(j*1.3+seed)*4.;
+   float d=length(q*32.-vec2(cos(a),sin(a))*rad)/rr;
+   vec4 col=d<.42?mix(vec4(104.,103.,101.,.47),vec4(74.,73.,72.,.35),clamp(d/.42,0.,1.)):d<.78?mix(vec4(74.,73.,72.,.35),vec4(55.,54.,53.,.13),clamp((d-.42)/.36,0.,1.)):vec4(55.,54.,53.,.13*(1.-clamp((d-.78)/.22,0.,1.)));
+   col.rgb/=255.;c=vec4(col.rgb*col.a,col.a)+c*(1.-col.a);
+  }return vec4(c.rgb/max(.00001,c.a),c.a);
+ }
  void main(){
   if(mode==1){float d=length(p-shade.xy)/max(.01,shade.z);float a=d<.72?mix(0.,.18,clamp((d-.42)/.30,0.,1.)):mix(.18,.72,clamp((d-.72)/.41,0.,1.));color=vec4(texture(board,uv).rgb*(1.-a),1.);}
+  else if(mode>=4){vec2 q=vec2(dot(invX,vec3(p,1.)),dot(invY,vec3(p,1.)));vec4 c=procedural(mode,clamp((q-effectBox.xy)/effectBox.zw,0.,1.));color=vec4(c.rgb*c.a,c.a)*v.a;}
   else if(mode>=2){vec2 q=vec2(dot(invX,vec3(p,1.)),dot(invY,vec3(p,1.)));vec2 d=q-gradAB.xy,b=gradAB.zw-gradAB.xy;float t=0.;
    if(mode==2)t=dot(d,b)/max(.00001,dot(b,b));
    else{float dr=radii.y-radii.x,a=dot(b,b)-dr*dr,B=-2.*(dot(d,b)+radii.x*dr),C=dot(d,d)-radii.x*radii.x;if(dot(b,b)<.00001)t=(length(d)-radii.x)/max(.00001,dr);else if(abs(a)<.00001)t=-C/(abs(B)<.00001?.00001:B);else{float z=sqrt(max(0.,B*B-4.*a*C));float t1=(-B-z)/(2.*a),t2=(-B+z)/(2.*a);t=max(radii.x+t1*dr>=0.?t1:-10000.,radii.x+t2*dr>=0.?t2:-10000.);}}
@@ -48,7 +89,7 @@ export class GPUMesh{
   }else color=vec4(v.rgb*v.a,v.a);
  }`);
   const p=gl.createProgram()!;gl.attachShader(p,vs);gl.attachShader(p,fs);gl.linkProgram(p);gl.deleteShader(vs);gl.deleteShader(fs);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p)||'Mesh link failed');
-  this.program=p;for(const name of ['invX','invY','gradAB','radii','stopCount','offsets[0]','colors[0]'])this.gradientUniforms[name]=gl.getUniformLocation(p,name);this.size=gl.getUniformLocation(p,'size');this.mode=gl.getUniformLocation(p,'mode');this.tex=gl.getUniformLocation(p,'board');this.shade=gl.getUniformLocation(p,'shade');
+  this.program=p;for(const name of ['invX','invY','gradAB','radii','stopCount','offsets[0]','colors[0]','effectBox','effectArgs'])this.gradientUniforms[name]=gl.getUniformLocation(p,name);this.size=gl.getUniformLocation(p,'size');this.mode=gl.getUniformLocation(p,'mode');this.tex=gl.getUniformLocation(p,'board');this.shade=gl.getUniformLocation(p,'shade');
   this.vao=gl.createVertexArray()!;this.buffer=gl.createBuffer()!;gl.bindVertexArray(this.vao);gl.bindBuffer(gl.ARRAY_BUFFER,this.buffer);gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,2,gl.FLOAT,false,24,0);gl.enableVertexAttribArray(1);gl.vertexAttribPointer(1,4,gl.FLOAT,false,24,8);
  }
  begin(w:number,h:number,W=390,H=h/w*W,clear=true){
@@ -84,6 +125,10 @@ export class GPUMesh{
   const sorted=stops.slice(0,8),offsets=new Float32Array(8),colors=new Float32Array(32);
   sorted.forEach(([t,c],i)=>{offsets[i]=t;colors.set([c[0]*c[3],c[1]*c[3],c[2]*c[3],c[3]],i*4);});
   gl.uniform1i(u.stopCount,sorted.length);gl.uniform1fv(u['offsets[0]'],offsets);gl.uniform4fv(u['colors[0]'],colors);
+ }
+ effect(kind:number,inverse:number[],box:number[],args:number[]){
+  this.flush();const gl=this.gl,u=this.gradientUniforms;gl.uniform1i(this.mode,kind);
+  gl.uniform3f(u.invX,inverse[0],inverse[2],inverse[4]);gl.uniform3f(u.invY,inverse[1],inverse[3],inverse[5]);gl.uniform4fv(u.effectBox,box);gl.uniform4fv(u.effectArgs,args);
  }
  solid(){this.flush();this.gl.uniform1i(this.mode,0);}
  erase(){this.flush();this.gl.blendFunc(this.gl.ZERO,this.gl.ONE_MINUS_SRC_ALPHA);}
