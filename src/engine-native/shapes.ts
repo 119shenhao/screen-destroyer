@@ -8,7 +8,7 @@ export const ink=(rgb:number,a=1):Ink=>[(rgb>>16&255)/255,(rgb>>8&255)/255,(rgb&
 export class NativeShapes{
  private p:WebGLProgram;private vao:WebGLVertexArrayObject;private buffer:WebGLBuffer;
  private size:WebGLUniformLocation|null;private board:WebGLUniformLocation|null;
- private data=new Float32Array(32768);private n=0;private capacity=0;private offset=0;
+ private data=new Float32Array(2048);private n=0;private capacity=0;private offset=0;
  private gl:WebGL2RenderingContext;private retained?:RetainedBuffer;private staticCount=0;
  constructor(gl:WebGL2RenderingContext){this.gl=gl;
   this.p=program(gl,`#version 300 es
@@ -29,7 +29,8 @@ export class NativeShapes{
  rect(x:number,y:number,w:number,h:number,c:Ink){this.tri([x,y],[x+w,y],[x+w,y+h],c);this.tri([x,y],[x+w,y+h],[x,y+h],c);}
  // Rounded joins; two triangles per segment and small round caps.
  path(points:Point[],width:number,c:Ink,dx=0,dy=0){const r=width/2;for(let i=1;i<points.length;i++){const a=points[i-1],b=points[i],x=b[0]-a[0],y=b[1]-a[1],d=Math.hypot(x,y);if(d<1e-7)continue;const nx=-y/d*r,ny=x/d*r,p:Point=[a[0]+dx+nx,a[1]+dy+ny],q:Point=[a[0]+dx-nx,a[1]+dy-ny],u:Point=[b[0]+dx+nx,b[1]+dy+ny],v:Point=[b[0]+dx-nx,b[1]+dy-ny];this.tri(p,q,u,c);this.tri(q,v,u,c);}for(const p of points)this.circle(p[0]+dx,p[1]+dy,r,c,8);}
- retain(append=false){this.retained??=new RetainedBuffer(this.gl,[[0,2,0],[1,4,8],[2,1,24]],28,false);const bytes=this.retained.update(this.data,this.n,append);this.staticCount=this.retained.length/7;this.n=0;return bytes;}
+ dispose(){this.gl.deleteBuffer(this.buffer);this.gl.deleteVertexArray(this.vao);this.retained?.dispose();}
+ retain(append=false){if(!this.n&&!this.retained)return 0;this.retained??=new RetainedBuffer(this.gl,[[0,2,0],[1,4,8],[2,1,24]],28,false);const bytes=this.retained.update(this.data,this.n,append);this.staticCount=this.retained.length/7;this.n=0;return bytes;}
  drawRetained(w:number,h:number,board:WebGLTexture){if(!this.staticCount)return;const gl=this.gl;gl.useProgram(this.p);gl.bindVertexArray(this.retained!.vao);gl.uniform2f(this.size,w,h);gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,board);gl.uniform1i(this.board,1);gl.enable(gl.BLEND);gl.blendEquation(gl.FUNC_ADD);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);gl.drawArrays(gl.TRIANGLES,0,this.staticCount);gl.activeTexture(gl.TEXTURE0);}
  draw(w:number,h:number,board:WebGLTexture,erase=false){if(!this.n)return 0;const gl=this.gl,bytes=this.n*4;gl.useProgram(this.p);gl.bindVertexArray(this.vao);gl.bindBuffer(gl.ARRAY_BUFFER,this.buffer);
   if(this.capacity<bytes||this.offset+bytes>this.capacity){this.capacity=Math.ceil(Math.max(this.capacity,524288,bytes*2)/28)*28;this.offset=0;gl.bufferData(gl.ARRAY_BUFFER,this.capacity,gl.DYNAMIC_DRAW);}

@@ -6,6 +6,8 @@ import {NativeShapes,ink} from './shapes.ts';
 import {ModelBatch,type ModelPose} from './models.ts';
 import {EffectSprites,type EffectStamp} from './effect-sprites.ts';
 import {damageRegions} from './dirty-regions.ts';
+import {intersects,markTiles} from './geometry-chunks.ts';
+import type {Bounds} from './renderer.ts';
 import {makeBoard} from '../board.ts';
 import type {MaterialField,MaterialPatch} from '../material-surface.ts';
 const vertex=`#version 300 es
@@ -23,9 +25,9 @@ export class NativeScene{
  readonly gl:WebGL2RenderingContext;readonly canvas:HTMLCanvasElement;
  private copy:WebGLProgram;private flip:WebGLUniformLocation|null;private vao:WebGLVertexArrayObject;
  private lcd:WebGLTexture;private staticImage:WebGLTexture;private lcdFbo:WebGLFramebuffer;private staticFbo:WebGLFramebuffer;
- private w=0;private h=0;private dirty=true;private dirtyTiles=new Set<string>();private extra?:WebGLTexture;
+ private w=0;private h=0;private dirty=true;staticRegion?:Bounds;private dirtyTiles=new Set<string>();private extra?:WebGLTexture;
  private staticPasses=new Map<string,StaticPass>();
- private revisions=new Map<string,number>();private sourcePresence=new Map<string,boolean>();private sourceElements=new Map<string,HTMLCanvasElement>();private shapes?:NativeShapes;private board?:WebGLTexture;private dummy?:WebGLTexture;private materialRevision=-1;private materialHasBoard=false;private extraHasBoard=false;
+ private revisions=new Map<string,number>();private sourcePresence=new Map<string,boolean>();private sourceElements=new Map<string,HTMLCanvasElement>();private shapes?:NativeShapes;private board?:WebGLTexture;private dummy?:WebGLTexture;private materialRevision=-1;private materialTiles=new Map<string,{shape:NativeShapes;bounds:Bounds;board:boolean}>();private materialHasBoard=false;private extraHasBoard=false;
  private material?:MaterialField;private effect?:NativePass;private liquid?:NativePass;private bugs?:NativePass;private foreground?:EffectSprites;private foregroundGroups=new Map<string,readonly EffectStamp[]>();private modelBatch?:ModelBatch;private modelGroups=new Map<string,readonly ModelPose[]>();private overlays=new Map<string,NativePass>();private staticBuilds=0;private uploads=0;private pendingStaticBytes=0;private staticWork=new Map<string,{items:number;bytes:number}>();private foregroundItems:EffectStamp[]=[];private modelItems:ModelPose[]=[];
  constructor(canvas:HTMLCanvasElement){this.canvas=canvas;
   const gl=canvas.getContext('webgl2',{alpha:false,antialias:false,premultipliedAlpha:true,depth:false,stencil:false,preserveDrawingBuffer:false});if(!gl)throw Error('Native WebGL2 unavailable');this.gl=gl;
@@ -34,7 +36,7 @@ export class NativeScene{
   canvas.dataset.nativeContext='single';
  }
  private allocate(t:WebGLTexture,f:WebGLFramebuffer,w:number,h:number){const gl=this.gl;gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,t);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB8,w,h,0,gl.RGB,gl.UNSIGNED_BYTE,null);gl.bindFramebuffer(gl.FRAMEBUFFER,f);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,t,0);if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE){gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,w,h,0,gl.RGBA,gl.UNSIGNED_BYTE,null);if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE)throw Error('Native scene framebuffer incomplete');}}
- resize(w:number,h:number){if(w===this.w&&h===this.h)return false;const gl=this.gl;this.canvas.width=w;this.canvas.height=h;this.w=w;this.h=h;this.allocate(this.lcd,this.lcdFbo,w,h);this.allocate(this.staticImage,this.staticFbo,w,h);gl.bindFramebuffer(gl.FRAMEBUFFER,null);this.dirty=true;if(this.board)gl.deleteTexture(this.board);this.board=undefined;this.materialRevision=-1;return true;}
+ resize(w:number,h:number){if(w===this.w&&h===this.h)return false;const gl=this.gl;this.canvas.width=w;this.canvas.height=h;this.w=w;this.h=h;this.allocate(this.lcd,this.lcdFbo,w,h);this.allocate(this.staticImage,this.staticFbo,w,h);gl.bindFramebuffer(gl.FRAMEBUFFER,null);this.dirty=true;if(this.board)gl.deleteTexture(this.board);this.board=undefined;this.materialRevision=-1;for(const t of this.materialTiles.values())t.shape.dispose();this.materialTiles.clear();return true;}
  beginLCD(){const gl=this.gl;gl.bindFramebuffer(gl.FRAMEBUFFER,this.lcdFbo);gl.viewport(0,0,this.w,this.h);gl.disable(gl.SCISSOR_TEST);gl.disable(gl.BLEND);this.dirty=true;}
  endLCD(){this.gl.bindFramebuffer(this.gl.FRAMEBUFFER,null);}
  setExtra(t:WebGLTexture,tiles?:Iterable<string>){if(this.extra!==t||!tiles)this.dirty=true;else for(const key of tiles)this.dirtyTiles.add(key);this.extra=t;}
@@ -55,17 +57,19 @@ export class NativeScene{
  private staticLayer(id:string){const p=this.staticPasses.get(id);if(p?.has)p.draw(this.gl,this.w,this.h);}
  drawRetainedImage(t:WebGLTexture){this.blit(t,false,true);}
  private blit(t:WebGLTexture,flip=false,blend=true){const gl=this.gl;gl.useProgram(this.copy);gl.bindVertexArray(this.vao);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,t);gl.uniform1i(this.flip,Number(flip));if(blend){gl.enable(gl.BLEND);gl.blendEquation(gl.FUNC_ADD);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);}else gl.disable(gl.BLEND);gl.drawArrays(gl.TRIANGLES,0,3);}
- private updateMaterial(){const f=this.material;if(!f||f.revision===this.materialRevision)return;this.materialRevision=f.revision;if(f.dirty.size)for(const key of f.dirty)this.dirtyTiles.add(key);else this.dirty=true;f.dirty.clear();this.materialHasBoard=false;const gl=this.gl;
-  this.shapes??=new NativeShapes(gl);for(const p of [...f.all()].sort(compare)){const k=color(p);if(k==='board')this.materialHasBoard=true;let x=0,y=0;for(const q of p.points){x+=q[0];y+=q[1];}this.shapes.polygon(x/p.points.length,y/p.points.length,p.points,ink(k==='board'?0xffffff:parseInt(k.slice(1),16)),Number(k==='board'));}this.uploads+=this.shapes.retain();
+ private updateMaterial(){const f=this.material;if(!f||f.revision===this.materialRevision)return;const full=this.materialRevision===-1;this.materialRevision=f.revision;const dirty=new Set(full?[...this.materialTiles.keys(),...f.keys()]:f.dirty);if(full)this.dirty=true;let rebuilt=0,bytes=0;
+  for(const key of dirty){this.dirtyTiles.add(key);const old=this.materialTiles.get(key),patches=[...f.inTile(key)].sort(compare);if(!patches.length){old?.shape.dispose();this.materialTiles.delete(key);continue;}
+   const shape=old?.shape??new NativeShapes(this.gl),[tx,ty]=key.split(':').map(Number),bounds={x:tx*64,y:ty*64,w:64,h:64};let board=false;for(const p of patches){const k=color(p);if(k==='board')board=true;let x=0,y=0;for(const q of p.points){x+=q[0];y+=q[1];}shape.polygon(x/p.points.length,y/p.points.length,p.points,ink(k==='board'?0xffffff:parseInt(k.slice(1),16)),Number(k==='board'));}bytes+=shape.retain();rebuilt+=patches.length;this.materialTiles.set(key,{shape,bounds,board});
+  }f.dirty.clear();this.materialHasBoard=false;for(const t of this.materialTiles.values())if(t.board){this.materialHasBoard=true;break;}this.uploads+=bytes;this.staticWork.set('material-cores',{items:rebuilt,bytes});
  }
  get emptyBoard(){const gl=this.gl;if(!this.dummy){this.dummy=image(gl);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array([0,0,0,255]));}return this.dummy;}
  get boardImage(){const gl=this.gl;if(!this.board){this.board=image(gl);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,makeBoard(this.w,this.h,this.w/390));this.uploads+=this.w*this.h*4;}return this.board;}
- private materialBoard(){if(this.material?.count)this.shapes?.drawRetained(390,this.h/this.w*390,this.materialHasBoard?this.boardImage:this.emptyBoard);}
+ private materialBoard(){if(!this.material?.count||!this.staticRegion)return;const gl=this.gl,H=this.h/this.w*390,region=this.staticRegion,board=this.materialHasBoard?this.boardImage:this.emptyBoard;const scissor=(b:Bounds)=>{const l=Math.max(0,Math.floor(b.x*this.w/390)),r=Math.min(this.w,Math.floor((b.x+b.w)*this.w/390+.000001)),t=Math.max(0,Math.floor(b.y*this.h/H)),bottom=Math.min(this.h,Math.floor((b.y+b.h)*this.h/H+.000001));if(r<=l||bottom<=t)return false;gl.scissor(l,this.h-bottom,r-l,bottom-t);return true;};for(const t of this.materialTiles.values()){const b=t.bounds;if(!intersects(b,region))continue;const x=Math.max(b.x,region.x),y=Math.max(b.y,region.y),r=Math.min(b.x+b.w,region.x+region.w),bottom=Math.min(b.y+b.h,region.y+region.h);if(scissor({x,y,w:r-x,h:bottom-y}))t.shape.drawRetained(390,H,board);}scissor(region);}
  present(){if(!this.w||!this.h||this.gl.isContextLost())return;const gl=this.gl;this.uploads=this.pendingStaticBytes;this.pendingStaticBytes=0;this.updateMaterial();
   const H=this.h/this.w*390,regions=this.dirty?[{x:0,y:0,w:390,h:H}]:damageRegions(this.dirtyTiles,64,390,H);let area=0;
   if(regions.length){gl.bindFramebuffer(gl.FRAMEBUFFER,this.staticFbo);gl.viewport(0,0,this.w,this.h);gl.enable(gl.SCISSOR_TEST);
-   for(const b of regions){const l=Math.floor(b.x*this.w/390),r=Math.ceil((b.x+b.w)*this.w/390),t=Math.floor(b.y*this.h/H),bottom=Math.ceil((b.y+b.h)*this.h/H);if(r<=l||bottom<=t)continue;gl.scissor(l,this.h-bottom,r-l,bottom-t);this.blit(this.lcd,false,false);for(const id of lowerIds)this.staticLayer(id);if(this.extra)this.blit(this.extra);this.staticLayer('shotgun-damage');this.materialBoard();area+=(r-l)*(bottom-t);}
-   gl.disable(gl.SCISSOR_TEST);this.staticBuilds++;this.dirty=false;this.dirtyTiles.clear();
+   for(const b of regions){const l=Math.floor(b.x*this.w/390),r=Math.min(this.w,Math.floor((b.x+b.w)*this.w/390+.000001)),t=Math.floor(b.y*this.h/H),bottom=Math.min(this.h,Math.floor((b.y+b.h)*this.h/H+.000001));if(r<=l||bottom<=t)continue;gl.scissor(l,this.h-bottom,r-l,bottom-t);this.staticRegion=b;this.blit(this.lcd,false,false);for(const id of lowerIds)this.staticLayer(id);if(this.extra)this.blit(this.extra);this.staticLayer('shotgun-damage');this.materialBoard();area+=(r-l)*(bottom-t);}
+   this.staticRegion=undefined;gl.disable(gl.SCISSOR_TEST);this.staticBuilds++;this.dirty=false;this.dirtyTiles.clear();
   }
   if(this.board&&!this.materialHasBoard&&!this.extraHasBoard&&!this.staticPasses.get('internal-board')?.has){gl.deleteTexture(this.board);this.board=undefined;}
   this.canvas.dataset.nativeStaticPixels=String(area);this.canvas.dataset.nativeStaticPasses=String(this.staticPasses.size);this.canvas.dataset.nativeDynamicPasses=Array.from(this.overlays.keys()).join(',');

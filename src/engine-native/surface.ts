@@ -15,7 +15,7 @@ function glow(color:string){const c=document.createElement('canvas');c.width=c.h
 export class NativeDamageSurface{
  private renderer:NativeRenderer;private shapes:NativeShapes;private lines:NativeLines;private board:WebGLTexture;
  private crackCache=new WeakMap<Cell,ReturnType<typeof thermalCrackPaths>>();private retainedCracks:NativeLines;private crackCells=new Set<Cell>();private frostCache=new WeakMap<Cell,ReturnType<typeof brokenFrostPaths>>();
- private regionW=0;private regionH=0;private outlines:NativeOutlines;private acidUnits=new WeakMap<Cell,Point[]>();private thermalUnits=new WeakMap<Cell,Point[]>();private nearby=new Map<number,Cell[]>();private candidates:Cell[]=[];
+ private regionW=0;private regionH=0;private outlines:NativeOutlines;private acidUnits=new WeakMap<Cell,Point[]>();private thermalUnits=new WeakMap<Cell,Point[]>();private nearby=new Map<number,Cell[]>();private candidates:Cell[]=[];private all:Cell[]=[];private sprites:Sprite[]=[];
  private canvas:HTMLCanvasElement;
  private host?:NativeScene;
  constructor(canvas:HTMLCanvasElement,w:number,h:number,host?:NativeScene){this.canvas=canvas;this.host=host;
@@ -27,7 +27,7 @@ export class NativeDamageSurface{
   canvas.dataset.renderer='native-webgl2-damage';
  }
  resize(w:number,h:number){
-  if(this.regionW===w&&this.regionH===h)return false;this.regionW=w;this.regionH=h;
+  if(this.regionW===w&&this.regionH===h)return false;this.regionW=w;this.regionH=h;this.nearby.clear();
   const r=this.renderer,gl=r.gl;r.logicalH=h/w*390;r.resize(w,h);if(this.host){this.host.setExtra(r.retainedImage);this.board=this.host.emptyBoard;return true;}gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,this.board);
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
   gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,makeBoard(w,h,w/390));gl.activeTexture(gl.TEXTURE0);return true;
@@ -35,7 +35,7 @@ export class NativeDamageSurface{
  paint(cells:Iterable<Cell>,keys:Iterable<string>,tile:number,full:boolean){
   const r=this.renderer,H=r.logicalH,dirtyKeys=[...keys],regions=full?[undefined]:damageRegions(dirtyKeys,tile,390,H);
   if(!regions.length)return 0;r.beginFrame();let total=0,bytes=0,draws=0;
-  const all=[...cells];this.nearby.clear();for(const c of all){const key=Math.floor(c.x/64)+1024*Math.floor(c.y/64);let bin=this.nearby.get(key);if(!bin){bin=[];this.nearby.set(key,bin);}bin.push(c);}if(this.host){const hasBoard=all.some(c=>thermalStage(c.thermalDepth)>=3);this.host.setExtraBoard(hasBoard);this.board=hasBoard?this.host.boardImage:this.host.emptyBoard;}const cracked=all.filter(c=>thermalStage(c.thermalDepth)>0);if(cracked.length!==this.crackCells.size||cracked.some(c=>!this.crackCells.has(c))){this.crackCells=new Set(cracked);for(const c of cracked.sort((a,b)=>a.y-b.y||a.x-b.x)){let paths=this.crackCache.get(c);if(!paths){paths=thermalCrackPaths(c);this.crackCache.set(c,paths);}for(const p of paths){this.retainedCracks.path(p.points,p.width+.75,ink(0x100c13,p.alpha*.85),.5,.65);this.retainedCracks.path(p.points,p.width,ink(0xe9f1f4,p.alpha));}}bytes+=this.retainedCracks.retain();}for(const region of regions){const result=this.paintRegion(all,region);total+=result.cells;bytes+=result.bytes;draws+=result.draws;}if(this.host)this.host.setExtra(r.retainedImage,full?undefined:dirtyKeys);else r.present([],0);
+  const all=this.all;all.length=0;for(const bin of this.nearby.values())bin.length=0;for(const c of cells)all.push(c);for(const c of all){const key=Math.floor(c.x/64)+1024*Math.floor(c.y/64);let bin=this.nearby.get(key);if(!bin){bin=[];this.nearby.set(key,bin);}bin.push(c);}if(this.host){const hasBoard=all.some(c=>thermalStage(c.thermalDepth)>=3);this.host.setExtraBoard(hasBoard);this.board=hasBoard?this.host.boardImage:this.host.emptyBoard;}const cracked=all.filter(c=>thermalStage(c.thermalDepth)>0);if(cracked.length!==this.crackCells.size||cracked.some(c=>!this.crackCells.has(c))){this.crackCells=new Set(cracked);for(const c of cracked.sort((a,b)=>a.y-b.y||a.x-b.x)){let paths=this.crackCache.get(c);if(!paths){paths=thermalCrackPaths(c);this.crackCache.set(c,paths);}for(const p of paths){this.retainedCracks.path(p.points,p.width+.75,ink(0x100c13,p.alpha*.85),.5,.65);this.retainedCracks.path(p.points,p.width,ink(0xe9f1f4,p.alpha));}}bytes+=this.retainedCracks.retain();}for(const region of regions){const result=this.paintRegion(all,region);total+=result.cells;bytes+=result.bytes;draws+=result.draws;}if(this.host)this.host.setExtra(r.retainedImage,full?undefined:dirtyKeys);else r.present([],0);
   this.canvas.dataset.nativeDraws=String(r.stats.draws+draws);this.canvas.dataset.nativeUploadBytes=String(r.stats.uploads+bytes);this.canvas.dataset.nativeAtlas=String(r.atlas.count);this.canvas.dataset.nativeRegions=String(regions.length);return total;
  }
  private paintRegion(cells:Iterable<Cell>,region?:Bounds){
@@ -44,7 +44,7 @@ export class NativeDamageSurface{
   // Include full 34px support and keep original deterministic order.
   const list=this.candidates;list.length=0;for(let y=Math.floor((area.y-35)/64);y<=Math.floor((area.y+area.h+35)/64);y++)for(let x=Math.floor((area.x-35)/64);x<=Math.floor((area.x+area.w+35)/64);x++){const bin=this.nearby.get(x+1024*y);if(bin)for(const c of bin)if(c.x+35>=area.x&&c.x-35<=area.x+area.w&&c.y+35>=area.y&&c.y-35<=area.y+area.h)list.push(c);}list.sort((a,b)=>a.y-b.y||a.x-b.x);
   let shapeBytes=0,shapeDraws=0;
-  const sprites:Sprite[]=[];const stamp=(key:string,x:number,y:number,radius:number,alpha=1)=>sprites.push({x,y,w:radius*2,h:radius*2,uv:r.atlas.get(key),alpha});
+  const sprites=this.sprites;sprites.length=0;const stamp=(key:string,x:number,y:number,radius:number,alpha=1)=>sprites.push({x,y,w:radius*2,h:radius*2,uv:r.atlas.get(key),alpha});
   const flush=()=>{r.draw(sprites,0,area);sprites.length=0;};
   const geom=()=>{const bytes=this.shapes.draw(390,H,this.board);if(bytes){shapeBytes+=bytes;shapeDraws++;}};
   const g=this.shapes,lines=this.lines;const flushLines=()=>{const bytes=lines.draw(390,H,390/this.regionW);if(bytes){shapeBytes+=bytes;shapeDraws++;}};

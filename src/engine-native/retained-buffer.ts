@@ -13,5 +13,6 @@ export class RetainedBuffer{
   if(total>this.capacity){this.capacity=this.mirror.length;gl.bufferData(gl.ARRAY_BUFFER,this.capacity*4,gl.STATIC_DRAW);gl.bufferSubData(gl.ARRAY_BUFFER,0,this.mirror,0,total);return total*4;}
   gl.bufferSubData(gl.ARRAY_BUFFER,at*4,data,0,n);return n*4;
  }
+ dispose(){this.gl.deleteBuffer(this.buffer);this.gl.deleteVertexArray(this.vao);this.count=this.capacity=0;this.mirror=new Float32Array(0);}
  get length(){return this.count;}
 }

@@ -69,10 +69,10 @@ class Combustion{
  }
  draw(groups:Iterable<readonly FireParticle[]>,clock:number,cssW:number,cssH:number,jet?:Jet,stamps:readonly EffectStamp[]=[],targetW=1,targetH=1){
   const gl=this.gl,arrays=this.arrays;arrays.length=0;let count=0;for(const a of groups){arrays.push(a);count+=a.length;}
-  if(!count&&!jet&&!stamps.length){this.visible=false;this.canvas.dataset.gpuBlobs='0';this.canvas.dataset.gpuEmbers='0';this.canvas.dataset.nativeJet='';this.canvas.dataset.nativeEffectInstances='0';return;}
+  if(!count&&!jet&&!stamps.length){this.canvas.dataset.fireShadePixels='0';this.canvas.dataset.fireShadeRegions='0';this.visible=false;this.canvas.dataset.gpuBlobs='0';this.canvas.dataset.gpuEmbers='0';this.canvas.dataset.nativeJet='';this.canvas.dataset.nativeEffectInstances='0';return;}
   this.visible=true;const s=cssW/390,H=cssH/s,W=390;
   const drawJet=()=>{if(jet){this.jets??=new NativeJets(gl);this.jets.draw(jet,W,H);this.canvas.dataset.nativeJet=jet.kind;}else this.canvas.dataset.nativeJet='';if(stamps.length){this.effects??=new EffectSprites(gl);this.effects.draw(stamps,W,H);}this.canvas.dataset.nativeEffectInstances=String(stamps.length);};
-  if(!count){gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,targetW,targetH);gl.disable(gl.SCISSOR_TEST);drawJet();this.canvas.dataset.gpuBlobs='0';this.canvas.dataset.gpuEmbers='0';return;}
+  if(!count){this.canvas.dataset.fireShadePixels='0';this.canvas.dataset.fireShadeRegions='0';gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,targetW,targetH);gl.disable(gl.SCISSOR_TEST);drawJet();this.canvas.dataset.gpuBlobs='0';this.canvas.dataset.gpuEmbers='0';return;}
   // The original Canvas combustion raster was one pixel per logical unit.
   // Shade at that same sampling density, not at high-DPR output resolution.
   this.resize(W,Math.max(1,Math.round(H)));this.n=0;const tiles=this.fireTiles;tiles.clear();let l=W,top=H,r=0,b=0;
