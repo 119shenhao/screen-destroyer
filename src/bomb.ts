@@ -1,3 +1,5 @@
+import {bakeArt,type ModelPose} from './engine-native/models.ts';
+import {nativeScene} from './engine-native/scene.ts';
 import {renderRatio,renderSize} from './resolution.ts';
 const TAU=Math.PI*2;
 export const FUSE=1.2;
@@ -16,29 +18,31 @@ export class BombState{
  get animating(){return this.charges.length>0||this.blasts.length>0;}
  shake(t:number){return this.blasts.reduce((v,b)=>Math.max(v,Math.pow(Math.max(0,1-(t-b.at)/.36),2)),0);}
 }
-function orb(c:CanvasRenderingContext2D,x:number,y:number,age:number,seed:number){
- c.save();c.translate(x,y);const s=.72+.28*Math.min(1,age/.10);c.scale(s,s);
- const red=age> .8&&Math.floor(age*25)%2===0;
+function orbArt(c:CanvasRenderingContext2D,red:boolean){
  const g=c.createRadialGradient(-8,-10,1,0,0,22);g.addColorStop(0,red?'#fc967c':'#929ba0');g.addColorStop(.32,red?'#be2920':'#434a51');g.addColorStop(1,red?'#470b07':'#090c11');
  c.shadowColor='#0008';c.shadowBlur=5;c.shadowOffsetY=3;c.beginPath();c.arc(0,0,21,0,TAU);c.fillStyle=g;c.fill();c.shadowBlur=0;c.shadowOffsetY=0;
  c.fillStyle='#626a70';c.fillRect(-5,-25,10,7);c.lineWidth=3;c.strokeStyle='#b89b69';c.beginPath();c.moveTo(0,-25);c.quadraticCurveTo(1,-39,13,-34);c.stroke();
  const f=c.createRadialGradient(13,-34,0,13,-34,9);f.addColorStop(0,'#fff7bf');f.addColorStop(.3,'#ffb844');f.addColorStop(1,'#ff850000');c.fillStyle=f;c.fillRect(4,-43,18,18);
+}
+function orb(c:CanvasRenderingContext2D,x:number,y:number,age:number,seed:number,body=true){c.save();c.translate(x,y);const s=.72+.28*Math.min(1,age/.10);c.scale(s,s);const red=age>.8&&Math.floor(age*25)%2===0;if(body)orbArt(c,red);
  for(let i=0;i<9;i++){const p=(age*5+i*.137)%1,a=seed+i*2.4;c.globalAlpha=1-p;c.strokeStyle=i%2?'#ffc452':'#fff5d5';c.lineWidth=1.2;c.beginPath();c.moveTo(13+Math.cos(a)*p*19,-34+Math.sin(a)*p*19+6*p*p);c.lineTo(13+Math.cos(a)*(p*19+3),-34+Math.sin(a)*(p*19+3)+6*p*p);c.stroke();}
  c.restore();
 }
 export function createBomb(game:HTMLElement,nav:HTMLElement){
  const button=nav.querySelector<HTMLButtonElement>('#bomb')!,state=new BombState();
  const layer=document.createElement('canvas');layer.id='bomb-overlay';layer.setAttribute('aria-hidden','true');layer.style.pointerEvents='none';game.append(layer);
- const c=layer.getContext('2d')!;let active=false,dirty=true;
+ const c=layer.getContext('2d')!,host=nativeScene(game.querySelector<HTMLCanvasElement>('#screen')!);let active=false,dirty=true,nativeLast=host.nativeObjects;
  function draw(t:number){
+  if(nativeLast!==host.nativeObjects){nativeLast=host.nativeObjects;dirty=true;}
   if(!dirty&&!state.animating&&!active)return;
   const w=game.clientWidth,h=game.clientHeight,r=renderRatio(w,h,'motion');const W=Math.round(w*r),H=Math.round(h*r);
   if(!W||!H)return;
   if(layer.width!==W||layer.height!==H){layer.width=W;layer.height=H;}
   const s=W/390,hh=H/s;
   c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,W,H);c.scale(s,s);
-  if(active&&state.charges.length===0)orb(c,350,hh-69,0,1);
-  for(const b of state.charges)orb(c,b.x*390,b.y*hh,Math.max(0,t-b.born),b.seed);
+  host.clearModels('bomb');const items:ModelPose[]=[];const charge=(x:number,y:number,age:number,seed:number)=>{if(host.nativeObjects){const red=age>.8&&Math.floor(age*25)%2===0,asset=host.modelAtlas.asset('bomb-'+red,()=>bakeArt(62,78,31,48,ctx=>orbArt(ctx,red))),scale=.72+.28*Math.min(1,age/.10);items.push({asset,x,y,left:-31,top:-48,w:62,h:78,angle:0,sx:scale,sy:scale});}orb(c,x,y,age,seed,!host.nativeObjects);};
+  if(active&&state.charges.length===0)charge(350,hh-69,0,1);
+  for(const b of state.charges)charge(b.x*390,b.y*hh,Math.max(0,t-b.born),b.seed);if(items.length)host.setModels('bomb',items);
   for(const b of state.blasts){
    const a=Math.max(0,t-b.at),x=b.x*390,y=b.y*hh;
    c.save();

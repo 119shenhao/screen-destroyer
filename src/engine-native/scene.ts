@@ -63,7 +63,7 @@ export class NativeScene{
  present(){if(!this.w||!this.h||this.gl.isContextLost())return;const gl=this.gl;this.uploads=0;this.group(this.lower);this.group(this.upper);this.updateMaterial();
   if(this.dirty){gl.bindFramebuffer(gl.FRAMEBUFFER,this.staticFbo);gl.viewport(0,0,this.w,this.h);gl.disable(gl.SCISSOR_TEST);this.blit(this.lcd,false,false);if(this.lower.tex)this.blit(this.lower.tex,true);if(this.extra)this.blit(this.extra);if(this.upper.tex)this.blit(this.upper.tex,true);this.materialBoard();this.staticBuilds++;this.dirty=false;}
   gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,this.w,this.h);gl.disable(gl.SCISSOR_TEST);this.blit(this.staticImage,false,false);
-  this.effect?.(gl,this.w,this.h);this.bugs?.(gl,this.w,this.h);if(this.nativeObjects&&this.modelBatch){for(const items of this.modelGroups.values())this.modelBatch.draw(items,390,this.h/this.w*390);}gl.disable(gl.BLEND);
+  this.effect?.(gl,this.w,this.h);this.bugs?.(gl,this.w,this.h);if(this.nativeObjects&&this.modelBatch){for(const key of ['hammer','smg','drill','saw','tesla','extra','bomb']){const items=this.modelGroups.get(key);if(items)this.modelBatch.draw(items,390,this.h/this.w*390);}}gl.disable(gl.BLEND);
   this.canvas.dataset.nativeObjects=String(this.nativeObjects);this.canvas.dataset.nativeModelInstances=String(this.nativeObjects?[...this.modelGroups.values()].reduce((n,a)=>n+a.length,0):0);this.canvas.dataset.nativeStaticBuilds=String(this.staticBuilds);this.canvas.dataset.nativeStaticUpload=String(this.uploads);
  }
  hideSources(){for(const id of [...this.lower.ids,...this.upper.ids,'extra-damage','material-cores','extra-flames']){const c=this.source(id);if(c)c.style.visibility='hidden';}this.canvas.style.zIndex='70';}

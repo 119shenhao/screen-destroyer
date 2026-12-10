@@ -1,3 +1,5 @@
+import {bakeArt,type ModelPose} from './engine-native/models.ts';
+import {nativeScene} from './engine-native/scene.ts';
 import {renderRatio,renderSize} from './resolution.ts';
 const TAU=Math.PI*2;
 const clamp=(n:number,a:number,b:number)=>Math.max(a,Math.min(b,n));
@@ -45,6 +47,7 @@ export function createTesla(game:HTMLElement,nav:HTMLElement){
  const button=nav.querySelector<HTMLButtonElement>('#tesla')!,state=new TeslaState();
  function canvas(id:string,z:string){const layer=document.createElement('canvas');layer.id=id;layer.setAttribute('aria-hidden','true');Object.assign(layer.style,{pointerEvents:'none',zIndex:z});game.append(layer);return layer;}
  const damage=canvas('tesla-damage','0'),layer=canvas('tesla-overlay','1'),dc=damage.getContext('2d')!,c=layer.getContext('2d')!;
+ const host=nativeScene(game.querySelector<HTMLCanvasElement>('#screen')!);let nativeLast=host.nativeObjects;
  let active=false,dirty=true,seen=-1,arcAt=-1,arcs:Point[][]=[];
  function draw(t:number){
   const w=game.clientWidth,h=game.clientHeight,r=renderRatio(w,h,'model'),W=Math.round(w*r),H=Math.round(h*r);if(!W||!H)return;
@@ -59,12 +62,13 @@ export function createTesla(game:HTMLElement,nav:HTMLElement){
    }
    seen=state.revision;damage.dataset.scars=String(state.scars.size);damage.dataset.stage=String(state.stage);
   }
+  if(nativeLast!==host.nativeObjects){nativeLast=host.nativeObjects;dirty=true;}
   if(!dirty&&!state.held)return;
   c.setTransform(s,0,0,s,0,0);c.clearRect(0,0,390,hh);
-  if(active){
+  host.clearModels('tesla');if(active){
    const target={x:state.x*390,y:state.y*hh},tip={x:state.x>.57?68:322,y:Math.max(55,hh-82)};
    const angle=state.held?Math.atan2(target.y-tip.y,target.x-tip.x):state.x>.57?-Math.PI*.25:-Math.PI*.75;
-   coil(c,tip.x,tip.y,angle,state.held);
+   if(host.nativeObjects){const on=state.held,asset=host.modelAtlas.asset('tesla-'+on,()=>bakeArt(98,60,85,22,ctx=>coil(ctx,0,0,0,on)));host.setModels('tesla',[{asset,x:tip.x,y:tip.y,left:-85,top:-22,w:98,h:60,angle,sx:1,sy:1}]);}else coil(c,tip.x,tip.y,angle,state.held);
    if(state.held){
     const frame=Math.floor(t*25);
     if(arcAt!==frame||dirty){arcAt=frame;const main=arcPoints(tip,target);arcs=[main];for(let j=0;j<4;j++){const root=main[Math.min(main.length-1,Math.floor(main.length*(.43+j*.14)))],a=Math.random()*TAU,dist=17+Math.random()*41;arcs.push(arcPoints(root,{x:target.x+Math.cos(a)*dist,y:target.y+Math.sin(a)*dist},Math.random,.72));}}

@@ -1,3 +1,5 @@
+import {bakeArt,type ModelPose} from './engine-native/models.ts';
+import {nativeScene} from './engine-native/scene.ts';
 import {renderRatio,renderSize} from './resolution.ts';
 import {glassFleck,glassAlpha,paintGlassFleck} from './glass-spray.ts';
 import {FireSimulation,type FireSource} from './fire-particles.ts';
@@ -95,7 +97,8 @@ export function createDrill(game:HTMLElement,nav:HTMLElement){
   }
   if(particles.length>180)particles.splice(0,particles.length-180);
  }
- function draw(t:number){
+ const host=nativeScene(game.querySelector<HTMLCanvasElement>('#screen')!);
+ function draw(t:number){host.clearModels('drill');
   const w=game.clientWidth,h=game.clientHeight,ratio=renderRatio(w,h,'motion');if(!w||!h)return;
   const pw=Math.round(w*ratio),ph=Math.round(h*ratio),detail=renderSize(w,h,'model'),resized=damage.width!==detail.width||damage.height!==detail.height,scale=detail.width/390,H=detail.height/scale;
   if(resized){damage.width=detail.width;damage.height=detail.height;}
@@ -140,16 +143,21 @@ export function createDrill(game:HTMLElement,nav:HTMLElement){
    const angle=a+Math.PI,mirror=side==='right'?1:-1;
    const tipX=held?tx:bx+Math.cos(a)*145*s,tipY=held?ty:by+Math.sin(a)*145*s;
    g.save();g.translate(tipX,tipY);g.rotate(angle);g.scale(s,s*mirror);
+   const tools=(g:CanvasRenderingContext2D)=>{
    const grad=(x1:number,y1:number,x2:number,y2:number,colors:string[])=>{const z=g.createLinearGradient(x1,y1,x2,y2);colors.forEach((v,j)=>z.addColorStop(j/(colors.length-1),v));return z;};
    const poly=(pts:number[][],fill:string|CanvasGradient)=>{g.beginPath();pts.forEach(([px,py],j)=>j?g.lineTo(px,py):g.moveTo(px,py));g.closePath();g.fillStyle=fill;g.fill();g.strokeStyle='#252b30';g.lineWidth=1;g.stroke();};
-   poly([[0,0],[5,-3],[44,-3],[44,3],[5,3]],grad(0,-3,0,3,['#53616b','#f3f8fc','#71818b']));
-   g.save();g.beginPath();g.rect(4,-3,40,6);g.clip();g.strokeStyle='#34404a';g.lineWidth=2;for(let j=-1;j<10;j++){const z=j*6+(phase/TAU)*6;g.beginPath();g.moveTo(z,-4);g.lineTo(z+5,4);g.stroke();}g.restore();
-   g.save();g.translate(held?Math.sin(t*TAU*43)*.8*spin:0,held?Math.cos(t*TAU*37)*.9*spin:0);
-   poly([[43,-8],[59,-10],[65,-7],[65,7],[59,10],[43,8]],grad(43,-10,43,10,['#3b444c','#a8b2b8','#303b42']));
+return {grad,poly};};
+   const bitArt=(g:CanvasRenderingContext2D)=>{const {grad,poly}=tools(g);   poly([[0,0],[5,-3],[44,-3],[44,3],[5,3]],grad(0,-3,0,3,['#53616b','#f3f8fc','#71818b']));
+};
+   const bodyArt=(g:CanvasRenderingContext2D)=>{const {grad,poly}=tools(g);   poly([[43,-8],[59,-10],[65,-7],[65,7],[59,10],[43,8]],grad(43,-10,43,10,['#3b444c','#a8b2b8','#303b42']));
    poly([[64,-13],[86,-17],[127,-16],[138,-8],[138,11],[127,17],[77,15],[64,9]],grad(64,-17,64,17,['#ffe389','#d3a62e','#86621b']));
    poly([[108,11],[125,11],[134,47],[114,49],[102,32]],grad(108,12,134,45,['#353d43','#11181f','#4a535b']));
    poly([[108,44],[139,44],[144,57],[105,57]],grad(105,44,144,57,['#cfab39','#72571c','#30383e']));
-   g.fillStyle='#26313a';for(let j=0;j<5;j++)g.fillRect(113+j*4,-9,2,14);g.fillStyle='#56616a';g.fillRect(72,-7,8,14);g.restore();g.restore();
+   g.fillStyle='#26313a';for(let j=0;j<5;j++)g.fillRect(113+j*4,-9,2,14);g.fillStyle='#56616a';g.fillRect(72,-7,8,14);};
+   const jx=held?Math.sin(t*TAU*43)*.8*spin:0,jy=held?Math.cos(t*TAU*37)*.9*spin:0;
+   if(host.nativeObjects){const u=390/w,C=Math.cos(angle),S=Math.sin(angle),bit=host.modelAtlas.asset('drill-bit',()=>bakeArt(48,12,2,6,bitArt)),body=host.modelAtlas.asset('drill-motor',()=>bakeArt(110,82,-40,21,bodyArt));host.setModels('drill',[{asset:bit,x:tipX*u,y:tipY*u,left:-2,top:-6,w:48,h:12,angle,sx:s*u,sy:s*mirror*u},{asset:body,x:(tipX+C*jx*s-S*jy*s*mirror)*u,y:(tipY+S*jx*s+C*jy*s*mirror)*u,left:40,top:-21,w:110,h:82,angle,sx:s*u,sy:s*mirror*u}]);}else bitArt(g);
+   g.save();g.beginPath();g.rect(4,-3,40,6);g.clip();g.strokeStyle='#34404a';g.lineWidth=2;for(let j=-1;j<10;j++){const z=j*6+(phase/TAU)*6;g.beginPath();g.moveTo(z,-4);g.lineTo(z+5,4);g.stroke();}g.restore();
+   if(!host.nativeObjects){g.save();g.translate(jx,jy);bodyArt(g);g.restore();}g.restore();
   }
   tool.dataset.active=String(active);tool.dataset.running=String(held);tool.dataset.spin=spin.toFixed(3);tool.dataset.material=String(material);tool.dataset.side=side;
  }

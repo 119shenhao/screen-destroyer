@@ -38,5 +38,14 @@ try{
   if(id==='flamethrower')assert.equal(row.fireRenderer,'native-shared-combustion');assert.deepEqual(report.errors,[]);
  }
  await choose('repair');await page.waitForFunction(()=>Number(document.querySelector('#extra-damage').dataset.cells)===0);
+ report.models=[];
+ for(const id of ['hammer','smg','drill','saw','bomb','tesla','laser','flamethrower','freeze','acid','shotgun']){
+  await choose(id);await page.waitForFunction(id=>document.querySelector('#game').dataset.mode===id&&Number(document.querySelector('#screen').dataset.nativeModelInstances)>0,id,{timeout:15000});
+  const model=await page.evaluate(id=>({weapon:id,instances:Number(document.querySelector('#screen').dataset.nativeModelInstances),contexts:window.__nativeContexts.size,error:document.querySelector('#screen').getContext('webgl2').getError()}),id);
+  report.models.push(model);console.log('NATIVE_MODEL',JSON.stringify(model));assert.equal(model.contexts,1);assert.equal(model.error,0);assert.deepEqual(report.errors,[]);
+ }
+ await choose('repair');await choose('bugs');await page.touchscreen.tap(65,150);
+ await page.waitForFunction(()=>document.querySelector('#bug-overlay').dataset.renderer==='native-skeleton'&&Number(document.querySelector('#bug-overlay').dataset.active)>0);
+ await choose('hammer');await page.screenshot({path:'native-game-results/native-bug.png',timeout:60000});
  assert.deepEqual(report.errors,[]);
 }finally{await fs.writeFile('native-game-results/report.json',JSON.stringify(report,null,2));await browser.close();}

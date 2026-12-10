@@ -1,3 +1,5 @@
+import {bakeArt,type ModelPose} from './engine-native/models.ts';
+import {nativeScene} from './engine-native/scene.ts';
 import {paintMuzzleFlash} from './muzzle-flash.ts';
 import {paintBulletHole,type BulletHole} from './bullet-hole.ts';
 import {renderRatio,renderSize} from './resolution.ts';
@@ -151,8 +153,8 @@ export function createSMG(game:HTMLElement,nav:HTMLElement){
   path();ctx.strokeStyle='#ff513d';ctx.lineWidth=3.2;ctx.stroke();
   ctx.beginPath();ctx.arc(0,0,3.7,0,TAU);ctx.fillStyle='#25151b';ctx.fill();ctx.beginPath();ctx.arc(0,0,2.6,0,TAU);ctx.fillStyle='#ff513d';ctx.fill();ctx.restore();
  }
- function paintGun(ctx:CanvasRenderingContext2D,w:number,h:number,t:number){
-  const P=pose(w,h,t);ctx.save();ctx.translate(P.x,P.y);ctx.rotate(P.a);ctx.scale(P.s,P.s*P.mirror);ctx.lineJoin='round';
+ const host=nativeScene(game.querySelector<HTMLCanvasElement>('#screen')!);
+ function paintGunArt(ctx:CanvasRenderingContext2D){ctx.lineJoin='round';
   const metal=ctx.createLinearGradient(0,-23,0,22);metal.addColorStop(0,'#777e84');metal.addColorStop(.17,'#383e43');metal.addColorStop(.5,'#24282c');metal.addColorStop(.9,'#11171b');metal.addColorStop(1,'#4f575e');
   const poly=(pts:number[][],fill:string|CanvasGradient)=>{ctx.beginPath();pts.forEach(([x,y],j)=>j?ctx.lineTo(x,y):ctx.moveTo(x,y));ctx.closePath();ctx.fillStyle=fill;ctx.fill();ctx.strokeStyle='#101417';ctx.lineWidth=1.2;ctx.stroke();};
   // Original compact game silhouette with metal facets, no replica of a specific model.
@@ -165,8 +167,9 @@ export function createSMG(game:HTMLElement,nav:HTMLElement){
   for(let j=0;j<7;j++){ctx.fillStyle='#14191c';ctx.fillRect(92+j*4,-12,2,23);}
   ctx.strokeStyle='#9da4a8';ctx.lineWidth=.75;ctx.beginPath();ctx.moveTo(40,-18);ctx.lineTo(110,-18);ctx.lineTo(130,-10);ctx.stroke();
   ctx.strokeStyle='#5d666c';for(let j=0;j<5;j++){ctx.beginPath();ctx.moveTo(19,24+j*5);ctx.lineTo(37,23+j*5);ctx.stroke();}
-  ctx.save();ctx.translate(154,0);paintMuzzleFlash(ctx,t-last,flashSeed);ctx.restore();
-  ctx.restore();
+ }
+ function paintGun(ctx:CanvasRenderingContext2D,w:number,h:number,t:number){const P=pose(w,h,t),u=390/w;if(host.nativeObjects){const asset=host.modelAtlas.asset('smg',()=>bakeArt(184,92,24,27,paintGunArt));host.setModels('smg',[{asset,x:P.x*u,y:P.y*u,left:-24,top:-27,w:184,h:92,angle:P.a,sx:P.s*u,sy:P.s*P.mirror*u}]);}
+  ctx.save();ctx.translate(P.x,P.y);ctx.rotate(P.a);ctx.scale(P.s,P.s*P.mirror);if(!host.nativeObjects)paintGunArt(ctx);ctx.save();ctx.translate(154,0);paintMuzzleFlash(ctx,t-last,flashSeed);ctx.restore();ctx.restore();
  }
  function draw(t:number){
   const w=game.clientWidth,h=game.clientHeight,ratio=renderRatio(w,h,'model');if(!w||!h)return;
@@ -184,7 +187,7 @@ export function createSMG(game:HTMLElement,nav:HTMLElement){
    else{g.globalAlpha=glassAlpha(age,p.life);const dx=p.vx*age,dy=p.vy*age+220*age*age;if(g.globalAlpha>.4&&Math.hypot(dx,dy)>45*Math.min(w/390,h/350)&&p.x+dx>=0&&p.x+dx<=w&&p.y+dy>=0&&p.y+dy<=h)farGlass++;paintGlassFleck(g,p.size);}
    g.restore();
   }
-  if(active){paintGun(g,w,h,t);const P=pose(w,h,t);weapon.dataset.side=P.side;weapon.dataset.pose=JSON.stringify({x:P.x,y:P.y,mx:P.mx,my:P.my,angle:P.a,mirror:P.mirror,target:[aimX*w,aimY*h]});}
+  host.clearModels('smg');if(active){paintGun(g,w,h,t);const P=pose(w,h,t);weapon.dataset.side=P.side;weapon.dataset.pose=JSON.stringify({x:P.x,y:P.y,mx:P.mx,my:P.my,angle:P.a,mirror:P.mirror,target:[aimX*w,aimY*h]});}
   paintCrosshair(g,w,h,t);
   weapon.dataset.farGlass=String(farGlass);weapon.dataset.active=String(active);weapon.dataset.particles=String(particles.length);weapon.dataset.firing=String(active&&t-last<.10);
  }

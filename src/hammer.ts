@@ -1,3 +1,5 @@
+import {bakeArt,type ModelPose} from './engine-native/models.ts';
+import {nativeScene} from './engine-native/scene.ts';
 import type {Damage} from './damage';
 
 // The hammer pivots around the grip; the steel striking face reaches the touch point at contact.
@@ -5,12 +7,12 @@ export function hammerOverlay(screen:HTMLCanvasElement){
  const canvas=document.createElement('canvas');canvas.id='impact-overlay';canvas.setAttribute('aria-hidden','true');canvas.style.pointerEvents='none';screen.after(canvas);
  const context=canvas.getContext('2d');
  if(!context)return ()=>{};
- const c:CanvasRenderingContext2D=context;
+ const c:CanvasRenderingContext2D=context,host=nativeScene(screen);
+ function hammer(c:CanvasRenderingContext2D){
  const gradient=(x1:number,y1:number,x2:number,y2:number,stops:[number,string][])=>{const g=c.createLinearGradient(x1,y1,x2,y2);for(const [p,color] of stops)g.addColorStop(p,color);return g;};
  function poly(points:[number,number][],fill:string|CanvasGradient,outline='#27292e',width=1.4){
   c.beginPath();c.moveTo(...points[0]);for(let i=1;i<points.length;i++)c.lineTo(...points[i]);c.closePath();c.fillStyle=fill;c.fill();if(width){c.strokeStyle=outline;c.lineWidth=width;c.stroke();}
  }
- function hammer(){
   c.lineJoin='round';c.lineCap='round';
   // Slight perspective: handle and grip have visible top and side faces.
   const wood=gradient(0,-8,0,8,[[0,'#f5c27b'],[.24,'#e8a250'],[.65,'#b96b30'],[1,'#71391f']]);
@@ -34,16 +36,17 @@ export function hammerOverlay(screen:HTMLCanvasElement){
  return (d:Damage,t:number,w:number,h:number)=>{
   if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;}
   c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,w,h);
-  const selected=screen.parentElement?.dataset.mode==='hammer';
+  host.clearModels('hammer');const selected=screen.parentElement?.dataset.mode==='hammer';
   if(!selected){canvas.dataset.pose='hidden';return;}
   const swing=t-d.swingTime;
-  const s=w/390;c.scale(s,s);
+  const s=w/390;c.scale(s,s);const asset=()=>host.modelAtlas.asset('hammer',()=>bakeArt(154,76,30,38,ctx=>{ctx.shadowColor='rgba(0,0,0,.28)';ctx.shadowBlur=4;ctx.shadowOffsetY=2;hammer(ctx);}));
   if(swing<0||swing>=.34){
    // Use exactly the same model as the impact animation; grip sits near lower-right corner.
    const W=w/s,H=h/s,scale=Math.min(1,H/350);
+   if(host.nativeObjects){host.setModels('hammer',[{asset:asset(),x:W-103*scale,y:H-92*scale,left:-30,top:-38,w:154,h:76,angle:.70,sx:scale,sy:scale}]);canvas.dataset.pose='idle';return;}
    c.save();c.translate(W-103*scale,H-92*scale);c.rotate(.70);c.scale(scale,scale);
    c.shadowColor='rgba(0,0,0,.28)';c.shadowBlur=4;c.shadowOffsetY=2;
-   hammer();c.restore();canvas.dataset.pose='idle';return;
+   hammer(c);c.restore();canvas.dataset.pose='idle';return;
   }
   canvas.dataset.pose='swing';
   const x=d.swingAt[0]*w/s,y=d.swingAt[1]*h/s;
@@ -52,14 +55,15 @@ export function hammerOverlay(screen:HTMLCanvasElement){
   const lift=swing<contact?36*pre*pre:42*Math.sin(post*Math.PI*.5);
   const angle=swing<contact?-.12-.80*pre: -.12-.54*Math.sin(post*Math.PI*.8);
   const fade=1-Math.max(0,(post-.53)/.47);
+  if(host.nativeObjects){const m=x>275?-1:1,K=1+.10*pre,items:ModelPose[]=[],a=asset();const stamp=(distance:number,rotation:number,alpha:number)=>({asset:a,x:x+m*Math.sin(angle)*distance*K,y:y-lift-Math.cos(angle)*distance*K,left:-30,top:-38,w:154,h:76,angle:rotation*m,sx:K*m,sy:K,alpha});if(swing<contact&&pre<.8)items.push(stamp(35,angle-.18,.13));items.push(stamp(25,angle,fade));host.setModels('hammer',items);return;}
   c.save();c.translate(x,y);if(x>275)c.scale(-1,1);
   c.translate(0,-lift);c.rotate(angle);c.scale(1+.10*pre,1+.10*pre);
   // Anchor at the lower steel face, exactly at the impact point on contact.
   c.translate(0,-25);
   if(swing<contact&&pre<.8){
-   c.save();c.globalAlpha=.13;c.translate(0,-10);c.rotate(-.18);hammer();c.restore();
+   c.save();c.globalAlpha=.13;c.translate(0,-10);c.rotate(-.18);hammer(c);c.restore();
   }
   c.globalAlpha=fade;c.shadowColor='rgba(0,0,0,.30)';c.shadowBlur=4;c.shadowOffsetY=2;
-  hammer();c.restore();
+  hammer(c);c.restore();
  };
 }

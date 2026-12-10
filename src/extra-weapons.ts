@@ -1,3 +1,4 @@
+import {bakeArt,type ModelPose} from './engine-native/models.ts';
 import {AcidEffects,acidStage,acidLevel,acidWeight,ACID_IMPACT_RADIUS,ACID_SUPPORT,ACID_POOL_LIFE,ACID_SETTLE_TIME,acidRunoffFade} from './acid-effects.ts';
 import {ColdMist,FrostSurface,frostLevel,frostWeight,FREEZE_CONTACT_RADIUS,paintBrokenFrost} from './freeze-effects.ts';
 import {LaserScars,laserLevel,LASER_SUPPORT,LASER_MAX_DEPTH} from './laser-scars.ts';
@@ -133,8 +134,7 @@ function circle(c:CanvasRenderingContext2D,x:number,y:number,r:number,fill:strin
 function glow(c:CanvasRenderingContext2D,x:number,y:number,r:number,core:string,edge='rgba(0,0,0,0)'){const g=c.createRadialGradient(x,y,0,x,y,r);g.addColorStop(0,core);g.addColorStop(1,edge);circle(c,x,y,r,g);}
 function line(c:CanvasRenderingContext2D,x:number,y:number,X:number,Y:number,color:string,width:number){c.strokeStyle=color;c.lineWidth=width;c.beginPath();c.moveTo(x,y);c.lineTo(X,Y);c.stroke();}
 // Original fictional long-gun silhouette. This is cosmetic canvas art only.
-function shotgunModel(c:CanvasRenderingContext2D,x:number,y:number,a:number,recoil:number,flashAge:number,flashSeed:number){
- c.save();c.translate(x,y);c.rotate(a);if(Math.cos(a)<0)c.scale(1,-1);c.translate(-recoil,0);
+function shotgunArt(c:CanvasRenderingContext2D){
  const metal=c.createLinearGradient(0,-12,0,13);metal.addColorStop(0,'#b4c0c8');metal.addColorStop(.22,'#63717c');metal.addColorStop(.48,'#39444d');metal.addColorStop(1,'#161e25');
  const poly=(pts:number[],fill:string|CanvasGradient,stroke='#89949b')=>{c.beginPath();c.moveTo(pts[0],pts[1]);for(let i=2;i<pts.length;i+=2)c.lineTo(pts[i],pts[i+1]);c.closePath();c.fillStyle=fill;c.fill();c.strokeStyle=stroke;c.lineWidth=.9;c.stroke();};
  // Full shoulder stock with a rubber butt pad, broad receiver, and long front section.
@@ -150,6 +150,8 @@ function shotgunModel(c:CanvasRenderingContext2D,x:number,y:number,a:number,reco
  for(let i=0;i<8;i++){c.fillStyle='#1c252b';c.fillRect(-75+i*4.5,3,2,9);}
  c.fillStyle='#152028';c.fillRect(-4,-10,4,11);c.fillStyle='#a6b5be';c.fillRect(-4,-10,4,1);
  c.fillStyle='#353f46';c.fillRect(-12,-13,4,4);c.fillRect(-120,-14,7,3);
+}
+function shotgunModel(c:CanvasRenderingContext2D,x:number,y:number,a:number,recoil:number,flashAge:number,flashSeed:number,body=true){c.save();c.translate(x,y);c.rotate(a);if(Math.cos(a)<0)c.scale(1,-1);c.translate(-recoil,0);if(body)shotgunArt(c);
  // A directed fan of flame in the recoiling barrel's local coordinates.
  paintShotgunFlash(c,flashAge,flashSeed);
  c.restore();
@@ -210,7 +212,7 @@ export function createExtras(game:HTMLElement,nav:HTMLElement){
   const a=state.aim,tip=active==='shotgun'?{x:a.x>195?135:255,y:Math.max(50,hh-146)}:{x:a.x>195?66:324,y:Math.max(45,hh-87)};
   const angle=Math.atan2(a.y-tip.y,a.x-tip.x);
   host.clearModels('extra');
-  if(active==='shotgun')shotgunModel(g,tip.x,tip.y,angle,Math.max(0,1-(t-state.flash)/.16)*8,t-state.flash,shotgunFlashSeed);
+  if(active==='shotgun'){const recoil=Math.max(0,1-(t-state.flash)/.16)*8;if(host.nativeObjects){const asset=host.modelAtlas.asset('shotgun',()=>bakeArt(182,48,177,18,shotgunArt));host.setModels('extra',[{asset,x:tip.x-Math.cos(angle)*recoil,y:tip.y-Math.sin(angle)*recoil,left:-177,top:-18,w:182,h:48,angle,sx:1,sy:Math.cos(angle)<0?-1:1}]);}shotgunModel(g,tip.x,tip.y,angle,recoil,t-state.flash,shotgunFlashSeed,!host.nativeObjects);}
   else if(active){if(host.nativeObjects){const mode=active,asset=host.modelAtlas.asset('extra-'+mode,()=>modelSprite(mode));host.setModels('extra',[{asset,x:tip.x,y:tip.y,left:-102,top:-31,w:108,h:72,angle,sx:1,sy:1}]);}else{g.save();g.translate(tip.x,tip.y);g.rotate(angle);g.drawImage(modelSprite(active),-102,-31,108,72);g.restore();}}
   if(state.held&&active==='laser'){line(g,tip.x,tip.y,a.x,a.y,'rgba(255,31,14,.25)',9);line(g,tip.x,tip.y,a.x,a.y,'#ff7056',2.4);line(g,tip.x,tip.y,a.x,a.y,'#fff5db',.85);glow(g,a.x,a.y,15,'#fff0a7');}
   effect.dataset.muzzleStyle=active==='shotgun'?'forward-fan':'';effect.dataset.muzzleFlash=String(active==='shotgun'&&muzzleFlashAlpha(t-state.flash,SHOTGUN_FLASH_DURATION)>0);
