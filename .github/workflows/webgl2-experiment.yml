@@ -50,7 +50,7 @@ jobs:
               await page.touchscreen.tap(220,350);
               await page.waitForFunction(()=>Number(document.querySelector('#bomb-overlay').dataset.pending)>=2);
               await page.waitForFunction(()=>Number(document.querySelector('#bomb-overlay').dataset.explosions)>=2);
-              const report=await page.locator('#bomb-overlay').evaluate(c=>({renderer:c.dataset.renderer,instances:Number(c.dataset.gpuInstances),gl:!!c.getContext('webgl2'),canvas2d:!!c.getContext('2d'),error:c.getContext('webgl2').getError()}));
+              const report=await page.locator('#bomb-overlay').evaluate(c=>{const host=document.getElementById(c.dataset.gpuGroup),g=host.getContext('webgl2');return {renderer:c.dataset.renderer,instances:Number(c.dataset.gpuInstances),gl:!!g,canvas2d:!!host.getContext('2d'),error:g.getError()};});
               assert.equal(report.renderer,'webgl2');assert(report.gl);assert(!report.canvas2d);assert(report.instances>0);assert.equal(report.error,0);assert.deepEqual(errors,[]);
               console.log('BOMB_GPU_REPORT',JSON.stringify(report));
               await page.screenshot({path:'webgl2-bomb.png'});
@@ -63,11 +63,11 @@ jobs:
                 await page.waitForFunction(()=>document.querySelector('#extra-flames').dataset.jet==='true');
                 await page.waitForFunction(()=>Number(document.querySelector('#extra-flames').dataset.gpuBlobs)>20,{},{timeout:15000});
                 const flame=await page.locator('#extra-flames').evaluate(c=>{
-                  const g=c.getContext('webgl2'),pixels=new Uint8Array(c.width*c.height*4);
-                  g.readPixels(0,0,c.width,c.height,g.RGBA,g.UNSIGNED_BYTE,pixels);
+                  const host=document.getElementById(c.dataset.gpuGroup),g=host.getContext('webgl2'),pixels=new Uint8Array(host.width*host.height*4);
+                  g.bindFramebuffer(g.READ_FRAMEBUFFER,null);g.readPixels(0,0,host.width,host.height,g.RGBA,g.UNSIGNED_BYTE,pixels);
                   let visible=0,warm=0;
                   for(let i=0;i<pixels.length;i+=4){if(pixels[i+3]>16)visible++;if(pixels[i+3]>32&&pixels[i]>pixels[i+1]&&pixels[i+1]>pixels[i+2])warm++;}
-                  return {renderer:c.dataset.renderer,format:c.dataset.fieldFormat,blobs:Number(c.dataset.gpuBlobs),visible,warm,error:g.getError(),canvas2d:!!c.getContext('2d')};
+                  return {renderer:c.dataset.renderer,format:c.dataset.fieldFormat,blobs:Number(c.dataset.gpuBlobs),visible,warm,error:g.getError(),canvas2d:!!host.getContext('2d')};
                 });
                 assert.equal(flame.renderer,'webgl2');assert.equal(flame.error,0);assert(!flame.canvas2d);assert(flame.visible>30&&flame.warm>20,JSON.stringify(flame));
                 console.log('FIRE_GPU_REPORT',JSON.stringify(flame));

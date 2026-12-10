@@ -90,3 +90,7 @@ export class GPUBoard{
  }
  dispose(){const gl=this.gl;gl.deleteTexture(this.tex);gl.deleteFramebuffer(this.fbo);gl.deleteBuffer(this.buffer);gl.deleteVertexArray(this.vao);gl.deleteProgram(this.program);}
 }
+
+// Both board damage passes now run on the same context and use one retained board texture.
+const boardCache=new WeakMap<WebGL2RenderingContext,GPUBoard>();
+export function sharedGPUBoard(gl:WebGL2RenderingContext){let board=boardCache.get(gl);if(!board){board=new GPUBoard(gl);boardCache.set(gl,board);}return board;}

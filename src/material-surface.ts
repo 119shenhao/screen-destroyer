@@ -4,7 +4,7 @@ import {blotRadius,BLOT_Y_SCALE} from './blot.ts';
 import {laserLevel,laserRadius} from './laser-scars.ts';
 import {thermalStage} from './thermal-damage.ts';
 import {acidStage} from './acid-effects.ts';
-import {GPUBoard} from './gpu-board.ts';
+import {sharedGPUBoard} from './gpu-board.ts';
 import {GPUVector} from './gpu-vector.ts';
 import {GPUThermalDamage} from './gpu-thermal-damage.ts';
 import {THERMAL_SUPPORT,type ThermalCell} from './thermal-damage.ts';
@@ -145,7 +145,7 @@ export function createMaterialSurface(game:HTMLElement,d:Damage,drill:DrillDamag
  const field=new MaterialField(),progress=new PenetrationState(),layer=document.createElement('canvas');
  layer.id='material-cores';layer.setAttribute('aria-hidden','true');Object.assign(layer.style,{pointerEvents:'none',zIndex:'0'});game.append(layer);
  const pass=new GPUVector(game,layer,60,60);
- const gpu=pass.gl,board=new GPUBoard(gpu),damage=new GPUThermalDamage(gpu);let H=0,rev=[-1,-1,-1,-1,-1],thermalRevision=-1;
+ const gpu=pass.gl,board=sharedGPUBoard(gpu),damage=new GPUThermalDamage(gpu);let H=0,rev=[-1,-1,-1,-1,-1],thermalRevision=-1;
  let thermalTiles=new Map<string,ThermalCell[]>(),thermalPrevious=new Map<string,{signature:string;tiles:string[]}>();
  layer.dataset.renderer='webgl2';
  function sync(){

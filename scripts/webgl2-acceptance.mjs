@@ -54,7 +54,7 @@ try{
    return {logical,host:host?.id,renderer:layer?.dataset.renderer,exists:!!gl,pixels,contexts:all.length,all,lost:window.__acceptanceLost.slice()};
   },{logical,visible});
   console.log('SCENE_GPU_REPORT',label,JSON.stringify(report));
-  assert(report.exists,label+' missing native context');
+  assert(report.exists,label+' missing native context');assert.equal(report.contexts,1,'all scene passes must share one WebGL2 context');
   if(visible)assert(report.pixels>12,label+' produced no visible pixels');
   assert(report.all.every(x=>x.error===0&&!x.lost),JSON.stringify(report.all));
   assert.deepEqual(report.lost,[]);assert.deepEqual(errors,[]);assert.deepEqual(warnings,[]);
