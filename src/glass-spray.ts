@@ -1,3 +1,4 @@
+import type {ArtContext} from './gpu-vector.ts';
 // Shared mobile-visible glass flecks; screen-space effects only.
 const TAU=Math.PI*2;
 export function glassFleck(kind:'drill'|'smg',scale:number,index:number,count:number,phase:number,random:()=>number=Math.random){
@@ -10,7 +11,7 @@ export function glassFleck(kind:'drill'|'smg',scale:number,index:number,count:nu
 export function glassAlpha(age:number,life:number){
  return Math.max(0,Math.min(1,(life-age)/(life*.48)));
 }
-export function paintGlassFleck(g:CanvasRenderingContext2D,size:number){
+export function paintGlassFleck(g:ArtContext,size:number){
  g.beginPath();g.moveTo(-size,0);g.lineTo(size,-size*.5);g.lineTo(size*.4,size);g.closePath();
  g.fillStyle='#e4f5ff';g.fill();
  g.strokeStyle='rgba(32,53,72,.75)';g.lineWidth=Math.max(.55,size*.24);g.stroke();
