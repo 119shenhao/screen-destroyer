@@ -1,5 +1,5 @@
 import {weaponFX,muzzle} from './engine-native/weapon-fx.ts';
-import {ink,type Point} from './engine-native/shapes.ts';
+import {ink} from './engine-native/shapes.ts';
 import {teslaArt} from './engine-native/permanent-art.ts';
 import {bakeArt,type ModelPose} from './engine-native/models.ts';
 import {nativeScene} from './engine-native/scene.ts';
