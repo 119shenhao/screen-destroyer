@@ -40,8 +40,8 @@ try{
  await choose('repair');await page.waitForFunction(()=>Number(document.querySelector('#extra-damage').dataset.cells)===0);
  report.models=[];
  for(const id of ['hammer','smg','drill','saw','bomb','tesla','laser','flamethrower','freeze','acid','shotgun']){
-  await choose(id);await page.waitForFunction(id=>document.querySelector('#game').dataset.mode===id&&Number(document.querySelector('#screen').dataset.nativeModelInstances)>0,id,{timeout:15000});
-  const model=await page.evaluate(id=>({weapon:id,instances:Number(document.querySelector('#screen').dataset.nativeModelInstances),contexts:window.__nativeContexts.size,error:document.querySelector('#screen').getContext('webgl2').getError()}),id);
+  await choose(id);const group=['laser','flamethrower','freeze','acid','shotgun'].includes(id)?'extra':id;await page.waitForFunction(({id,group})=>{const model=document.querySelector('#screen').dataset.nativeModelGroups??'';const count=Number(model.split(',').find(s=>s.startsWith(group+':'))?.split(':')[1]??0);return document.querySelector('#game').dataset.mode===id&&count>=(id==='saw'?40:id==='drill'?2:1);},{id,group},{timeout:15000});
+  const model=await page.evaluate(id=>({weapon:id,instances:Number(document.querySelector('#screen').dataset.nativeModelInstances),groups:document.querySelector('#screen').dataset.nativeModelGroups,contexts:window.__nativeContexts.size,error:document.querySelector('#screen').getContext('webgl2').getError()}),id);
   report.models.push(model);console.log('NATIVE_MODEL',JSON.stringify(model));assert.equal(model.contexts,1);assert.equal(model.error,0);assert.deepEqual(report.errors,[]);
  }
  await choose('repair');await choose('bugs');await page.touchscreen.tap(65,150);

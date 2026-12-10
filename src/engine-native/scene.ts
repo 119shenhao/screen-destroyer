@@ -5,6 +5,7 @@ import {program} from './renderer.ts';
 import {NativeShapes,ink} from './shapes.ts';
 import {ModelBatch,type ModelPose} from './models.ts';
 import {EffectSprites,type EffectStamp} from './effect-sprites.ts';
+import {damageRegions} from './dirty-regions.ts';
 import {makeBoard} from '../board.ts';
 import type {MaterialField,MaterialPatch} from '../material-surface.ts';
 const vertex=`#version 300 es
@@ -22,9 +23,9 @@ export class NativeScene{
  readonly gl:WebGL2RenderingContext;readonly canvas:HTMLCanvasElement;
  private copy:WebGLProgram;private flip:WebGLUniformLocation|null;private vao:WebGLVertexArrayObject;
  private lcd:WebGLTexture;private staticImage:WebGLTexture;private lcdFbo:WebGLFramebuffer;private staticFbo:WebGLFramebuffer;
- private w=0;private h=0;private dirty=true;private extra?:WebGLTexture;
+ private w=0;private h=0;private dirty=true;private dirtyTiles=new Set<string>();private extra?:WebGLTexture;
  private lower:LayerGroup={ids:lowerIds,key:''};private upper:LayerGroup={ids:['shotgun-damage'],key:''};
- private revisions=new Map<string,number>();private shapes?:NativeShapes;private board?:WebGLTexture;private materialRevision=-1;
+ private revisions=new Map<string,number>();private sourcePresence=new Map<string,boolean>();private sourceElements=new Map<string,HTMLCanvasElement>();private shapes?:NativeShapes;private board?:WebGLTexture;private dummy?:WebGLTexture;private materialRevision=-1;private materialHasBoard=false;private extraHasBoard=false;
  private material?:MaterialField;private effect?:NativePass;private liquid?:NativePass;private bugs?:NativePass;private foreground?:EffectSprites;private foregroundGroups=new Map<string,readonly EffectStamp[]>();private modelBatch?:ModelBatch;private modelGroups=new Map<string,readonly ModelPose[]>();nativeObjects=true;private staticBuilds=0;private uploads=0;
  constructor(canvas:HTMLCanvasElement){this.canvas=canvas;
   const gl=canvas.getContext('webgl2',{alpha:false,antialias:false,premultipliedAlpha:true,depth:false,stencil:false,preserveDrawingBuffer:false});if(!gl)throw Error('Native WebGL2 unavailable');this.gl=gl;
@@ -32,12 +33,13 @@ export class NativeScene{
   this.lcd=image(gl);this.staticImage=image(gl);this.lcdFbo=gl.createFramebuffer()!;this.staticFbo=gl.createFramebuffer()!;
   canvas.dataset.nativeContext='single';
  }
- private allocate(t:WebGLTexture,f:WebGLFramebuffer,w:number,h:number){const gl=this.gl;gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,t);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,w,h,0,gl.RGBA,gl.UNSIGNED_BYTE,null);gl.bindFramebuffer(gl.FRAMEBUFFER,f);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,t,0);if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE)throw Error('Native scene framebuffer incomplete');}
+ private allocate(t:WebGLTexture,f:WebGLFramebuffer,w:number,h:number){const gl=this.gl;gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,t);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB8,w,h,0,gl.RGB,gl.UNSIGNED_BYTE,null);gl.bindFramebuffer(gl.FRAMEBUFFER,f);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,t,0);if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE){gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,w,h,0,gl.RGBA,gl.UNSIGNED_BYTE,null);if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE)throw Error('Native scene framebuffer incomplete');}}
  resize(w:number,h:number){if(w===this.w&&h===this.h)return false;const gl=this.gl;this.canvas.width=w;this.canvas.height=h;this.w=w;this.h=h;this.allocate(this.lcd,this.lcdFbo,w,h);this.allocate(this.staticImage,this.staticFbo,w,h);gl.bindFramebuffer(gl.FRAMEBUFFER,null);this.dirty=true;this.lower.key=this.upper.key='';if(this.board)gl.deleteTexture(this.board);this.board=undefined;this.materialRevision=-1;return true;}
  beginLCD(){const gl=this.gl;gl.bindFramebuffer(gl.FRAMEBUFFER,this.lcdFbo);gl.viewport(0,0,this.w,this.h);gl.disable(gl.SCISSOR_TEST);gl.disable(gl.BLEND);this.dirty=true;}
  endLCD(){this.gl.bindFramebuffer(this.gl.FRAMEBUFFER,null);}
- setExtra(t:WebGLTexture){this.extra=t;this.dirty=true;}
- setRevision(id:string,value:number){if(this.revisions.get(id)!==value){this.revisions.set(id,value);this.dirty=true;}}
+ setExtra(t:WebGLTexture,tiles?:Iterable<string>){if(this.extra!==t||!tiles)this.dirty=true;else for(const key of tiles)this.dirtyTiles.add(key);this.extra=t;}
+ setExtraBoard(required:boolean){this.extraHasBoard=required;}
+ setRevision(id:string,value:number,hasContent:boolean=true){if(this.revisions.get(id)!==value||this.sourcePresence.get(id)!==hasContent){this.revisions.set(id,value);this.sourcePresence.set(id,hasContent);this.dirty=true;}}
  setMaterial(field:MaterialField){if(this.material!==field){this.material=field;this.materialRevision=-1;this.dirty=true;}}
  setEffects(pass?:NativePass){this.effect=pass;}
  setLiquid(pass?:NativePass){this.liquid=pass;}
@@ -46,28 +48,35 @@ export class NativeScene{
  setBugs(pass?:NativePass){this.bugs=pass;}
  setModels(key:string,items:readonly ModelPose[]){this.modelGroups.set(key,items);}
  clearModels(key:string){this.modelGroups.delete(key);}
- private source(id:string){return this.canvas.parentElement?.querySelector<HTMLCanvasElement>('#'+id);}
+ private source(id:string){let cv=this.sourceElements.get(id);if(!cv){cv=this.canvas.parentElement?.querySelector<HTMLCanvasElement>('#'+id)??undefined;if(cv)this.sourceElements.set(id,cv);}return cv;}
  private group(group:LayerGroup){const gl=this.gl;
   const sources=group.ids.map(id=>({id,cv:this.source(id),revision:this.revisions.get(id)??0}));
-  const key=sources.map(s=>s.id+':'+s.revision+':'+s.cv?.width+':'+s.cv?.height+':'+s.cv?.style.display).join('|')+':'+this.w+':'+this.h;
+  const key=sources.map(s=>s.id+':'+s.revision+':'+s.cv?.width+':'+s.cv?.height+':'+s.cv?.style.display+':'+this.sourcePresence.get(s.id)).join('|')+':'+this.w+':'+this.h;
   if(key===group.key)return;group.key=key;this.dirty=true;
-  const live=sources.filter(s=>s.cv&&s.cv.width>1&&s.cv.height>1&&s.cv.style.display!=='none'&&s.revision>0);
+  const live=sources.filter(s=>s.cv&&s.cv.width>1&&s.cv.height>1&&s.cv.style.display!=='none'&&this.sourcePresence.get(s.id)===true);
   if(!live.length){if(group.tex)gl.deleteTexture(group.tex);group.tex=undefined;group.canvas=undefined;return;}
   const cv=group.canvas??(group.canvas=document.createElement('canvas'));if(cv.width!==this.w||cv.height!==this.h){cv.width=this.w;cv.height=this.h;}
   const g=cv.getContext('2d')!;g.clearRect(0,0,this.w,this.h);for(const s of live)g.drawImage(s.cv!,0,0,this.w,this.h);
   group.tex??=image(gl);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,group.tex);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,true);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,cv);gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false);this.uploads+=this.w*this.h*4;
  }
  private blit(t:WebGLTexture,flip=false,blend=true){const gl=this.gl;gl.useProgram(this.copy);gl.bindVertexArray(this.vao);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,t);gl.uniform1i(this.flip,Number(flip));if(blend){gl.enable(gl.BLEND);gl.blendEquation(gl.FUNC_ADD);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);}else gl.disable(gl.BLEND);gl.drawArrays(gl.TRIANGLES,0,3);}
- private updateMaterial(){const f=this.material;if(!f||f.revision===this.materialRevision)return;this.materialRevision=f.revision;this.dirty=true;const gl=this.gl;
-  this.shapes??=new NativeShapes(gl);for(const p of [...f.all()].sort(compare)){const k=color(p);let x=0,y=0;for(const q of p.points){x+=q[0];y+=q[1];}this.shapes.polygon(x/p.points.length,y/p.points.length,p.points,ink(k==='board'?0xffffff:parseInt(k.slice(1),16)),Number(k==='board'));}this.uploads+=this.shapes.retain();
+ private updateMaterial(){const f=this.material;if(!f||f.revision===this.materialRevision)return;this.materialRevision=f.revision;if(f.dirty.size)for(const key of f.dirty)this.dirtyTiles.add(key);else this.dirty=true;f.dirty.clear();this.materialHasBoard=false;const gl=this.gl;
+  this.shapes??=new NativeShapes(gl);for(const p of [...f.all()].sort(compare)){const k=color(p);if(k==='board')this.materialHasBoard=true;let x=0,y=0;for(const q of p.points){x+=q[0];y+=q[1];}this.shapes.polygon(x/p.points.length,y/p.points.length,p.points,ink(k==='board'?0xffffff:parseInt(k.slice(1),16)),Number(k==='board'));}this.uploads+=this.shapes.retain();
  }
+ get emptyBoard(){const gl=this.gl;if(!this.dummy){this.dummy=image(gl);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array([0,0,0,255]));}return this.dummy;}
  get boardImage(){const gl=this.gl;if(!this.board){this.board=image(gl);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,makeBoard(this.w,this.h,this.w/390));this.uploads+=this.w*this.h*4;}return this.board;}
- private materialBoard(){if(this.material?.count)this.shapes?.drawRetained(390,this.h/this.w*390,this.boardImage);}
+ private materialBoard(){if(this.material?.count)this.shapes?.drawRetained(390,this.h/this.w*390,this.materialHasBoard?this.boardImage:this.emptyBoard);}
  present(){if(!this.w||!this.h||this.gl.isContextLost())return;const gl=this.gl;this.uploads=0;this.group(this.lower);this.group(this.upper);this.updateMaterial();
-  if(this.dirty){gl.bindFramebuffer(gl.FRAMEBUFFER,this.staticFbo);gl.viewport(0,0,this.w,this.h);gl.disable(gl.SCISSOR_TEST);this.blit(this.lcd,false,false);if(this.lower.tex)this.blit(this.lower.tex,true);if(this.extra)this.blit(this.extra);if(this.upper.tex)this.blit(this.upper.tex,true);this.materialBoard();this.staticBuilds++;this.dirty=false;}
+  const H=this.h/this.w*390,regions=this.dirty?[{x:0,y:0,w:390,h:H}]:damageRegions(this.dirtyTiles,64,390,H);let area=0;
+  if(regions.length){gl.bindFramebuffer(gl.FRAMEBUFFER,this.staticFbo);gl.viewport(0,0,this.w,this.h);gl.enable(gl.SCISSOR_TEST);
+   for(const b of regions){const l=Math.floor(b.x*this.w/390),r=Math.ceil((b.x+b.w)*this.w/390),t=Math.floor(b.y*this.h/H),bottom=Math.ceil((b.y+b.h)*this.h/H);if(r<=l||bottom<=t)continue;gl.scissor(l,this.h-bottom,r-l,bottom-t);this.blit(this.lcd,false,false);if(this.lower.tex)this.blit(this.lower.tex,true);if(this.extra)this.blit(this.extra);if(this.upper.tex)this.blit(this.upper.tex,true);this.materialBoard();area+=(r-l)*(bottom-t);}
+   gl.disable(gl.SCISSOR_TEST);this.staticBuilds++;this.dirty=false;this.dirtyTiles.clear();
+  }
+  if(this.board&&!this.materialHasBoard&&!this.extraHasBoard){gl.deleteTexture(this.board);this.board=undefined;}
+  this.canvas.dataset.nativeStaticPixels=String(area);
   gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,this.w,this.h);gl.disable(gl.SCISSOR_TEST);this.blit(this.staticImage,false,false);
   this.liquid?.(gl,this.w,this.h);this.effect?.(gl,this.w,this.h);this.bugs?.(gl,this.w,this.h);if(this.nativeObjects&&this.foregroundGroups.size){this.foreground??=new EffectSprites(gl);for(const items of this.foregroundGroups.values())this.foreground.draw(items,390,this.h/this.w*390);}if(this.nativeObjects&&this.modelBatch){for(const key of ['hammer','smg','drill','saw','tesla','extra','bomb']){const items=this.modelGroups.get(key);if(items)this.modelBatch.draw(items,390,this.h/this.w*390);}}gl.disable(gl.BLEND);
-  this.canvas.dataset.nativeParticleInstances=String(this.nativeObjects?[...this.foregroundGroups.values()].reduce((n,a)=>n+a.length,0):0);this.canvas.dataset.nativeObjects=String(this.nativeObjects);this.canvas.dataset.nativeModelInstances=String(this.nativeObjects?[...this.modelGroups.values()].reduce((n,a)=>n+a.length,0):0);this.canvas.dataset.nativeStaticBuilds=String(this.staticBuilds);this.canvas.dataset.nativeStaticUpload=String(this.uploads);
+  this.canvas.dataset.nativeParticleInstances=String(this.nativeObjects?[...this.foregroundGroups.values()].reduce((n,a)=>n+a.length,0):0);this.canvas.dataset.nativeObjects=String(this.nativeObjects);this.canvas.dataset.nativeModelInstances=String(this.nativeObjects?[...this.modelGroups.values()].reduce((n,a)=>n+a.length,0):0);const groups=this.nativeObjects?Array.from(this.modelGroups,([k,v])=>k+':'+v.length).join(','):'';if(this.canvas.dataset.nativeModelGroups!==groups)this.canvas.dataset.nativeModelGroups=groups;this.canvas.dataset.nativeStaticBuilds=String(this.staticBuilds);this.canvas.dataset.nativeStaticUpload=String(this.uploads);
  }
  hideSources(){for(const id of [...this.lower.ids,...this.upper.ids,'extra-damage','material-cores','extra-flames']){const c=this.source(id);if(c)c.style.visibility='hidden';}this.canvas.style.zIndex='70';}
 }

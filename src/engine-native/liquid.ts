@@ -22,7 +22,7 @@ class NativeLiquid{
     for(let i=0;i<6;i++){const u=(t*(1.2+i*.11)+i*.618+seed*.017)%1,b=seed+i*2.39996,r=.7+u*2.1,d=3+i*1.4,px=ox+Math.cos(b)*d,py=oy+Math.sin(b)*d-u*2,alpha=a*(1-u*.65);g.circle(px,py,r,ink(0x22390d,alpha*.65),16);const rim:Point[]=[];for(let j=0;j<=8;j++){const q=Math.PI*(1+.8*j/8);rim.push([px+Math.cos(q)*r,py+Math.sin(q)*r]);}l.path(rim,.7,ink(0xedf6c1,alpha));}
    }
   }
-  g.draw(390,h,this.host.boardImage);l.draw(390,h,390/w);
+  g.draw(390,h,this.host.emptyBoard);l.draw(390,h,390/w);
  }
 }
 export function liquidStamps(contacts:readonly LiquidContact[],out:EffectStamp[]){for(const p of contacts){if(p.splash)for(let i=0;i<ACID_SPLASH_COUNT;i++){const q=acidSplashPose(i,p.age,p.seed);if(q.alpha>0)out.push({kind:'drop',x:p.ox+q.x,y:p.oy+q.y,w:q.size*1.3,h:q.size*2,alpha:q.alpha,angle:Math.atan2(q.vy,q.vx)-Math.PI/2});}

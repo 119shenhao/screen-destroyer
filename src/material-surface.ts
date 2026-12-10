@@ -153,6 +153,6 @@ export function createMaterialSurface(game:HTMLElement,d:Damage,drill:DrillDamag
   const build=[()=>impactMaterials(d,H),()=>drillMaterials(drill,H),()=>sawMaterials(saw,H),()=>extraMaterials(extra),()=>penetrationMaterials(progress)];
   for(let i=0;i<list.length;i++)if(changed||rev[i]!==list[i]){field.replace(sources[i],build[i]());rev[i]=list[i];}
  }
- function draw(){sync();layer.dataset.penetrationStage=String(progress.stage);layer.dataset.cores=String(field.count);layer.dataset.renderer='native-scene-material';field.dirty.clear();}
+ function draw(){sync();layer.dataset.penetrationStage=String(progress.stage);layer.dataset.cores=String(field.count);layer.dataset.renderer='native-scene-material';}
  return {sync,draw,progress,field,hit:(x:number,y:number,tool:PenetrationTool)=>progress.hit(x*390,y*H,tool,field.at(x*390,y*H)),at:(x:number,y:number,exclude='')=>field.at(x*390,y*H,exclude),atLogical:(x:number,y:number)=>field.at(x,y)};
 }
