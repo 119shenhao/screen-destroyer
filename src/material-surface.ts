@@ -1,6 +1,7 @@
 // Shared irreversible material cores, independent of weapon draw order.
 // Coordinates are 390-wide logical pixels; see the shared five-stage contract.
 import {LAYER,CORE_LAYERS,layerAt,type CoreLayer,type MaterialDepth} from './material-layers.ts';
+import {sawKerf} from './saw-kerf.ts';
 import {blotRadius,BLOT_Y_SCALE} from './blot.ts';
 import {laserLevel,laserRadius} from './laser-scars.ts';
 import {thermalStage} from './thermal-damage.ts';
@@ -25,14 +26,6 @@ function radial(x:number,y:number,n:number,r:(a:number)=>number,stretch=1,shift=
 function patch(id:string,depth:CoreLayer,points:Point[],color?:string):MaterialPatch{
  const xs=points.map(p=>p[0]),ys=points.map(p=>p[1]);
  const pad=depth===LAYER.VOID?3:0;return {id,depth,points,color,bounds:[Math.min(...xs)-pad,Math.min(...ys)-pad,Math.max(...xs)+pad,Math.max(...ys)+pad],signature:depth+':'+(color??'')+':'+points.map(p=>p.map(v=>v.toFixed(3)).join(',')).join(';')};
-}
-function capsule(x:number,y:number,angle:number,r:number,stretch=1):Point[]{
- // Match the rounded 7.6px saw segments, including their resized Y axis.
- const dx=Math.cos(angle)*3.8,dy=Math.sin(angle)*3.8;
- const points:Point[]=[];
- for(let i=0;i<=10;i++){const a=angle-Math.PI/2+i*Math.PI/10;points.push([x+dx+Math.cos(a)*r,(y+dy+Math.sin(a)*r)*stretch]);}
- for(let i=0;i<=10;i++){const a=angle+Math.PI/2+i*Math.PI/10;points.push([x-dx+Math.cos(a)*r,(y-dy+Math.sin(a)*r)*stretch]);}
- return points;
 }
 export function impactMaterials(d:Damage,H:number):MaterialPatch[]{
  const out:MaterialPatch[]=[];
@@ -67,10 +60,10 @@ export function sawMaterials(d:SawDamage,H:number):MaterialPatch[]{
  const out:MaterialPatch[]=[],stretch=H/d.H;
  for(const [key,c] of d.cells){
   const level=layerAt('saw',c.depth);if(level<LAYER.LCD)continue;
-  out.push(patch('saw:'+key,LAYER.LCD,capsule(c.x,c.y,c.angle,level===2?4:7,stretch),'#171521'));
-  if(level>=LAYER.BACKLIGHT)out.push(patch('saw-backlight:'+key,LAYER.BACKLIGHT,capsule(c.x,c.y,c.angle,5.5,stretch)));
-  if(level>=LAYER.BOARD)out.push(patch('saw-board:'+key,LAYER.BOARD,capsule(c.x,c.y,c.angle,4,stretch)));
-  if(level>=LAYER.VOID)out.push(patch('saw-void:'+key,LAYER.VOID,capsule(c.x,c.y,c.angle,2.5,stretch)));
+  out.push(patch('saw:'+key,LAYER.LCD,sawKerf(c.x,c.y,c.angle,level===2?4:7,c.seed,stretch),'#171521'));
+  if(level>=LAYER.BACKLIGHT)out.push(patch('saw-backlight:'+key,LAYER.BACKLIGHT,sawKerf(c.x,c.y,c.angle,5.5,c.seed,stretch)));
+  if(level>=LAYER.BOARD)out.push(patch('saw-board:'+key,LAYER.BOARD,sawKerf(c.x,c.y,c.angle,4,c.seed,stretch)));
+  if(level>=LAYER.VOID)out.push(patch('saw-void:'+key,LAYER.VOID,sawKerf(c.x,c.y,c.angle,2.5,c.seed,stretch)));
  }
  return out;
 }

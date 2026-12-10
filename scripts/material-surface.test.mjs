@@ -64,3 +64,12 @@ test('native weapon material cores progress from display to board to void',()=>{
 
 test('hammer visibly exposes an independent backlight before the circuit board and void',()=>{const d=new Damage(),f=new MaterialField(),stages=[];for(let i=0;i<7;i++){d.strike(.5,.5,390,840,i);f.replace('impact',impactMaterials(d,840));stages.push(f.at(195,420));}assert.deepEqual(stages,[0,0,2,3,4,4,5]);assert.equal(f.deepest,5);d.reset();f.replace('impact',impactMaterials(d,840));assert.equal(f.deepest,0);});
 test('cross-weapon contact inherits backlight without jumping immediately to board or void',()=>{const drill=new DrillDamage(),saw=new SawDamage(),extra=new ExtraState(),f=new MaterialField();drill.contact(.5,.5,390,840,.05,3);f.replace('drill',drillMaterials(drill,840));assert.equal(f.at(195,420),3);saw.contact(.5,.5,.5,.5,390,840,.05,0,false,()=>3);f.replace('saw',sawMaterials(saw,840));assert.equal(f.at(195,420),3);extra.materialAt=()=>3;extra.dose('laser',200,420,.1,0);f.replace('extra',extraMaterials(extra));assert.equal(f.at(200,420),3);});
+
+test('saw material uses stable jagged directional kerfs rather than rounded rectangles',()=>{
+ const saw=new SawDamage();const cut={ix:20,iy:40,x:100,y:200,depth:2.4,stage:4,angle:.5,seed:.37};saw.cells.set('20,40',cut);
+ const first=sawMaterials(saw,saw.H),again=sawMaterials(saw,saw.H);
+ assert.deepEqual(first,again);assert.equal(first.length,4);assert(first.every(p=>p.points.length===24));
+ const f=new MaterialField();f.replace('saw',first);assert.equal(f.at(100,200),5);assert.equal(f.at(120,220),0);
+ for(const p of first){const radii=p.points.map(([x,y])=>Math.hypot(x-100,y-200));assert(new Set(radii.map(r=>r.toFixed(2))).size>16);}
+ assert.deepEqual(sawMaterials(saw,saw.H*2)[0].points,first[0].points.map(([x,y])=>[x,y*2]));
+});

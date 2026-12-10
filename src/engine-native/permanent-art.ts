@@ -5,6 +5,7 @@ import {GeometryChunks,intersects} from './geometry-chunks.ts';
 import type {Bounds} from './renderer.ts';
 import type {Bore} from '../drill.ts';
 import type {Cut} from '../saw.ts';
+import {sawKerf} from '../saw-kerf.ts';
 const TAU=Math.PI*2,clamp=(v:number)=>Math.max(0,Math.min(1,v));
 const rng=(seed:number)=>{let n=(seed*4294967295)>>>0;return()=>{n=(Math.imul(n,1664525)+1013904223)>>>0;return n/4294967296;};};
 const mix=(a:Ink,b:Ink,u:number):Ink=>[a[0]+(b[0]-a[0])*u,a[1]+(b[1]-a[1])*u,a[2]+(b[2]-a[2])*u,a[3]+(b[3]-a[3])*u];
@@ -21,10 +22,9 @@ const cache=new WeakMap<NativeScene,Map<string,Entry>>();
 function entry(host:NativeScene,id:string){let m=cache.get(host);if(!m){m=new Map();cache.set(host,m);}let e=m.get(id);if(!e){e={chunks:new GeometryChunks<Art>(),faultKey:'',hasFault:false};m.set(id,e);}return e;}
 function area(x:number,y:number,r:number):Bounds{return {x:x-r,y:y-r,w:2*r,h:2*r};}
 function drawEntry(host:NativeScene,e:Entry,w:number,H:number){const board=host.emptyBoard,items=e.chunks.chunks,region=host.staticRegion,pixel=390/w;const live=region?items.filter(c=>intersects(c.bounds,region)):items;
- if(e.hasFault)e.fault!.bg.drawRetained(390,H,board);
  for(const phase of ['bg','lines','core','detail','finish','top'] as const)for(const {art:a} of live){if(phase==='bg'||phase==='core'||phase==='top')a[phase].drawRetained(390,H,board);else a[phase].drawRetained(390,H,pixel);}
 }
-function update<T>(host:NativeScene,id:string,key:string,items:readonly T[],aspect:string,H:number,signature:(v:T)=>string,bounds:(v:T)=>Bounds,build:(a:Art,items:readonly T[])=>number,force=false,extraBytes=0){const e=entry(host,id),r=e.chunks.update(items,aspect,signature,bounds,()=>new Art(host.gl),build,a=>a.dispose());host.reportStaticWork(id,r.rebuilt,r.bytes+extraBytes);host.setStaticPass(id,key,!!(items.length||e.hasFault),(_gl,w)=>drawEntry(host,e,w,H),r.full||force?undefined:r.tiles);}
+function update<T>(host:NativeScene,id:string,key:string,items:readonly T[],aspect:string,H:number,signature:(v:T)=>string,bounds:(v:T)=>Bounds,build:(a:Art,items:readonly T[])=>number,force=false,extraBytes=0){const e=entry(host,id),r=e.chunks.update(items,aspect,signature,bounds,()=>new Art(host.gl),build,a=>a.dispose());host.reportStaticWork(id,r.rebuilt,r.bytes+extraBytes);host.setStaticPass(id,key,!!items.length,(_gl,w)=>drawEntry(host,e,w,H),r.full||force?undefined:r.tiles);}
 export function drillArt(host:NativeScene,id:string,holes:readonly Bore[],H:number,key:string){
  update(host,id,key,holes,String(H),H,b=>[b.x,b.y,b.seed,b.depth,b.level].join(':'),b=>area(b.x*390,b.y*H,60),(a,part)=>{
  for(const b of part){const r=rng(b.seed),depth=b.depth,stage=depth>=1.5?4:depth>=.8?3:depth>=.3?2:1,R=3+Math.min(1.7,depth)*7,x=b.x*390,y=b.y*H,polar=(angle:number,d:number):Point=>[x+Math.cos(angle)*d,y+Math.sin(angle)*d];
@@ -39,12 +39,16 @@ export function drillArt(host:NativeScene,id:string,holes:readonly Bore[],H:numb
  return a.retain();});
 }
 export function sawArt(host:NativeScene,id:string,cells:Iterable<Cut>,faults:readonly {vertical:boolean;at:number;color:string;width:number}[],sourceH:number,H:number,key:string){
- const e=entry(host,id),stretch=H/sourceH,all=[...cells],faultKey=H+':'+sourceH+':'+faults.map(l=>[l.vertical,l.at,l.color,l.width].join(':')).join('|'),changed=e.faultKey!==faultKey;let bytes=0;if(changed){e.faultKey=faultKey;e.hasFault=!!faults.length;e.fault??=new Art(host.gl);for(const l of faults){const c=ink(parseInt(l.color.slice(1),16),.85);if(l.vertical)e.fault.bg.rect(l.at,0,l.width,H,c);else e.fault.bg.rect(0,l.at*stretch,390,l.width*stretch,c);}bytes=e.fault.retain();}
+ const e=entry(host,id),stretch=H/sourceH,all=[...cells],faultKey=H+':'+sourceH+':'+faults.map(l=>[l.vertical,l.at,l.color,l.width].join(':')).join('|'),changed=e.faultKey!==faultKey;let bytes=0;if(changed){e.faultKey=faultKey;e.hasFault=!!faults.length;e.fault??=new Art(host.gl);for(const l of faults){const c=ink(parseInt(l.color.slice(1),16),.85);if(l.vertical)e.fault.bg.rect(l.at-l.width/2,0,l.width,H,c);else e.fault.bg.rect(0,(l.at-l.width/2)*stretch,390,l.width*stretch,c);}bytes=e.fault.retain();host.setStaticPass('saw-faults',faultKey,e.hasFault,(_gl,w)=>e.fault!.bg.drawRetained(390,H,host.emptyBoard));}
  update(host,id,key,all,H+':'+sourceH,H,c=>[c.x,c.y,c.stage,c.angle,c.seed].join(':'),c=>area(c.x,c.y*stretch,40*Math.max(1,stretch)),(a,all)=>{
- const stroke=(c:Cut,w:number,tint:Ink,lines:NativeLines)=>{const dx=Math.cos(c.angle)*3.8,dy=Math.sin(c.angle)*3.8;lines.path([[c.x-dx,(c.y-dy)*stretch],[c.x+dx,(c.y+dy)*stretch]],w*Math.sqrt(stretch),tint);};
- for(const c of all){stroke(c,c.stage===1?6:c.stage===2?13:19,ink(0x273943,.78),a.lines);stroke(c,c.stage===1?3.2:c.stage===2?10:15,ink(0xd1e5eb),a.lines);if(c.stage===1)for(const sign of [-1,1]){const z=c.angle+sign*(.7+c.seed*.6),L=6+c.seed*9;a.lines.path([[c.x,c.y*stretch],[c.x+Math.cos(z)*L*.58,(c.y+Math.sin(z)*L*.58)*stretch],[c.x+Math.cos(z+.25)*L,(c.y+Math.sin(z+.25)*L)*stretch]],.75,ink(0xe8faff,.78));}}
- for(const c of all)if(c.stage>=2){stroke(c,c.stage===2?9:14,ink(c.stage===2?0x463347:0x181d1b),a.detail);stroke(c,c.stage===2?7:11,ink(0x0d1116),a.detail);}
- for(const c of all)if(c.stage>=3){stroke(c,8,ink(c.stage===4?0x342b22:0x385645),a.finish);if(c.stage===3){a.finish.path([[c.x-2,(c.y+2)*stretch],[c.x,(c.y-2)*stretch],[c.x+2,(c.y-2)*stretch]],.9,ink(c.seed>.5?0xb8a36a:0x769d6a));if(c.seed>.79)a.top.rect(c.x-2,(c.y-1.4)*stretch,4,2.8*stretch,ink(0x1b2526));}else stroke(c,5,ink(0x151315),a.finish);}
+ const cut=(c:Cut,r:number,tint:Ink,shapes:NativeShapes)=>{const p=sawKerf(c.x,c.y,c.angle,r,c.seed,stretch);shapes.polygon(c.x,c.y*stretch,p,tint);};
+ for(const c of all){
+  cut(c,c.stage===1?3:c.stage===2?6.5:9.5,ink(0x273943,.78),a.bg);
+  cut(c,c.stage===1?1.6:c.stage===2?5:7.5,ink(0xd1e5eb),a.bg);
+  if(c.stage===1)for(const sign of [-1,1]){const z=c.angle+sign*(.7+c.seed*.6),L=6+c.seed*9;a.lines.path([[c.x,c.y*stretch],[c.x+Math.cos(z)*L*.58,(c.y+Math.sin(z)*L*.58)*stretch],[c.x+Math.cos(z+.25)*L,(c.y+Math.sin(z+.25)*L)*stretch]],.75,ink(0xe8faff,.78));}
+ }
+ for(const c of all)if(c.stage>=2){cut(c,c.stage===2?4.5:7,ink(c.stage===2?0x463347:0x181d1b),a.core);cut(c,c.stage===2?3.5:5.5,ink(0x0d1116),a.core);}
+ for(const c of all)if(c.stage>=3){cut(c,4,ink(c.stage===4?0x342b22:0x385645),a.top);if(c.stage===4)cut(c,2.5,ink(0x151315),a.top);}
  return a.retain();},changed,bytes);
 }
 export function teslaArt(host:NativeScene,id:string,scars:Iterable<{x:number;y:number;dose:number;seed:number}>,H:number,key:string){
