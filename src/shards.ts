@@ -1,5 +1,5 @@
 import type {Damage} from './damage';
-type Point=[number,number];
+import {GPUMesh,overlayContext,rgba,type Point} from './gpu-mesh.ts';
 type Shard={id:number;x:number;y:number;vx:number;vy:number;angle:number;spin:number;phase:number;flip:number;size:number;life:number;born:number;shape:Point[];tone:number};
 function random(seed:number){
  let n=seed>>>0;
@@ -10,9 +10,7 @@ export function shardOverlay(screen:HTMLCanvasElement){
  // Detached from the shaking game: airborne glass stays in viewport coordinates.
  Object.assign(layer.style,{position:'fixed',inset:'0',width:'100%',height:'100%',zIndex:'3'});
  document.body.append(layer);
- const context=layer.getContext('2d');
- if(!context)return ()=>{};
- const c:CanvasRenderingContext2D=context;
+ const c=new GPUMesh(overlayContext(layer));
  let seen=0,resetSeen=-1,particles:Shard[]=[];
  const TAU=Math.PI*2;
  function emit(x:number,y:number,strength:number,time:number,id:number,blast=false){
@@ -36,12 +34,10 @@ export function shardOverlay(screen:HTMLCanvasElement){
   }
   // At capacity only the new burst is reduced; never delete still-flying old shards.
  }
- function polygon(points:Point[]){
-  c.beginPath();c.moveTo(...points[0]);for(let i=1;i<points.length;i++)c.lineTo(...points[i]);c.closePath();
- }
  return (d:Damage,t:number,w:number,h:number)=>{
   if(layer.width!==w||layer.height!==h){layer.width=w;layer.height=h;}
-  c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,w,h);
+  if(w<1||h<1)return;
+  c.begin(w,h);
   if(resetSeen!==d.resetRevision){particles=[];seen=d.resetRevision;resetSeen=d.resetRevision;}
   if(d.hits===0){particles=[];seen=d.revision;layer.dataset.active='0';layer.dataset.bursts='[]';return;}
   particles=particles.filter(p=>t-p.born<p.life);
@@ -50,8 +46,6 @@ export function shardOverlay(screen:HTMLCanvasElement){
   seen=d.revision;
   particles=particles.filter(p=>t-p.born<p.life);
   const s=w/390,logicalH=h/s;
-  c.scale(s,s);
-  c.lineJoin='round';
   let visible=0;
   const groups:Record<string,number>={};
   for(const p of particles){
@@ -64,23 +58,16 @@ export function shardOverlay(screen:HTMLCanvasElement){
    const scale=p.size*(1+.42*Math.sin(Math.min(1,age/.38)*Math.PI));
    const turn=p.phase+age*p.flip;
    const face=Math.abs(Math.cos(turn)),glint=Math.pow(face,4);
-   c.save();c.translate(x,y);c.rotate(p.angle+p.spin*age);
-   c.scale(scale*Math.max(.16,face),scale);
-   c.globalAlpha=fade;
-   // A dark displaced edge, transparent tinted glass face, and a bright irregular bevel.
-   c.save();c.translate(.12,.13);polygon(p.shape);c.fillStyle='rgba(8,17,26,.48)';c.fill();c.restore();
-   polygon(p.shape);
-   c.fillStyle=p.tone<.45?'rgba(208,241,255,.58)':p.tone<.8?'rgba(246,252,255,.48)':'rgba(125,179,208,.48)';c.fill();
-   c.strokeStyle='rgba(18,39,51,.82)';c.lineWidth=.95/scale;c.stroke();
+   const angle=p.angle+p.spin*age,cos=Math.cos(angle),sin=Math.sin(angle),sx=scale*Math.max(.16,face);
+   const world=([u,v]:Point,dx=0,dy=0):Point=>{const a=(u+dx)*sx,b=(v+dy)*scale;return [x+a*cos-b*sin,y+a*sin+b*cos];};
+   const pts=p.shape.map(p=>world(p));
+   c.polygon(p.shape.map(p=>world(p,.12,.13)),rgba(8,17,26,.48*fade));
+   c.polygon(pts,p.tone<.45?rgba(208,241,255,.58*fade):p.tone<.8?rgba(246,252,255,.48*fade):rgba(125,179,208,.48*fade));
+   c.path(pts,.95,rgba(18,39,51,.82*fade),true);
    const a=p.shape[0],b=p.shape[1],e=p.shape[p.shape.length-1];
-   c.beginPath();c.moveTo(...e);c.lineTo(...a);c.lineTo(...b);
-   c.strokeStyle='rgba(255,255,255,'+(.72+.28*glint)+')';c.lineWidth=1.45/scale;c.stroke();
-   if(p.size>4){
-    c.beginPath();c.moveTo(...a);c.lineTo(b[0]*.28,b[1]*.28);c.lineTo(...e);c.closePath();
-    c.fillStyle='rgba(255,255,255,'+(.13+glint*.33)+')';c.fill();
-   }
-   c.restore();
+   c.path([world(e),world(a),world(b)],1.45,rgba(255,255,255,(.72+.28*glint)*fade));
+   if(p.size>4)c.triangle(world(a),world([b[0]*.28,b[1]*.28]),world(e),rgba(255,255,255,(.13+glint*.33)*fade));
   }
-  layer.dataset.active=String(visible);layer.dataset.bursts=JSON.stringify(Object.keys(groups).map(Number));
+  c.flush();layer.dataset.active=String(visible);layer.dataset.bursts=JSON.stringify(Object.keys(groups).map(Number));
  };
 }
