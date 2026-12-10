@@ -163,8 +163,9 @@ export class GPUFireField extends FireSimulation{
  private target:WebGLTexture;private noiseTex:WebGLTexture;private fbo:WebGLFramebuffer;
  private width=0;private height=0;private clock=0;private half:boolean;
  private data=new Float32Array(8192);private n=0;
- constructor(private layer:HTMLCanvasElement){
-  super();
+ private layer:HTMLCanvasElement;
+ constructor(layer:HTMLCanvasElement){
+  super();this.layer=layer;
   const gl=layer.getContext('webgl2',{alpha:true,premultipliedAlpha:true,antialias:false,preserveDrawingBuffer:true});
   if(!gl)throw Error('WebGL2 required for combustion field');
   this.gl=gl;this.half=!!gl.getExtension('EXT_color_buffer_float');
