@@ -168,3 +168,50 @@ export class GPUWeaponPuffs{
   gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,this.count);gl.disable(gl.BLEND);
  }
 }
+
+/** Shared native mesh for the rectangular metal weapon models. */
+export class GPUWeaponModel{
+ private gl:WebGL2RenderingContext;private program:WebGLProgram;
+ private vao:WebGLVertexArrayObject;private buffer:WebGLBuffer;
+ private size:WebGLUniformLocation|null;private pose:WebGLUniformLocation|null;private tint:WebGLUniformLocation|null;
+ constructor(layer:HTMLCanvasElement){
+  const gl=layer.getContext('webgl2');if(!gl)throw Error('WebGL2 required for weapon models');this.gl=gl;
+  const compile=(type:number,src:string)=>{const sh=gl.createShader(type)!;gl.shaderSource(sh,src);gl.compileShader(sh);if(!gl.getShaderParameter(sh,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(sh)||'Weapon model shader failed');return sh;};
+  const vs=compile(gl.VERTEX_SHADER,`#version 300 es
+  layout(location=0) in vec4 rect;layout(location=1) in vec2 material;
+  uniform vec2 size;uniform vec4 pose;out vec2 local;out vec2 extent;out float metalY;flat out vec2 mat;
+  void main(){
+   vec2 uv=vec2(float(gl_VertexID&1),float((gl_VertexID>>1)&1));
+   local=uv*rect.zw;extent=rect.zw;vec2 p=rect.xy+local;metalY=p.y;mat=material;
+   vec2 world=pose.xy+vec2(p.x*pose.z-p.y*pose.w,p.x*pose.w+p.y*pose.z);
+   gl_Position=vec4(world.x/size.x*2.-1.,1.-world.y/size.y*2.,0.,1.);
+  }`);
+  const fs=compile(gl.FRAGMENT_SHADER,`#version 300 es
+  precision highp float;in vec2 local;in vec2 extent;in float metalY;flat in vec2 mat;uniform vec3 tint;out vec4 color;
+  vec3 metal(float y){
+   float k=clamp((y+13.)/28.,0.,1.);
+   vec3 a=vec3(195,209,218),b=vec3(86,100,113),c=vec3(39,52,62),d=vec3(17,25,30);
+   return (k<.32?mix(a,b,k/.32):k<.75?mix(b,c,(k-.32)/.43):mix(c,d,(k-.75)/.25))/255.;
+  }
+  void main(){
+   vec3 rgb=mat.x<.5?metal(metalY):mat.x<1.5?tint:vec3(21,31,38)/255.;
+   float edge=min(min(local.x,extent.x-local.x),min(local.y,extent.y-local.y));
+   if(mat.y>.5)rgb=mix(vec3(164,180,190)/255.,rgb,smoothstep(.4,1.1,edge));
+   color=vec4(rgb,1.);
+  }`);
+  const p=gl.createProgram()!;gl.attachShader(p,vs);gl.attachShader(p,fs);gl.linkProgram(p);
+  if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p)||'Weapon model link failed');
+  gl.deleteShader(vs);gl.deleteShader(fs);this.program=p;
+  this.size=gl.getUniformLocation(p,'size');this.pose=gl.getUniformLocation(p,'pose');this.tint=gl.getUniformLocation(p,'tint');
+  this.vao=gl.createVertexArray()!;this.buffer=gl.createBuffer()!;gl.bindVertexArray(this.vao);gl.bindBuffer(gl.ARRAY_BUFFER,this.buffer);
+  // Original model's drawing order, with optional final fuel/coolant reservoir.
+  gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-94,-13,66,26,0,1,-81,12,15,27,0,1,-88,-8,34,5,1,0,-31,-8,31,16,2,1,-5,-9,5,18,1,0,-59,-23,30,10,1,1]),gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,4,gl.FLOAT,false,24,0);gl.vertexAttribDivisor(0,1);
+  gl.enableVertexAttribArray(1);gl.vertexAttribPointer(1,2,gl.FLOAT,false,24,16);gl.vertexAttribDivisor(1,1);
+ }
+ draw(x:number,y:number,angle:number,mode:'laser'|'flamethrower'|'freeze'|'acid',w:number,h:number){
+  const gl=this.gl;const rgb=mode==='laser'?[239,87,71]:mode==='flamethrower'?[219,136,58]:mode==='freeze'?[131,217,245]:[167,207,85];
+  gl.useProgram(this.program);gl.bindVertexArray(this.vao);gl.uniform2f(this.size,w,h);gl.uniform4f(this.pose,x,y,Math.cos(angle),Math.sin(angle));gl.uniform3f(this.tint,rgb[0]/255,rgb[1]/255,rgb[2]/255);
+  gl.disable(gl.BLEND);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,mode==='laser'?5:6);
+ }
+}
