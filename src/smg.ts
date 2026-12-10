@@ -94,7 +94,7 @@ export function createSMG(game:HTMLElement,nav:HTMLElement){
  for(const layer of [damage,weapon]){layer.style.pointerEvents='none';layer.setAttribute('aria-hidden','true');}
  const faults=game.querySelector('#display-faults');if(faults)faults.before(damage);else game.append(damage);
  game.append(weapon);weapon.style.zIndex='1';
- const c=damage.getContext('2d'),g=weapon.getContext('2d');
+ damage.width=damage.height=weapon.width=weapon.height=1;
  const button=nav.querySelector<HTMLButtonElement>('#smg')!;
  let active=false,last=-10,aimX=.5,aimY=.35,flashSeed=.5,particles:Fleck[]=[],revision=-1,painted=0,shotCount=0,impactX=.5,impactY=.35,impactFlash=false;
  let side:'left'|'right'='right',sideChanged=-10;

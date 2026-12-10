@@ -10,7 +10,7 @@ const report={environment:'Chromium SwiftShader real-game correctness and frame 
 await fs.mkdir('native-game-results',{recursive:true});
 try{
  const page=await browser.newPage({viewport:{width:390,height:844},deviceScaleFactor:1,hasTouch:true,isMobile:true,locale:'en-US'});
- await page.addInitScript(()=>{const old=HTMLCanvasElement.prototype.getContext;window.__nativeContexts=new Set();HTMLCanvasElement.prototype.getContext=function(...args){const c=old.apply(this,args);if(args[0]==='webgl2'&&c)window.__nativeContexts.add(c);return c;};});
+ await page.addInitScript(()=>{const old=HTMLCanvasElement.prototype.getContext;window.__nativeContexts=new Set();window.__scene2D=new Set();HTMLCanvasElement.prototype.getContext=function(...args){const c=old.apply(this,args);if(args[0]==='webgl2'&&c)window.__nativeContexts.add(c);if(args[0]==='2d'&&c&&this.id)window.__scene2D.add(this.id);return c;};});
  page.on('pageerror',e=>{report.errors.push(e.message);console.error('NATIVE_PAGE_ERROR',e.stack??e.message);});
  page.on('console',m=>{if(m.type()==='error')console.error(m.text());});
  await page.goto(url,{waitUntil:'networkidle'});await page.waitForSelector('#game[data-ready="true"]');await page.waitForSelector('#extra-damage[data-renderer="native-webgl2-damage"]',{state:'attached',timeout:15000});assert.deepEqual(report.errors,[]);
@@ -43,6 +43,15 @@ try{
   await choose(id);const group=['laser','flamethrower','freeze','acid','shotgun'].includes(id)?'extra':id;await page.waitForFunction(({id,group})=>{const model=document.querySelector('#screen').dataset.nativeModelGroups??'';const count=Number(model.split(',').find(s=>s.startsWith(group+':'))?.split(':')[1]??0);return document.querySelector('#game').dataset.mode===id&&count>=(id==='saw'?40:id==='drill'?2:1);},{id,group},{timeout:15000});
   const model=await page.evaluate(id=>({weapon:id,instances:Number(document.querySelector('#screen').dataset.nativeModelInstances),groups:document.querySelector('#screen').dataset.nativeModelGroups,contexts:window.__nativeContexts.size,error:document.querySelector('#screen').getContext('webgl2').getError()}),id);
   report.models.push(model);console.log('NATIVE_MODEL',JSON.stringify(model));assert.equal(model.contexts,1);assert.equal(model.error,0);assert.deepEqual(report.errors,[]);
+ }
+ report.activeWeapons=[];
+ for(const id of ['smg','drill','saw','tesla','laser','shotgun','bomb']){
+  await choose('repair');await choose(id);
+  if(id==='shotgun'||id==='bomb'){await page.touchscreen.tap(195,320);if(id==='bomb'){await page.touchscreen.tap(235,350);await page.waitForTimeout(1550);}}
+  else{await page.mouse.move(195,320);await page.mouse.down();try{await page.waitForTimeout(id==='drill'?1350:800);if(id==='saw'){await page.mouse.move(230,350,{steps:5});await page.waitForTimeout(350);}}finally{await page.mouse.up();}}
+  await page.waitForTimeout(100);
+  const item=await page.evaluate(id=>({weapon:id,contexts:window.__nativeContexts.size,error:document.querySelector('#screen').getContext('webgl2').getError(),staticPasses:Number(document.querySelector('#screen').dataset.nativeStaticPasses),scene2D:[...window.__scene2D],stage:Number(document.querySelector('#game').dataset.stage),hits:Number(document.querySelector('#game').dataset.hits)}),id);
+  console.log('NATIVE_ACTIVE_WEAPON',JSON.stringify(item));report.activeWeapons.push(item);assert.equal(item.contexts,1);assert.equal(item.error,0);assert(item.staticPasses>=8);assert.equal(item.scene2D.length,0);assert.deepEqual(report.errors,[]);await page.screenshot({path:'native-game-results/active-'+id+'.png',timeout:60000});
  }
  await choose('repair');await choose('bugs');await page.touchscreen.tap(65,150);
  await page.waitForFunction(()=>document.querySelector('#bug-overlay').dataset.renderer==='native-skeleton'&&Number(document.querySelector('#bug-overlay').dataset.active)>0);

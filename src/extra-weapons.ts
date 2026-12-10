@@ -170,18 +170,15 @@ function metal(c:CanvasRenderingContext2D,x:number,y:number,a:number,mode:ExtraM
 export function createExtras(game:HTMLElement,nav:HTMLElement){
  const host=nativeScene(game.querySelector<HTMLCanvasElement>('#screen')!);const state=new ExtraState(),buttons=EXTRA_MODES.map(id=>nav.querySelector<HTMLButtonElement>('#'+id)!);
  const layer=(id:string,z:string)=>{const c=document.createElement('canvas');c.id=id;c.setAttribute('aria-hidden','true');Object.assign(c.style,{pointerEvents:'none',zIndex:z});game.append(c);return c;};
- const damage=layer('extra-damage','0'),pellets=layer('shotgun-damage','0'),flames=layer('extra-flames','1'),effect=layer('extra-overlay','1'),g=effect.getContext('2d')!,fire=new FireSimulation(),flameJet=new FlameJet(),laserScars=new LaserScars(),coldMist=new ColdMist(),frostSurface=new FrostSurface(),acidEffects=new AcidEffects();
- const pc=pellets.getContext('2d')!;let pelletPainted=0;
+ const damage=layer('extra-damage','0'),pellets=layer('shotgun-damage','0'),flames=layer('extra-flames','1'),effect=layer('extra-overlay','1'),fire=new FireSimulation();effect.width=effect.height=pellets.width=pellets.height=flames.width=flames.height=1;
+
  pellets.dataset.holes='0';pellets.style.display='none';
  let nativePellets:BulletMarks|undefined;
  function drawPellets(w:number,h:number){nativePellets??=new BulletMarks(host);nativePellets.update(pellets.id,state.pelletHoles,h/w*390);pellets.width=pellets.height=1;pellets.dataset.holes=String(state.pelletHoles.length);pellets.dataset.renderer='native-bullet-marks';}
- let shotgunFlashSeed=.5,nativeDamage:NativeDamageSurface|undefined,overlayVisible=false;
+ let shotgunFlashSeed=.5,nativeDamage:NativeDamageSurface|undefined;
  let active:ExtraMode|undefined,seen=-1,last=0,particles:Particle[]=[],lastTime=0,nextVapor=0,fireVisible=false,lastPaint=-Infinity;
- const sprite=(color:string)=>{const cv=document.createElement('canvas');cv.width=cv.height=48;glow(cv.getContext('2d')!,24,24,24,color);return cv;};
  const modelSprites=new Map<ExtraMode,HTMLCanvasElement>();
  function modelSprite(mode:ExtraMode){let cv=modelSprites.get(mode);if(!cv){cv=document.createElement('canvas');cv.width=324;cv.height=216;const ctx=cv.getContext('2d')!;ctx.scale(3,3);metal(ctx,102,31,0,mode);modelSprites.set(mode,cv);}return cv;}
- const heatSprite=sprite('rgba(255,101,20,.7)'),steamSprite=sprite('rgba(226,242,250,.34)'),smokeSprite=sprite('rgba(81,75,69,.32)');
- function stamp(c:CanvasRenderingContext2D,img:HTMLCanvasElement,x:number,y:number,r:number,alpha=1){c.globalAlpha=alpha;c.drawImage(img,x-r,y-r,r*2,r*2);c.globalAlpha=1;}
  const scale=()=>Math.max(.01,game.clientWidth/390),H=()=>game.clientHeight/scale();
  function emit(x:number,y:number,kind:Particle['kind'],n:number){for(let i=0;i<n&&particles.length<240;i++){const a=Math.random()*TAU,s=35+Math.random()*125;particles.push({x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s-20,age:0,life:kind==='smoke'||kind==='steam'?1.1:.25+Math.random()*.5,size:kind==='smoke'||kind==='steam'?9+Math.random()*8:1+Math.random()*3,kind});}}
  function hitWrap(hit:Hit):Hit{return (kind,x,y,r,n,glass)=>{hit(kind,x*scale(),y*scale(),r*scale(),n);if(kind==='shotgun'&&(glass??(state.materialAt(x,y)<2)))emit(x,y,'glass',4);};}
@@ -242,5 +239,5 @@ export function createExtras(game:HTMLElement,nav:HTMLElement){
   const steps=Math.min(48,Math.max(1,Math.ceil(d/12))),half=clamp(13+d*.085,16,38);
   return Array.from({length:steps},(_,i)=>{const u=(i+.5)/steps;return {x:(tip.x+(a.x-tip.x)*u)*s,y:(tip.y+(a.y-tip.y)*u)*s,radius:Math.max(5,half*(.12+.62*Math.pow(u,.64)))*s,strength:.65};});
  }
- return {state,buttons,jetBurnSources,get active(){return active;},get animating(){return state.animating||state.dirty.size>0||particles.length>0||fire.particles.length>0||fireVisible||last-state.flash<.15;},setActive(mode?:ExtraMode){active=mode;for(const b of buttons)b.setAttribute('aria-pressed',String(b.id===mode));},start,step,draw,aim(x:number,y:number){state.move(x*390,y*H());},stop(){state.stop();},shatter(x:number,y:number){const n=state.shatter(x*390,y*H());if(n)emit(x*390,y*H(),'ice',Math.min(34,n*4));return n;},reset(){state.reset();particles=[];fire.reset();flameJet.reset();coldMist.reset();collectFire(game,'extra',fire.particles);fireVisible=false;last=lastTime=nextVapor=0;lastPaint=-Infinity;seen=-1;}};
+ return {state,buttons,jetBurnSources,get active(){return active;},get animating(){return state.animating||state.dirty.size>0||particles.length>0||fire.particles.length>0||fireVisible||last-state.flash<.15;},setActive(mode?:ExtraMode){active=mode;for(const b of buttons)b.setAttribute('aria-pressed',String(b.id===mode));},start,step,draw,aim(x:number,y:number){state.move(x*390,y*H());},stop(){state.stop();},shatter(x:number,y:number){const n=state.shatter(x*390,y*H());if(n)emit(x*390,y*H(),'ice',Math.min(34,n*4));return n;},reset(){state.reset();particles=[];fire.reset();collectFire(game,'extra',fire.particles);fireVisible=false;last=lastTime=nextVapor=0;lastPaint=-Infinity;seen=-1;}};
 }

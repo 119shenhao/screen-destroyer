@@ -41,13 +41,11 @@ export function createDrill(game:HTMLElement,nav:HTMLElement){
  const state=new DrillDamage(),damage=document.createElement('canvas'),tool=document.createElement('canvas');
  damage.id='drill-damage';tool.id='drill-overlay';for(const e of [damage,tool]){e.style.pointerEvents='none';e.setAttribute('aria-hidden','true');}
  const faults=game.querySelector('#display-faults');if(faults)faults.before(damage);else game.append(damage);game.append(tool);tool.style.zIndex='1';
- const c=damage.getContext('2d'),g=tool.getContext('2d'),button=nav.querySelector<HTMLButtonElement>('#drill')!;
+ damage.width=damage.height=tool.width=tool.height=1;const button=nav.querySelector<HTMLButtonElement>('#drill')!;
  let active=false,held=false,x=.5,y=.35,side:'left'|'right'='right',lastX=.5,lastY=.35,previous=0,spin=0,phase=0,material=0,particles:Dust[]=[],revision=-1,drawnCount=0;
  let glassBurst=false,nextGlass=0,fireVolume=0;
  const hot=new Map<Bore,HotSpot>();let smoke:Smoke[]=[];const fire=new FireSimulation();
  // One reusable soft smoke sprite per shade, rather than per-particle blur.
- const smokeSprite=(dark:boolean)=>{const cv=document.createElement('canvas');cv.width=cv.height=64;const ctx=cv.getContext('2d');if(ctx){const z=ctx.createRadialGradient(32,32,3,32,32,32);z.addColorStop(0,dark?'rgba(44,45,49,.8)':'rgba(130,135,139,.70)');z.addColorStop(.48,dark?'rgba(65,66,70,.48)':'rgba(156,159,160,.40)');z.addColorStop(1,'rgba(100,105,110,0)');ctx.fillStyle=z;ctx.fillRect(0,0,64,64);}return cv;};
- const sprites=[smokeSprite(false),smokeSprite(true)];
  function heat(b:Bore,t:number){
   const kind=drillHeat(b.depth);if(kind==='none')return;
   let h=hot.get(b);if(!h){h={b,smokeUntil:0,fireUntil:0,nextSmoke:t};hot.set(b,h);}

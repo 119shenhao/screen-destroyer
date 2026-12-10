@@ -29,7 +29,7 @@ function orbArt(c:CanvasRenderingContext2D,red:boolean){
 export function createBomb(game:HTMLElement,nav:HTMLElement){
  const button=nav.querySelector<HTMLButtonElement>('#bomb')!,state=new BombState();
  const layer=document.createElement('canvas');layer.id='bomb-overlay';layer.setAttribute('aria-hidden','true');layer.style.pointerEvents='none';game.append(layer);
- const c=layer.getContext('2d')!,host=nativeScene(game.querySelector<HTMLCanvasElement>('#screen')!);let active=false,dirty=true;
+ layer.width=layer.height=1;const host=nativeScene(game.querySelector<HTMLCanvasElement>('#screen')!);let active=false,dirty=true;
  function draw(t:number){
   if(!dirty&&!state.animating&&!active)return;
   const w=game.clientWidth,h=game.clientHeight,r=renderRatio(w,h,'motion');const W=Math.round(w*r),H=Math.round(h*r);

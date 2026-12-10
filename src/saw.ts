@@ -84,12 +84,10 @@ export function createSaw(game:HTMLElement,nav:HTMLElement){
  const state=new SawDamage(),damage=document.createElement('canvas'),tool=document.createElement('canvas');
  damage.id='saw-damage';tool.id='saw-overlay';for(const cv of [damage,tool]){cv.style.pointerEvents='none';cv.setAttribute('aria-hidden','true');}
  const faults=game.querySelector('#display-faults');if(faults)faults.before(damage);else game.append(damage);game.append(tool);tool.style.zIndex='1';
- const c=damage.getContext('2d'),g=tool.getContext('2d'),button=nav.querySelector<HTMLButtonElement>('#saw')!;
+ damage.width=damage.height=tool.width=tool.height=1;const button=nav.querySelector<HTMLButtonElement>('#saw')!;
  const fire=new FireSimulation(),hot=new Map<string,Hot>(),stroke=new SawStroke();let smoke:Smoke[]=[],flecks:Fleck[]=[];
  let active=false,held=false,x=.5,y=.35,lx=x,ly=y,spin=0,material=0,phase=0,last=0,lastDraw=0,revision=-1,fireVolume=0,glassBurst=false,nextGlass=0,nextSpark=0,angle=0;
  let inputSpeed=0,lastMotion=0,lastAim=0,pendingFast=false,tipHot='';
- const sprite=document.createElement('canvas');sprite.width=sprite.height=64;const sc=sprite.getContext('2d');
- if(sc){const z=sc.createRadialGradient(32,32,1,32,32,31);z.addColorStop(0,'rgba(70,73,77,.75)');z.addColorStop(.5,'rgba(110,113,117,.37)');z.addColorStop(1,'rgba(130,135,140,0)');sc.fillStyle=z;sc.fillRect(0,0,64,64);}
  function aim(nx:number,ny:number,t=performance.now()/1000){
   const w=game.clientWidth,h=game.clientHeight,dist=Math.hypot((nx-x)*390,(ny-y)*h*390/Math.max(1,w));
   if(held&&dist>.01){inputSpeed=sawMoveSpeed(dist,t-lastAim);lastMotion=t;if(inputSpeed>SAW_FAST)pendingFast=true;}

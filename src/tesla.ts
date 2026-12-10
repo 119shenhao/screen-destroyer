@@ -49,7 +49,7 @@ function coil(c:CanvasRenderingContext2D,x:number,y:number,angle:number,on:boole
 export function createTesla(game:HTMLElement,nav:HTMLElement){
  const button=nav.querySelector<HTMLButtonElement>('#tesla')!,state=new TeslaState();
  function canvas(id:string,z:string){const layer=document.createElement('canvas');layer.id=id;layer.setAttribute('aria-hidden','true');Object.assign(layer.style,{pointerEvents:'none',zIndex:z});game.append(layer);return layer;}
- const damage=canvas('tesla-damage','0'),layer=canvas('tesla-overlay','1'),dc=damage.getContext('2d')!,c=layer.getContext('2d')!;
+ const damage=canvas('tesla-damage','0'),layer=canvas('tesla-overlay','1');damage.width=damage.height=layer.width=layer.height=1;
  const host=nativeScene(game.querySelector<HTMLCanvasElement>('#screen')!);
  let markW=0,markH=0,active=false,dirty=true,seen=-1,arcAt=-1,arcs:Point[][]=[];
  function draw(t:number){
