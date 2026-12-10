@@ -41,7 +41,7 @@ jobs:
       - name: Checkout pinned WebGL2 preview snapshot
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: a5c1cad1b201f11cb488d4065ce160a2c494da0b
+          ref: 0aced067c885da1d20320e312d6e9d93076a12b6
           path: .webgl2-preview-source
           persist-credentials: false
       - name: Build independent WebGL2 preview
