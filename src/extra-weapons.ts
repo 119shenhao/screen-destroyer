@@ -181,8 +181,8 @@ export function createExtras(game:HTMLElement,nav:HTMLElement){
  function draw(t:number){
   const w=game.clientWidth,h=game.clientHeight,r=renderRatio(w,h,'soft'),W=Math.round(w*r),HH=Math.round(h*r);if(!W||!HH)return;
   // Retain static weapon damage; don't clear/composite an empty effects layer on every other weapon frame.
-  const idle=!active&&!state.animating&&!state.dirty.size&&!state.full&&!particles.length&&!fire.particles.length&&!fireVisible&&!jetVisible&&!puffsVisible&&!modelVisible;
-  const idleKey=W+':'+HH+':'+w+':'+h+':'+devicePixelRatio+':'+state.revision;
+  const idle=!state.animating&&!state.dirty.size&&!state.full&&!particles.length&&!fire.particles.length&&!fireVisible&&!jetVisible&&!puffsVisible&&(active!=='shotgun'||t-state.flash>=.16);
+  const idleKey=W+':'+HH+':'+w+':'+h+':'+devicePixelRatio+':'+state.revision+':'+(active??'')+':'+state.aim.x+':'+state.aim.y;
   if(idle&&idleDrawKey===idleKey)return;
   idleDrawKey=idle?idleKey:'';
   drawPellets(w,h);

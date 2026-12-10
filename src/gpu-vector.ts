@@ -23,7 +23,7 @@ type Subpath={points:Point[];closed:boolean};
 type SmokeItem={x:number;y:number;size:number;alpha:number;stops:[number,string][]};
 // Preserve the exact original three-stop premultiplied radial gradient.
 class RadialBatch{
- private program:WebGLProgram;private vao:WebGLVertexArrayObject;private buffer:WebGLBuffer;private size:WebGLUniformLocation|null;private data=new Float32Array(17*128);private capacity=0;
+ private program:WebGLProgram;private vao:WebGLVertexArrayObject;private buffer:WebGLBuffer;private size:WebGLUniformLocation|null;private data=new Float32Array(17*128);private capacity=this.data.byteLength;
  constructor(private gl:WebGL2RenderingContext){
   const compile=(kind:number,source:string)=>{const sh=gl.createShader(kind)!;gl.shaderSource(sh,source);gl.compileShader(sh);if(!gl.getShaderParameter(sh,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(sh)||'Radial batch shader failed');return sh;};
   const vs=compile(gl.VERTEX_SHADER,`#version 300 es
@@ -32,7 +32,7 @@ class RadialBatch{
   const fs=compile(gl.FRAGMENT_SHADER,`#version 300 es
   precision highp float;in vec2 uv;in vec4 ca;in vec4 cb;in vec4 cc;in float m;out vec4 outColor;
   void main(){float t=clamp((length(uv)-.03125)/.96875,0.,1.);outColor=t<m?mix(ca,cb,t/max(.00001,m)):mix(cb,cc,(t-m)/max(.00001,1.-m));}`);
-  const p=gl.createProgram()!;gl.attachShader(p,vs);gl.attachShader(p,fs);gl.linkProgram(p);gl.deleteShader(vs);gl.deleteShader(fs);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p)||'Radial batch link failed');this.program=p;this.size=gl.getUniformLocation(p,'size');this.vao=gl.createVertexArray()!;this.buffer=gl.createBuffer()!;gl.bindVertexArray(this.vao);gl.bindBuffer(gl.ARRAY_BUFFER,this.buffer);for(let i=0;i<5;i++){gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,i===4?1:4,gl.FLOAT,false,68,i*16);gl.vertexAttribDivisor(i,1);}
+  const p=gl.createProgram()!;gl.attachShader(p,vs);gl.attachShader(p,fs);gl.linkProgram(p);gl.deleteShader(vs);gl.deleteShader(fs);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p)||'Radial batch link failed');this.program=p;this.size=gl.getUniformLocation(p,'size');this.vao=gl.createVertexArray()!;this.buffer=gl.createBuffer()!;gl.bindVertexArray(this.vao);gl.bindBuffer(gl.ARRAY_BUFFER,this.buffer);gl.bufferData(gl.ARRAY_BUFFER,this.capacity,gl.DYNAMIC_DRAW);for(let i=0;i<5;i++){gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,i===4?1:4,gl.FLOAT,false,68,i*16);gl.vertexAttribDivisor(i,1);}
  }
  draw(items:SmokeItem[],m:Matrix,w:number,h:number){const gl=this.gl;let n=0;for(const p of items){if(p.size<=0||p.alpha<=0)continue;const [x,y]=map(m,p.x,p.y),rx=p.size*.5*m[0],ry=p.size*.5*m[3];if(x+rx<=0||x-rx>=w||y+ry<=0||y-ry>=h)continue;if(n+17>this.data.length){const next=new Float32Array(this.data.length*2);next.set(this.data);this.data=next;}this.data.set([x,y,rx,ry],n);for(let i=0;i<3;i++){const c=color(p.stops[i][1]),a=c[3]*p.alpha;this.data.set([c[0]*a,c[1]*a,c[2]*a,a],n+4+i*4);}this.data[n+16]=p.stops[1][0];n+=17;}
   if(!n)return;gl.useProgram(this.program);gl.bindVertexArray(this.vao);gl.bindBuffer(gl.ARRAY_BUFFER,this.buffer);if(this.capacity<this.data.byteLength){this.capacity=this.data.byteLength;gl.bufferData(gl.ARRAY_BUFFER,this.capacity,gl.DYNAMIC_DRAW);}gl.bufferSubData(gl.ARRAY_BUFFER,0,this.data,0,n);gl.uniform2f(this.size,w,h);gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,n/17);

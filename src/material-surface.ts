@@ -153,6 +153,7 @@ export function createMaterialSurface(game:HTMLElement,d:Damage,drill:DrillDamag
  layer.dataset.renderer='webgl2';
  function sync(){
   const nextH=game.clientHeight/Math.max(1,game.clientWidth)*390,changed=H!==nextH;H=nextH;
+  if(!changed&&rev[0]===d.revision&&rev[1]===drill.revision&&rev[2]===saw.revision&&rev[3]===extra.materialRevision&&rev[4]===progress.revision)return;
   const list=[d.revision,drill.revision,saw.revision,extra.materialRevision,progress.revision],sources=['impact','drill','saw','extra','penetration'];
   const build=[()=>impactMaterials(d,H),()=>drillMaterials(drill,H),()=>sawMaterials(saw,H),()=>extraMaterials(extra),()=>penetrationMaterials(progress)];
   for(let i=0;i<list.length;i++)if(changed||rev[i]!==list[i]){field.replace(sources[i],build[i]());rev[i]=list[i];}

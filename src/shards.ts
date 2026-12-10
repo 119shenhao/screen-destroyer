@@ -1,7 +1,8 @@
 import type {Damage} from './damage';
 import {rgba,type Point} from './gpu-mesh.ts';
 import {GPUVector} from './gpu-vector.ts';
-type Shard={id:number;x:number;y:number;vx:number;vy:number;angle:number;spin:number;phase:number;flip:number;size:number;life:number;born:number;shape:Point[];tone:number};
+import {GPUShardBatch,shardIndices} from './gpu-shards.ts';
+type Shard={id:number;x:number;y:number;vx:number;vy:number;angle:number;spin:number;phase:number;flip:number;size:number;life:number;born:number;shape:Point[];indices:number[];tone:number};
 function random(seed:number){
  let n=seed>>>0;
  return ()=>{n=(Math.imul(n,1664525)+1013904223)>>>0;return n/4294967296;};
@@ -12,6 +13,8 @@ export function shardOverlay(screen:HTMLCanvasElement){
  Object.assign(layer.style,{position:'fixed',inset:'0',width:'100%',height:'100%',zIndex:'3'});
  document.body.append(layer);
  const pass=new GPUVector(screen.parentElement!,layer,110,110);
+ // A shader/compiler limitation on an older driver must not prevent the game starting.
+ let batch:GPUShardBatch|undefined;try{batch=new GPUShardBatch(pass.gl);}catch{layer.dataset.shardFallback='true';}
  let seen=0,resetSeen=-1,particles:Shard[]=[];
  const TAU=Math.PI*2;
  function emit(x:number,y:number,strength:number,time:number,id:number,blast=false){
@@ -31,7 +34,7 @@ export function shardOverlay(screen:HTMLCanvasElement){
     const r=.45+rng()*.55;
     shape.push([Math.cos(theta)*r,Math.sin(theta)*r]);
    }
-   particles.push({id,x,y,vx:Math.cos(a)*speed,vy:Math.sin(a)*speed-72,angle:rng()*TAU,spin:(rng()-.5)*23,phase:rng()*TAU,flip:6+rng()*13,size,life:1.55+rng()*.48,born:time,shape,tone:rng()});
+   particles.push({id,x,y,vx:Math.cos(a)*speed,vy:Math.sin(a)*speed-72,angle:rng()*TAU,spin:(rng()-.5)*23,phase:rng()*TAU,flip:6+rng()*13,size,life:1.55+rng()*.48,born:time,shape,indices:shardIndices(shape),tone:rng()});
   }
   // At capacity only the new burst is reduced; never delete still-flying old shards.
  }
@@ -40,14 +43,14 @@ export function shardOverlay(screen:HTMLCanvasElement){
   if(w<1||h<1)return;
   if(resetSeen!==d.resetRevision){particles=[];seen=d.resetRevision;resetSeen=d.resetRevision;}
   if(d.hits===0){particles=[];seen=d.revision;layer.dataset.active='0';layer.dataset.bursts='[]';pass.setContentVisible(false);return;}
-  particles=particles.filter(p=>t-p.born<p.life);
+  let live=0;for(const p of particles)if(t-p.born<p.life)particles[live++]=p;particles.length=live;
   // Events are captured at actual contact, including multiple taps between frames.
   for(const burst of d.bursts)if(burst.revision>seen&&burst.glass!==false)emit(burst.x,burst.y,burst.strength,burst.time,burst.revision,burst.blast);
   seen=d.revision;
-  particles=particles.filter(p=>t-p.born<p.life);
+  live=0;for(const p of particles)if(t-p.born<p.life)particles[live++]=p;particles.length=live;
   if(!particles.length){pass.setContentVisible(false);layer.dataset.active='0';layer.dataset.bursts='[]';return;}
   const c=pass.beginNative(w,h),s=w/390,logicalH=h/s;
-  let visible=0;
+  let visible=0;batch?.begin();
   const groups:Record<string,number>={};
   for(const p of particles){
    const age=Math.max(0,t-p.born);
@@ -60,6 +63,7 @@ export function shardOverlay(screen:HTMLCanvasElement){
    const turn=p.phase+age*p.flip;
    const face=Math.abs(Math.cos(turn)),glint=Math.pow(face,4);
    const angle=p.angle+p.spin*age,cos=Math.cos(angle),sin=Math.sin(angle),sx=scale*Math.max(.16,face);
+   if(batch){batch.add(x,y,sx,scale,cos,sin,fade,glint,p.shape,p.indices,p.tone,p.size>4);continue;}
    const world=([u,v]:Point,dx=0,dy=0):Point=>{const a=(u+dx)*sx,b=(v+dy)*scale;return [x+a*cos-b*sin,y+a*sin+b*cos];};
    const pts=p.shape.map(p=>world(p));
    c.polygon(p.shape.map(p=>world(p,.12,.13)),rgba(8,17,26,.48*fade));
@@ -69,6 +73,6 @@ export function shardOverlay(screen:HTMLCanvasElement){
    c.path([world(e),world(a),world(b)],1.45,rgba(255,255,255,(.72+.28*glint)*fade));
    if(p.size>4)c.triangle(world(a),world([b[0]*.28,b[1]*.28]),world(e),rgba(255,255,255,(.13+glint*.33)*fade));
   }
-  c.flush();pass.finish();pass.setContentVisible(visible>0);layer.dataset.active=String(visible);layer.dataset.bursts=JSON.stringify(Object.keys(groups).map(Number));
+  c.flush();if(batch){batch.draw(390,logicalH);layer.dataset.gpuInstances=String(visible);}pass.finish();pass.setContentVisible(visible>0);layer.dataset.active=String(visible);layer.dataset.bursts=JSON.stringify(Object.keys(groups).map(Number));
  };
 }

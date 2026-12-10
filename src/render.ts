@@ -29,10 +29,10 @@ void main(){
  vec2 uv=vec2(gl_FragCoord.x,resolution.y-gl_FragCoord.y)/resolution;
  vec2 size=resolution/resolution.x*390.;
  vec2 p=uv*size;
- vec3 c=texture(home,uv).rgb;
+ vec3 c=texture(home,uv).rgb;float dead=0.;
  for(int i=0;i<16;i++){
   if(i>=count)break;
-  vec4 hit=impacts[i];vec2 q=p-hit.xy*size;float r=length(q);float a=atan(q.y,q.x);float n=hit.z;float seed=hit.w;
+  vec4 hit=impacts[i];vec2 q=p-hit.xy*size;float r=length(q);float n=hit.z;float seed=hit.w;
   if(n>=3.){
    // OLED/LCD dead pixels form an irregular spreading ink blot, with a colored bruised rim.
    float edge=blotEdge(q,n,seed);
@@ -40,6 +40,7 @@ void main(){
    float distance=max(0.,edge);
    float fringe=smoothstep(-.8,1.7,edge)*exp(-distance*.095);
    if(fringe>.008){
+    float a=atan(q.y,q.x);
     vec2 dir=q/max(r,.1);
     float spokes=.5+.5*sin(a*35.+seed+sin(a*13.)*2.);
     float warp=(4.+4.*spokes)*fringe;
@@ -56,7 +57,7 @@ void main(){
     vec3 edgeColor=mix(tint*.82,tint,.32+.38*spokes);
     c=mix(c,edgeColor,glow*.96);
    }
-   float blot=1.-smoothstep(-.9,1.4,edge);
+   float blot=1.-smoothstep(-.9,1.4,edge);dead=max(dead,blot);
    c=mix(c,vec3(.006,.007,.012),blot);
   }else{
    float frost=exp(-r*(n==1.?.13:.085));
@@ -64,11 +65,6 @@ void main(){
   }
  }
  // Reapply the union of dead-pixel silhouettes after all color effects.
- float dead=0.;
- for(int i=0;i<16;i++){
-  if(i>=count)break;vec4 hit=impacts[i];
-  if(hit.z>=3.)dead=max(dead,1.-smoothstep(-.9,1.4,blotEdge(p-hit.xy*size,hit.z,hit.w)));
- }
  c=mix(c,vec3(.006,.007,.012),dead);
  if(elapsed>=0.&&elapsed<.57){
   vec2 q=p-last*size;float t=elapsed;
@@ -79,7 +75,7 @@ void main(){
 export function renderer(canvas:HTMLCanvasElement,photo:()=>HTMLCanvasElement|undefined=()=>undefined){
  const pass=new GPUVector(canvas.parentElement!,canvas,0,0),gl=pass.gl;
  function shader(type:number,src:string){const s=gl!.createShader(type)!;gl!.shaderSource(s,src);gl!.compileShader(s);if(!gl!.getShaderParameter(s,gl!.COMPILE_STATUS))throw Error(gl!.getShaderInfoLog(s)||'Shader failed');return s;}
- const program=gl.createProgram()!;gl.attachShader(program,shader(gl.VERTEX_SHADER,vertex));gl.attachShader(program,shader(gl.FRAGMENT_SHADER,fragment));gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program)||'Link failed');gl.useProgram(program);const vao=gl.createVertexArray()!;gl.bindVertexArray(vao);
+ const program=gl.createProgram()!;const vs=shader(gl.VERTEX_SHADER,vertex),fs=shader(gl.FRAGMENT_SHADER,fragment);gl.attachShader(program,vs);gl.attachShader(program,fs);gl.linkProgram(program);gl.deleteShader(vs);gl.deleteShader(fs);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program)||'Link failed');gl.useProgram(program);const vao=gl.createVertexArray()!;gl.bindVertexArray(vao);
  const u=(name:string)=>gl.getUniformLocation(program,name);
  const tex=gl.createTexture()!;gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,tex);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);gl.uniform1i(u('home'),0);let tw=0,th=0,lastPhoto:HTMLCanvasElement|undefined;let lastLocale='';
  const overlay=hammerOverlay(canvas);
