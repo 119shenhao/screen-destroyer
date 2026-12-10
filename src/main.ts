@@ -1,4 +1,4 @@
-import {presentWeaponVectors} from './gpu-vector.ts';
+import {presentWeaponVectors,requestSceneFrame} from './gpu-vector.ts';
 import {AppBridge} from './app-bridge';
 import {setupMonetization} from './monetization';
 import {initDockNeon} from './dock-neon';
@@ -203,9 +203,9 @@ try{
   if(saw.fireVolume>0&&!document.hidden)audio.loop('saw-fire','drill-fire',saw.fireVolume);else audio.stopLoop('saw-fire');
   game.dataset.sawFireAudio=String(audio.isLooping('saw-fire'));
   game.dataset.drillFireAudio=String(audio.isLooping('drill-fire'));
-  if(t-Math.max(d.time,d.swingTime,shotTime)<2.12||pending.size||held!==undefined||gun.animating||drill.animating||saw.animating||bomb.animating||extra.animating)frame=requestAnimationFrame(tick);else frame=0;
+  if(t-Math.max(d.time,d.swingTime,shotTime)<2.12||pending.size||held!==undefined||gun.animating||drill.animating||saw.animating||bomb.animating||extra.animating)frame=requestSceneFrame(game,tick);else frame=0;
  };
- const render=()=>{if(!frame)frame=requestAnimationFrame(tick);};
+ const render=()=>{if(!frame)frame=requestSceneFrame(game,tick);};
  document.addEventListener('game-language-change',()=>{baseRevision=-1;render();});
  render();game.dataset.ready='true';
  canvas.addEventListener('pointerdown',e=>{
