@@ -1,3 +1,4 @@
+import {GPUVector} from './gpu-vector.ts';
 import {paintMuzzleFlash} from './muzzle-flash.ts';
 import {paintBulletHole,type BulletHole} from './bullet-hole.ts';
 import {renderRatio,renderSize} from './resolution.ts';
@@ -88,7 +89,7 @@ export function createSMG(game:HTMLElement,nav:HTMLElement){
  for(const layer of [damage,weapon]){layer.style.pointerEvents='none';layer.setAttribute('aria-hidden','true');}
  const faults=game.querySelector('#display-faults');if(faults)faults.before(damage);else game.append(damage);
  game.append(weapon);weapon.style.zIndex='1';
- const c=damage.getContext('2d'),g=weapon.getContext('2d');
+ const c=new GPUVector(game,damage,30,30),g=new GPUVector(game,weapon,90,91);
  const button=nav.querySelector<HTMLButtonElement>('#smg')!;
  let active=false,last=-10,aimX=.5,aimY=.35,flashSeed=.5,particles:Fleck[]=[],revision=-1,painted=0,shotCount=0,impactX=.5,impactY=.35,impactFlash=false;
  let side:'left'|'right'='right',sideChanged=-10;
@@ -118,10 +119,10 @@ export function createSMG(game:HTMLElement,nav:HTMLElement){
   const s=w/390,H=h/s;c.setTransform(s,0,0,s,0,0);
   if(clear||painted>state.holes.length){c.clearRect(0,0,390,H);painted=0;}
   for(let k=painted;k<state.holes.length;k++)paintBulletHole(c,state.holes[k],H);
-  painted=state.holes.length;
+  painted=state.holes.length;c.finish();
   damage.dataset.holes=String(state.holes.length);damage.dataset.shots=String(state.shots);damage.dataset.stage=String(state.stage);
  }
- function paintCrosshair(ctx:CanvasRenderingContext2D,w:number,h:number,t:number){
+ function paintCrosshair(ctx:GPUVector,w:number,h:number,t:number){
   const age=t-last,show=active&&age>=0&&age<.16;
   weapon.dataset.crosshair=String(show);
   const flash=show?crosshairFlashAlpha(age):0;
@@ -151,7 +152,7 @@ export function createSMG(game:HTMLElement,nav:HTMLElement){
   path();ctx.strokeStyle='#ff513d';ctx.lineWidth=3.2;ctx.stroke();
   ctx.beginPath();ctx.arc(0,0,3.7,0,TAU);ctx.fillStyle='#25151b';ctx.fill();ctx.beginPath();ctx.arc(0,0,2.6,0,TAU);ctx.fillStyle='#ff513d';ctx.fill();ctx.restore();
  }
- function paintGun(ctx:CanvasRenderingContext2D,w:number,h:number,t:number){
+ function paintGun(ctx:GPUVector,w:number,h:number,t:number){
   const P=pose(w,h,t);ctx.save();ctx.translate(P.x,P.y);ctx.rotate(P.a);ctx.scale(P.s,P.s*P.mirror);ctx.lineJoin='round';
   const metal=ctx.createLinearGradient(0,-23,0,22);metal.addColorStop(0,'#777e84');metal.addColorStop(.17,'#383e43');metal.addColorStop(.5,'#24282c');metal.addColorStop(.9,'#11171b');metal.addColorStop(1,'#4f575e');
   const poly=(pts:number[][],fill:string|CanvasGradient)=>{ctx.beginPath();pts.forEach(([x,y],j)=>j?ctx.lineTo(x,y):ctx.moveTo(x,y));ctx.closePath();ctx.fillStyle=fill;ctx.fill();ctx.strokeStyle='#101417';ctx.lineWidth=1.2;ctx.stroke();};
@@ -185,7 +186,7 @@ export function createSMG(game:HTMLElement,nav:HTMLElement){
    g.restore();
   }
   if(active){paintGun(g,w,h,t);const P=pose(w,h,t);weapon.dataset.side=P.side;weapon.dataset.pose=JSON.stringify({x:P.x,y:P.y,mx:P.mx,my:P.my,angle:P.a,mirror:P.mirror,target:[aimX*w,aimY*h]});}
-  paintCrosshair(g,w,h,t);
+  paintCrosshair(g,w,h,t);g.finish();
   weapon.dataset.farGlass=String(farGlass);weapon.dataset.active=String(active);weapon.dataset.particles=String(particles.length);weapon.dataset.firing=String(active&&t-last<.10);
  }
  function reset(){state.reset();painted=0;particles=[];last=-10;shotCount=0;weapon.dataset.shots='0';}
