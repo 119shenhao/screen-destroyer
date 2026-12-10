@@ -1,3 +1,4 @@
+import {paintEnergyTool,paintShotgun,TOOL_ART_REV} from './engine-native/tool-art.ts';
 import {LAYER,layerAt,layerFloor} from './material-layers.ts';
 import {weaponFX,muzzle} from './engine-native/weapon-fx.ts';
 import {ink,type Point as NativePoint} from './engine-native/shapes.ts';
@@ -139,35 +140,13 @@ function circle(c:CanvasRenderingContext2D,x:number,y:number,r:number,fill:strin
 function glow(c:CanvasRenderingContext2D,x:number,y:number,r:number,core:string,edge='rgba(0,0,0,0)'){const g=c.createRadialGradient(x,y,0,x,y,r);g.addColorStop(0,core);g.addColorStop(1,edge);circle(c,x,y,r,g);}
 function line(c:CanvasRenderingContext2D,x:number,y:number,X:number,Y:number,color:string,width:number){c.strokeStyle=color;c.lineWidth=width;c.beginPath();c.moveTo(x,y);c.lineTo(X,Y);c.stroke();}
 // Original fictional long-gun silhouette. This is cosmetic canvas art only.
-function shotgunArt(c:CanvasRenderingContext2D){
- const metal=c.createLinearGradient(0,-12,0,13);metal.addColorStop(0,'#b4c0c8');metal.addColorStop(.22,'#63717c');metal.addColorStop(.48,'#39444d');metal.addColorStop(1,'#161e25');
- const poly=(pts:number[],fill:string|CanvasGradient,stroke='#89949b')=>{c.beginPath();c.moveTo(pts[0],pts[1]);for(let i=2;i<pts.length;i+=2)c.lineTo(pts[i],pts[i+1]);c.closePath();c.fillStyle=fill;c.fill();c.strokeStyle=stroke;c.lineWidth=.9;c.stroke();};
- // Full shoulder stock with a rubber butt pad, broad receiver, and long front section.
- poly([-166,-7,-130,-7,-112,-1,-108,9,-125,12,-156,22,-169,20],'#343b40');
- poly([-172,-9,-165,-8,-164,22,-172,23],'#171d21','#505c65');
- poly([-128,-11,-91,-11,-80,-7,-80,10,-124,10,-129,4],metal);
- poly([-119,10,-109,10,-111,24,-126,24,-128,18],'#262e34');
- c.strokeStyle='#9aa6ad';c.lineWidth=1;c.beginPath();c.roundRect(-111,10,23,14,4);c.stroke();
- c.fillStyle='#151c22';c.fillRect(-105,-6,18,5);
- c.fillStyle=metal;c.fillRect(-84,-9,84,9);c.strokeStyle='#77838c';c.strokeRect(-84,-9,84,9);
- c.fillStyle='#29343d';c.fillRect(-81,2,65,5);
- poly([-78,1,-40,1,-34,7,-38,14,-77,14,-82,8],'#3a454c','#687780');
- for(let i=0;i<8;i++){c.fillStyle='#1c252b';c.fillRect(-75+i*4.5,3,2,9);}
- c.fillStyle='#152028';c.fillRect(-4,-10,4,11);c.fillStyle='#a6b5be';c.fillRect(-4,-10,4,1);
- c.fillStyle='#353f46';c.fillRect(-12,-13,4,4);c.fillRect(-120,-14,7,3);
-}
+function shotgunArt(c:CanvasRenderingContext2D){paintShotgun(c);}
 function shotgunModel(c:CanvasRenderingContext2D,x:number,y:number,a:number,recoil:number,flashAge:number,flashSeed:number,body=true){c.save();c.translate(x,y);c.rotate(a);if(Math.cos(a)<0)c.scale(1,-1);c.translate(-recoil,0);if(body)shotgunArt(c);
  // A directed fan of flame in the recoiling barrel's local coordinates.
  paintShotgunFlash(c,flashAge,flashSeed);
  c.restore();
 }
-function metal(c:CanvasRenderingContext2D,x:number,y:number,a:number,mode:ExtraMode){
- c.save();c.translate(x,y);c.rotate(a);const g=c.createLinearGradient(0,-13,0,15);g.addColorStop(0,'#c3d1da');g.addColorStop(.32,'#566471');g.addColorStop(.75,'#27343e');g.addColorStop(1,'#11191e');
- c.fillStyle=g;c.strokeStyle='#a4b4be';c.lineWidth=1;c.fillRect(-94,-13,66,26);c.strokeRect(-94,-13,66,26);c.fillRect(-81,12,15,27);c.strokeRect(-81,12,15,27);
- c.fillStyle=COLORS[mode];c.fillRect(-88,-8,34,5);c.fillStyle='#151f26';c.fillRect(-31,-8,31,16);c.strokeRect(-31,-8,31,16);c.fillStyle=COLORS[mode];c.fillRect(-5,-9,5,18);
- if(mode==='flamethrower'||mode==='acid'||mode==='freeze'){c.fillStyle=COLORS[mode];c.fillRect(-59,-23,30,10);c.strokeRect(-59,-23,30,10);}
- c.restore();
-}
+function metal(c:CanvasRenderingContext2D,x:number,y:number,a:number,mode:ExtraMode){c.save();c.translate(x,y);c.rotate(a);paintEnergyTool(c,mode);c.restore();}
 export function createExtras(game:HTMLElement,nav:HTMLElement){
  const host=nativeScene(game.querySelector<HTMLCanvasElement>('#screen')!);const state=new ExtraState(),buttons=EXTRA_MODES.map(id=>nav.querySelector<HTMLButtonElement>('#'+id)!);
  const layer=(id:string,z:string)=>{const c=document.createElement('canvas');c.id=id;c.setAttribute('aria-hidden','true');Object.assign(c.style,{pointerEvents:'none',zIndex:z});game.append(c);return c;};
@@ -205,8 +184,8 @@ export function createExtras(game:HTMLElement,nav:HTMLElement){
   const a=state.aim,tip=active==='shotgun'?{x:a.x>195?135:255,y:Math.max(50,hh-146)}:{x:a.x>195?66:324,y:Math.max(45,hh-87)};
   const angle=Math.atan2(a.y-tip.y,a.x-tip.x);
   host.clearModels('extra');
-  if(active==='shotgun'){const recoil=Math.max(0,1-(t-state.flash)/.16)*8,asset=host.modelAtlas.asset('shotgun',()=>bakeArt(182,48,177,18,shotgunArt)),X=tip.x-Math.cos(angle)*recoil,Y=tip.y-Math.sin(angle)*recoil,mirror=Math.cos(angle)<0?-1:1;host.setModels('extra',[{asset,x:X,y:Y,left:-177,top:-18,w:182,h:48,angle,sx:1,sy:mirror}]);host.setOverlay('extra',()=>muzzle(weaponFX(host),X,Y,angle,1,mirror,t-state.flash,shotgunFlashSeed,true));}
-  else if(active){const mode=active,asset=host.modelAtlas.asset('extra-'+mode,()=>modelSprite(mode));host.setModels('extra',[{asset,x:tip.x,y:tip.y,left:-102,top:-31,w:108,h:72,angle,sx:1,sy:1}]);}
+  if(active==='shotgun'){const recoil=Math.max(0,1-(t-state.flash)/.16)*8,asset=host.modelAtlas.asset('shotgun-'+TOOL_ART_REV,()=>bakeArt(182,48,177,18,shotgunArt)),X=tip.x-Math.cos(angle)*recoil,Y=tip.y-Math.sin(angle)*recoil,mirror=Math.cos(angle)<0?-1:1;host.setModels('extra',[{asset,x:X,y:Y,left:-177,top:-18,w:182,h:48,angle,sx:1,sy:mirror}]);host.setOverlay('extra',()=>muzzle(weaponFX(host),X,Y,angle,1,mirror,t-state.flash,shotgunFlashSeed,true));}
+  else if(active){const mode=active,asset=host.modelAtlas.asset('extra-'+TOOL_ART_REV+'-'+mode,()=>modelSprite(mode));host.setModels('extra',[{asset,x:tip.x,y:tip.y,left:-102,top:-31,w:108,h:72,angle,sx:1,sy:1}]);}
   if(state.held&&active==='laser')host.setOverlay('extra',()=>{const f=weaponFX(host);for(const [width,color,alpha] of [[9,0xff1f0e,.25],[2.4,0xff7056,1],[.85,0xfff5db,1]])f.lines.path([[tip.x,tip.y],[a.x,a.y]],width,ink(color,alpha));f.shapes.radial(a.x,a.y,15,[[0,ink(0xfff0a7)],[1,ink(0xfff0a7,0)]]);f.flush();});
   effect.dataset.muzzleStyle=active==='shotgun'?'forward-fan':'';effect.dataset.muzzleFlash=String(active==='shotgun'&&muzzleFlashAlpha(t-state.flash,SHOTGUN_FLASH_DURATION)>0);
   if(state.held&&active==='freeze'){const d=Math.hypot(a.x-tip.x,a.y-tip.y);if(d>=1){const half=clamp(13+d*.065,16,35),C=Math.cos(angle),S=Math.sin(angle),p=(X:number,Y:number):NativePoint=>[tip.x+C*X-S*Y,tip.y+S*X+C*Y],smooth=(x:number)=>{x=clamp(x,0,1);return x*x*(3-2*x);};host.setOverlay('extra',()=>{const f=weaponFX(host);for(let i=0;i<12;i++){const u=(t*(1.65+(i%4)*.23)+i*.61803398875)%1,v=Math.sin(i*12.9898)*half*(.12+.72*u)+Math.sin(t*8+i)*2*u,r=.45+(i%3)*.24,X=u*d,alpha=.55*smooth(u/.08)*(1-smooth((u-.72)/.28));f.poly([p(X+r*1.8,v),p(X-r,v-r*.8),p(X-r*.6,v+r)],ink(0xf4fcff,alpha));}f.flush();});}}
@@ -230,7 +209,7 @@ export function createExtras(game:HTMLElement,nav:HTMLElement){
    }
   }else lastTime=0;
   collectFire(game,'extra',fire.particles);renderSharedFire(game,flames,t,w,h,state.held&&(active==='flamethrower'||active==='freeze'||active==='acid')?{kind:active,x:tip.x,y:tip.y,X:a.x,Y:a.y,t}:undefined,gpuStamps,host);
-  damage.dataset.cells=String(state.cells.size);damage.dataset.stage=String(state.stage);effect.dataset.held=String(state.held);effect.dataset.mode=active??'';effect.dataset.particles=String(particles.length+fire.particles.length);effect.dataset.fires=String(sources.length);effect.dataset.acidPools=String(state.pools.length);effect.dataset.acidDraws=String(liquidCells.size);
+  damage.dataset.cells=String(state.cells.size);damage.dataset.stage=String(state.stage);effect.dataset.held=String(state.held);effect.dataset.mode=active??'';effect.dataset.art=active?TOOL_ART_REV+'-'+active:'';effect.dataset.particles=String(particles.length+fire.particles.length);effect.dataset.fires=String(sources.length);effect.dataset.acidPools=String(state.pools.length);effect.dataset.acidDraws=String(liquidCells.size);
  }
  // Sample the visibly burning jet, not its smoke, in the same coordinates as its renderer.
  function jetBurnSources(){

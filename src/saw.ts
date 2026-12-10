@@ -1,3 +1,4 @@
+import {paintSawGuide,paintSawMotor,paintSawLink,TOOL_ART_REV} from './engine-native/tool-art.ts';
 import {LAYER,layerAt,layerFloor,SAW_DAMAGE_RATE} from './material-layers.ts';
 import {sawArt} from './engine-native/permanent-art.ts';
 import {bakeArt,type ModelPose} from './engine-native/models.ts';
@@ -138,21 +139,8 @@ export function createSaw(game:HTMLElement,nav:HTMLElement){
   const tx=held?x*w:w*.47,ty=held?y*h:h*.72,a=Math.atan2(ty-by,tx-bx);
   const tipX=held?tx:bx+Math.cos(a)*195*s,tipY=held?ty:by+Math.sin(a)*195*s;
 
-  const tools=(g:CanvasRenderingContext2D)=>{  const grad=(x1:number,y1:number,x2:number,y2:number,colors:string[])=>{const z=g.createLinearGradient(x1,y1,x2,y2);colors.forEach((v,i)=>z.addColorStop(i/(colors.length-1),v));return z;};
-  const round=(x:number,y:number,w:number,h:number,r:number,fill:string|CanvasGradient,stroke='#242a2e',lw=1)=>{g.beginPath();g.roundRect(x,y,w,h,r);g.fillStyle=fill;g.fill();g.strokeStyle=stroke;g.lineWidth=lw;g.stroke();};
-return {grad,round};};const barArt=(g:CanvasRenderingContext2D)=>{const {grad,round}=tools(g);  // Steel guide bar and continuous moving chain around its rounded nose.
-  round(0,-13,122,26,13,grad(0,-13,0,13,['#42494d','#9da9b1','#454b51']),'#24282b',2);
-  round(5,-8,116,16,8,grad(0,-8,0,8,['#aab7bf','#e0e7eb','#77868e']),'#8d979d');
-};const motorArt=(g:CanvasRenderingContext2D)=>{const {grad,round}=tools(g);  g.strokeStyle='#252b2d';g.lineWidth=8;g.lineJoin='round';g.beginPath();g.moveTo(132,-19);g.lineTo(141,-38);g.lineTo(177,-36);g.lineTo(186,-15);g.stroke();
-  g.strokeStyle='#50575c';g.lineWidth=2;g.stroke();
-  round(115,-22,78,48,9,grad(115,-22,115,26,['#ffc078','#e17b25','#a84a12']),'#542e18',1.7);
-  round(130,-12,41,27,4,grad(130,-12,130,15,['#42494d','#22292e']),'#783b17');
-  for(let i=0;i<5;i++){g.strokeStyle='#7c858a';g.lineWidth=1.3;g.beginPath();g.moveTo(135+i*6,-6);g.lineTo(135+i*6,9);g.stroke();}
-  round(113,-19,10,42,3,'#41494f','#20292e');round(177,-13,14,25,4,'#30363b');
-  g.strokeStyle='#282e32';g.lineWidth=9;g.beginPath();g.moveTo(188,6);g.lineTo(213,11);g.lineTo(218,32);g.lineTo(181,32);g.lineTo(175,24);g.stroke();
-  g.strokeStyle='#61686a';g.lineWidth=2;g.stroke();};
   const angle=a+Math.PI,mirror=right?1:-1,C=Math.cos(angle),S=Math.sin(angle),u=390/w,items:ModelPose[]=[],pose=(asset:ReturnType<typeof host.modelAtlas.asset>,px:number,py:number,left:number,top:number,w:number,h:number,rot=0)=>({asset,x:(tipX+C*px*s-S*py*s*mirror)*u,y:(tipY+S*px*s+C*py*s*mirror)*u,left,top,w,h,angle:angle+rot*mirror,sx:s*u,sy:s*mirror*u});
-  {items.push(pose(host.modelAtlas.asset('saw-guide',()=>bakeArt(128,32,3,16,barArt)),0,0,-3,-16,128,32));}
+  {items.push(pose(host.modelAtlas.asset('saw-guide-'+TOOL_ART_REV,()=>bakeArt(128,32,3,16,paintSawGuide)),0,0,-3,-16,128,32));}
   const pathLength=2*96+TAU*11;
   for(let i=0;i<Math.floor(pathLength/6);i++){
    let d=(i*6+phase)%pathLength,px=0,py=0,rot=0;
@@ -160,9 +148,9 @@ return {grad,round};};const barArt=(g:CanvasRenderingContext2D)=>{const {grad,ro
    else if((d-=96)<Math.PI*11){const z=-Math.PI/2+d/11;px=109+Math.cos(z)*11;py=Math.sin(z)*11;rot=z+Math.PI/2;}
    else if((d-=Math.PI*11)<96){px=109-d;py=11;rot=Math.PI;}
    else{d-=96;const z=Math.PI/2+d/11;px=13+Math.cos(z)*11;py=Math.sin(z)*11;rot=z+Math.PI/2;}
-   {const color=i%2?'#d5dfe5':'#818b92',asset=host.modelAtlas.asset('saw-link-'+i%2,()=>bakeArt(8,9,4,5,ctx=>{ctx.fillStyle='#30363a';ctx.fillRect(-2.5,-2,5,4);ctx.fillStyle=color;ctx.fillRect(-1.8,-3.8,3.5,2.2);}));items.push(pose(asset,px,py,-4,-5,8,9,rot));}
+   {const asset=host.modelAtlas.asset('saw-link-'+TOOL_ART_REV+'-'+i%2,()=>bakeArt(8,9,4,5,ctx=>paintSawLink(ctx,i%2===1)));items.push(pose(asset,px,py,-4,-5,8,9,rot));}
   }
-  const jx=held?Math.sin(t*TAU*35)*spin:0,jy=held?Math.cos(t*TAU*30)*spin:0;{items.push(pose(host.modelAtlas.asset('saw-motor',()=>bakeArt(120,88,-108,46,motorArt)),jx,jy,108,-46,120,88));host.setModels('saw',items);}
+  const jx=held?Math.sin(t*TAU*35)*spin:0,jy=held?Math.cos(t*TAU*30)*spin:0;{items.push(pose(host.modelAtlas.asset('saw-motor-'+TOOL_ART_REV,()=>bakeArt(120,88,-108,46,paintSawMotor)),jx,jy,108,-46,120,88));host.setModels('saw',items);}
  }
  function draw(t:number){host.clearModels('saw');
   const w=game.clientWidth,h=game.clientHeight,ratio=renderRatio(w,h,'motion');if(!w||!h)return;
@@ -182,6 +170,7 @@ return {grad,round};};const barArt=(g:CanvasRenderingContext2D)=>{const {grad,ro
   for(const p of smoke){p.age+=dt;p.x+=p.vx*dt+Math.sin(p.age*4)*dt*5*s;p.y+=p.vy*dt;const u=p.age/p.life,size=p.size*(1+u*2.4);const alpha=Math.min(1,u*8)*(1-u)*.54;gpu.push({kind:'saw-smoke',x:p.x*390/w,y:p.y*390/w,w:size*390/w,h:size*390/w,alpha,angle:0});}
   host.setForeground('saw',gpu);fire.step(sources,fireDt);collectFire(game,'saw',fire.particles);fireVolume=drillFireVolume(fires,fire.particles.length);
   if(active)model(w,h,t);
+  if(active)tool.dataset.art=TOOL_ART_REV+'-saw';
   tool.dataset.active=String(active);tool.dataset.running=String(held);tool.dataset.spin=spin.toFixed(3);tool.dataset.material=String(material);tool.dataset.farGlass=String(far);tool.dataset.smoke=String(smokers);tool.dataset.flames=String(fires);tool.dataset.fireParticles=String(fire.particles.length);tool.dataset.phase=phase.toFixed(2);tool.dataset.burnCarry=String(stroke.carry);tool.dataset.moveSpeed=(t-lastMotion<.10?inputSpeed:0).toFixed(1);damage.dataset.throughCells=String([...state.cells.values()].filter(c=>c.stage===4).length);
  }
  function reset(){state.reset();stop();held=false;spin=0;material=0;phase=0;last=0;flecks=[];smoke=[];hot.clear();fire.reset();fireVolume=0;glassBurst=false;}

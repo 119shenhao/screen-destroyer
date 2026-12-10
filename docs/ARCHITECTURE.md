@@ -64,3 +64,5 @@ main 已采用单 WebGL2 场景上下文，源自已验收重构提交 83071c9ee
 - src/assets/icons/：底部菜单独立 256×256 透明 WebP（每个武器/功能按钮一张），通过 index.html 的 img 引用和 Vite 构建资源路径加载；CSS 统一尺寸、留白、按钮状态及适配。禁止图集坐标、动态绘制或截图作为菜单图标。导航箭头等简单控件仍为原有 SVG；此规则不适用于 WebGL2 场景模型或虚拟桌面。见 [DOCK_ICON_STANDARD.md](DOCK_ICON_STANDARD.md)。
 
 - src/engine-native/weapon-art.ts：实战武器外观试验（锤子、SMG），与底部独立 WebP 菜单图标分离。原坐标内绘制精细钢面、木纹、石墨合金和金色点缀，沿用 bakeArt 一次性离屏纹理烘焙与 ModelBatch GPU 实例；不新增实时画布或逐帧纹理生成，不更改武器的作用和时序。此为待试玩确认的美术方向，不自动推广至其他武器。
+
+- src/engine-native/tool-art.ts：其余九种实战武器采用与 weapon-art.ts 同方向的半写实金属材质和独立原创建模纹理。保留既有离屏3倍分辨率烘焙与 GPU ModelBatch 缓存、原部件分离（钻头、链节、闪红/带电状态）、枪口和接触坐标；不增加纹理页需求之外的渲染层，不加入预绘制动态火焰/电弧/喷雾，不改菜单资源或游戏玩法。美术版本由浏览器回归逐武器确认。

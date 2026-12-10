@@ -1,3 +1,4 @@
+import {paintDrillBit,paintDrillBody,TOOL_ART_REV} from './engine-native/tool-art.ts';
 import {LAYER,layerAt,layerFloor,DRILL_DAMAGE_RATE} from './material-layers.ts';
 import {weaponFX,muzzle} from './engine-native/weapon-fx.ts';
 import {ink,type Point} from './engine-native/shapes.ts';
@@ -114,21 +115,11 @@ export function createDrill(game:HTMLElement,nav:HTMLElement){
    const angle=a+Math.PI,mirror=side==='right'?1:-1;
    const tipX=held?tx:bx+Math.cos(a)*145*s,tipY=held?ty:by+Math.sin(a)*145*s;
 
-   const tools=(g:CanvasRenderingContext2D)=>{
-   const grad=(x1:number,y1:number,x2:number,y2:number,colors:string[])=>{const z=g.createLinearGradient(x1,y1,x2,y2);colors.forEach((v,j)=>z.addColorStop(j/(colors.length-1),v));return z;};
-   const poly=(pts:number[][],fill:string|CanvasGradient)=>{g.beginPath();pts.forEach(([px,py],j)=>j?g.lineTo(px,py):g.moveTo(px,py));g.closePath();g.fillStyle=fill;g.fill();g.strokeStyle='#252b30';g.lineWidth=1;g.stroke();};
-return {grad,poly};};
-   const bitArt=(g:CanvasRenderingContext2D)=>{const {grad,poly}=tools(g);   poly([[0,0],[5,-3],[44,-3],[44,3],[5,3]],grad(0,-3,0,3,['#53616b','#f3f8fc','#71818b']));
-};
-   const bodyArt=(g:CanvasRenderingContext2D)=>{const {grad,poly}=tools(g);   poly([[43,-8],[59,-10],[65,-7],[65,7],[59,10],[43,8]],grad(43,-10,43,10,['#3b444c','#a8b2b8','#303b42']));
-   poly([[64,-13],[86,-17],[127,-16],[138,-8],[138,11],[127,17],[77,15],[64,9]],grad(64,-17,64,17,['#ffe389','#d3a62e','#86621b']));
-   poly([[108,11],[125,11],[134,47],[114,49],[102,32]],grad(108,12,134,45,['#353d43','#11181f','#4a535b']));
-   poly([[108,44],[139,44],[144,57],[105,57]],grad(105,44,144,57,['#cfab39','#72571c','#30383e']));
-   g.fillStyle='#26313a';for(let j=0;j<5;j++)g.fillRect(113+j*4,-9,2,14);g.fillStyle='#56616a';g.fillRect(72,-7,8,14);};
    const jx=held?Math.sin(t*TAU*43)*.8*spin:0,jy=held?Math.cos(t*TAU*37)*.9*spin:0;
-   {const u=390/w,C=Math.cos(angle),S=Math.sin(angle),bit=host.modelAtlas.asset('drill-bit',()=>bakeArt(48,12,2,6,bitArt)),body=host.modelAtlas.asset('drill-motor',()=>bakeArt(110,82,-40,21,bodyArt));host.setModels('drill',[{asset:bit,x:tipX*u,y:tipY*u,left:-2,top:-6,w:48,h:12,angle,sx:s*u,sy:s*mirror*u},{asset:body,x:(tipX+C*jx*s-S*jy*s*mirror)*u,y:(tipY+S*jx*s+C*jy*s*mirror)*u,left:40,top:-21,w:110,h:82,angle,sx:s*u,sy:s*mirror*u}]);}
+   {const u=390/w,C=Math.cos(angle),S=Math.sin(angle),bit=host.modelAtlas.asset('drill-bit-'+TOOL_ART_REV,()=>bakeArt(48,12,2,6,paintDrillBit)),body=host.modelAtlas.asset('drill-motor-'+TOOL_ART_REV,()=>bakeArt(110,82,-40,21,paintDrillBody));host.setModels('drill',[{asset:bit,x:tipX*u,y:tipY*u,left:-2,top:-6,w:48,h:12,angle,sx:s*u,sy:s*mirror*u},{asset:body,x:(tipX+C*jx*s-S*jy*s*mirror)*u,y:(tipY+S*jx*s+C*jy*s*mirror)*u,left:40,top:-21,w:110,h:82,angle,sx:s*u,sy:s*mirror*u}]);}
    const u=390/w,C=Math.cos(angle),S=Math.sin(angle),p=(X:number,Y:number):Point=>[(tipX+C*X*s-S*Y*s*mirror)*u,(tipY+S*X*s+C*Y*s*mirror)*u];host.setOverlay('drill',()=>{const f=weaponFX(host);for(let j=-1;j<10;j++){const z=j*6+phase/TAU*6,x0=Math.max(4,z+.625),x1=Math.min(43,z+4.375);if(x1>x0)f.lines.path([p(x0,-4+(x0-z)*1.6),p(x1,-4+(x1-z)*1.6)],2*s*u,ink(0x34404a));}f.flush();});
   }
+  if(active)tool.dataset.art=TOOL_ART_REV+'-drill';
   tool.dataset.active=String(active);tool.dataset.running=String(held);tool.dataset.spin=spin.toFixed(3);tool.dataset.material=String(material);tool.dataset.side=side;
  }
  let previousDraw=0;
