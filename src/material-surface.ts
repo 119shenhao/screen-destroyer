@@ -68,10 +68,12 @@ export function sawMaterials(d:SawDamage,H:number):MaterialPatch[]{
  }
  return out;
 }
+const extraPatchCache=new WeakMap<object,{sig:string;patches:MaterialPatch[]}>();
 export function extraMaterials(d:ExtraState):MaterialPatch[]{
  const out:MaterialPatch[]=[];
  for(const [key,c] of d.cells){
-  const level=thermalStage(c.thermalDepth);
+  const level=thermalStage(c.thermalDepth),signature=[level,laserLevel(c.laserDepth),c.laserDepth>=1,c.laserDepth>=1.75,acidStage(c.acid),freezeStressStage(c.coldDepth),c.hole>.8].join(':');
+  const old=extraPatchCache.get(c);if(old?.sig===signature){out.push(...old.patches);continue;}const start=out.length;
   const thermal=(radius:number)=>{const r=rng(Math.floor((c.seed+19)*1373197)>>>0),shift=r()*TAU;return radial(c.x,c.y,14,()=>radius*(.86+r()*.28),1,shift);};
   if(level>=2)out.push(patch('thermal:'+key,2,thermal(10.7),'#14151b'));
   if(level>=3)out.push(patch('thermal-board:'+key,3,thermal(7.9)));
@@ -92,6 +94,7 @@ export function extraMaterials(d:ExtraState):MaterialPatch[]{
   if(cold>=3)out.push(patch('cold-board:'+key,3,thermal(6.2)));
   if(cold>=4)out.push(patch('cold-void:'+key,4,thermal(3.6),'#030509'));
   if(c.hole>.8)out.push(patch('old-board:'+key,3,radial(c.x,c.y,4,()=>4.1,1,Math.PI/4)));
+  extraPatchCache.set(c,{sig:signature,patches:out.slice(start)});
  }
  return out;
 }

@@ -9,11 +9,12 @@ export function acidStage(v:number){return v>=.88?4:v>=.56?3:v>=.28?2:v>0?1:0;}
 export function acidLevel(v:number){return v>0?Math.min(8,Math.ceil(v*8)):0;}
 function rng(seed:number){let n=(seed>>>0)||1;return()=>{n=(Math.imul(n,1664525)+1013904223)>>>0;return n/4294967296;};}
 type AcidCell={x:number;y:number;acid:number;seed:number};
-function outline(c:CanvasRenderingContext2D,x:number,y:number,r:number,seed:number,stretch=1){
- const rand=rng(seed);const a0=rand()*TAU;
- for(let i=0;i<18;i++){const a=a0+i*TAU/18,d=r*(.77+rand()*.38),px=x+Math.cos(a)*d,py=y+Math.sin(a)*d*stretch;if(i===0)c.moveTo(px,py);else c.lineTo(px,py);}
- c.closePath();
+export function acidOutline(x:number,y:number,r:number,seed:number,stretch=1):[number,number][]{
+ const rand=rng(seed);const a0=rand()*TAU,points:[number,number][]=[];
+ for(let i=0;i<18;i++){const a=a0+i*TAU/18,d=r*(.77+rand()*.38),px=x+Math.cos(a)*d,py=y+Math.sin(a)*d*stretch;points.push([px,py]);}
+ return points;
 }
+function outline(c:CanvasRenderingContext2D,x:number,y:number,r:number,seed:number,stretch=1){const p=acidOutline(x,y,r,seed,stretch);c.moveTo(...p[0]);for(let i=1;i<p.length;i++)c.lineTo(...p[i]);c.closePath();}
 export function makeScar(variant:number,level:number){
  const cv=document.createElement('canvas');cv.width=cv.height=96;
  const c=cv.getContext('2d');if(!c)return cv;

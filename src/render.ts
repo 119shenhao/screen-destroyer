@@ -28,7 +28,7 @@ void main(){
  vec2 uv=vec2(gl_FragCoord.x,resolution.y-gl_FragCoord.y)/resolution;
  vec2 size=resolution/resolution.x*390.;
  vec2 p=uv*size;
- vec3 c=texture(home,uv).rgb;
+ vec3 c=texture(home,uv).rgb;float dead=0.;
  for(int i=0;i<16;i++){
   if(i>=count)break;
   vec4 hit=impacts[i];vec2 q=p-hit.xy*size;float r=length(q);float a=atan(q.y,q.x);float n=hit.z;float seed=hit.w;
@@ -55,7 +55,7 @@ void main(){
     vec3 edgeColor=mix(tint*.82,tint,.32+.38*spokes);
     c=mix(c,edgeColor,glow*.96);
    }
-   float blot=1.-smoothstep(-.9,1.4,edge);
+   float blot=1.-smoothstep(-.9,1.4,edge);dead=max(dead,blot);
    c=mix(c,vec3(.006,.007,.012),blot);
   }else{
    float frost=exp(-r*(n==1.?.13:.085));
@@ -63,11 +63,6 @@ void main(){
   }
  }
  // Reapply the union of dead-pixel silhouettes after all color effects.
- float dead=0.;
- for(int i=0;i<16;i++){
-  if(i>=count)break;vec4 hit=impacts[i];
-  if(hit.z>=3.)dead=max(dead,1.-smoothstep(-.9,1.4,blotEdge(p-hit.xy*size,hit.z,hit.w)));
- }
  c=mix(c,vec3(.006,.007,.012),dead);
  if(elapsed>=0.&&elapsed<.57){
   vec2 q=p-last*size;float t=elapsed;

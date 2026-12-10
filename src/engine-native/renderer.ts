@@ -7,7 +7,7 @@ const ATLAS_SIZE=1024,SLOT=100,STRIDE=16;
 function shader(gl:WebGL2RenderingContext,kind:number,src:string){
  const s=gl.createShader(kind);if(!s)throw Error('shader allocation');gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS)){const log=gl.getShaderInfoLog(s);gl.deleteShader(s);throw Error(log||'shader compile');}return s;
 }
-function program(gl:WebGL2RenderingContext,vs:string,fs:string){
+export function program(gl:WebGL2RenderingContext,vs:string,fs:string){
  const p=gl.createProgram();if(!p)throw Error('program allocation');const v=shader(gl,gl.VERTEX_SHADER,vs),f=shader(gl,gl.FRAGMENT_SHADER,fs);gl.attachShader(p,v);gl.attachShader(p,f);gl.linkProgram(p);gl.deleteShader(v);gl.deleteShader(f);if(!gl.getProgramParameter(p,gl.LINK_STATUS)){const log=gl.getProgramInfoLog(p);gl.deleteProgram(p);throw Error(log||'program link');}return p;
 }
 function texture(gl:WebGL2RenderingContext,w:number,h:number){
@@ -58,7 +58,7 @@ export class NativeRenderer{
  private buffers:WebGLBuffer[]=[];private bufferIndex=0;private data=new Float32Array(8192*STRIDE);private retained?:WebGLTexture;private fbo:WebGLFramebuffer;
  private size:WebGLUniformLocation|null;private time:WebGLUniformLocation|null;private width=0;private height=0;
  stats={draws:0,uploads:0,instances:0,damagePasses:0};
- constructor(readonly canvas:HTMLCanvasElement,readonly logicalW:number,readonly logicalH:number){
+ constructor(readonly canvas:HTMLCanvasElement,public logicalW:number,public logicalH:number){
   const gl=canvas.getContext('webgl2',{alpha:true,premultipliedAlpha:true,antialias:false,depth:false,stencil:false,preserveDrawingBuffer:false});if(!gl)throw Error('WebGL2 unavailable');this.gl=gl;
   this.atlas=new Atlas(gl);this.spriteProgram=program(gl,vs,frag);this.copyProgram=program(gl,copyVS,copyFS);this.size=gl.getUniformLocation(this.spriteProgram,'size');this.time=gl.getUniformLocation(this.spriteProgram,'time');
   this.vao=gl.createVertexArray()!;this.emptyVAO=gl.createVertexArray()!;this.fbo=gl.createFramebuffer()!;
@@ -71,7 +71,7 @@ export class NativeRenderer{
   gl.disable(gl.SCISSOR_TEST);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);gl.bindFramebuffer(gl.FRAMEBUFFER,null);return true;
  }
  beginFrame(){this.stats.draws=this.stats.uploads=this.stats.instances=this.stats.damagePasses=0;}
- private draw(items:readonly Sprite[],now:number,region?:Bounds){
+ draw(items:readonly Sprite[],now:number,region?:Bounds){
   const gl=this.gl,d=this.data;let n=0;
   for(const p of items){
    if(p.alpha<=0||p.w<=0||p.h<=0)continue;
@@ -91,10 +91,10 @@ export class NativeRenderer{
  }
  // Exactly one retained damage target; merge dirty regions into one scissor.
  // Repaint all intersecting stamps in their original order, not historical strokes.
- updateDamage(items:readonly Sprite[],region?:Bounds){
+ updateDamage(items:readonly Sprite[],region?:Bounds,orderedPaint?:()=>void){
   const gl=this.gl,b=region??{x:0,y:0,w:this.logicalW,h:this.logicalH};gl.bindFramebuffer(gl.FRAMEBUFFER,this.fbo);gl.viewport(0,0,this.width,this.height);
   const l=Math.max(0,Math.floor(b.x*this.width/this.logicalW)),r=Math.min(this.width,Math.ceil((b.x+b.w)*this.width/this.logicalW)),top=Math.max(0,Math.floor(b.y*this.height/this.logicalH)),bottom=Math.min(this.height,Math.ceil((b.y+b.h)*this.height/this.logicalH));
-  if(r>l&&bottom>top){gl.enable(gl.SCISSOR_TEST);gl.scissor(l,this.height-bottom,r-l,bottom-top);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);this.draw(items,0,b);gl.disable(gl.SCISSOR_TEST);this.stats.damagePasses++;}
+  if(r>l&&bottom>top){gl.enable(gl.SCISSOR_TEST);gl.scissor(l,this.height-bottom,r-l,bottom-top);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);if(orderedPaint)orderedPaint();else this.draw(items,0,b);gl.disable(gl.SCISSOR_TEST);this.stats.damagePasses++;}
   gl.bindFramebuffer(gl.FRAMEBUFFER,null);
  }
  present(dynamic:readonly Sprite[],now:number){

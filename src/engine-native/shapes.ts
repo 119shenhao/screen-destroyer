@@ -1,0 +1,32 @@
+import {program} from './renderer.ts';
+export type Point=[number,number];
+export type Ink=[number,number,number,number];
+export const ink=(rgb:number,a=1):Ink=>[(rgb>>16&255)/255,(rgb>>8&255)/255,(rgb&255)/255,a];
+// Explicit native material geometry. No Canvas-style path API, no per-shape
+// uniform changes. Board sampling is aligned to the entire logical screen.
+export class NativeShapes{
+ private p:WebGLProgram;private vao:WebGLVertexArrayObject;private buffer:WebGLBuffer;
+ private size:WebGLUniformLocation|null;private board:WebGLUniformLocation|null;
+ private data=new Float32Array(32768);private n=0;private capacity=0;private offset=0;
+ constructor(private gl:WebGL2RenderingContext){
+  this.p=program(gl,`#version 300 es
+  layout(location=0) in vec2 position;layout(location=1) in vec4 tint;layout(location=2) in float board;
+  uniform vec2 size;out vec4 color;out vec2 uv;flat out float useBoard;
+  void main(){uv=position/size;gl_Position=vec4(uv.x*2.-1.,1.-uv.y*2.,0.,1.);color=tint;useBoard=board;}`,`#version 300 es
+  precision mediump float;in vec4 color;in vec2 uv;flat in float useBoard;uniform sampler2D boardImage;out vec4 frag;
+  void main(){frag=useBoard>.5?texture(boardImage,uv):vec4(color.rgb*color.a,color.a);}`);
+  this.size=gl.getUniformLocation(this.p,'size');this.board=gl.getUniformLocation(this.p,'boardImage');this.vao=gl.createVertexArray()!;this.buffer=gl.createBuffer()!;
+ }
+ private v(x:number,y:number,c:Ink,b:number){const i=this.n;if(i+7>this.data.length){const d=new Float32Array(this.data.length*2);d.set(this.data);this.data=d;}const d=this.data;d[i]=x;d[i+1]=y;d[i+2]=c[0];d[i+3]=c[1];d[i+4]=c[2];d[i+5]=c[3];d[i+6]=b;this.n+=7;}
+ private tri(a:Point,b:Point,c:Point,color:Ink,board=0){this.v(a[0],a[1],color,board);this.v(b[0],b[1],color,board);this.v(c[0],c[1],color,board);}
+ polygon(x:number,y:number,points:Point[],color:Ink,board=0){for(let i=0;i<points.length;i++)this.tri([x,y],points[i],points[(i+1)%points.length],color,board);}
+ circle(x:number,y:number,r:number,color:Ink,segments=24){const points:Point[]=[];for(let i=0;i<segments;i++){const a=i*Math.PI*2/segments;points.push([x+Math.cos(a)*r,y+Math.sin(a)*r]);}this.polygon(x,y,points,color);}
+ rect(x:number,y:number,w:number,h:number,c:Ink){this.tri([x,y],[x+w,y],[x+w,y+h],c);this.tri([x,y],[x+w,y+h],[x,y+h],c);}
+ // Rounded joins; two triangles per segment and small round caps.
+ path(points:Point[],width:number,c:Ink,dx=0,dy=0){const r=width/2;for(let i=1;i<points.length;i++){const a=points[i-1],b=points[i],x=b[0]-a[0],y=b[1]-a[1],d=Math.hypot(x,y);if(d<1e-7)continue;const nx=-y/d*r,ny=x/d*r,p:Point=[a[0]+dx+nx,a[1]+dy+ny],q:Point=[a[0]+dx-nx,a[1]+dy-ny],u:Point=[b[0]+dx+nx,b[1]+dy+ny],v:Point=[b[0]+dx-nx,b[1]+dy-ny];this.tri(p,q,u,c);this.tri(q,v,u,c);}for(const p of points)this.circle(p[0]+dx,p[1]+dy,r,c,8);}
+ draw(w:number,h:number,board:WebGLTexture){if(!this.n)return 0;const gl=this.gl,bytes=this.n*4;gl.useProgram(this.p);gl.bindVertexArray(this.vao);gl.bindBuffer(gl.ARRAY_BUFFER,this.buffer);
+  if(this.capacity<bytes||this.offset+bytes>this.capacity){this.capacity=Math.ceil(Math.max(524288,bytes*2)/28)*28;this.offset=0;gl.bufferData(gl.ARRAY_BUFFER,this.capacity,gl.DYNAMIC_DRAW);}
+  for(const [i,n,off] of [[0,2,0],[1,4,8],[2,1,24]]){gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,n,gl.FLOAT,false,28,this.offset+off);}
+  gl.bufferSubData(gl.ARRAY_BUFFER,this.offset,this.data,0,this.n);gl.uniform2f(this.size,w,h);gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,board);gl.uniform1i(this.board,1);gl.enable(gl.BLEND);gl.blendEquation(gl.FUNC_ADD);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);gl.drawArrays(gl.TRIANGLES,0,this.n/7);this.n=0;this.offset+=bytes;gl.activeTexture(gl.TEXTURE0);return bytes;
+ }
+}

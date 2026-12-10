@@ -123,14 +123,18 @@ export class FrostSurface{
   c.restore();
  }
 }
-export function paintBrokenFrost(c:CanvasRenderingContext2D,x:number,y:number,seed:number){
- const rand=random(Math.floor(seed*136781)),n=3+Math.floor(rand()*3);
- c.save();c.lineJoin='round';c.lineCap='round';
+export function brokenFrostPaths(x:number,y:number,seed:number){
+ const rand=random(Math.floor(seed*136781)),n=3+Math.floor(rand()*3),paths:{points:[number,number][];width:number}[]=[];
  for(let i=0;i<n;i++){
   let a=rand()*TAU;const r=5+rand()*8;
-  c.beginPath();c.moveTo(x+Math.cos(a)*2,y+Math.sin(a)*2);
-  for(let j=1;j<=3;j++){a+=(rand()-.5)*.9;c.lineTo(x+Math.cos(a)*r*j/3,y+Math.sin(a)*r*j/3);}
-  c.strokeStyle='rgba(222,244,252,.65)';c.lineWidth=.55+rand()*.4;c.stroke();
+  const points:[number,number][]=[[x+Math.cos(a)*2,y+Math.sin(a)*2]];
+  for(let j=1;j<=3;j++){a+=(rand()-.5)*.9;points.push([x+Math.cos(a)*r*j/3,y+Math.sin(a)*r*j/3]);}
+  paths.push({points,width:.55+rand()*.4});
  }
+ return paths;
+}
+export function paintBrokenFrost(c:CanvasRenderingContext2D,x:number,y:number,seed:number){
+ c.save();c.lineJoin='round';c.lineCap='round';
+ for(const p of brokenFrostPaths(x,y,seed)){c.beginPath();c.moveTo(...p.points[0]);for(let i=1;i<p.points.length;i++)c.lineTo(...p.points[i]);c.strokeStyle='rgba(222,244,252,.65)';c.lineWidth=p.width;c.stroke();}
  c.restore();
 }
