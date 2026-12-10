@@ -1,3 +1,4 @@
+import {sawArt} from './engine-native/permanent-art.ts';
 import {bakeArt,type ModelPose} from './engine-native/models.ts';
 import type {EffectStamp} from './engine-native/effect-sprites.ts';
 import {nativeScene} from './engine-native/scene.ts';
@@ -76,30 +77,6 @@ export function sawFleck(angle:number,scale:number,spark:boolean,random:()=>numb
  const a=angle+(random()-.5)*1.7,speed=(spark?350+random()*290:270+random()*180)*scale;
  return {vx:Math.cos(a)*speed,vy:Math.sin(a)*speed-22*scale,size:(1.3+random()*2.1)*scale,life:.42+random()*.24,angle:random()*TAU,spin:(random()-.5)*27};
 }
-function cutStroke(g:CanvasRenderingContext2D,c:Cut,width:number,color:string){
- const dx=Math.cos(c.angle)*3.8,dy=Math.sin(c.angle)*3.8;g.lineCap='round';g.lineWidth=width;g.strokeStyle=color;
- g.beginPath();g.moveTo(c.x-dx,c.y-dy);g.lineTo(c.x+dx,c.y+dy);g.stroke();
-}
-function paintCuts(g:CanvasRenderingContext2D,cells:Cut[]){
- // Material passes keep dark display cores free of glass even at overlapping turns.
- for(const c of cells){
-  cutStroke(g,c,c.stage===1?6: c.stage===2?13:19,'rgba(39,57,67,.78)');
-  cutStroke(g,c,c.stage===1?3.2:c.stage===2?10:15,'#d1e5eb');
-  if(c.stage===1){
-   for(const sign of [-1,1]){const a=c.angle+sign*(.7+c.seed*.6),L=6+c.seed*9;
-    g.beginPath();g.moveTo(c.x,c.y);g.lineTo(c.x+Math.cos(a)*L*.58,c.y+Math.sin(a)*L*.58);g.lineTo(c.x+Math.cos(a+.25)*L,c.y+Math.sin(a+.25)*L);g.strokeStyle='rgba(232,250,255,.78)';g.lineWidth=.75;g.stroke();}
-  }
- }
- for(const c of cells)if(c.stage>=2){
-  cutStroke(g,c,c.stage===2?9:14,c.stage===2?'#463347':'#181d1b');
-  cutStroke(g,c,c.stage===2?7:11,'#0d1116');
- }
- for(const c of cells)if(c.stage>=3){
-  cutStroke(g,c,8,c.stage===4?'#342b22':'#385645');
-  if(c.stage===3){g.strokeStyle=c.seed>.5?'#b8a36a':'#769d6a';g.lineWidth=.9;g.beginPath();g.moveTo(c.x-2,c.y+2);g.lineTo(c.x,c.y-2);g.lineTo(c.x+2,c.y-2);g.stroke();if(c.seed>.79){g.fillStyle='#1b2526';g.fillRect(c.x-2,c.y-1.4,4,2.8);}}
-  else{cutStroke(g,c,5,'#151315');}
- }
-}
 type Fleck=ReturnType<typeof sawFleck>&{x:number;y:number;ox:number;oy:number;age:number;kind:'glass'|'spark'|'dust'|'bug'};
 type Smoke={x:number;y:number;age:number;life:number;vx:number;vy:number;size:number};
 type Hot={x:number;y:number;smoke:number;fire:number;nextSmoke:number};
@@ -154,24 +131,8 @@ export function createSaw(game:HTMLElement,nav:HTMLElement){
   }
   if(flecks.length>200)flecks.splice(0,flecks.length-200);
  }
- function drawDamage(w:number,h:number,ratio:number){
-  const pw=Math.round(w*ratio),ph=Math.round(h*ratio),resized=damage.width!==pw||damage.height!==ph;
-  if(resized){damage.width=pw;damage.height=ph;}
-  if(!c||(!resized&&revision===state.revision))return;
-  const sx=pw/390,sy=ph/state.H;c.setTransform(sx,0,0,sy,0,0);
-  const dirty=state.takeDirty(),all=[...state.cells.values()];
-  function region(X:number,Y:number,W:number,H:number,cells:Cut[]){
-   c!.save();c!.beginPath();c!.rect(X,Y,W,H);c!.clip();c!.clearRect(X,Y,W,H);
-   for(const l of state.lines){c!.fillStyle=l.color;c!.globalAlpha=.85;if(l.vertical)c!.fillRect(l.at,0,l.width,state.H);else c!.fillRect(0,l.at,390,l.width);}
-   c!.globalAlpha=1;paintCuts(c!,cells);c!.restore();
-  }
-  if(resized||state.full){region(0,0,390,state.H,all);state.full=false;}
-  else for(const key of dirty){const [ix,iy]=key.split(',').map(Number),X=ix*64,Y=iy*64;if(X>=390||Y>=state.H||X+64<=0||Y+64<=0)continue;
-   const cells:Cut[]=[];for(let a=Math.floor((X-25)/CELL);a<=Math.ceil((X+89)/CELL);a++)for(let b=Math.floor((Y-25)/CELL);b<=Math.ceil((Y+89)/CELL);b++){const item=state.cells.get(a+','+b);if(item)cells.push(item);}
-   region(X,Y,64,64,cells);
-  }
-  revision=state.revision;
- }
+ let markW=0,markH=0;
+ function drawDamage(w:number,h:number,ratio:number){const pw=Math.round(w*ratio),ph=Math.round(h*ratio),resized=markW!==pw||markH!==ph;markW=pw;markH=ph;damage.width=damage.height=1;damage.dataset.renderer='native-saw-art';if(!resized&&revision===state.revision)return;state.takeDirty();state.full=false;sawArt(host,damage.id,state.cells.values(),state.lines,state.H,h/w*390,state.revision+':'+pw+':'+ph);revision=state.revision;}
  const host=nativeScene(game.querySelector<HTMLCanvasElement>('#screen')!);
  function model(g:CanvasRenderingContext2D,w:number,h:number,t:number){
   const s=Math.min(w/390,h/350),right=held?x<=.5:true,bx=right?w-36*s:36*s,by=h-12*s;

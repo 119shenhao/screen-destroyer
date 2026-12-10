@@ -1,3 +1,4 @@
+import {drillArt} from './engine-native/permanent-art.ts';
 import {bakeArt,type ModelPose} from './engine-native/models.ts';
 import type {EffectStamp} from './engine-native/effect-sprites.ts';
 import {nativeScene} from './engine-native/scene.ts';
@@ -31,30 +32,6 @@ export class DrillDamage{
  reset(){this.holes=[];this.dirty.clear();this.stage=0;this.revision++;}
 }
 function rng(seed:number){let n=(seed*4294967295)>>>0;return()=>{n=(Math.imul(n,1664525)+1013904223)>>>0;return n/4294967296;};}
-function paintBore(c:CanvasRenderingContext2D,b:Bore,H:number){
- const r=rng(b.seed),depth=b.depth,stage=drillStage(depth),radius=3+Math.min(1.7,depth)*7,x=b.x*390,y=b.y*H;
- c.save();c.translate(x,y);c.lineJoin='round';c.lineCap='round';
- const frost=c.createRadialGradient(0,0,0,0,0,radius*2.1);frost.addColorStop(0,'rgba(237,249,255,.72)');frost.addColorStop(1,'rgba(240,250,255,0)');c.fillStyle=frost;c.fillRect(-radius*2.1,-radius*2.1,radius*4.2,radius*4.2);
- const count=stage===1?6:stage===2?13:19;
- for(let j=0;j<count;j++){const a=j*TAU/count+r()*.38,len=(radius+8+r()*19)*Math.min(1,.5+depth),mid=a+(r()-.5)*.25;
-  const path=()=>{c.beginPath();c.moveTo(Math.cos(a)*radius*.65,Math.sin(a)*radius*.65);c.lineTo(Math.cos(mid)*len*.55,Math.sin(mid)*len*.55);c.lineTo(Math.cos(a)*len,Math.sin(a)*len);};
-  c.save();c.translate(.65,.78);path();c.strokeStyle='rgba(13,19,28,.35)';c.lineWidth=1.6;c.stroke();c.restore();path();c.strokeStyle='rgba(242,249,255,.87)';c.lineWidth=.55+r()*.4;c.stroke();
- }
- for(let j=0;j<22;j++){const a=r()*TAU,R=radius*(.55+r()*.95);c.fillStyle='rgba(241,252,255,.65)';c.fillRect(Math.cos(a)*R,Math.sin(a)*R,.5+r()*1.4,.6+r());}
- const shape=(factor:number)=>{const rr=rng(b.seed+0.123);c.beginPath();for(let j=0;j<22;j++){const a=j*TAU/22,R=radius*factor*(.86+rr()*.25),px=Math.cos(a)*R,py=Math.sin(a)*R;if(j)c.lineTo(px,py);else c.moveTo(px,py);}c.closePath();};
- if(stage>=3){
-  shape(1.18);const rim=c.createLinearGradient(-radius,-radius,radius,radius);rim.addColorStop(0,'#6ae2ef');rim.addColorStop(.35,'#af67cf');rim.addColorStop(.7,'#e6ad6d');rim.addColorStop(1,'#537ff2');c.fillStyle=rim;c.fill();
-  shape(1);c.fillStyle='#080b10';c.fill();c.strokeStyle='#33383e';c.lineWidth=1;c.stroke();
-  if(stage===4){c.save();shape(.74);c.clip();c.fillStyle='#294b37';c.fillRect(-radius,-radius,2*radius,2*radius);
-   c.strokeStyle='#b7a569';c.lineWidth=.8;for(let j=0;j<6;j++){const yy=(j-2.5)*radius*.28;c.beginPath();c.moveTo(-radius,yy);c.lineTo(-radius*.28,yy);c.lineTo(radius*.12,yy+radius*.25);c.lineTo(radius,yy+radius*.25);c.stroke();}
-   c.fillStyle='#151c23';c.fillRect(-radius*.32,-radius*.34,radius*.66,radius*.68);c.strokeStyle='#939c95';c.lineWidth=.65;c.strokeRect(-radius*.32,-radius*.34,radius*.66,radius*.68);
-   // The exposed board is progressively consumed, leaving a charred, dark center.
-   const burn=clamp((depth-DRILL_SMOKE_DEPTH)/(DRILL_FIRE_DEPTH-DRILL_SMOKE_DEPTH),0,1);
-   if(burn>0){shape(.72*burn);const char=c.createRadialGradient(0,0,0,0,0,radius*.72*burn);char.addColorStop(0,'#080a0c');char.addColorStop(.75,'#151515');char.addColorStop(1,'#63432b');c.fillStyle=char;c.fill();}
-   c.restore();}
- }else{shape(.65);c.fillStyle=stage===1?'rgba(238,250,255,.52)':'rgba(184,207,220,.8)';c.fill();c.strokeStyle='#f3fbff';c.lineWidth=.75;c.stroke();}
- c.restore();
-}
 type HotSpot={b:Bore;smokeUntil:number;fireUntil:number;nextSmoke:number};
 type Smoke={x:number;y:number;vx:number;vy:number;age:number;life:number;size:number;dark:boolean};
 type Dust={x:number;y:number;vx:number;vy:number;age:number;life:number;size:number;color:string;spark:boolean;glass?:boolean;ox?:number;oy?:number;angle?:number;spin?:number};
@@ -98,17 +75,12 @@ export function createDrill(game:HTMLElement,nav:HTMLElement){
   }
   if(particles.length>180)particles.splice(0,particles.length-180);
  }
- const host=nativeScene(game.querySelector<HTMLCanvasElement>('#screen')!);
+ const host=nativeScene(game.querySelector<HTMLCanvasElement>('#screen')!);let markW=0,markH=0;
  function draw(t:number){host.clearModels('drill');
   const w=game.clientWidth,h=game.clientHeight,ratio=renderRatio(w,h,'motion');if(!w||!h)return;
-  const pw=Math.round(w*ratio),ph=Math.round(h*ratio),detail=renderSize(w,h,'model'),resized=damage.width!==detail.width||damage.height!==detail.height,scale=detail.width/390,H=detail.height/scale;
-  if(resized){damage.width=detail.width;damage.height=detail.height;}
-  if(c&&(resized||revision!==state.revision)){
-   c.setTransform(scale,0,0,scale,0,0);const dirty=state.takeDirty();
-   if(resized||state.holes.length<drawnCount||!state.holes.length){c.clearRect(0,0,390,H);for(const b of state.holes)paintBore(c,b,H);}
-   else for(const b of dirty){const X=b.x*390,Y=b.y*H,R=55;c.save();c.beginPath();c.rect(X-R,Y-R,R*2,R*2);c.clip();c.clearRect(X-R,Y-R,R*2,R*2);for(const a of state.holes)if(Math.abs(a.x*390-X)<R+55&&Math.abs(a.y*H-Y)<R+55)paintBore(c,a,H);c.restore();}
-   revision=state.revision;drawnCount=state.holes.length;
-  }
+  const pw=Math.round(w*ratio),ph=Math.round(h*ratio),detail=renderSize(w,h,'model'),H=detail.height/detail.width*390,resized=markW!==detail.width||markH!==detail.height;
+  markW=detail.width;markH=detail.height;damage.width=damage.height=1;damage.dataset.renderer='native-drill-art';
+  if(resized||revision!==state.revision){state.takeDirty();drillArt(host,damage.id,state.holes,H,state.revision+':'+H);revision=state.revision;}
   damage.dataset.holes=String(state.holes.length);damage.dataset.stage=String(state.stage);damage.dataset.depth=String(Math.max(0,...state.holes.map(b=>b.depth)));
   if(!g)return;if(tool.width!==pw||tool.height!==ph){tool.width=pw;tool.height=ph;}
   g.setTransform(ratio,0,0,ratio,0,0);g.clearRect(0,0,w,h);

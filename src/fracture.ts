@@ -88,11 +88,11 @@ export function fractureOverlay(screen:HTMLCanvasElement){
  const host=nativeScene(screen),gl=host.gl;let revision=-1,W=0,H=0,tex:WebGLTexture|undefined,fbo:WebGLFramebuffer|undefined,shapes:NativeShapes|undefined,lines:NativeLines|undefined;
  layer.width=layer.height=1;layer.dataset.renderer='native-fractures';
  return (d:Damage,w:number,h:number)=>{
-  if(W===w&&H===h&&revision===d.revision)return;W=w;H=h;revision=d.revision;
+  if(W===w&&H===h&&revision===d.revision)return;const resized=W!==w||H!==h||!tex;W=w;H=h;revision=d.revision;
   if(!d.count){if(tex)gl.deleteTexture(tex);if(fbo)gl.deleteFramebuffer(fbo);tex=undefined;fbo=undefined;host.setStaticPass(layer.id,String(revision),false,()=>{});return;}
   tex??=gl.createTexture()!;fbo??=gl.createFramebuffer()!;shapes??=new NativeShapes(gl);lines??=new NativeLines(gl);
   gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,tex);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
-  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,w,h,0,gl.RGBA,gl.UNSIGNED_BYTE,null);gl.bindFramebuffer(gl.FRAMEBUFFER,fbo);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,tex,0);if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE)throw Error('fracture target incomplete');
+  if(resized)gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,w,h,0,gl.RGBA,gl.UNSIGNED_BYTE,null);gl.bindFramebuffer(gl.FRAMEBUFFER,fbo);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,tex,0);if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE)throw Error('fracture target incomplete');
   const hh=h/w*390;gl.viewport(0,0,w,h);gl.disable(gl.SCISSOR_TEST);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);
   const flush=()=>{shapes!.draw(390,hh,host.emptyBoard);lines!.draw(390,hh,390/w);};
   for(let i=0;i<d.count;i++){const k=i*4;impact(shapes,lines,d.data[k]*390,d.data[k+1]*hh,d.data[k+2],d.data[k+3],flush);}

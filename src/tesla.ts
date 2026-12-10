@@ -1,3 +1,4 @@
+import {teslaArt} from './engine-native/permanent-art.ts';
 import {bakeArt,type ModelPose} from './engine-native/models.ts';
 import {nativeScene} from './engine-native/scene.ts';
 import {renderRatio,renderSize} from './resolution.ts';
@@ -51,17 +52,9 @@ export function createTesla(game:HTMLElement,nav:HTMLElement){
  let active=false,dirty=true,seen=-1,arcAt=-1,arcs:Point[][]=[];
  function draw(t:number){
   const w=game.clientWidth,h=game.clientHeight,r=renderRatio(w,h,'model'),W=Math.round(w*r),H=Math.round(h*r);if(!W||!H)return;
-  if(layer.width!==W||layer.height!==H){for(const a of [damage,layer]){a.width=W;a.height=H;}dirty=true;seen=-1;}
+  if(layer.width!==W||layer.height!==H){layer.width=W;layer.height=H;dirty=true;seen=-1;}damage.width=damage.height=1;
   const s=W/390,hh=H/s;
-  if(seen!==state.revision){
-   dc.setTransform(s,0,0,s,0,0);dc.clearRect(0,0,390,hh);
-   for(const m of state.scars.values()){
-    const x=m.x*390,y=m.y*hh,r=7+21*m.dose;
-    const g=dc.createRadialGradient(x,y,0,x,y,r);g.addColorStop(0,m.dose>=.52?'rgba(5,8,17,.96)':'rgba(46,26,54,.58)');g.addColorStop(.45,'rgba(39,19,43,'+m.dose*.87+')');g.addColorStop(.76,'rgba(139,67,36,'+m.dose*.53+')');g.addColorStop(1,'rgba(95,42,22,0)');dc.fillStyle=g;dc.fillRect(x-r,y-r,r*2,r*2);
-    if(m.dose>=.52){dc.save();dc.beginPath();dc.arc(x,y,r*.76,0,TAU);dc.clip();for(let i=0;i<5;i++){dc.fillStyle=['#1d9cd5','#bc42ad','#54bf75'][i%3];dc.globalAlpha=.45;dc.fillRect(x+(i-2)*3,y-r*.65+Math.sin(m.seed+i)*4,1.1,r*1.3);}dc.restore();}
-   }
-   seen=state.revision;damage.dataset.scars=String(state.scars.size);damage.dataset.stage=String(state.stage);
-  }
+  if(seen!==state.revision){teslaArt(host,damage.id,state.scars.values(),hh,state.revision+':'+W+':'+H);seen=state.revision;damage.dataset.scars=String(state.scars.size);damage.dataset.stage=String(state.stage);damage.dataset.renderer='native-tesla-art';}
   if(nativeLast!==host.nativeObjects){nativeLast=host.nativeObjects;dirty=true;}
   if(!dirty&&!state.held)return;
   c.setTransform(s,0,0,s,0,0);c.clearRect(0,0,390,hh);
