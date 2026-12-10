@@ -97,3 +97,12 @@ test('board fatigue shares nearby real strikes but cannot chain inherited doses'
  assert.equal(glass(150),1);
  assert.equal(e.records.size,5);
 });
+
+test('saw material uses stable jagged directional kerfs rather than rounded rectangles',()=>{
+ const saw=new SawDamage();const cut={ix:20,iy:40,x:100,y:200,depth:2.4,stage:4,angle:.5,seed:.37};saw.cells.set('20,40',cut);
+ const first=sawMaterials(saw,saw.H),again=sawMaterials(saw,saw.H);
+ assert.deepEqual(first,again);assert.equal(first.length,4);assert(first.every(p=>p.points.length===24));
+ const f=new MaterialField();f.replace('saw',first);assert.equal(f.at(100,200),5);assert.equal(f.at(120,220),0);
+ for(const p of first){const radii=p.points.map(([x,y])=>Math.hypot(x-100,y-200));assert(new Set(radii.map(r=>r.toFixed(2))).size>16);}
+ assert.deepEqual(sawMaterials(saw,saw.H*2)[0].points,first[0].points.map(([x,y])=>[x,y*2]));
+});

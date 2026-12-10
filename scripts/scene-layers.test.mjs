@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {SCENE_LAYERS as z,VIEWPORT_LAYERS as v,applySceneLayers} from '../src/scene-layers.ts';
+import {STATIC_DAMAGE_ORDER as order,SCENE_LAYERS as z,VIEWPORT_LAYERS as v,applySceneLayers} from '../src/scene-layers.ts';
 const materials=['screen','fracture-overlay','internal-board','shot-damage','drill-damage','saw-damage','display-faults','tesla-damage','extra-damage','shotgun-damage','material-cores'];
 const objects=['extra-flames','bug-overlay','impact-overlay','smg-overlay','drill-overlay','saw-overlay','tesla-overlay','extra-overlay','bomb-overlay'];
 test('all persistent screen damage stays below every live object and effect',()=>{
@@ -21,4 +21,11 @@ test('explicit z order overrides legacy inline values, independent of DOM creati
  for(const layer of layers){assert.equal(layer.style.zIndex,String(z[layer.id]));assert.equal(layer.style.pointerEvents,layer.id==='screen'?'auto':'none');}
  assert.equal(game.style.isolation,'isolate');assert.equal(game.style.zIndex,'0');
  assert.equal(shards.style.zIndex,String(v.shards));assert.equal(dock.style.zIndex,String(v.dock));
+});
+
+test('both LCD fault sources precede every weapon mark; deepest material is last',()=>{
+ assert.deepEqual(order.slice(0,2),['display-faults','saw-faults']);
+ for(const id of ['fracture-overlay','internal-board','shot-damage','shotgun-damage','drill-damage','saw-damage','tesla-damage','extra-damage']){assert(order.indexOf(id)>1);assert(order.indexOf(id)<order.indexOf('material-cores'));assert(z['display-faults']<z[id]);}
+ assert.equal(order.at(-1),'material-cores');
+ assert.equal(new Set(order).size,order.length);
 });

@@ -2,6 +2,7 @@
 // grouped by original z-order; upload only after its source revision changes.
 // No dynamic Canvas readback or per-frame Canvas-to-WebGL transfers.
 import {program} from './renderer.ts';
+import {STATIC_DAMAGE_ORDER} from '../scene-layers.ts';
 import {NativeShapes,ink} from './shapes.ts';
 import {ModelBatch,type ModelPose} from './models.ts';
 import {EffectSprites,type EffectStamp} from './effect-sprites.ts';
@@ -19,7 +20,7 @@ void main(){color=texture(image,vec2(uv.x,flip?1.-uv.y:uv.y));}`;
 function image(gl:WebGL2RenderingContext){const t=gl.createTexture()!;gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,t);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);return t;}
 type NativePass=(gl:WebGL2RenderingContext,w:number,h:number)=>void;
 type StaticPass={key:string;draw:NativePass;has:boolean};
-const lowerIds=['fracture-overlay','internal-board','shot-damage','drill-damage','saw-damage','display-faults','tesla-damage'];
+const lowerIds=STATIC_DAMAGE_ORDER;
 const color=(p:MaterialPatch)=>p.depth===5?'#000000':p.depth===3?'backlight':p.color??(p.depth===4?'board':'#181621');
 const compare=(a:MaterialPatch,b:MaterialPatch)=>{const d=a.depth-b.depth;if(d)return d;const x=color(a),y=color(b);return x===y?0:x==='board'?-1:y==='board'?1:x.localeCompare(y);};
 export class NativeScene{
@@ -97,7 +98,7 @@ export class NativeScene{
  present(){if(!this.w||!this.h||this.gl.isContextLost())return;const gl=this.gl;this.uploads=this.pendingStaticBytes;this.pendingStaticBytes=0;this.updateMaterial();
   const H=this.h/this.w*390,regions=this.dirty?[{x:0,y:0,w:390,h:H}]:damageRegions(this.dirtyTiles,64,390,H);let area=0;
   if(regions.length){gl.bindFramebuffer(gl.FRAMEBUFFER,this.staticFbo);gl.viewport(0,0,this.w,this.h);gl.enable(gl.SCISSOR_TEST);
-   for(const b of regions){const l=Math.floor(b.x*this.w/390),r=Math.min(this.w,Math.floor((b.x+b.w)*this.w/390+.000001)),t=Math.floor(b.y*this.h/H),bottom=Math.min(this.h,Math.floor((b.y+b.h)*this.h/H+.000001));if(r<=l||bottom<=t)continue;gl.scissor(l,this.h-bottom,r-l,bottom-t);this.staticRegion=b;this.blit(this.lcd,false,false);for(const id of lowerIds)this.staticLayer(id);if(this.extra)this.blit(this.extra);this.staticLayer('shotgun-damage');this.materialBoard();area+=(r-l)*(bottom-t);}
+   for(const b of regions){const l=Math.floor(b.x*this.w/390),r=Math.min(this.w,Math.floor((b.x+b.w)*this.w/390+.000001)),t=Math.floor(b.y*this.h/H),bottom=Math.min(this.h,Math.floor((b.y+b.h)*this.h/H+.000001));if(r<=l||bottom<=t)continue;gl.scissor(l,this.h-bottom,r-l,bottom-t);this.staticRegion=b;this.blit(this.lcd,false,false);for(const id of STATIC_DAMAGE_ORDER){if(id==='extra-damage'){if(this.extra)this.blit(this.extra);}else if(id==='material-cores')this.materialBoard();else this.staticLayer(id);}area+=(r-l)*(bottom-t);}
    this.staticRegion=undefined;gl.disable(gl.SCISSOR_TEST);this.staticBuilds++;this.dirty=false;this.dirtyTiles.clear();
   }
   if(this.board&&!this.materialHasBoard&&!this.extraHasBoard&&!this.staticPasses.get('internal-board')?.has){gl.deleteTexture(this.board);this.board=undefined;}
@@ -106,7 +107,7 @@ export class NativeScene{
   this.liquid?.(gl,this.w,this.h);this.effect?.(gl,this.w,this.h);this.bugs?.(gl,this.w,this.h);if(this.foregroundGroups.size){this.foreground??=new EffectSprites(gl);const list=this.foregroundItems;list.length=0;for(const items of this.foregroundGroups.values())for(const item of items)list.push(item);this.foreground.draw(list,390,H);}const models=this.modelItems;models.length=0;const flushModels=()=>{if(models.length){this.modelAtlas.draw(models,390,H);models.length=0;}};for(const key of ['hammer','smg','drill','saw','tesla','extra','bomb','shards']){const items=this.modelGroups.get(key);if(items)for(const item of items)models.push(item);const overlay=this.overlays.get(key);if(overlay){flushModels();overlay(gl,this.w,this.h);}}flushModels();gl.disable(gl.BLEND);
   let particles=0,modelCount=0,groups='';for(const items of this.foregroundGroups.values())particles+=items.length;for(const [key,items] of this.modelGroups){modelCount+=items.length;groups+=(groups?',':'')+key+':'+items.length;}this.metric('nativeParticleInstances',particles);this.metric('nativeObjects','true');this.metric('nativeModelInstances',modelCount);this.metric('nativeModelGroups',groups);this.metric('nativeStaticBuilds',this.staticBuilds);this.metric('nativeStaticUpload',this.uploads);if(this.staticWorkDirty){this.canvas.dataset.nativeStaticWork=JSON.stringify(Object.fromEntries(this.staticWork));this.staticWorkDirty=false;}
  }
- hideSources(){for(const id of [...lowerIds,'shotgun-damage','extra-damage','material-cores','extra-flames','impact-overlay','smg-overlay','drill-overlay','saw-overlay','tesla-overlay','extra-overlay','bomb-overlay','bug-overlay']){const c=this.source(id);if(c)c.style.visibility='hidden';}this.canvas.style.zIndex='70';}
+ hideSources(){for(const id of [...lowerIds,'extra-flames','impact-overlay','smg-overlay','drill-overlay','saw-overlay','tesla-overlay','extra-overlay','bomb-overlay','bug-overlay']){const c=this.source(id);if(c)c.style.visibility='hidden';}this.canvas.style.zIndex='70';}
 }
 const hosts=new WeakMap<HTMLCanvasElement,NativeScene>();
 export function nativeScene(canvas:HTMLCanvasElement){let h=hosts.get(canvas);if(!h){h=new NativeScene(canvas);hosts.set(canvas,h);}return h;}
