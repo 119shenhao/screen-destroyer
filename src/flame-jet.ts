@@ -71,8 +71,8 @@ export class FlameJet{
 export class GPUFlameJet{
  private gl:WebGL2RenderingContext;private program:WebGLProgram;private vao:WebGLVertexArrayObject;private tex:WebGLTexture;
  private size:WebGLUniformLocation|null;private pose:WebGLUniformLocation|null;private shape:WebGLUniformLocation|null;
- constructor(layer:HTMLCanvasElement){
-  const gl=layer.getContext('webgl2');if(!gl)throw Error('WebGL2 required for flame jet');this.gl=gl;
+ constructor(layer:HTMLCanvasElement,context?:WebGL2RenderingContext){
+  const gl=context??layer.getContext('webgl2');if(!gl)throw Error('WebGL2 required for flame jet');this.gl=gl;
   const compile=(type:number,src:string)=>{const sh=gl.createShader(type)!;gl.shaderSource(sh,src);gl.compileShader(sh);if(!gl.getShaderParameter(sh,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(sh)||'Jet shader failed');return sh;};
   const vs=compile(gl.VERTEX_SHADER,`#version 300 es
   uniform vec2 size;uniform vec4 pose;uniform vec4 shape;out vec2 uv;
@@ -131,8 +131,8 @@ export class GPUWeaponPuffs{
  private gl:WebGL2RenderingContext;
  private program:WebGLProgram;private vao:WebGLVertexArrayObject;private buffer:WebGLBuffer;
  private size:WebGLUniformLocation|null;private data=new Float32Array(2048);private count=0;
- constructor(layer:HTMLCanvasElement){
-  const gl=layer.getContext('webgl2');if(!gl)throw Error('WebGL2 required for weapon particles');this.gl=gl;
+ constructor(layer:HTMLCanvasElement,context?:WebGL2RenderingContext){
+  const gl=context??layer.getContext('webgl2');if(!gl)throw Error('WebGL2 required for weapon particles');this.gl=gl;
   const compile=(type:number,src:string)=>{const sh=gl.createShader(type)!;gl.shaderSource(sh,src);gl.compileShader(sh);if(!gl.getShaderParameter(sh,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(sh)||'Particle shader failed');return sh;};
   const vs=compile(gl.VERTEX_SHADER,`#version 300 es
   layout(location=0) in vec4 box;layout(location=1) in vec4 tint;
@@ -174,8 +174,8 @@ export class GPUWeaponModel{
  private gl:WebGL2RenderingContext;private program:WebGLProgram;
  private vao:WebGLVertexArrayObject;private buffer:WebGLBuffer;
  private size:WebGLUniformLocation|null;private pose:WebGLUniformLocation|null;private tint:WebGLUniformLocation|null;
- constructor(layer:HTMLCanvasElement){
-  const gl=layer.getContext('webgl2');if(!gl)throw Error('WebGL2 required for weapon models');this.gl=gl;
+ constructor(layer:HTMLCanvasElement,context?:WebGL2RenderingContext){
+  const gl=context??layer.getContext('webgl2');if(!gl)throw Error('WebGL2 required for weapon models');this.gl=gl;
   const compile=(type:number,src:string)=>{const sh=gl.createShader(type)!;gl.shaderSource(sh,src);gl.compileShader(sh);if(!gl.getShaderParameter(sh,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(sh)||'Weapon model shader failed');return sh;};
   const vs=compile(gl.VERTEX_SHADER,`#version 300 es
   layout(location=0) in vec4 rect;layout(location=1) in vec2 material;

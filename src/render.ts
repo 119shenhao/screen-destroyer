@@ -1,3 +1,4 @@
+import {GPUVector} from './gpu-vector.ts';
 import {renderRatio,renderSize} from './resolution.ts';
 import {getLocale} from './i18n';
 import type {Damage} from './damage';
@@ -76,9 +77,9 @@ void main(){
  color=vec4(clamp(c,0.,1.),1.);
 }`;
 export function renderer(canvas:HTMLCanvasElement,photo:()=>HTMLCanvasElement|undefined=()=>undefined){
- const gl=canvas.getContext('webgl2',{alpha:false,antialias:false,preserveDrawingBuffer:true});if(!gl)throw Error('WebGL 2 required');
+ const pass=new GPUVector(canvas.parentElement!,canvas,0,0),gl=pass.gl;
  function shader(type:number,src:string){const s=gl!.createShader(type)!;gl!.shaderSource(s,src);gl!.compileShader(s);if(!gl!.getShaderParameter(s,gl!.COMPILE_STATUS))throw Error(gl!.getShaderInfoLog(s)||'Shader failed');return s;}
- const program=gl.createProgram()!;gl.attachShader(program,shader(gl.VERTEX_SHADER,vertex));gl.attachShader(program,shader(gl.FRAGMENT_SHADER,fragment));gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program)||'Link failed');gl.useProgram(program);gl.bindVertexArray(gl.createVertexArray());
+ const program=gl.createProgram()!;gl.attachShader(program,shader(gl.VERTEX_SHADER,vertex));gl.attachShader(program,shader(gl.FRAGMENT_SHADER,fragment));gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program)||'Link failed');gl.useProgram(program);const vao=gl.createVertexArray()!;gl.bindVertexArray(vao);
  const u=(name:string)=>gl.getUniformLocation(program,name);
  const tex=gl.createTexture()!;gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,tex);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);gl.uniform1i(u('home'),0);let tw=0,th=0,lastPhoto:HTMLCanvasElement|undefined;let lastLocale='';
  const overlay=hammerOverlay(canvas);
@@ -97,7 +98,7 @@ export function renderer(canvas:HTMLCanvasElement,photo:()=>HTMLCanvasElement|un
   const currentPhoto=photo();
   const textureChanged=tw!==w||th!==h||lastPhoto!==currentPhoto||lastLocale!==getLocale();
   if(textureChanged){
-   gl.bindTexture(gl.TEXTURE_2D,tex);
+   gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,tex);
    const texture=currentPhoto?photoTexture(currentPhoto,w,h):homeTexture(w,h);
    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,texture);
    tw=w;th=h;lastPhoto=currentPhoto;lastLocale=getLocale();
@@ -105,7 +106,7 @@ export function renderer(canvas:HTMLCanvasElement,photo:()=>HTMLCanvasElement|un
   }
   const age=Math.max(0,t-d.time),flash=d.hits>0&&age<1/15;
   if(resized||textureChanged||lcdRevision!==d.revision||flash||lcdFlash){
-   gl.viewport(0,0,w,h);gl.uniform2f(res,w,h);gl.uniform4fv(imp,d.data);gl.uniform1i(count,d.count);gl.uniform2f(last,...d.last);gl.uniform1f(elapsed,age);gl.drawArrays(gl.TRIANGLES,0,3);
+   pass.bindRetained();gl.useProgram(program);gl.bindVertexArray(vao);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,tex);gl.disable(gl.BLEND);gl.viewport(0,0,w,h);gl.uniform2f(res,w,h);gl.uniform4fv(imp,d.data);gl.uniform1i(count,d.count);gl.uniform2f(last,...d.last);gl.uniform1f(elapsed,age);gl.drawArrays(gl.TRIANGLES,0,3);pass.finish();
    lcdRevision=d.revision;lcdFlash=flash;canvas.dataset.lcdDraws=String(++lcdDraws);
   }
   canvas.dataset.renderRatio=ratio.toFixed(3);

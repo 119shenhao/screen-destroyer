@@ -1,3 +1,4 @@
+import {GPUVector} from './gpu-vector.ts';
 import {renderRatio} from './resolution.ts';
 const TAU=Math.PI*2;
 export const FUSE=1.2;
@@ -20,10 +21,7 @@ export class BombState{
 // shaded quad; the CPU only supplies positions, colors and animation parameters.
 type RGBA=[number,number,number,number];
 const rgba=(r:number,g:number,b:number,a=1):RGBA=>[r/255,g/255,b/255,a];
-function bombGPU(layer:HTMLCanvasElement){
- const context=layer.getContext('webgl2',{alpha:true,antialias:false,premultipliedAlpha:true,preserveDrawingBuffer:false});
- if(!context)throw new Error('WebGL2 required for experimental bomb rendering');
- const gl:WebGL2RenderingContext=context;
+function bombGPU(layer:HTMLCanvasElement,gl:WebGL2RenderingContext){
  const vs=`#version 300 es
  layout(location=0) in vec4 box;
  layout(location=1) in vec4 colorA;
@@ -96,7 +94,7 @@ function bombGPU(layer:HTMLCanvasElement){
 export function createBomb(game:HTMLElement,nav:HTMLElement){
  const button=nav.querySelector<HTMLButtonElement>('#bomb')!,state=new BombState();
  const layer=document.createElement('canvas');layer.id='bomb-overlay';layer.setAttribute('aria-hidden','true');layer.style.pointerEvents='none';game.append(layer);
- const gpu=bombGPU(layer);layer.dataset.renderer='webgl2';let active=false,dirty=true;
+ const pass=new GPUVector(game,layer,100,100),gpu=bombGPU(layer,pass.gl);layer.dataset.renderer='webgl2';let active=false,dirty=true;
  function draw(t:number){
   if(!dirty&&!state.animating&&!active)return;
   const w=game.clientWidth,h=game.clientHeight,r=renderRatio(w,h,'motion');const W=Math.round(w*r),H=Math.round(h*r);
@@ -107,7 +105,7 @@ export function createBomb(game:HTMLElement,nav:HTMLElement){
   if(active&&state.charges.length===0)gpu.orb(350,hh-69,0,1);
   for(const b of state.charges)gpu.orb(b.x*390,b.y*hh,Math.max(0,t-b.born),b.seed);
   for(const b of state.blasts)gpu.blast(b.x*390,b.y*hh,Math.max(0,t-b.at),b.seed,hh);
-  gpu.finish(W,H,hh);
+  pass.bindRetained();gpu.finish(W,H,hh);pass.finish();pass.setContentVisible(active||state.animating);
   layer.dataset.pending=String(state.charges.length);layer.dataset.explosions=String(state.count);layer.dataset.blasts=String(state.blasts.length);dirty=false;
  }
  return {button,state,get active(){return active;},get animating(){return state.animating;},setActive(v:boolean){active=v;dirty=true;button.setAttribute('aria-pressed',String(v));},place(x:number,y:number,t:number){dirty=true;return state.place(x,y,t);},step(t:number,explode:(x:number,y:number)=>void){if(state.animating)dirty=true;state.step(t,explode);},shake:(t:number)=>state.shake(t),draw,reset(){state.reset();dirty=true;}};

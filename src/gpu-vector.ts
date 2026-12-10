@@ -22,23 +22,25 @@ type Subpath={points:Point[];closed:boolean};
 type Target={layer:HTMLCanvasElement;tex:WebGLTexture;fbo:WebGLFramebuffer;w:number;h:number;valid:boolean;order:number;contentVisible?:boolean;stencil?:WebGLRenderbuffer};
 class Group{
  readonly host:HTMLCanvasElement;readonly gl:WebGL2RenderingContext;readonly mesh:GPUMesh;
- private stencils=new Map<string,WebGLRenderbuffer>();private visibleKey='';private program:WebGLProgram;private vao:WebGLVertexArrayObject;
+ private stencils=new Map<string,WebGLRenderbuffer>();private visibleKey='';private program:WebGLProgram;private vao:WebGLVertexArrayObject;private rectUniform:WebGLUniformLocation|null;private imageUniform:WebGLUniformLocation|null;
  private targets:Target[]=[];private active?:Target;private dirty=true;
- constructor(game:HTMLElement,z:number){
-  const host=document.createElement('canvas');host.id='gpu-weapon-group-'+z;host.dataset.gpuGroup=String(z);host.setAttribute('aria-hidden','true');Object.assign(host.style,{pointerEvents:'none',zIndex:String(z)});game.append(host);
+ constructor(private game:HTMLElement){
+  // One viewport surface. Scene-local textures get the game's CSS shake transform at composition; viewport shards do not.
+  const host=document.createElement('canvas');host.id='gpu-weapon-group-0';host.dataset.gpuGroup='0';host.dataset.renderer='webgl2';host.setAttribute('aria-hidden','true');Object.assign(host.style,{position:'fixed',inset:'0',width:'100%',height:'100%',pointerEvents:'none',zIndex:'3'});document.body.append(host);
+  host.addEventListener('webglcontextlost',e=>{e.preventDefault();host.style.visibility='hidden';game.querySelector('#screen')?.dispatchEvent(new Event('webglcontextlost',{cancelable:true}));});
   const gl=host.getContext('webgl2',{alpha:true,premultipliedAlpha:true,antialias:false,preserveDrawingBuffer:true});if(!gl)throw Error('WebGL2 required for weapon group');
   this.host=host;this.gl=gl;this.mesh=new GPUMesh(gl);
   const compile=(type:number,src:string)=>{const s=gl.createShader(type)!;gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s)||'Weapon compositor shader failed');return s;};
   const vs=compile(gl.VERTEX_SHADER,`#version 300 es
-  out vec2 uv;void main(){uv=vec2(float((gl_VertexID<<1)&2),float(gl_VertexID&2));gl_Position=vec4(uv*2.-1.,0.,1.);}`);
+  out vec2 uv;uniform vec4 rect;void main(){uv=vec2(float((gl_VertexID<<1)&2),float(gl_VertexID&2));gl_Position=vec4((rect.xy+uv*rect.zw)*2.-1.,0.,1.);}`);
   const fs=compile(gl.FRAGMENT_SHADER,`#version 300 es
-  precision highp float;in vec2 uv;uniform sampler2D image;out vec4 color;void main(){color=texture(image,uv);}`);
+  precision highp float;in vec2 uv;uniform sampler2D image;out vec4 color;void main(){if(any(lessThan(uv,vec2(0.)))||any(greaterThan(uv,vec2(1.))))discard;color=texture(image,uv);}`);
   const p=gl.createProgram()!;gl.attachShader(p,vs);gl.attachShader(p,fs);gl.linkProgram(p);gl.deleteShader(vs);gl.deleteShader(fs);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p)||'Weapon compositor link failed');
-  this.program=p;this.vao=gl.createVertexArray()!;
+  this.program=p;this.vao=gl.createVertexArray()!;this.rectUniform=gl.getUniformLocation(p,'rect');this.imageUniform=gl.getUniformLocation(p,'image');
  }
  add(layer:HTMLCanvasElement,order:number):Target{
   const target={layer,tex:this.gl.createTexture()!,fbo:this.gl.createFramebuffer()!,w:0,h:0,valid:false,order};
-  this.targets.push(target);layer.style.visibility='hidden';layer.dataset.renderer='webgl2';layer.dataset.gpuGroup=this.host.id;return target;
+  this.targets.push(target);if(layer.id==='screen')layer.style.opacity='0';else layer.style.visibility='hidden';layer.dataset.renderer='webgl2';layer.dataset.gpuGroup=this.host.id;return target;
  }
  bind(t:Target){
   if(this.active)this.mesh.flush();
@@ -56,23 +58,21 @@ class Group{
  finish(){if(this.active){this.mesh.flush();this.active=undefined;}}
  present(){
   this.finish();const gl=this.gl,targets=this.targets.filter(t=>t.valid&&t.contentVisible!==false&&!t.layer.hidden&&t.layer.style.display!=='none'),w=Math.max(1,...targets.map(t=>t.w)),h=Math.max(1,...targets.map(t=>t.h));
-  const visibleKey=targets.map(t=>t.layer.id).join(':');
+  const visibleKey=targets.map(t=>t.layer.id).join(':')+'|'+this.game.style.transform+'|'+this.game.clientWidth+':'+this.game.clientHeight;
   if(!this.dirty&&this.visibleKey===visibleKey&&this.host.width===w&&this.host.height===h)return;
   this.visibleKey=visibleKey;
   if(this.host.width!==w||this.host.height!==h){this.host.width=w;this.host.height=h;}
   gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,w,h);gl.disable(gl.STENCIL_TEST);gl.disable(gl.SCISSOR_TEST);gl.colorMask(true,true,true,true);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
-  gl.useProgram(this.program);gl.bindVertexArray(this.vao);gl.activeTexture(gl.TEXTURE0);gl.uniform1i(gl.getUniformLocation(this.program,'image'),0);
-  for(const t of targets.sort((a,b)=>a.order-b.order)){gl.bindTexture(gl.TEXTURE_2D,t.tex);gl.drawArrays(gl.TRIANGLES,0,3);}
+  gl.useProgram(this.program);gl.bindVertexArray(this.vao);gl.activeTexture(gl.TEXTURE0);gl.uniform1i(this.imageUniform,0);
+  const view=this.host.getBoundingClientRect(),scene=this.game.getBoundingClientRect(),vw=Math.max(1,view.width),vh=Math.max(1,view.height);
+  const rect=[(scene.left-view.left)/vw,(view.bottom-scene.bottom)/vh,scene.width/vw,scene.height/vh] as const;
+  for(const t of targets.sort((a,b)=>a.order-b.order)){if(t.layer.id==='glass-shards')gl.uniform4f(this.rectUniform,0,0,1,1);else gl.uniform4f(this.rectUniform,...rect);gl.bindTexture(gl.TEXTURE_2D,t.tex);gl.drawArrays(gl.TRIANGLES,0,3);}
   this.dirty=false;
  }
 }
-const groups=new WeakMap<HTMLElement,Map<number,Group>>();
-function group(game:HTMLElement,z:number){
- // Depths 10–60 are contiguous retained damage passes, with no live canvas between them.
- // Their individual target order is unchanged; use a single physical context.
- if(z===50||z===60)z=30;
- let map=groups.get(game);if(!map){map=new Map();groups.set(game,map);}let g=map.get(z);if(!g){g=new Group(game,z);map.set(z,g);}return g;}
-export function presentWeaponVectors(game:HTMLElement){for(const g of groups.get(game)?.values()??[])g.present();}
+const groups=new WeakMap<HTMLElement,Group>();
+function group(game:HTMLElement){let g=groups.get(game);if(!g){g=new Group(game);groups.set(game,g);game.dataset.webglContexts='1';}return g;}
+export function presentWeaponVectors(game:HTMLElement){groups.get(game)?.present();}
 type Style=string|CanvasGradient|CanvasPattern;
 type Saved={matrix:Matrix;fill:Style;stroke:Style;alpha:number;width:number;cap:CanvasLineCap;join:CanvasLineJoin;shadowColor:string;shadowBlur:number;clips:Subpath[][]};
 // Only the vector drawing subset used by the existing game artwork is exposed.
@@ -83,7 +83,7 @@ export class GPUVector implements ArtContext{
  private matrix:Matrix=identity();private paths:Subpath[]=[];private stack:Saved[]=[];private clips:Subpath[][]=[];
  fillStyle:Style='#000000';strokeStyle:Style='#000000';globalAlpha=1;lineWidth=1;lineCap:CanvasLineCap='butt';lineJoin:CanvasLineJoin='miter';shadowColor='transparent';shadowBlur=0;
  constructor(game:HTMLElement,layer:HTMLCanvasElement,z:number,order=z){
-  this.group=group(game,z);this.gl=this.group.gl;this.mesh=this.group.mesh;this.target=this.group.add(layer,order);
+  this.group=group(game);this.gl=this.group.gl;this.mesh=this.group.mesh;this.target=this.group.add(layer,order);
  }
  get framebuffer(){return this.target.fbo;}
  // Empty transient targets must not consume a full-screen compositor draw.

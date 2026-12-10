@@ -1,5 +1,6 @@
 import type {Damage} from './damage';
-import {GPUMesh,overlayContext,rgba,type Point} from './gpu-mesh.ts';
+import {rgba,type Point} from './gpu-mesh.ts';
+import {GPUVector} from './gpu-vector.ts';
 type Shard={id:number;x:number;y:number;vx:number;vy:number;angle:number;spin:number;phase:number;flip:number;size:number;life:number;born:number;shape:Point[];tone:number};
 function random(seed:number){
  let n=seed>>>0;
@@ -10,7 +11,7 @@ export function shardOverlay(screen:HTMLCanvasElement){
  // Detached from the shaking game: airborne glass stays in viewport coordinates.
  Object.assign(layer.style,{position:'fixed',inset:'0',width:'100%',height:'100%',zIndex:'3'});
  document.body.append(layer);
- const c=new GPUMesh(overlayContext(layer));
+ const pass=new GPUVector(screen.parentElement!,layer,110,110);
  let seen=0,resetSeen=-1,particles:Shard[]=[];
  const TAU=Math.PI*2;
  function emit(x:number,y:number,strength:number,time:number,id:number,blast=false){
@@ -37,9 +38,9 @@ export function shardOverlay(screen:HTMLCanvasElement){
  return (d:Damage,t:number,w:number,h:number)=>{
   if(layer.width!==w||layer.height!==h){layer.width=w;layer.height=h;}
   if(w<1||h<1)return;
-  c.begin(w,h);
+  const c=pass.beginNative(w,h);
   if(resetSeen!==d.resetRevision){particles=[];seen=d.resetRevision;resetSeen=d.resetRevision;}
-  if(d.hits===0){particles=[];seen=d.revision;layer.dataset.active='0';layer.dataset.bursts='[]';return;}
+  if(d.hits===0){particles=[];seen=d.revision;layer.dataset.active='0';layer.dataset.bursts='[]';pass.finish();pass.setContentVisible(false);return;}
   particles=particles.filter(p=>t-p.born<p.life);
   // Events are captured at actual contact, including multiple taps between frames.
   for(const burst of d.bursts)if(burst.revision>seen&&burst.glass!==false)emit(burst.x,burst.y,burst.strength,burst.time,burst.revision,burst.blast);
@@ -68,6 +69,6 @@ export function shardOverlay(screen:HTMLCanvasElement){
    c.path([world(e),world(a),world(b)],1.45,rgba(255,255,255,(.72+.28*glint)*fade));
    if(p.size>4)c.triangle(world(a),world([b[0]*.28,b[1]*.28]),world(e),rgba(255,255,255,(.13+glint*.33)*fade));
   }
-  c.flush();layer.dataset.active=String(visible);layer.dataset.bursts=JSON.stringify(Object.keys(groups).map(Number));
+  c.flush();pass.finish();pass.setContentVisible(visible>0);layer.dataset.active=String(visible);layer.dataset.bursts=JSON.stringify(Object.keys(groups).map(Number));
  };
 }
