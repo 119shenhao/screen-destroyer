@@ -58,6 +58,6 @@ export function hammerTrail(x:number,y:number,W:number,H:number,age:number,conta
  if(contactAge>=0&&age>=contactAge){const since=age-contactAge;if(since>=.016)return [];end=HAMMER_CONTACT;fade=1-since/.016;}
  else {if(age<HAMMER_CONTACT*.58||age>HAMMER_CONTACT+.008)return [];end=Math.min(age,HAMMER_CONTACT);fade=clamp((end/HAMMER_CONTACT-.58)/.25);}
  const out:HammerPose[]=[];
- for(const [lag,opacity] of [[.004,.075],[.002,.145]]){const p=hammerSwing(x,y,W,H,Math.max(0,end-lag),-1);out.push({...p,alpha:opacity*fade});}
+ for(const [lag,opacity] of [[.0038,.075],[.002,.145]]){const p=hammerSwing(x,y,W,H,Math.max(0,end-lag),-1);out.push({...p,alpha:opacity*fade});}
  return out;
 }
