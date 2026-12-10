@@ -1,4 +1,5 @@
 import {program} from './renderer.ts';
+import {damageRegions} from './dirty-regions.ts';
 import type {NativeScene} from './scene.ts';
 import {NativeJets,type Jet} from './jets.ts';
 import {EffectSprites,type EffectStamp} from './effect-sprites.ts';
@@ -28,8 +29,8 @@ void main(){vec3 f=texture(field,uv).rgb/encode;float m=f.x;if(m<.012){color=vec
  float n=ns(vec2(p.x*.92+swirl,p.y*1.1+clock*47.)),fine=ns(vec2(p.x*1.8,p.y*1.9+clock*76.));
  float height=clamp((f.z/m*size.y-p.y)/68.,0.,1.);
  float threshold=.12+height*.07+(n-.48)*.44+(fine-.5)*.14,flame=max(0.,m-threshold),a=sm(flame/.62)*(.93-height*.31);
- float temp=clamp(f.y/m*.83+min(.16,flame*.06)+(n-.5)*.23-height*.10,0.,1.);
- color=vec4(ramp(temp)*a,a);
+ float hot=sm((m-.32)/.82)*sm((fine-.30)/.56)*(1.-height*.52);float temp=clamp(f.y/m*.83+min(.16,flame*.06)+(n-.5)*.23-height*.10+hot*.09,0.,1.);
+ vec3 rgb=ramp(temp);rgb=mix(rgb,vec3(1.,.965,.83),hot*.22);color=vec4(rgb*a,a);
 }`;
 const copy=`#version 300 es
 precision mediump float;in vec2 uv;uniform sampler2D image;out vec4 color;void main(){color=texture(image,uv);}`;
@@ -38,6 +39,7 @@ class Combustion{
  private buffer:WebGLBuffer;private data=new Float32Array(4096*8);private capacity=0;private n=0;private offset=0;
  private density:WebGLTexture;private colored:WebGLTexture;private noise:WebGLTexture;private densityFbo:WebGLFramebuffer;private colorFbo:WebGLFramebuffer;private w=0;private h=0;private encode=1;
  private fieldSize:WebGLUniformLocation|null;private fieldEncode:WebGLUniformLocation|null;private fieldEmber:WebGLUniformLocation|null;private shadeSize:WebGLUniformLocation|null;private shadeClock:WebGLUniformLocation|null;private shadeEncode:WebGLUniformLocation|null;
+ private fireTiles=new Set<string>();private arrays:(readonly FireParticle[])[]=[];
  private visible=false;private jets?:NativeJets;private effects?:EffectSprites;
  private canvas:HTMLCanvasElement;
  constructor(canvas:HTMLCanvasElement,gl:WebGL2RenderingContext){this.canvas=canvas;this.gl=gl;
@@ -66,22 +68,27 @@ class Combustion{
   gl.uniform2f(this.fieldSize,w,h);gl.uniform1f(this.fieldEncode,this.encode);gl.uniform1i(this.fieldEmber,Number(ember));gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,this.n/8);
  }
  draw(groups:Iterable<readonly FireParticle[]>,clock:number,cssW:number,cssH:number,jet?:Jet,stamps:readonly EffectStamp[]=[],targetW=1,targetH=1){
-  const gl=this.gl,arrays=[...groups];let count=0;for(const a of arrays)count+=a.length;
+  const gl=this.gl,arrays=this.arrays;arrays.length=0;let count=0;for(const a of groups){arrays.push(a);count+=a.length;}
   if(!count&&!jet&&!stamps.length){this.visible=false;this.canvas.dataset.gpuBlobs='0';this.canvas.dataset.gpuEmbers='0';this.canvas.dataset.nativeJet='';this.canvas.dataset.nativeEffectInstances='0';return;}
   this.visible=true;const s=cssW/390,H=cssH/s,W=390;
   const drawJet=()=>{if(jet){this.jets??=new NativeJets(gl);this.jets.draw(jet,W,H);this.canvas.dataset.nativeJet=jet.kind;}else this.canvas.dataset.nativeJet='';if(stamps.length){this.effects??=new EffectSprites(gl);this.effects.draw(stamps,W,H);}this.canvas.dataset.nativeEffectInstances=String(stamps.length);};
   if(!count){gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,targetW,targetH);gl.disable(gl.SCISSOR_TEST);drawJet();this.canvas.dataset.gpuBlobs='0';this.canvas.dataset.gpuEmbers='0';return;}
   // The original Canvas combustion raster was one pixel per logical unit.
   // Shade at that same sampling density, not at high-DPR output resolution.
-  this.resize(W,Math.max(1,Math.round(H)));this.n=0;let l=W,top=H,r=0,b=0;
-  for(const a of arrays)for(const p of a){if(p.ember)continue;const u=p.age/p.life,k=Math.max(0,Math.min(1,(u-.62)/.38)),rad=p.size/s*(.75+u*.65)*(1-.46*k*k*(3-2*k)),ry=rad*(1.55+u*.45),x=p.x/s,y=p.y/s,alpha=fireEnvelope(u);if(alpha<=0||x+rad<0||x-rad>W||y+ry<0||y-ry>H)continue;this.push(x,y,rad,ry,alpha,1-u*.82,p.oy/s/H,0);l=Math.min(l,x-rad);r=Math.max(r,x+rad);top=Math.min(top,y-ry);b=Math.max(b,y+ry);}
-  const blobs=this.n/8,x0=Math.max(0,Math.floor(l)-3),x1=Math.min(this.w,Math.ceil(r)+3),y0=Math.max(0,Math.floor((1-b/H)*this.h)-3),y1=Math.min(this.h,Math.ceil((1-top/H)*this.h)+3);
-  gl.disable(gl.SCISSOR_TEST);
+  this.resize(W,Math.max(1,Math.round(H)));this.n=0;const tiles=this.fireTiles;tiles.clear();let l=W,top=H,r=0,b=0;
+  for(const a of arrays)for(const p of a){if(p.ember)continue;const u=p.age/p.life,k=Math.max(0,Math.min(1,(u-.62)/.38)),rad=p.size/s*(.75+u*.65)*(1-.46*k*k*(3-2*k)),ry=rad*(1.55+u*.45),x=p.x/s,y=p.y/s,alpha=fireEnvelope(u);if(alpha<=0||x+rad<0||x-rad>W||y+ry<0||y-ry>H)continue;this.push(x,y,rad,ry,alpha,1-u*.82,p.oy/s/H,0);l=Math.min(l,x-rad);r=Math.max(r,x+rad);top=Math.min(top,y-ry);b=Math.max(b,y+ry);for(let ty=Math.max(0,Math.floor((y-ry-4)/32));ty<=Math.min(Math.ceil(H/32)-1,Math.floor((y+ry+4)/32));ty++)for(let tx=Math.max(0,Math.floor((x-rad-4)/32));tx<=Math.min(Math.ceil(W/32)-1,Math.floor((x+rad+4)/32));tx++)tiles.add(tx+':'+ty);}
+  const blobs=this.n/8,x0=Math.max(0,Math.floor(l)-4),x1=Math.min(this.w,Math.ceil(r)+4),y0=Math.max(0,Math.floor((1-b/H)*this.h)-4),y1=Math.min(this.h,Math.ceil((1-top/H)*this.h)+4);
+  let pixels=0,passes=0;gl.disable(gl.SCISSOR_TEST);
   if(blobs&&x1>x0&&y1>y0){
-   gl.bindFramebuffer(gl.FRAMEBUFFER,this.densityFbo);gl.viewport(0,0,this.w,this.h);gl.enable(gl.SCISSOR_TEST);gl.scissor(x0,y0,x1-x0,y1-y0);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);gl.enable(gl.BLEND);gl.blendEquation(gl.FUNC_ADD);gl.blendFunc(gl.ONE,gl.ONE);this.batch(W,H,false);
-   gl.bindFramebuffer(gl.FRAMEBUFFER,this.colorFbo);gl.viewport(0,0,this.w,this.h);gl.clear(gl.COLOR_BUFFER_BIT);gl.disable(gl.BLEND);gl.useProgram(this.shade);gl.bindVertexArray(this.quad);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,this.density);gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,this.noise);gl.uniform2f(this.shadeSize,W,H);gl.uniform1f(this.shadeClock,clock);gl.uniform1f(this.shadeEncode,this.encode);gl.drawArrays(gl.TRIANGLES,0,3);
-   gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,targetW,targetH);const X=Math.ceil((x0+.5)*targetW/this.w),Y=Math.ceil((y0+.5)*targetH/this.h),R=Math.floor((x1-.5)*targetW/this.w),B=Math.floor((y1-.5)*targetH/this.h);gl.scissor(X,Y,Math.max(0,R-X),Math.max(0,B-Y));gl.enable(gl.BLEND);gl.blendEquation(gl.FUNC_ADD);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);gl.useProgram(this.copy);gl.bindVertexArray(this.quad);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,this.colored);gl.drawArrays(gl.TRIANGLES,0,3);
+   const box=[{x:x0,y:y0,w:x1-x0,h:y1-y0}],rects=damageRegions(tiles,32,W,H).map(q=>{const L=Math.floor(q.x*this.w/W),R=Math.floor((q.x+q.w)*this.w/W),B=Math.floor((1-(q.y+q.h)/H)*this.h),T=Math.floor((1-q.y/H)*this.h);return{x:L,y:B,w:R-L,h:T-B};}).filter(q=>q.w>0&&q.h>0);
+   const area=rects.reduce((n,q)=>n+q.w*q.h,0),full=box[0].w*box[0].h,regions=rects.length>0&&rects.length<=8&&area<full*.75?rects:box;
+   gl.bindFramebuffer(gl.FRAMEBUFFER,this.densityFbo);gl.viewport(0,0,this.w,this.h);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);gl.enable(gl.BLEND);gl.blendEquation(gl.FUNC_ADD);gl.blendFunc(gl.ONE,gl.ONE);this.batch(W,H,false);
+   gl.bindFramebuffer(gl.FRAMEBUFFER,this.colorFbo);gl.viewport(0,0,this.w,this.h);gl.clear(gl.COLOR_BUFFER_BIT);gl.disable(gl.BLEND);gl.useProgram(this.shade);gl.bindVertexArray(this.quad);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,this.density);gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,this.noise);gl.uniform2f(this.shadeSize,W,H);gl.uniform1f(this.shadeClock,clock);gl.uniform1f(this.shadeEncode,this.encode);
+   gl.enable(gl.SCISSOR_TEST);for(const q of regions){gl.scissor(q.x,q.y,q.w,q.h);gl.drawArrays(gl.TRIANGLES,0,3);pixels+=q.w*q.h;passes++;}
+   gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,targetW,targetH);gl.enable(gl.BLEND);gl.blendEquation(gl.FUNC_ADD);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);gl.useProgram(this.copy);gl.bindVertexArray(this.quad);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,this.colored);
+   for(const q of regions){const X=Math.floor(q.x*targetW/this.w),Y=Math.floor(q.y*targetH/this.h),R=Math.floor((q.x+q.w)*targetW/this.w),B=Math.floor((q.y+q.h)*targetH/this.h);gl.scissor(X,Y,R-X,B-Y);gl.drawArrays(gl.TRIANGLES,0,3);}
   }
+  this.canvas.dataset.fireShadePixels=String(pixels);this.canvas.dataset.fireShadeRegions=String(passes);
   gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,targetW,targetH);gl.disable(gl.SCISSOR_TEST);
   this.n=0;for(const a of arrays)for(const p of a){if(!p.ember)continue;const dx=p.vx*.015/s,dy=p.vy*.015/s;this.push(p.x/s-dx*.5,p.y/s-dy*.5,Math.max(.25,p.size/s*.5),Math.max(.25,Math.hypot(dx,dy)*.5),fireEnvelope(p.age/p.life)*.82,p.age/p.life,0,Math.atan2(-dx,dy));}
   gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);this.batch(W,H,true);gl.disable(gl.BLEND);this.canvas.dataset.gpuBlobs=String(blobs);this.canvas.dataset.gpuEmbers=String(this.n/8);drawJet();

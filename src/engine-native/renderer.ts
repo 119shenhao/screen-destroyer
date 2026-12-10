@@ -7,8 +7,10 @@ const ATLAS_SIZE=1024,SLOT=100,STRIDE=16;
 function shader(gl:WebGL2RenderingContext,kind:number,src:string){
  const s=gl.createShader(kind);if(!s)throw Error('shader allocation');gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS)){const log=gl.getShaderInfoLog(s);gl.deleteShader(s);throw Error(log||'shader compile');}return s;
 }
+const programs=new WeakMap<WebGL2RenderingContext,Map<string,WebGLProgram>>();
 export function program(gl:WebGL2RenderingContext,vs:string,fs:string){
- const p=gl.createProgram();if(!p)throw Error('program allocation');const v=shader(gl,gl.VERTEX_SHADER,vs),f=shader(gl,gl.FRAGMENT_SHADER,fs);gl.attachShader(p,v);gl.attachShader(p,f);gl.linkProgram(p);gl.deleteShader(v);gl.deleteShader(f);if(!gl.getProgramParameter(p,gl.LINK_STATUS)){const log=gl.getProgramInfoLog(p);gl.deleteProgram(p);throw Error(log||'program link');}return p;
+ let cache=programs.get(gl);if(!cache){cache=new Map();programs.set(gl,cache);}const key=vs+'\u0000'+fs,old=cache.get(key);if(old)return old;
+ const p=gl.createProgram();if(!p)throw Error('program allocation');const v=shader(gl,gl.VERTEX_SHADER,vs),f=shader(gl,gl.FRAGMENT_SHADER,fs);gl.attachShader(p,v);gl.attachShader(p,f);gl.linkProgram(p);gl.deleteShader(v);gl.deleteShader(f);if(!gl.getProgramParameter(p,gl.LINK_STATUS)){const log=gl.getProgramInfoLog(p);gl.deleteProgram(p);throw Error(log||'program link');}cache.set(key,p);return p;
 }
 function texture(gl:WebGL2RenderingContext,w:number,h:number){
  const t=gl.createTexture();if(!t)throw Error('texture allocation');gl.bindTexture(gl.TEXTURE_2D,t);gl.texStorage2D(gl.TEXTURE_2D,1,gl.RGBA8,w,h);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);return t;
