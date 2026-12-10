@@ -11,6 +11,8 @@ import {faultOverlay} from './faults';
 import {blotGLSL} from './blot';
 import {lcdMaterialGLSL} from './engine-native/lcd-material.ts';
 import {nativeScene} from './engine-native/scene.ts';
+import {markTiles} from './engine-native/geometry-chunks.ts';
+import {damageRegions} from './engine-native/dirty-regions.ts';
 const vertex=`#version 300 es
 void main(){vec2 p=vec2(float((gl_VertexID<<1)&2),float(gl_VertexID&2));gl_Position=vec4(p*2.-1.,0.,1.);}`;
 const fragment=`#version 300 es
@@ -18,6 +20,7 @@ precision highp float;
 uniform vec2 resolution;
 uniform vec4 impacts[16];
 uniform int count;
+uniform bool overlay;
 uniform vec2 last;
 uniform float elapsed;
 uniform sampler2D home;
@@ -31,7 +34,7 @@ void main(){
  vec2 uv=vec2(gl_FragCoord.x,resolution.y-gl_FragCoord.y)/resolution;
  vec2 size=resolution/resolution.x*390.;
  vec2 p=uv*size;
- vec3 c=texture(home,uv).rgb;float dead=0.;
+ vec3 c=overlay?vec3(0.):texture(home,uv).rgb;float coverage=overlay?0.:1.;float dead=0.;
  for(int i=0;i<16;i++){
   if(i>=count)break;
   vec4 hit=impacts[i];vec2 q=p-hit.xy*size;float r=length(q);float n=hit.z;float seed=hit.w;
@@ -56,22 +59,22 @@ void main(){
     vec3 tint=mix(spectral,source,.30);
     float glow=fringe*(.78+.22*spokes);
     vec3 edgeColor=mix(tint*.82,tint,.32+.38*spokes);
-    c=mix(c,edgeColor,glow*.96);
+    float a0=glow*.96;c=mix(c,edgeColor,a0);coverage=mix(coverage,1.,a0);
    }
    float blot=1.-smoothstep(-.9,1.4,edge);dead=max(dead,blot);
 
   }else{
    float frost=exp(-r*(n==1.?.13:.085));
-   c=mix(c,vec3(.88,.93,.96),frost*(n==1.?.48:.68));
+   float a0=frost*(n==1.?.48:.68);c=mix(c,vec3(.88,.93,.96),a0);coverage=mix(coverage,1.,a0);
   }
  }
  // Reapply the union of dead-pixel silhouettes after all color effects.
- if(dead>0.)c=mix(c,damagedLCD(p,vec3(.09,.085,.12)),dead);
- if(elapsed>=0.&&elapsed<.57){
+ if(dead>0.){c=mix(c,damagedLCD(p,vec3(.09,.085,.12)),dead);coverage=mix(coverage,1.,dead);}
+ if(!overlay&&elapsed>=0.&&elapsed<.57){
   vec2 q=p-last*size;float t=elapsed;
   c+=vec3(.48)*exp(-length(q)*.055)*max(0.,1.-t*15.)*(1.-dead);
  }
- color=vec4(clamp(c,0.,1.),1.);
+ color=vec4(clamp(c,0.,1.),coverage);
 }`;
 export function renderer(canvas:HTMLCanvasElement,photo:()=>HTMLCanvasElement|undefined=()=>undefined){
  const host=nativeScene(canvas),gl=host.gl;
@@ -84,9 +87,9 @@ export function renderer(canvas:HTMLCanvasElement,photo:()=>HTMLCanvasElement|un
  const board=boardOverlay(canvas,canvas.parentElement!.querySelector<HTMLCanvasElement>('#fracture-overlay')!);
  const faults=faultOverlay(canvas);
  const shards=shardOverlay(canvas);
- const res=u('resolution'),imp=u('impacts[0]'),count=u('count'),last=u('last'),elapsed=u('elapsed');
+ const res=u('resolution'),imp=u('impacts[0]'),count=u('count'),last=u('last'),elapsed=u('elapsed'),overlayMode=u('overlay'),batch=new Float32Array(16*4);
  // Retain the sharp LCD image between actual damage changes and short flashes.
- let lcdRevision=-1,lcdFlash=false,lcdDraws=0;
+ let lcdReset=-1,lcdFlash=false,lcdDraws=0,flashAt:[number,number]=[0,0];
  return (d:Damage,t:number)=>{
   const cssW=canvas.clientWidth,cssH=canvas.clientHeight;if(!cssW||!cssH)return;
   const {width:w,height:h,ratio}=renderSize(cssW,cssH,'detail');
@@ -101,9 +104,30 @@ export function renderer(canvas:HTMLCanvasElement,photo:()=>HTMLCanvasElement|un
    canvas.dataset.textureWidth=String(w);canvas.dataset.textureHeight=String(h);
   }
   const age=Math.max(0,t-d.time),flash=d.hits>0&&age<1/15;
-  if(resized||textureChanged||lcdRevision!==d.revision||flash||lcdFlash){
-   host.beginLCD();gl.useProgram(program);gl.bindVertexArray(vao);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,tex);gl.uniform2f(res,w,h);gl.uniform4fv(imp,d.data);gl.uniform1i(count,d.count);gl.uniform2f(last,...d.last);gl.uniform1f(elapsed,age);gl.drawArrays(gl.TRIANGLES,0,3);host.endLCD();
-   lcdRevision=d.revision;lcdFlash=flash;canvas.dataset.lcdDraws=String(++lcdDraws);
+  const H=h/w*390,full=resized||textureChanged||lcdReset!==d.resetRevision,tiles=new Set<string>(),support=144;
+  const dirtyAt=(x:number,y:number,r:number)=>markTiles(tiles,{x:x*390-r,y:y*H-r,w:2*r,h:2*r});
+  for(const p of d.lcdDirty)dirtyAt(p.x,p.y,support);
+  if(flash)dirtyAt(d.last[0],d.last[1],100);
+  if(lcdFlash)dirtyAt(flashAt[0],flashAt[1],100);
+  if(full||tiles.size){
+   host.beginLCD(full?undefined:tiles);gl.useProgram(program);gl.bindVertexArray(vao);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,tex);gl.uniform2f(res,w,h);gl.uniform2f(last,...d.last);
+   const regions=full?[{x:0,y:0,w:390,h:H}]:damageRegions(tiles,64,390,H);
+   gl.enable(gl.SCISSOR_TEST);
+   // Divide even a full refresh into small bounded batches. The old 16
+   // uniforms are now only a GPU batch size, not a limit on saved damage.
+   const tile=d.count?64:Math.max(390,H);
+   for(const region of regions)for(let yy=region.y;yy<region.y+region.h;yy+=tile)for(let xx=region.x;xx<region.x+region.w;xx+=tile){
+    const rw=Math.min(tile,region.x+region.w-xx),rh=Math.min(tile,region.y+region.h-yy),left=Math.floor(xx*w/390),right=Math.floor((xx+rw)*w/390+.000001),top=Math.floor(yy*h/H),bottom=Math.floor((yy+rh)*h/H+.000001);
+    if(right<=left||bottom<=top)continue;gl.scissor(left,h-bottom,right-left,bottom-top);
+    const sites=d.inRegion(xx-support,yy-support,rw+2*support,rh+2*support,H);
+    for(let offset=0;offset<Math.max(1,sites.length);offset+=16){
+     const n=Math.min(16,sites.length-offset),over=offset>0;for(let j=0;j<n;j++){const p=sites[offset+j];batch.set([p.x,p.y,p.strength,p.seed],j*4);}
+     gl.uniform4fv(imp,batch);gl.uniform1i(count,n);gl.uniform1i(overlayMode,Number(over));gl.uniform1f(elapsed,flash&&!over?age:-10);
+     if(over){gl.enable(gl.BLEND);gl.blendEquation(gl.FUNC_ADD);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);}else gl.disable(gl.BLEND);
+     gl.drawArrays(gl.TRIANGLES,0,3);
+    }
+   }
+   gl.disable(gl.SCISSOR_TEST);gl.disable(gl.BLEND);host.endLCD();lcdReset=d.resetRevision;d.lcdDirty.clear();lcdFlash=flash;flashAt=[...d.last];canvas.dataset.lcdDraws=String(++lcdDraws);
   }
   canvas.dataset.renderRatio=ratio.toFixed(3);
   fractures(d,w,h);board(d,w,h);faults(d,w,h);

@@ -1,7 +1,5 @@
 import type {Damage} from './damage';
 import {nativeScene} from './engine-native/scene.ts';
-import {NativeShapes,ink} from './engine-native/shapes.ts';
-import {NativeLines} from './engine-native/lines.ts';
 type Point=[number,number];
 function rng(seed:number){let n=seed>>>0;return ()=>{n=(Math.imul(n,1664525)+1013904223)>>>0;return n/4294967296;};}
 function polygon(c:CanvasRenderingContext2D,pts:Point[]){
@@ -45,22 +43,10 @@ export function makeBoard(w:number,h:number,s:number){
  }
  return b;
 }
-function outline(x:number,y:number,r:number,seed:number):Point[]{
- const random=rng(Math.floor(seed*193573));
- const pts:Point[]=[];
- for(let j=0;j<34;j++){
-  const a=j*Math.PI*2/34,rr=r*(.79+random()*.37);
-  pts.push([x+Math.cos(a)*rr,y+Math.sin(a)*rr*.84]);
- }
- return pts;
-}
+// All physical board and hole geometry is composed by MaterialField, not a
+// separate 16-hit legacy overlay. Keep the registered diagnostic layer.
 export function boardOverlay(screen:HTMLCanvasElement,fracture:HTMLCanvasElement){
- const layer=document.createElement('canvas');layer.id='internal-board';layer.setAttribute('aria-hidden','true');layer.style.pointerEvents='none';fracture.after(layer);
- const host=nativeScene(screen);let revision=-1,W=0,H=0,shapes:NativeShapes|undefined,lines:NativeLines|undefined;layer.width=layer.height=1;layer.dataset.renderer='native-board-rim';
- return (d:Damage,w:number,h:number)=>{if(W===w&&H===h&&revision===d.revision)return;W=w;H=h;revision=d.revision;const hh=h/w*390;let holes=0;
-  shapes??=new NativeShapes(host.gl);lines??=new NativeLines(host.gl);for(let i=0;i<d.count;i++){const k=i*4,n=d.data[k+2];if(n<5||d.blastSlots[i])continue;holes++;const x=d.data[k]*390,y=d.data[k+1]*hh,seed=d.data[k+3],r=8.5+(n-5)*1.6,outer=outline(x,y,r+2.4,seed),inner=outline(x,y,r,seed);
-   shapes.polygon(x,y,outer,ink(0x111419));shapes.polygon(x,y,inner,ink(0xffffff),1);lines.path([...outer,outer[0]],.7,ink(0x52565b));lines.path([...inner,inner[0]],.65,ink(0x797b79));
-   for(let j=0;j<outer.length;j+=2){const a=outer[j],b=outer[(j+1)%outer.length],p=inner[j];shapes.polygon((a[0]+b[0]+p[0])/3,(a[1]+b[1]+p[1])/3,[a,b,p],ink(j%4===0?0x777b7e:0x31363c));lines.path([a,p],.35,ink(0x858c90));}
-  }shapes.retain();lines.retain();host.setStaticPass(layer.id,revision+':'+w+':'+h,holes>0,()=>{shapes!.drawRetained(390,hh,host.boardImage);lines!.drawRetained(390,hh,390/w);});layer.dataset.holes=String(holes);
- };
+ const layer=document.createElement('canvas');layer.id='internal-board';layer.setAttribute('aria-hidden','true');layer.style.pointerEvents='none';fracture.after(layer);layer.width=layer.height=1;layer.dataset.renderer='native-board-rim';
+ const host=nativeScene(screen);host.setStaticPass(layer.id,'canonical-material',false,()=>{});
+ let revision=-1;return (d:Damage,_w:number,_h:number)=>{if(revision===d.revision)return;revision=d.revision;layer.dataset.holes=String([...d.records.values()].filter(p=>!p.blast&&p.strength>=5).length);};
 }

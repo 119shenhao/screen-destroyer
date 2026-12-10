@@ -10,7 +10,7 @@ import {renderSize} from './resolution.ts';
 import {damageRegions} from './engine-native/dirty-regions.ts';
 import {PenetrationState,type PenetrationTool} from './penetration.ts';
 import {freezeStressStage} from './extra-weapons.ts';
-import type {Damage} from './damage';
+import type {Damage,ImpactRecord} from './damage';
 import type {DrillDamage} from './drill';
 import type {SawDamage} from './saw';
 import type {ExtraState} from './extra-weapons';
@@ -34,20 +34,20 @@ function capsule(x:number,y:number,angle:number,r:number,stretch=1):Point[]{
  for(let i=0;i<=10;i++){const a=angle+Math.PI/2+i*Math.PI/10;points.push([x-dx+Math.cos(a)*r,(y-dy+Math.sin(a)*r)*stretch]);}
  return points;
 }
-export function impactMaterials(d:Damage,H:number):MaterialPatch[]{
- const out:MaterialPatch[]=[];
- for(let i=0;i<d.count;i++){
-  const k=i*4,n=d.data[k+2],seed=d.data[k+3],x=d.data[k]*390,y=d.data[k+1]*H;if(n<3)continue;
-  out.push(patch('impact:'+i,2,radial(x,y,120,a=>Math.max(0,blotRadius(a,n,seed)-.9)/Math.hypot(Math.cos(a),Math.sin(a)*BLOT_Y_SCALE)),'#15121b'));
-  if(n>=4&&!d.blastSlots[i]){
-   const radius=8.5+Math.max(0,n-5)*1.6,shape=(r:number)=>{const rand=rng(Math.floor(seed*193573));return radial(x,y,34,()=>r*(.79+rand()*.37),.84);};
-   out.push(patch('impact-backlight:'+i,LAYER.BACKLIGHT,shape(radius+4.0)));
-   if(n>=5)out.push(patch('impact-board:'+i,LAYER.BOARD,shape(radius)));
-   if(n>=7)out.push(patch('impact-void:'+i,LAYER.VOID,shape(radius*(.44+(n-7)*.10))));
-  }
+// Stable per-site polygons: the same center and seed survive every hit.
+// Physical core growth is monotonic; no recent-impact ring buffer can evict it.
+function impactMaterial(p:ImpactRecord,H:number):MaterialPatch[]{
+ const out:MaterialPatch[]=[],n=p.strength,seed=p.seed,x=p.x*390,y=p.y*H,i=p.id;if(n<3)return out;
+ out.push(patch('impact:'+i,2,radial(x,y,120,a=>Math.max(0,blotRadius(a,n,seed)-.9)/Math.hypot(Math.cos(a),Math.sin(a)*BLOT_Y_SCALE)),'#15121b'));
+ if(n>=4&&!p.blast){
+  const radius=8.5+Math.max(0,n-5)*1.6,shape=(r:number)=>{const rand=rng(Math.floor(seed*193573));return radial(x,y,34,()=>r*(.79+rand()*.37),.84);};
+  out.push(patch('impact-backlight:'+i,LAYER.BACKLIGHT,shape(radius+4.0)));
+  if(n>=5)out.push(patch('impact-board:'+i,LAYER.BOARD,shape(radius)));
+  if(n>=7)out.push(patch('impact-void:'+i,LAYER.VOID,shape(radius*(.44+(n-7)*.10))));
  }
  return out;
 }
+export function impactMaterials(d:Damage,H:number):MaterialPatch[]{const out:MaterialPatch[]=[];for(const p of d.records.values())out.push(...impactMaterial(p,H));return out;}
 export function drillMaterials(d:DrillDamage,H:number):MaterialPatch[]{
  const out:MaterialPatch[]=[];
  for(const [i,b] of d.holes.entries()){
@@ -144,14 +144,14 @@ export class MaterialField{
  readonly dirty=new Set<string>();revision=0;private depthCounts=[0,0,0,0,0,0];
  get deepest():MaterialDepth{for(let i=5;i>=2;i--)if(this.depthCounts[i])return i as CoreLayer;return 0;}
  all(){return this.patches.values();}
+ private remove(key:string,old:MaterialPatch){for(const tile of tileKeys(old)){const set=this.tiles.get(tile);set?.delete(old);if(!set?.size)this.tiles.delete(tile);this.dirty.add(tile);}this.patches.delete(key);this.depthCounts[old.depth]--;this.revision++;}
+ private insert(key:string,p:MaterialPatch){this.patches.set(key,p);this.depthCounts[p.depth]++;this.revision++;for(const tile of tileKeys(p)){let set=this.tiles.get(tile);if(!set){set=new Set();this.tiles.set(tile,set);}set.add(p);this.dirty.add(tile);}}
+ // Update a single stable site without enumerating every historical impact.
+ upsert(source:string,p:MaterialPatch){const key=source+'/'+p.id,old=this.patches.get(key);if(old?.signature===p.signature)return;if(old)this.remove(key,old);this.insert(key,p);}
  replace(source:string,next:MaterialPatch[]){
   const incoming=new Map(next.map(p=>[source+'/'+p.id,p]));
-  for(const [key,old] of this.patches){if(!key.startsWith(source+'/'))continue;const p=incoming.get(key);
-   if(p?.signature===old.signature){incoming.delete(key);continue;}
-   for(const tile of tileKeys(old)){const set=this.tiles.get(tile);set?.delete(old);if(!set?.size)this.tiles.delete(tile);this.dirty.add(tile);}
-   this.patches.delete(key);this.depthCounts[old.depth]--;this.revision++;
-  }
-  for(const [key,p] of incoming){this.patches.set(key,p);this.depthCounts[p.depth]++;this.revision++;for(const tile of tileKeys(p)){let set=this.tiles.get(tile);if(!set){set=new Set();this.tiles.set(tile,set);}set.add(p);this.dirty.add(tile);}}
+  for(const [key,old] of this.patches){if(!key.startsWith(source+'/'))continue;const p=incoming.get(key);if(p?.signature===old.signature){incoming.delete(key);continue;}this.remove(key,old);}
+  for(const [key,p] of incoming)this.insert(key,p);
  }
  at(x:number,y:number,exclude=''):MaterialDepth{
   let depth:MaterialDepth=0;for(const p of this.tiles.get(Math.floor(x/TILE)+':'+Math.floor(y/TILE))??[]){if((!exclude||!(p.id.startsWith(exclude+':')||p.id.startsWith(exclude+'-')))&&p.depth>depth&&contains(p,x,y))depth=p.depth;if(depth===LAYER.VOID)break;}return depth;
@@ -172,13 +172,16 @@ export function applyBoardBlast(progress:PenetrationState,field:MaterialField,x:
 export function createMaterialSurface(game:HTMLElement,d:Damage,drill:DrillDamage,saw:SawDamage,extra:ExtraState){
  const field=new MaterialField(),progress=new PenetrationState(),layer=document.createElement('canvas');
  layer.id='material-cores';layer.setAttribute('aria-hidden','true');Object.assign(layer.style,{pointerEvents:'none',zIndex:'0'});game.append(layer);
- let H=0,rev=[-1,-1,-1,-1,-1];layer.width=layer.height=1;layer.style.visibility='hidden';
+ let H=0,impactReset=-1,rev=[-1,-1,-1,-1,-1];layer.width=layer.height=1;layer.style.visibility='hidden';
  function sync(){
   const nextH=game.clientHeight/Math.max(1,game.clientWidth)*390,changed=H!==nextH;H=nextH;
   const list=[d.revision,drill.revision,saw.revision,extra.materialRevision,progress.revision],sources=['impact','drill','saw','extra','penetration'];
   const build=[()=>impactMaterials(d,H),()=>drillMaterials(drill,H),()=>sawMaterials(saw,H),()=>extraMaterials(extra),()=>penetrationMaterials(progress)];
-  for(let i=0;i<list.length;i++)if(changed||rev[i]!==list[i]){field.replace(sources[i],build[i]());rev[i]=list[i];}
+  if(changed||impactReset!==d.resetRevision){field.replace('impact',impactMaterials(d,H));impactReset=d.resetRevision;}
+  else for(const p of d.materialDirty)for(const core of impactMaterial(p,H))field.upsert('impact',core);
+  d.materialDirty.clear();rev[0]=list[0];
+  for(let i=1;i<list.length;i++)if(changed||rev[i]!==list[i]){field.replace(sources[i],build[i]());rev[i]=list[i];}
  }
- function draw(){sync();layer.dataset.penetrationStage=String(progress.stage);layer.dataset.materialStage=String(field.deepest);layer.dataset.cores=String(field.count);layer.dataset.renderer='native-scene-material';}
+ function draw(){sync();layer.dataset.penetrationStage=String(progress.stage);layer.dataset.materialStage=String(field.deepest);layer.dataset.cores=String(field.count);layer.dataset.impactSites=String(d.records.size);layer.dataset.hammerVoids=String([...d.records.values()].filter(p=>!p.blast&&p.strength>=7).length);layer.dataset.renderer='native-scene-material';}
  return {sync,draw,progress,field,blast:(x:number,y:number)=>applyBoardBlast(progress,field,x*390,y*H,H),hit:(x:number,y:number,tool:PenetrationTool)=>progress.hit(x*390,y*H,tool,field.at(x*390,y*H)),at:(x:number,y:number,exclude='')=>field.at(x*390,y*H,exclude),atLogical:(x:number,y:number)=>field.at(x,y)};
 }

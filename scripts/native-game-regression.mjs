@@ -60,6 +60,9 @@ try{
  }
  await choose('repair');await waitHammerHidden();console.log('NATIVE_HAMMER_IDLE_HIDDEN',true);
  console.log('NATIVE_HAMMER_CONTACT',JSON.stringify(report.hammerContacts));
+ // Repeat at actual nearby locations inside the old 48px merge radius.
+ await choose('repair');await choose('hammer');for(const x of [140,158,178]){for(let i=0;i<7;i++){await page.touchscreen.tap(x,285);await page.waitForTimeout(330);}}
+ const near=await page.evaluate(()=>({sites:Number(document.querySelector('#material-cores').dataset.impactSites),voids:Number(document.querySelector('#material-cores').dataset.hammerVoids),gl:document.querySelector('#screen').getContext('webgl2').getError()}));console.log('NATIVE_HAMMER_NEARBY',JSON.stringify(near));assert(near.voids>=3);assert.equal(near.gl,0);await page.screenshot({path:'native-game-results/hammer-nearby-holes.png',timeout:60000});
  report.activeWeapons=[];
  for(const id of ['smg','drill','saw','tesla','laser','shotgun','bomb']){
   await choose('repair');await choose(id);
