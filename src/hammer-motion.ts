@@ -7,7 +7,8 @@ export const HAMMER_REBOUND=.075;
 export const HAMMER_RECOVER=.095;
 export const HAMMER_FACE=[-3,25.5] as const;
 export const HAMMER_GRIP=[94,0] as const;
-const CONTACT_ANGLE=.49,RAISED_ANGLE=1.74;
+export const HAMMER_ARC_DEGREES=120;
+const CONTACT_ANGLE=.49,RAISED_ANGLE=CONTACT_ANGLE+HAMMER_ARC_DEGREES*Math.PI/180;
 type Point=readonly [number,number];
 export type HammerPose={x:number;y:number;angle:number;sx:number;sy:number;alpha:number;phase:'raised'|'strike'|'contact'|'rebound'|'recover'|'idle'};
 const clamp=(n:number)=>Math.max(0,Math.min(1,n));
@@ -36,8 +37,9 @@ export function hammerSwing(x:number,y:number,W:number,H:number,age:number,conta
  if(age<0)return hammerIdle(W,H);
  if(contactAge<0||age<contactAge){
   const u=clamp(age/HAMMER_CONTACT),travel=hammerDownstroke(u),a=RAISED_ANGLE+(CONTACT_ANGLE-RAISED_ANGLE)*travel;
-  // A small wrist lift adds real head travel without changing the contact anchor.
-  return pivot(a,base*(1+.08*(1-u)),1,u<.28?'raised':'strike',12*base*(1-travel));
+  // The wide arc begins further behind the grip, with a little more wrist
+  // lift to keep the head raised. The actual contact point remains exact.
+  return pivot(a,base*(1+.08*(1-u)),1,u<.28?'raised':'strike',30*base*(1-travel));
  }
  const since=age-contactAge;
  if(since<=HAMMER_HOLD)return pivot(CONTACT_ANGLE,base,1,'contact');
@@ -56,6 +58,6 @@ export function hammerTrail(x:number,y:number,W:number,H:number,age:number,conta
  if(contactAge>=0&&age>=contactAge){const since=age-contactAge;if(since>=.016)return [];end=HAMMER_CONTACT;fade=1-since/.016;}
  else {if(age<HAMMER_CONTACT*.58||age>HAMMER_CONTACT+.008)return [];end=Math.min(age,HAMMER_CONTACT);fade=clamp((end/HAMMER_CONTACT-.58)/.25);}
  const out:HammerPose[]=[];
- for(const [lag,opacity] of [[.0064,.075],[.0032,.145]]){const p=hammerSwing(x,y,W,H,Math.max(0,end-lag),-1);out.push({...p,alpha:opacity*fade});}
+ for(const [lag,opacity] of [[.004,.075],[.002,.145]]){const p=hammerSwing(x,y,W,H,Math.max(0,end-lag),-1);out.push({...p,alpha:opacity*fade});}
  return out;
 }
