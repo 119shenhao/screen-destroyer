@@ -104,3 +104,25 @@ nav button{min-width:0;letter-spacing:.025em}#smg b{font-size:24px;transform:rot
 #tool-menu .weapon-scroll-arrow[hidden]{display:none}
 #tool-menu .weapon-scroll-arrow:focus-visible{outline:2px solid #bcefff;outline-offset:-2px}
 @media(max-height:420px){#tool-menu .weapon-scroll-arrow{height:38px}}
+
+/* Compact, readable secondary labels: keep the weapon illustration dominant. */
+#tool-menu .weapon-row button span,
+#tool-menu .utility-row button span{
+  flex:0 0 auto;
+  max-width:calc(100% - 4px);
+  font-size:11px;
+  font-weight:500;
+  line-height:1.15;
+  letter-spacing:0;
+  text-shadow:none;
+  white-space:normal;
+  overflow-wrap:anywhere;
+  word-break:normal;
+}
+#tool-menu .weapon-row button{gap:3px}
+#tool-menu .weapon-row button svg{flex:0 1 auto;min-height:18px}
+@media(max-height:420px){
+  #tool-menu .weapon-row button span,
+  #tool-menu .utility-row button span{font-size:10px;line-height:1.12}
+  #tool-menu .weapon-row button{gap:1px}
+}
