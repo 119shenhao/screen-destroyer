@@ -4,7 +4,9 @@ import {blotRadius,BLOT_Y_SCALE} from './blot.ts';
 import {laserLevel,laserRadius} from './laser-scars.ts';
 import {thermalStage} from './thermal-damage.ts';
 import {acidStage} from './acid-effects.ts';
-import {makeBoard} from './board.ts';
+import {GPUBoard} from './gpu-board.ts';
+import {GPUThermalDamage} from './gpu-thermal-damage.ts';
+import {THERMAL_SUPPORT,type ThermalCell} from './thermal-damage.ts';
 import {renderSize} from './resolution.ts';
 import {PenetrationState,type PenetrationTool} from './penetration.ts';
 import {freezeStressStage} from './extra-weapons.ts';
@@ -141,36 +143,65 @@ export class MaterialField{
 export function createMaterialSurface(game:HTMLElement,d:Damage,drill:DrillDamage,saw:SawDamage,extra:ExtraState){
  const field=new MaterialField(),progress=new PenetrationState(),layer=document.createElement('canvas');
  layer.id='material-cores';layer.setAttribute('aria-hidden','true');Object.assign(layer.style,{pointerEvents:'none',zIndex:'0'});game.append(layer);
- const ctx=layer.getContext('2d')!;let H=0,rev=[-1,-1,-1,-1,-1],board:HTMLCanvasElement|undefined;
+ const gl=layer.getContext('webgl2',{alpha:true,premultipliedAlpha:true,antialias:false,preserveDrawingBuffer:true});if(!gl)throw Error('WebGL2 required for material surface');
+ const gpu=gl,board=new GPUBoard(gpu),damage=new GPUThermalDamage(gpu);let H=0,rev=[-1,-1,-1,-1,-1],thermalRevision=-1;
+ let thermalTiles=new Map<string,ThermalCell[]>(),thermalPrevious=new Map<string,{signature:string;tiles:string[]}>();
+ layer.dataset.renderer='webgl2';
  function sync(){
   const nextH=game.clientHeight/Math.max(1,game.clientWidth)*390,changed=H!==nextH;H=nextH;
   const list=[d.revision,drill.revision,saw.revision,extra.revision,progress.revision],sources=['impact','drill','saw','extra','penetration'];
   const build=[()=>impactMaterials(d,H),()=>drillMaterials(drill,H),()=>sawMaterials(saw,H),()=>extraMaterials(extra),()=>penetrationMaterials(progress)];
   for(let i=0;i<list.length;i++)if(changed||rev[i]!==list[i]){field.replace(sources[i],build[i]());rev[i]=list[i];}
  }
- function draw(){
-  sync();layer.dataset.penetrationStage=String(progress.stage);if(!field.count){if(layer.width!==1||layer.height!==1){layer.width=1;layer.height=1;}field.dirty.clear();layer.style.display='none';layer.dataset.cores='0';board=undefined;return;}layer.style.display='block';const {width:w,height:h}=renderSize(game.clientWidth,game.clientHeight,'detail'),s=w/390;
-  if(layer.width!==w||layer.height!==h){layer.width=w;layer.height=h;board=undefined;for(const key of field.keys())field.dirty.add(key);}
-  if(!field.dirty.size){layer.dataset.cores=String(field.count);return;}
-  ctx.setTransform(s,0,0,s,0,0);
-  for(const key of field.dirty){
-   const [a,b]=key.split(':').map(Number),x=a*TILE,y=b*TILE;
-   if(x>=390||y>=H||x+TILE<=0||y+TILE<=0)continue;
-   ctx.save();ctx.beginPath();ctx.rect(x,y,TILE,TILE);ctx.clip();ctx.clearRect(x,y,TILE,TILE);
-   const patches=[...field.inTile(key)];
-   for(const depth of [2,3,4] as const){
-    const group=patches.filter(p=>p.depth===depth);if(!group.length)continue;
-    const colors=new Map<string,MaterialPatch[]>();
-    for(const p of group){const color=p.color??(depth===3?'board':depth===4?'#030405':'#020305');const list=colors.get(color);if(list)list.push(p);else colors.set(color,[p]);}
-    for(const [color,items] of [...colors].sort(([a],[b])=>a==='board'?-1:b==='board'?1:a.localeCompare(b))){
-     ctx.beginPath();for(const p of items){ctx.moveTo(...p.points[0]);for(let i=1;i<p.points.length;i++)ctx.lineTo(...p.points[i]);ctx.closePath();}
-     if(color==='board'){ctx.save();ctx.clip();board??=makeBoard(w,h,s);ctx.drawImage(board,0,0,390,h/s);ctx.restore();}
-     else{ctx.fillStyle=color;ctx.fill();}
-    }
+ function syncThermal(){
+  if(thermalRevision===extra.revision)return;
+  thermalRevision=extra.revision;
+  const next=new Map<string,{signature:string;tiles:string[]}>(),tiles=new Map<string,ThermalCell[]>();
+  for(const [id,c] of extra.cells){
+   const stage=thermalStage(c.thermalDepth);if(stage<1)continue;
+   const r=THERMAL_SUPPORT,keys:string[]=[];
+   for(let x=Math.floor((c.x-r)/TILE);x<=Math.floor((c.x+r)/TILE);x++)for(let y=Math.floor((c.y-r)/TILE);y<=Math.floor((c.y+r)/TILE);y++){
+    const k=x+':'+y;keys.push(k);const list=tiles.get(k);if(list)list.push(c);else tiles.set(k,[c]);
    }
-   ctx.restore();
+   const signature=[c.x,c.y,c.seed,stage].join(':');next.set(id,{signature,tiles:keys});
+   const old=thermalPrevious.get(id);
+   if(old?.signature!==signature){for(const k of keys)field.dirty.add(k);for(const k of old?.tiles??[])field.dirty.add(k);}
   }
-  field.dirty.clear();layer.dataset.cores=String(field.count);layer.dataset.penetrationStage=String(progress.stage);
+  for(const [id,old] of thermalPrevious)if(!next.has(id))for(const k of old.tiles)field.dirty.add(k);
+  for(const list of tiles.values())list.sort((a,b)=>a.y-b.y||a.x-b.x);
+  thermalPrevious=next;thermalTiles=tiles;
+ }
+ function draw(){
+  sync();syncThermal();layer.dataset.penetrationStage=String(progress.stage);
+  if(!field.count&&!thermalPrevious.size){
+   if(layer.width!==1||layer.height!==1){layer.width=1;layer.height=1;}
+   field.dirty.clear();layer.style.display='none';layer.dataset.cores='0';layer.dataset.thermalCells='0';return;
+  }
+  layer.style.display='block';const {width:w,height:h}=renderSize(game.clientWidth,game.clientHeight,'detail'),s=w/390;
+  if(w<1||h<1)return;
+  if(layer.width!==w||layer.height!==h){
+   layer.width=w;layer.height=h;for(const key of field.keys())field.dirty.add(key);for(const key of thermalTiles.keys())field.dirty.add(key);
+  }
+  layer.dataset.cores=String(field.count);layer.dataset.thermalCells=String(thermalPrevious.size);
+  if(!field.dirty.size)return;
+  // Cache one stationary board texture and repaint only dirty tiles; the
+  // shared opaque cores are composited after the thermal fracture/rim passes.
+  gpu.bindFramebuffer(gpu.FRAMEBUFFER,null);
+  const texture=board.getTexture(w,h,s);
+  gpu.viewport(0,0,w,h);gpu.clearColor(0,0,0,0);gpu.colorMask(true,true,true,true);
+  gpu.disable(gpu.DEPTH_TEST);gpu.disable(gpu.STENCIL_TEST);gpu.disable(gpu.CULL_FACE);
+  gpu.enable(gpu.SCISSOR_TEST);
+  try{
+   for(const key of field.dirty){
+    const [a,b]=key.split(':').map(Number),x=a*TILE,y=b*TILE;
+    const l=Math.max(0,Math.round(x*s)),r=Math.min(w,Math.round((x+TILE)*s)),top=Math.max(0,Math.round(y*s)),bottom=Math.min(h,Math.round((y+TILE)*s));
+    if(r<=l||bottom<=top)continue;
+    gpu.scissor(l,h-bottom,r-l,bottom-top);gpu.clear(gpu.COLOR_BUFFER_BIT);
+    damage.draw(thermalTiles.get(key)??[],390,h/s,texture);
+    damage.drawMaterials(field.inTile(key));
+   }
+  }finally{gpu.disable(gpu.SCISSOR_TEST);}
+  field.dirty.clear();
  }
  return {sync,draw,progress,hit:(x:number,y:number,tool:PenetrationTool)=>progress.hit(x*390,y*H,tool,field.at(x*390,y*H)),at:(x:number,y:number,exclude='')=>field.at(x*390,y*H,exclude),atLogical:(x:number,y:number)=>field.at(x,y)};
 }
