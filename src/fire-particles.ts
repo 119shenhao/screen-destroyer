@@ -156,13 +156,25 @@ export class FireField extends FireSimulation{
 
 /** Native WebGL2 scalar field: additive density/temperature accumulation followed
  * by a world-space combustion shader. Shares the original particle simulation. */
+// Return disjoint horizontal runs; fall back to a single box if the GPU would
+// spend more on draw calls than on the unused pixels. No sampling changes.
+export function fireShadeRects(mask:Uint8Array,cols:number,rows:number,tile:number,w:number,h:number,bounds:[number,number,number,number]){
+ const runs:[number,number,number,number][]=[];let area=0;
+ for(let y=0;y<rows;y++){for(let x=0;x<cols;){if(!mask[y*cols+x]){x++;continue;}const start=x;while(x<cols&&mask[y*cols+x])x++;
+  const l=Math.max(bounds[0],start*tile),r=Math.min(bounds[2],x*tile),b=Math.max(bounds[1],y*tile),t=Math.min(bounds[3],(y+1)*tile,h);
+  if(r<=l||t<=b)continue;area+=(r-l)*(t-b);
+  const prev=runs.find(q=>q[0]===l&&q[2]===r&&q[3]===b);if(prev)prev[3]=t;else runs.push([l,b,r,t]);
+ }}
+ const boxArea=(bounds[2]-bounds[0])*(bounds[3]-bounds[1]);
+ return runs.length>0&&runs.length<=12&&area<boxArea*.68?runs:[bounds];
+}
 export class GPUFireField extends FireSimulation{
  private gl:WebGL2RenderingContext;
  private field:WebGLProgram;private shade:WebGLProgram;
  private vao:WebGLVertexArrayObject;private buffer:WebGLBuffer;
  private target:WebGLTexture;private noiseTex:WebGLTexture;private fbo:WebGLFramebuffer;
  private width=0;private height=0;private clock=0;private half:boolean;
- private data=new Float32Array(8192);private n=0;private capacity=0;
+ private data=new Float32Array(8192);private n=0;private capacity=this.data.byteLength;private shadeMask=new Uint8Array(0);
  private fieldUniforms!: {size:WebGLUniformLocation|null;encode:WebGLUniformLocation|null;ember:WebGLUniformLocation|null};
  private shadeUniforms!: {field:WebGLUniformLocation|null;noiseTex:WebGLUniformLocation|null;size:WebGLUniformLocation|null;clock:WebGLUniformLocation|null;encode:WebGLUniformLocation|null};
  private layer:HTMLCanvasElement;
@@ -216,7 +228,7 @@ export class GPUFireField extends FireSimulation{
   this.fieldUniforms={size:gl.getUniformLocation(this.field,'size'),encode:gl.getUniformLocation(this.field,'encode'),ember:gl.getUniformLocation(this.field,'ember')};
   this.shadeUniforms={field:gl.getUniformLocation(this.shade,'field'),noiseTex:gl.getUniformLocation(this.shade,'noiseTex'),size:gl.getUniformLocation(this.shade,'size'),clock:gl.getUniformLocation(this.shade,'clock'),encode:gl.getUniformLocation(this.shade,'encode')};
   this.vao=gl.createVertexArray()!;this.buffer=gl.createBuffer()!;
-  gl.bindVertexArray(this.vao);gl.bindBuffer(gl.ARRAY_BUFFER,this.buffer);
+  gl.bindVertexArray(this.vao);gl.bindBuffer(gl.ARRAY_BUFFER,this.buffer);gl.bufferData(gl.ARRAY_BUFFER,this.capacity,gl.DYNAMIC_DRAW);
   for(let i=0;i<2;i++){gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,4,gl.FLOAT,false,32,i*16);gl.vertexAttribDivisor(i,1);}
   this.target=gl.createTexture()!;this.fbo=gl.createFramebuffer()!;this.noiseTex=gl.createTexture()!;
   gl.bindTexture(gl.TEXTURE_2D,this.noiseTex);
@@ -259,10 +271,20 @@ export class GPUFireField extends FireSimulation{
   gl.bindFramebuffer(gl.FRAMEBUFFER,this.fbo);gl.viewport(0,0,this.width,this.height);
   gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE);
   this.n=0;let left=Infinity,top=Infinity,right=-Infinity,bottom=-Infinity;
-  for(const p of this.particles){if(p.ember)continue;const u=p.age/p.life,rad=p.size/scale*(.75+u*.65)*(1-.46*smooth((u-.62)/.38)),x=p.x/scale,y=p.y/scale,ry=rad*(1.55+u*.45);this.push(x,y,rad,ry,fireEnvelope(u),1-u*.82,p.oy/scale,0);left=Math.min(left,x-rad);right=Math.max(right,x+rad);top=Math.min(top,y-ry);bottom=Math.max(bottom,y+ry);}
+  const ow=output?.width??this.layer.width,oh=output?.height??this.layer.height,tile=128,cols=Math.ceil(ow/tile),rows=Math.ceil(oh/tile);
+  if(this.shadeMask.length<cols*rows)this.shadeMask=new Uint8Array(cols*rows);this.shadeMask.fill(0,0,cols*rows);
+  for(const p of this.particles){if(p.ember)continue;const u=p.age/p.life,rad=p.size/scale*(.75+u*.65)*(1-.46*smooth((u-.62)/.38)),x=p.x/scale,y=p.y/scale,ry=rad*(1.55+u*.45);
+   const opacity=fireEnvelope(u);if(opacity<=0)continue;
+   const l=Math.max(0,Math.floor(((x-rad)/sx-3/this.width)*ow)),r=Math.min(ow,Math.ceil(((x+rad)/sx+3/this.width)*ow));
+   const b=Math.max(0,Math.floor((1-(y+ry)/sy-3/this.height)*oh)),t=Math.min(oh,Math.ceil((1-(y-ry)/sy+3/this.height)*oh));
+   if(r<=l||t<=b)continue;
+   this.push(x,y,rad,ry,opacity,1-u*.82,p.oy/scale,0);left=Math.min(left,x-rad);right=Math.max(right,x+rad);top=Math.min(top,y-ry);bottom=Math.max(bottom,y+ry);
+   const x0=Math.floor(l/tile),x1=Math.floor((r-1)/tile);
+   for(let j=Math.floor(b/tile);j<=Math.floor((t-1)/tile);j++)this.shadeMask.fill(1,j*cols+x0,j*cols+x1+1);
+  }
   const blobs=this.n/8;this.batch(sx,sy,densityEncode,false);
   gl.bindFramebuffer(gl.FRAMEBUFFER,output?.framebuffer??null);gl.viewport(0,0,output?.width??this.layer.width,output?.height??this.layer.height);if(output){gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);}else{gl.clear(gl.COLOR_BUFFER_BIT);gl.disable(gl.BLEND);}
-  if(blobs){const ow=output?.width??this.layer.width,oh=output?.height??this.layer.height;
+  if(blobs){
    // Expand by several field texels to include the complete bilinear sampling fringe.
    const x0=Math.max(0,Math.floor((left/sx-3/this.width)*ow)),x1=Math.min(ow,Math.ceil((right/sx+3/this.width)*ow));
    const y0=Math.max(0,Math.floor((1-bottom/sy-3/this.height)*oh)),y1=Math.min(oh,Math.ceil((1-top/sy+3/this.height)*oh));
@@ -270,7 +292,7 @@ export class GPUFireField extends FireSimulation{
     gl.useProgram(this.shade);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,this.target);gl.uniform1i(u.field,0);
     gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,this.noiseTex);gl.uniform1i(u.noiseTex,1);
     gl.uniform2f(u.size,sx,sy);gl.uniform1f(u.clock,this.clock);gl.uniform1f(u.encode,densityEncode);
-    gl.bindVertexArray(this.vao);gl.drawArrays(gl.TRIANGLES,0,3);gl.disable(gl.SCISSOR_TEST);}
+    gl.bindVertexArray(this.vao);const rects=fireShadeRects(this.shadeMask,cols,rows,tile,ow,oh,[x0,y0,x1,y1]);for(const [l,b,r,t] of rects){gl.scissor(l,b,r-l,t-b);gl.drawArrays(gl.TRIANGLES,0,3);}gl.disable(gl.SCISSOR_TEST);}
   }
   this.n=0;
   for(const p of this.particles){if(!p.ember)continue;const dx=p.vx*.015/scale,dy=p.vy*.015/scale;this.push(p.x/scale-dx/2,p.y/scale-dy/2,Math.max(.5,p.size/scale/2),Math.max(.5,Math.hypot(dx,dy)/2),fireEnvelope(p.age/p.life)*.82,p.age/p.life,0,Math.atan2(-dx,dy));}
