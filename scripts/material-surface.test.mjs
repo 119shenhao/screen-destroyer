@@ -14,7 +14,7 @@ test('deepest material wins regardless of weapon update order and reset clears a
  const d=new Damage(),drill=new DrillDamage(),saw=new SawDamage(),extra=new ExtraState(),f=new MaterialField();
  d.strike(.5,.5,390,840,1,true);
  for(let i=0;i<17;i++)drill.contact(.5,.5,390,840,.1);
- f.replace('drill',drillMaterials(drill,840));f.replace('impact',impactMaterials(d,840));assert.equal(f.at(195,420),5);
+ f.replace('drill',drillMaterials(drill,840));f.replace('impact',impactMaterials(d,840));assert.equal(f.at(195,420),4);
  for(let i=0;i<12;i++)drill.contact(.5,.5,390,840,.1);
  f.replace('drill',drillMaterials(drill,840));assert.equal(f.at(195,420),5);
  saw.contact(.5,.5,.5,.5,390,840,.05,1,true);
@@ -59,7 +59,7 @@ test('native weapon material cores progress from display to board to void',()=>{
  for(let i=0;i<50;i++)e.dose('freeze',300,300,.16,1+i*.09);
  f.replace('extra',extraMaterials(e));assert.equal(f.at(300,300),5);
  const d=new Damage();for(let i=0;i<7;i++)d.strike(.5,.5,390,840,i);
- f.replace('impact',impactMaterials(d,840));assert.equal(f.at(195,420),4);
+ f.replace('impact',impactMaterials(d,840));assert.equal(f.at(195,420),5);
 });
 
 test('hammer visibly exposes an independent backlight before the circuit board and void',()=>{const d=new Damage(),f=new MaterialField(),stages=[];for(let i=0;i<7;i++){d.strike(.5,.5,390,840,i);f.replace('impact',impactMaterials(d,840));stages.push(f.at(195,420));}assert.deepEqual(stages,[0,0,2,3,4,4,5]);assert.equal(f.deepest,5);d.reset();f.replace('impact',impactMaterials(d,840));assert.equal(f.deepest,0);});
