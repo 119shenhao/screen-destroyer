@@ -1,8 +1,9 @@
+import type {ArtContext} from './gpu-vector.ts';
 // Shared fictional screen-glass mark. All coordinates are normalized to the game surface.
 const TAU=Math.PI*2;
 export type BulletHole={id:number;x:number;y:number;seed:number};
 function seeded(seed:number){let n=(seed*4294967295)>>>0;return ()=>{n=(Math.imul(n,1664525)+1013904223)>>>0;return n/4294967296;};}
-export function paintBulletHole(ctx:CanvasRenderingContext2D,a:BulletHole,H:number){
+export function paintBulletHole(ctx:ArtContext,a:BulletHole,H:number){
   const rng=seeded(a.seed),x=a.x*390,y=a.y*H,rad=3.9+rng()*2.2;
   ctx.save();ctx.translate(x,y);ctx.lineJoin='round';ctx.lineCap='round';
   // Preserve the pinhole; use the same bright glass-highlight / offset shadow treatment as hammer fractures.
