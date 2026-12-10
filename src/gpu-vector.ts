@@ -80,6 +80,7 @@ export class GPUVector implements ArtContext{
   this.group=group(game,z);this.gl=this.group.gl;this.mesh=this.group.mesh;this.target=this.group.add(layer,order);
  }
  get framebuffer(){return this.target.fbo;}
+ flush(){this.mesh.flush();}
  finish(){this.group.finish();}
  // Rebind after a custom GPU effect has rendered into this target.
  resume(){this.gl.bindFramebuffer(this.gl.FRAMEBUFFER,this.target.fbo);this.mesh.begin(this.target.w,this.target.h,this.target.w,this.target.h,false);this.rebuildClips();}
