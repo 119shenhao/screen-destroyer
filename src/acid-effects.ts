@@ -26,10 +26,12 @@ function pits(variant:number,level:number){
 }
 function paintScar(c:GPUVector,variant:number,level:number,x:number,y:number,r:number){
  const v=level/8;c.effect(6,x-r,y-r,r*2,r*2,variant,0,v);
+ // Reuse the original pit triangles at every identical severity and scale.
+ c.cachedSolid('acid-pits:'+variant+':'+level+':'+r,x,y,()=>{
  c.save();c.translate(x-r,y-r);c.scale(r*2/96,r*2/96);
  for(const p of pits(variant,level)){c.beginPath();c.ellipse(p.x,p.y,p.r,p.ry,p.a,0,TAU);c.fillStyle='rgba(15,23,9,'+(.18+v*.62)+')';c.fill();
  if(level>=3){c.beginPath();c.arc(p.x,p.y,p.r,p.a,p.a+1.65);c.strokeStyle='rgba(207,204,112,'+(.16+v*.24)+')';c.lineWidth=.8;c.stroke();}}
- c.restore();
+ c.restore();});
 }
 function paintDrop(c:GPUVector,x:number,y:number,w:number,h:number){
  c.save();c.translate(x,y);c.scale(w/40,h/48);

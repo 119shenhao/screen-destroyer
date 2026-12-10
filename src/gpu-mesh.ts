@@ -29,6 +29,7 @@ export class GPUMesh{
  private fallback:WebGLTexture;
  private size:WebGLUniformLocation|null;private mode:WebGLUniformLocation|null;private tex:WebGLUniformLocation|null;private shade:WebGLUniformLocation|null;
  private data=new Float32Array(8192);private used=0;
+ private solidCache=new Map<string,Float32Array>();
  private gradientUniforms:Record<string,WebGLUniformLocation|null>={};
  constructor(gl:WebGL2RenderingContext){
   this.gl=gl;
@@ -97,6 +98,13 @@ export class GPUMesh{
  begin(w:number,h:number,W=390,H=h/w*W,clear=true){
   const gl=this.gl;this.used=0;gl.viewport(0,0,w,h);if(clear){gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);}
   gl.useProgram(this.program);gl.bindVertexArray(this.vao);gl.bindBuffer(gl.ARRAY_BUFFER,this.buffer);gl.uniform2f(this.size,W,H);gl.uniform1i(this.mode,0);gl.activeTexture(gl.TEXTURE3);gl.bindTexture(gl.TEXTURE_2D,this.fallback);gl.uniform1i(this.tex,3);gl.activeTexture(gl.TEXTURE0);gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
+ }
+ // Cache explicitly designated solid geometry; build must not flush or change the GPU program.
+ cachedSolid(key:string,x:number,y:number,build:()=>void){
+  const cached=this.solidCache.get(key);
+  if(!cached){const start=this.used;build();const end=this.used;if(end<=start)return;const data=this.data.slice(start,end);for(let i=0;i<data.length;i+=6){data[i]-=x;data[i+1]-=y;}if(this.solidCache.size>=128)this.solidCache.delete(this.solidCache.keys().next().value!);this.solidCache.set(key,data);return;}
+  const end=this.used+cached.length;if(end>this.data.length){const next=new Float32Array(Math.max(end,this.data.length*2));next.set(this.data);this.data=next;}
+  this.data.set(cached,this.used);for(let i=this.used;i<end;i+=6){this.data[i]+=x;this.data[i+1]+=y;}this.used=end;
  }
  private vertex(p:Point,c:Color){if(this.used+6>this.data.length){const n=new Float32Array(this.data.length*2);n.set(this.data);this.data=n;}const i=this.used,d=this.data;d[i]=p[0];d[i+1]=p[1];d[i+2]=c[0];d[i+3]=c[1];d[i+4]=c[2];d[i+5]=c[3];this.used=i+6;}
  triangle(a:Point,b:Point,c:Point,paint:Paint){for(const p of [a,b,c])this.vertex(p,typeof paint==='function'?paint(p):paint);}

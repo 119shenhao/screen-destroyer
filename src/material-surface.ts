@@ -149,13 +149,13 @@ export function createMaterialSurface(game:HTMLElement,d:Damage,drill:DrillDamag
  layer.dataset.renderer='webgl2';
  function sync(){
   const nextH=game.clientHeight/Math.max(1,game.clientWidth)*390,changed=H!==nextH;H=nextH;
-  const list=[d.revision,drill.revision,saw.revision,extra.revision,progress.revision],sources=['impact','drill','saw','extra','penetration'];
+  const list=[d.revision,drill.revision,saw.revision,extra.materialRevision,progress.revision],sources=['impact','drill','saw','extra','penetration'];
   const build=[()=>impactMaterials(d,H),()=>drillMaterials(drill,H),()=>sawMaterials(saw,H),()=>extraMaterials(extra),()=>penetrationMaterials(progress)];
   for(let i=0;i<list.length;i++)if(changed||rev[i]!==list[i]){field.replace(sources[i],build[i]());rev[i]=list[i];}
  }
  function syncThermal(){
-  if(thermalRevision===extra.revision)return;
-  thermalRevision=extra.revision;
+  if(thermalRevision===extra.thermalRevision)return;
+  thermalRevision=extra.thermalRevision;
   const next=new Map<string,{signature:string;tiles:string[]}>(),tiles=new Map<string,ThermalCell[]>();
   for(const [id,c] of extra.cells){
    const stage=thermalStage(c.thermalDepth);if(stage<1)continue;

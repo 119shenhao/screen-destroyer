@@ -131,6 +131,8 @@ export class GPUVector implements ArtContext{
   for(let i=0;i<this.clips.length;i++){gl.stencilFunc(gl.EQUAL,i,255);gl.stencilOp(gl.KEEP,gl.KEEP,gl.INCR);this.shape(this.clips[i],[1,1,1,1]);this.mesh.flush();}
   gl.colorMask(true,true,true,true);gl.stencilMask(0);gl.stencilFunc(gl.EQUAL,this.clips.length,255);gl.stencilOp(gl.KEEP,gl.KEEP,gl.KEEP);
  }
+ // Translation-independent cache for fixed solid artwork.
+ cachedSolid(key:string,x:number,y:number,draw:()=>void){const [a,b,c,d]=this.matrix,[X,Y]=map(this.matrix,x,y);this.mesh.cachedSolid([key,a,b,c,d,this.globalAlpha,this.lineCap,this.lineJoin,this.shadowBlur,this.shadowColor].join(':'),X,Y,draw);}
  softSmoke(x:number,y:number,size:number,stops:[number,string][]){const g=this.createRadialGradient(x,y,size/64,x,y,size/2);for(const [t,c] of stops)g.addColorStop(t,c);const old=this.fillStyle;this.fillStyle=g;this.fillRect(x-size/2,y-size/2,size,size);this.fillStyle=old;}
  effect(kind:4|5|6|7|8,x:number,y:number,w:number,h:number,seed=0,time=0,amount=0){
   if(w<=0||h<=0)return;

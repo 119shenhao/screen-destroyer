@@ -24,10 +24,14 @@ export const GRID=10,MAX_CELLS=1800,DAMAGE_TILE=64,MAX_FIRE_SOURCES=8,MAX_ACID_P
 export class ExtraState{
  materialAt:(x:number,y:number)=>number=()=>0;
  pelletImpact?:(x:number,y:number)=>{glass:boolean;after:number};
- cells=new Map<string,Cell>();readonly pelletHoles:BulletHole[]=[];private pelletId=0;pools:Pool[]=[];private acidPending=new Map<string,AcidDose>();private nextAcid=0;private nextPool=0;readonly dynamic=new Set<Cell>();readonly dirty=new Set<string>();full=true;stage=0;revision=0;hits=0;held=false;mode?:ExtraMode;aim:Point={x:195,y:150};last:Point={x:195,y:150};next=0;flash=-10;
+ cells=new Map<string,Cell>();readonly pelletHoles:BulletHole[]=[];private pelletId=0;pools:Pool[]=[];private acidPending=new Map<string,AcidDose>();private nextAcid=0;private nextPool=0;readonly dynamic=new Set<Cell>();readonly dirty=new Set<string>();full=true;stage=0;revision=0;materialRevision=0;thermalRevision=0;private materialSignatures=new Map<Cell,string>();private thermalSignatures=new Map<Cell,number>();hits=0;held=false;mode?:ExtraMode;aim:Point={x:195,y:150};last:Point={x:195,y:150};next=0;flash=-10;
  // Quantize only the paint signature; physics keeps its full precision.
  private visual(c:Cell){return [freezeStressStage(c.coldDepth),thermalStage(c.thermalDepth),laserLevel(c.laserDepth),Math.floor(c.burn*12),frostLevel(c.ice),acidLevel(c.acid),acidStage(c.acid),Math.floor(c.hole*12),Math.floor(c.wet*6),c.shattered?1:0,c.burn>.66?1:0,c.acid>.64?1:0,c.hole>.8?1:0].join(':');}
- private mark(c:Cell){const pad=Math.max(c.thermalDepth>0?THERMAL_SUPPORT:15,c.laserDepth>0?LASER_SUPPORT:15,c.acid>0?ACID_SUPPORT:15);for(let x=Math.floor((c.x-pad)/DAMAGE_TILE);x<=Math.floor((c.x+pad)/DAMAGE_TILE);x++)for(let y=Math.floor((c.y-pad)/DAMAGE_TILE);y<=Math.floor((c.y+pad)/DAMAGE_TILE);y++)this.dirty.add(x+':'+y);this.revision++;}
+ private mark(c:Cell){
+  const thermal=thermalStage(c.thermalDepth),material=[thermal>=2?thermal:0,c.laserDepth>0?laserLevel(c.laserDepth):0,c.laserDepth>=1?1:0,c.laserDepth>=1.75?1:0,Math.max(0,acidStage(c.acid)-1),Math.max(0,freezeStressStage(c.coldDepth)-1),c.hole>.8?1:0].join(':');
+  const empty='0:0:0:0:0:0:0';if((this.materialSignatures.get(c)??empty)!==material){this.materialSignatures.set(c,material);this.materialRevision++;}
+  if((this.thermalSignatures.get(c)??0)!==thermal){this.thermalSignatures.set(c,thermal);this.thermalRevision++;}
+  const pad=Math.max(c.thermalDepth>0?THERMAL_SUPPORT:15,c.laserDepth>0?LASER_SUPPORT:15,c.acid>0?ACID_SUPPORT:15);for(let x=Math.floor((c.x-pad)/DAMAGE_TILE);x<=Math.floor((c.x+pad)/DAMAGE_TILE);x++)for(let y=Math.floor((c.y-pad)/DAMAGE_TILE);y<=Math.floor((c.y+pad)/DAMAGE_TILE);y++)this.dirty.add(x+':'+y);this.revision++;}
  private track(c:Cell,t:number){if(c.heat>0||c.wet>0||c.fireUntil>t)this.dynamic.add(c);else this.dynamic.delete(c);}
  takeDirty(){const out=[...this.dirty];this.dirty.clear();return out;}
  fireSources(t:number,scale:number):FireSource[]{
@@ -60,7 +64,7 @@ export class ExtraState{
  }
  move(x:number,y:number){this.aim={x,y};}
  stop(){this.held=false;}
- reset(){this.stop();this.cells.clear();this.pelletHoles.length=0;this.pelletId=0;this.pools=[];this.acidPending.clear();this.nextAcid=this.nextPool=0;this.dynamic.clear();this.dirty.clear();this.full=true;this.stage=0;this.hits=0;this.flash=-10;this.revision++;}
+ reset(){this.stop();this.cells.clear();this.pelletHoles.length=0;this.pelletId=0;this.pools=[];this.acidPending.clear();this.nextAcid=this.nextPool=0;this.dynamic.clear();this.dirty.clear();this.materialSignatures.clear();this.thermalSignatures.clear();this.materialRevision++;this.thermalRevision++;this.full=true;this.stage=0;this.hits=0;this.flash=-10;this.revision++;}
  step(t:number,dt:number,w:number,h:number,hit:Hit){
   dt=clamp(dt,0,.05);
   if(this.held&&this.mode&&this.mode!=='shotgun'&&t>=this.next){

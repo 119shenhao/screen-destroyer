@@ -248,6 +248,8 @@ export class GPUFireField extends FireSimulation{
   if(scale<=0||w<=0||h<=0)return;
   const gl=this.gl,sx=w/scale,sy=h/scale;
   gl.disable(gl.SCISSOR_TEST);gl.disable(gl.STENCIL_TEST);gl.colorMask(true,true,true,true);
+  // No combustion: clear the shared model/smoke output, not a full-screen fire shader pass.
+  if(!this.particles.length){if(!output){gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,this.layer.width,this.layer.height);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);}this.layer.dataset.gpuBlobs='0';this.layer.dataset.gpuEmbers='0';return;}
   this.resize(Math.max(1,Math.round(sx)),Math.max(1,Math.round(sy)));
   const densityEncode=this.half?1:.25;
   gl.bindFramebuffer(gl.FRAMEBUFFER,this.fbo);gl.viewport(0,0,this.width,this.height);
