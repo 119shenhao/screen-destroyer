@@ -155,6 +155,7 @@ export function createExtras(game:HTMLElement,nav:HTMLElement){
  const state=new ExtraState(),buttons=EXTRA_MODES.map(id=>nav.querySelector<HTMLButtonElement>('#'+id)!);
  const layer=(id:string,z:string)=>{const c=document.createElement('canvas');c.id=id;c.setAttribute('aria-hidden','true');Object.assign(c.style,{pointerEvents:'none',zIndex:z});game.append(c);return c;};
  const damage=layer('extra-damage','0'),pellets=layer('shotgun-damage','0'),flames=layer('extra-flames','1'),effect=layer('extra-overlay','1'),dc=new GPUVector(game,damage,50,51),g=new GPUVector(game,effect,90,95),flamePass=new GPUVector(game,flames,70,70),fire=new GPUFireField(flames,flamePass.gl),flameJet=new GPUFlameJet(flames,flamePass.gl),puffs=new GPUWeaponPuffs(flames,flamePass.gl),weaponModel=new GPUWeaponModel(flames,flamePass.gl),laserScars=new LaserScars(),coldMist=new ColdMist(),frostSurface=new FrostSurface(),acidEffects=new AcidEffects();
+ fire.prewarm(game.clientWidth,game.clientHeight,game.clientWidth/390);
  const pc=new GPUVector(game,pellets,50,52);let pelletPainted=0;
  pellets.dataset.holes='0';pellets.style.display='none';
  function drawPellets(w:number,h:number){

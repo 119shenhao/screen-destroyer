@@ -62,7 +62,7 @@ export function createDrill(game:HTMLElement,nav:HTMLElement){
  const c=new GPUVector(game,damage,30,31),g=new GPUVector(game,tool,90,92),button=nav.querySelector<HTMLButtonElement>('#drill')!;
  let blankKey='',active=false,held=false,x=.5,y=.35,side:'left'|'right'='right',lastX=.5,lastY=.35,previous=0,spin=0,phase=0,material=0,particles:Dust[]=[],revision=-1,drawnCount=0;
  let glassBurst=false,nextGlass=0,fireVolume=0;
- const hot=new Map<Bore,HotSpot>();let smoke:Smoke[]=[];const fire=new GPUFireField(tool,g.gl);
+ const hot=new Map<Bore,HotSpot>();let smoke:Smoke[]=[];const fire=new GPUFireField(tool,g.gl);fire.prewarm(game.clientWidth,game.clientHeight,Math.min(game.clientWidth/390,game.clientHeight/350));
  function heat(b:Bore,t:number){
   const kind=drillHeat(b.depth);if(kind==='none')return;
   let h=hot.get(b);if(!h){h={b,smokeUntil:0,fireUntil:0,nextSmoke:t};hot.set(b,h);}

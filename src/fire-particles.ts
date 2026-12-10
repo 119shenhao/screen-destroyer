@@ -168,11 +168,14 @@ export function fireShadeRects(mask:Uint8Array,cols:number,rows:number,tile:numb
  const boxArea=(bounds[2]-bounds[0])*(bounds[3]-bounds[1]);
  return runs.length>0&&runs.length<=12&&area<boxArea*.68?runs:[bounds];
 }
+type FireScratch={texture:WebGLTexture;fbo:WebGLFramebuffer;half:boolean};
+// Fields are composited synchronously before the next tool uses the scratch.
+const scratchByContext=new WeakMap<WebGL2RenderingContext,Map<string,FireScratch>>();
 export class GPUFireField extends FireSimulation{
  private gl:WebGL2RenderingContext;
  private field:WebGLProgram;private shade:WebGLProgram;
  private vao:WebGLVertexArrayObject;private buffer:WebGLBuffer;
- private target:WebGLTexture;private noiseTex:WebGLTexture;private fbo:WebGLFramebuffer;
+ private target!:WebGLTexture;private noiseTex:WebGLTexture;private fbo!:WebGLFramebuffer;
  private width=0;private height=0;private clock=0;private half:boolean;
  private data=new Float32Array(8192);private n=0;private capacity=this.data.byteLength;private shadeMask=new Uint8Array(0);
  private fieldUniforms!: {size:WebGLUniformLocation|null;encode:WebGLUniformLocation|null;ember:WebGLUniformLocation|null};
@@ -230,24 +233,35 @@ export class GPUFireField extends FireSimulation{
   this.vao=gl.createVertexArray()!;this.buffer=gl.createBuffer()!;
   gl.bindVertexArray(this.vao);gl.bindBuffer(gl.ARRAY_BUFFER,this.buffer);gl.bufferData(gl.ARRAY_BUFFER,this.capacity,gl.DYNAMIC_DRAW);
   for(let i=0;i<2;i++){gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,4,gl.FLOAT,false,32,i*16);gl.vertexAttribDivisor(i,1);}
-  this.target=gl.createTexture()!;this.fbo=gl.createFramebuffer()!;this.noiseTex=gl.createTexture()!;
+  this.noiseTex=gl.createTexture()!;
   gl.bindTexture(gl.TEXTURE_2D,this.noiseTex);
   gl.texImage2D(gl.TEXTURE_2D,0,gl.R8,N,N,0,gl.RED,gl.UNSIGNED_BYTE,Uint8Array.from(texture,n=>Math.round(n*255)));
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.REPEAT);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.REPEAT);
   layer.dataset.renderer='webgl2';
  }
+ // Preallocate the common density target during startup, not the first flame.
+ prewarm(w:number,h:number,scale:number){if(w>0&&h>0&&scale>0)this.resize(Math.max(1,Math.round(w/scale)),Math.max(1,Math.round(h/scale)));}
  private resize(w:number,h:number){
-  if(w===this.width&&h===this.height)return;
-  const gl=this.gl;this.width=w;this.height=h;
-  gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,this.target);
-  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
-  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
-  gl.bindFramebuffer(gl.FRAMEBUFFER,this.fbo);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,this.target,0);
-  const allocate=()=>gl.texImage2D(gl.TEXTURE_2D,0,this.half?gl.RGBA16F:gl.RGBA8,w,h,0,gl.RGBA,this.half?gl.HALF_FLOAT:gl.UNSIGNED_BYTE,null);
-  allocate();if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE&&this.half){this.half=false;allocate();}
-  if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE)throw Error('Fire framebuffer unavailable');
-  gl.bindFramebuffer(gl.FRAMEBUFFER,null);this.layer.dataset.fieldFormat=this.half?'rgba16f':'rgba8';
+  const gl=this.gl,key=w+':'+h;let pool=scratchByContext.get(gl);if(!pool){pool=new Map();scratchByContext.set(gl,pool);}
+  let scratch=pool.get(key);
+  if(!scratch){
+   const texture=gl.createTexture()!,fbo=gl.createFramebuffer()!;
+   let half=!!gl.getExtension('EXT_color_buffer_float');
+   gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,texture);
+   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+   gl.bindFramebuffer(gl.FRAMEBUFFER,fbo);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,texture,0);
+   const allocate=()=>gl.texImage2D(gl.TEXTURE_2D,0,half?gl.RGBA16F:gl.RGBA8,w,h,0,gl.RGBA,half?gl.HALF_FLOAT:gl.UNSIGNED_BYTE,null);
+   allocate();if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE&&half){half=false;allocate();}
+   if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE)throw Error('Fire framebuffer unavailable');
+   gl.bindFramebuffer(gl.FRAMEBUFFER,null);scratch={texture,fbo,half};
+   // Two sizes cover portrait/landscape and the differing tool scales; old
+   // surfaces are not retained indefinitely across orientation changes.
+   if(pool.size>=2){const oldest=pool.keys().next().value!;const old=pool.get(oldest)!;gl.deleteFramebuffer(old.fbo);gl.deleteTexture(old.texture);pool.delete(oldest);}
+  }else pool.delete(key);
+  pool.set(key,scratch);this.width=w;this.height=h;this.target=scratch.texture;this.fbo=scratch.fbo;this.half=scratch.half;
+  const format=this.half?'rgba16f':'rgba8';if(this.layer.dataset.fieldFormat!==format)this.layer.dataset.fieldFormat=format;
  }
  private push(x:number,y:number,rx:number,ry:number,a:number,b:number,c:number,d:number){
   if(this.n+8>this.data.length){const next=new Float32Array(this.data.length*2);next.set(this.data);this.data=next;}
