@@ -104,7 +104,7 @@ export class FrostSurface{
   c.save();
   // Two passes ensure the overlapping haze cannot wash out previously drawn crystals.
   for(const b of cells){const level=frostLevel(b.ice);if(!level)continue;const v=Math.floor(b.seed*7)%FROST_VARIANTS,r=FROST_RADIUS;c.globalAlpha=.79*Math.pow(level/8,1.65);frostArt(c,v,false,b.x-r,b.y-r,2*r,2*r);}
-  for(const b of cells){const level=frostLevel(b.ice);if(level<3)continue;const v=Math.floor(b.seed*7)%FROST_VARIANTS,r=FROST_RADIUS;c.globalAlpha=.85*Math.pow((level-2)/6,1.35);frostArt(c,v,true,b.x-r,b.y-r,2*r,2*r);}
+  for(const b of cells){const level=frostLevel(b.ice);if(level<3)continue;const v=Math.floor(b.seed*7)%FROST_VARIANTS,r=FROST_RADIUS;c.globalAlpha=.85*Math.pow((level-2)/6,1.35);c.cachedSolid('frost-crystals:'+v+':'+level,b.x,b.y,()=>frostArt(c,v,true,b.x-r,b.y-r,2*r,2*r));}
   c.restore();
  }
 }

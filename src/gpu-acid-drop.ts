@@ -17,7 +17,7 @@ function mesh(){
 }
 const vertices=mesh();
 export class GPUAcidDrops{
- private program:WebGLProgram;private vao:WebGLVertexArrayObject;private instances:WebGLBuffer;private size:WebGLUniformLocation|null;private data=new Float32Array(8*128);private capacity=this.data.byteLength;
+ private program:WebGLProgram;private vao:WebGLVertexArrayObject;private instances:WebGLBuffer;private size:WebGLUniformLocation|null;private data=new Float32Array(8*128);private capacity=65536;private offset=0;
  constructor(private gl:WebGL2RenderingContext){
   const compile=(kind:number,src:string)=>{const s=gl.createShader(kind)!;gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s)||'Acid drop shader');return s;};
   const vs=compile(gl.VERTEX_SHADER,`#version 300 es
@@ -60,7 +60,7 @@ export class GPUAcidDrops{
   }
   if(!n)return;
   const gl=this.gl;gl.useProgram(this.program);gl.bindVertexArray(this.vao);gl.bindBuffer(gl.ARRAY_BUFFER,this.instances);
-  if(this.capacity<this.data.byteLength){this.capacity=this.data.byteLength;gl.bufferData(gl.ARRAY_BUFFER,this.capacity,gl.DYNAMIC_DRAW);}
-  gl.bufferSubData(gl.ARRAY_BUFFER,0,this.data,0,n);gl.uniform2f(this.size,w,h);gl.enable(gl.BLEND);gl.blendEquation(gl.FUNC_ADD);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);gl.drawArraysInstanced(gl.TRIANGLES,0,vertices.length/9,n/8);
+  const bytes=n*4;if(this.capacity<bytes||this.offset+bytes>this.capacity){this.capacity=Math.max(this.capacity,bytes*2);this.offset=0;gl.bufferData(gl.ARRAY_BUFFER,this.capacity,gl.DYNAMIC_DRAW);}
+  gl.bufferSubData(gl.ARRAY_BUFFER,this.offset,this.data,0,n);for(let i=4;i<6;i++)gl.vertexAttribPointer(i,4,gl.FLOAT,false,32,this.offset+(i-4)*16);this.offset+=bytes;gl.uniform2f(this.size,w,h);gl.enable(gl.BLEND);gl.blendEquation(gl.FUNC_ADD);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);gl.drawArraysInstanced(gl.TRIANGLES,0,vertices.length/9,n/8);
  }
 }

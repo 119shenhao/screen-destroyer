@@ -25,7 +25,7 @@ class Mesh{
  reset(){this.n=0;}
  private vertex(p:ThermalPoint,c:Color){
   if(this.n+6>this.data.length){const next=new Float32Array(this.data.length*2);next.set(this.data);this.data=next;}
-  this.data.set([p[0],p[1],...c],this.n);this.n+=6;
+  const i=this.n,d=this.data;d[i]=p[0];d[i+1]=p[1];d[i+2]=c[0];d[i+3]=c[1];d[i+4]=c[2];d[i+5]=c[3];this.n+=6;
  }
  triangle(a:ThermalPoint,b:ThermalPoint,c:ThermalPoint,t:Color){this.vertex(a,t);this.vertex(b,t);this.vertex(c,t);}
  polygon(center:ThermalPoint,pts:ThermalPoint[],c:Color){
@@ -48,7 +48,8 @@ class Mesh{
 // texture; no dynamic Canvas2D raster is accepted or created by this class.
 export class GPUThermalDamage{
  private gl:WebGL2RenderingContext;private program:WebGLProgram;private vao:WebGLVertexArrayObject;private buffer:WebGLBuffer;
- private size:WebGLUniformLocation|null;private boardMode:WebGLUniformLocation|null;private boardTex:WebGLUniformLocation|null;private mesh=new Mesh();private capacity=0;private offset=0;
+ private cracks=new WeakMap<ThermalCell,ReturnType<typeof thermalCrackPaths>>();
+ private size:WebGLUniformLocation|null;private boardMode:WebGLUniformLocation|null;private boardTex:WebGLUniformLocation|null;private mesh=new Mesh();private capacity=1048584;private offset=0;
  constructor(gl:WebGL2RenderingContext){
   this.gl=gl;
   const compile=(type:number,src:string)=>{const sh=gl.createShader(type)!;gl.shaderSource(sh,src);gl.compileShader(sh);if(!gl.getShaderParameter(sh,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(sh)||'Thermal shader failed');return sh;};
@@ -64,7 +65,7 @@ export class GPUThermalDamage{
   gl.deleteShader(vs);gl.deleteShader(fs);this.program=p;
   this.size=gl.getUniformLocation(p,'size');this.boardMode=gl.getUniformLocation(p,'boardMode');this.boardTex=gl.getUniformLocation(p,'boardTex');
   this.vao=gl.createVertexArray()!;this.buffer=gl.createBuffer()!;
-  gl.bindVertexArray(this.vao);gl.bindBuffer(gl.ARRAY_BUFFER,this.buffer);
+  gl.bindVertexArray(this.vao);gl.bindBuffer(gl.ARRAY_BUFFER,this.buffer);gl.bufferData(gl.ARRAY_BUFFER,this.capacity,gl.DYNAMIC_DRAW);
   gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,2,gl.FLOAT,false,24,0);
   gl.enableVertexAttribArray(1);gl.vertexAttribPointer(1,4,gl.FLOAT,false,24,8);
  }
@@ -78,7 +79,8 @@ export class GPUThermalDamage{
   gl.uniform2f(this.size,w,h);gl.activeTexture(gl.TEXTURE3);gl.bindTexture(gl.TEXTURE_2D,board);gl.uniform1i(this.boardTex,3);
   gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);this.mesh.reset();
   for(const c of cells){if(thermalStage(c.thermalDepth)<1)continue;
-   for(const p of thermalCrackPaths(c)){this.mesh.path(p.points,p.width+.75,rgba(16,12,19,p.alpha*.85),.5,.65);this.mesh.path(p.points,p.width,rgba(233,241,244,p.alpha));}
+   let paths=this.cracks.get(c);if(!paths){paths=thermalCrackPaths(c);this.cracks.set(c,paths);}
+   for(const p of paths){this.mesh.path(p.points,p.width+.75,rgba(16,12,19,p.alpha*.85),.5,.65);this.mesh.path(p.points,p.width,rgba(233,241,244,p.alpha));}
   }
   this.flush();gl.disable(gl.BLEND);
   for(const pass of thermalPasses(cells)){

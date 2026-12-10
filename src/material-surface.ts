@@ -6,6 +6,7 @@ import {thermalStage} from './thermal-damage.ts';
 import {acidStage} from './acid-effects.ts';
 import {sharedGPUBoard} from './gpu-board.ts';
 import {GPUVector} from './gpu-vector.ts';
+import {takeDamageRegion} from './damage-work.ts';
 import {GPUThermalDamage} from './gpu-thermal-damage.ts';
 import {THERMAL_SUPPORT,type ThermalCell} from './thermal-damage.ts';
 import {renderSize} from './resolution.ts';
@@ -200,16 +201,21 @@ export function createMaterialSurface(game:HTMLElement,d:Damage,drill:DrillDamag
   gpu.disable(gpu.DEPTH_TEST);gpu.disable(gpu.STENCIL_TEST);gpu.disable(gpu.CULL_FACE);
   gpu.enable(gpu.SCISSOR_TEST);
   try{
-   for(const key of field.dirty){
-    const [a,b]=key.split(':').map(Number),x=a*TILE,y=b*TILE;
-    const l=Math.max(0,Math.round(x*s)),r=Math.min(w,Math.round((x+TILE)*s)),top=Math.max(0,Math.round(y*s)),bottom=Math.min(h,Math.round((y+TILE)*s));
+   const start=performance.now();let jobs=0;
+   while(field.dirty.size&&jobs<2&&(jobs===0||performance.now()-start<3)){
+    const region=takeDamageRegion(field.dirty,TILE,390,h/s);if(!region)break;jobs++;
+    const {x,y,w:rw,h:rh,keys}=region;
+    const l=Math.max(0,Math.round(x*s)),r=Math.min(w,Math.round((x+rw)*s)),top=Math.max(0,Math.round(y*s)),bottom=Math.min(h,Math.round((y+rh)*s));
     if(r<=l||bottom<=top)continue;
     pass.markDirtyPixels(l,top,r,bottom);gpu.scissor(l,h-bottom,r-l,bottom-top);gpu.clear(gpu.COLOR_BUFFER_BIT);
-    damage.draw(thermalTiles.get(key)??[],390,h/s,texture);
-    damage.drawMaterials(field.inTile(key));
+    const cells=new Set<ThermalCell>(),patches=new Set<MaterialPatch>();
+    for(const key of keys){for(const cell of thermalTiles.get(key)??[])cells.add(cell);for(const patch of field.inTile(key))patches.add(patch);}
+    damage.draw([...cells].sort((a,b)=>a.y-b.y||a.x-b.x),390,h/s,texture);
+    // Keep original insertion order in each tile when painting equal-depth patches.
+    damage.drawMaterials(patches);
    }
   }finally{gpu.disable(gpu.SCISSOR_TEST);pass.finish();}
-  field.dirty.clear();
+  layer.dataset.pendingTiles=String(field.dirty.size);
  }
- return {sync,draw,progress,hit:(x:number,y:number,tool:PenetrationTool)=>progress.hit(x*390,y*H,tool,field.at(x*390,y*H)),at:(x:number,y:number,exclude='')=>field.at(x*390,y*H,exclude),atLogical:(x:number,y:number)=>field.at(x,y)};
+ return {sync,draw,progress,get pending(){return field.dirty.size>0;},hit:(x:number,y:number,tool:PenetrationTool)=>progress.hit(x*390,y*H,tool,field.at(x*390,y*H)),at:(x:number,y:number,exclude='')=>field.at(x*390,y*H,exclude),atLogical:(x:number,y:number)=>field.at(x,y)};
 }

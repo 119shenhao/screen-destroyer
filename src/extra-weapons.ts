@@ -1,4 +1,5 @@
 import {GPUVector} from './gpu-vector.ts';
+import {takeDamageRegion} from './damage-work.ts';
 import {AcidEffects,acidStage,acidLevel,acidWeight,ACID_IMPACT_RADIUS,ACID_SUPPORT,ACID_POOL_LIFE,ACID_SETTLE_TIME,acidRunoffFade} from './acid-effects.ts';
 import {ColdMist,FrostSurface,frostLevel,frostWeight,FREEZE_CONTACT_RADIUS,paintBrokenFrost} from './freeze-effects.ts';
 import {LaserScars,laserLevel,LASER_SUPPORT,LASER_MAX_DEPTH} from './laser-scars.ts';
@@ -46,7 +47,7 @@ export class ExtraState{
  private key(x:number,y:number){return Math.round(x/GRID)+':'+Math.round(y/GRID);}
  cell(x:number,y:number){const k=this.key(x,y);let c=this.cells.get(k);if(!c){if(this.cells.size>=MAX_CELLS)return; c={x:Math.round(x/GRID)*GRID,y:Math.round(y/GRID)*GRID,coldDepth:0,heat:0,thermalDepth:0,laserDepth:0,ice:0,acid:0,burn:0,wet:0,seed:Math.random()*TAU,fireUntil:0,hole:0,shattered:false,spread:0,spreadAt:0};this.cells.set(k,c);}return c;}
  dose(kind:FieldMode,x:number,y:number,amount:number,t:number,weight=1){
-  const material=this.materialAt(Math.round(x/GRID)*GRID,Math.round(y/GRID)*GRID);if(material>=4){if(kind==='freeze'){const old=this.cells.get(this.key(x,y));if(old){old.heat=Math.max(0,old.heat-amount);old.fireUntil=Math.min(old.fireUntil,t);old.ice=0;this.mark(old);this.track(old,t);}}return;}
+  const material=this.materialAt(Math.round(x/GRID)*GRID,Math.round(y/GRID)*GRID);if(material>=4){if(kind==='freeze'){const old=this.cells.get(this.key(x,y));if(old){const before=this.visual(old);old.heat=Math.max(0,old.heat-amount);old.fireUntil=Math.min(old.fireUntil,t);old.ice=0;if(before!==this.visual(old))this.mark(old);this.track(old,t);}}return;}
   const c=this.cell(x,y);if(!c)return;const before=this.visual(c);
   if(kind==='laser')c.laserDepth=Math.max(c.laserDepth,material>=3?1:material>=2?.25:0);
   if(kind==='flamethrower')c.thermalDepth=Math.max(c.thermalDepth,material>=3?1.35:material>=2?.70:0);
@@ -189,7 +190,7 @@ export function createExtras(game:HTMLElement,nav:HTMLElement){
   if(damage.width!==W||damage.height!==HH){for(const c of [damage,flames,effect]){c.width=W;c.height=HH;}seen=-1;state.full=true;fireVisible=false;jetVisible=false;puffsVisible=false;modelVisible=false;lastTime=0;}
   const s=W/390,hh=HH/s;
   let painted=0;
-  if(state.full||(seen!==state.revision&&(!(active==='acid'||state.pools.length)||t-lastPaint>=.05))){lastPaint=t;dc.setTransform(s,0,0,s,0,0,!state.full);
+  if(state.full||state.dirty.size){lastPaint=t;dc.setTransform(s,0,0,s,0,0,!state.full);
    function paint(c:Cell){
     const {x,y}=c;
     if(c.burn>.015)glow(dc,x,y,8+c.burn*6,'rgba(28,13,8,'+Math.min(.96,c.burn*1.5)+')');
@@ -197,20 +198,26 @@ export function createExtras(game:HTMLElement,nav:HTMLElement){
     if(c.shattered||freezeStressStage(c.coldDepth)===1)paintBrokenFrost(dc,x,y,c.seed);
     if(c.wet>.05)glow(dc,x,y,8,'rgba(145,199,234,'+c.wet*.32+')');
    }
-   const dirty=state.takeDirty();
-   if(state.full){dc.clearRect(0,0,390,hh);const all=[...state.cells.values()].sort((a,b)=>a.y-b.y||a.x-b.x);for(const c of all)paint(c);acidEffects.drawScars(dc,all);laserScars.draw(dc,all);frostSurface.draw(dc,all);state.full=false;painted=state.cells.size;}
-   else for(const key of dirty){
-    const [tx,ty]=key.split(':').map(Number),x=tx*DAMAGE_TILE,y=ty*DAMAGE_TILE;
-    if(x>=390||y>=hh||x+DAMAGE_TILE<=0||y+DAMAGE_TILE<=0)continue;
-    dc.save();dc.beginPath();dc.rect(x,y,DAMAGE_TILE,DAMAGE_TILE);dc.clip();dc.clearRect(x,y,DAMAGE_TILE,DAMAGE_TILE);
-    // Lookup just neighboring grid cells; overlap is clipped, so old scars don't darken.
-    // Use insertion order within a tile to preserve alpha compositing order.
+   if(state.full){
+    dc.clearRect(0,0,390,hh);state.full=false;
+    // Resize/reset clears once. Repopulate only tiles containing real damage.
+    for(const c of state.cells.values()){
+     const pad=THERMAL_SUPPORT;
+     for(let ix=Math.floor((c.x-pad)/DAMAGE_TILE);ix<=Math.floor((c.x+pad)/DAMAGE_TILE);ix++)for(let iy=Math.floor((c.y-pad)/DAMAGE_TILE);iy<=Math.floor((c.y+pad)/DAMAGE_TILE);iy++)state.dirty.add(ix+':'+iy);
+    }
+   }
+   const budgetStart=performance.now();let jobs=0;
+   while(state.dirty.size&&jobs<2&&(jobs===0||performance.now()-budgetStart<3)){
+    const region=takeDamageRegion(state.dirty,DAMAGE_TILE,390,hh);if(!region)break;jobs++;
+    const {x,y,w:rw,h:rh}=region;
+    dc.save();dc.beginPath();dc.rect(x,y,rw,rh);dc.clip();dc.clearRect(x,y,rw,rh);
     const near:Cell[]=[];
-    for(let ix=Math.ceil((x-THERMAL_SUPPORT)/GRID);ix<=Math.floor((x+DAMAGE_TILE+THERMAL_SUPPORT)/GRID);ix++)for(let iy=Math.ceil((y-THERMAL_SUPPORT)/GRID);iy<=Math.floor((y+DAMAGE_TILE+THERMAL_SUPPORT)/GRID);iy++){const c=state.cells.get(ix+':'+iy);if(c)near.push(c);}
+    for(let ix=Math.ceil((x-THERMAL_SUPPORT)/GRID);ix<=Math.floor((x+rw+THERMAL_SUPPORT)/GRID);ix++)for(let iy=Math.ceil((y-THERMAL_SUPPORT)/GRID);iy<=Math.floor((y+rh+THERMAL_SUPPORT)/GRID);iy++){const c=state.cells.get(ix+':'+iy);if(c)near.push(c);}
     near.sort((a,b)=>a.y-b.y||a.x-b.x);
     for(const c of near){paint(c);painted++;}
     acidEffects.drawScars(dc,near);laserScars.draw(dc,near);frostSurface.draw(dc,near);dc.restore();
    }
+   damage.dataset.pendingTiles=String(state.dirty.size);
    dc.finish();dc.setContentVisible(state.cells.size>0);seen=state.revision;
    let exposed=0,through=0,lasered=0,frozen=0,acidHoles=0;for(const c of state.cells.values()){if(acidStage(c.acid)===4)acidHoles++;if(c.ice>0)frozen++;if(c.laserDepth>0)lasered++;const level=thermalStage(c.thermalDepth);if(level===3)exposed++;if(level===4)through++;}damage.dataset.thermalBoard=String(exposed);damage.dataset.thermalHoles=String(through);damage.dataset.laserCells=String(lasered);damage.dataset.frostCells=String(frozen);damage.dataset.acidHoles=String(acidHoles);
   }

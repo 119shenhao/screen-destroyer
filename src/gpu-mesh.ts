@@ -28,7 +28,7 @@ export class GPUMesh{
  private program:WebGLProgram;private vao:WebGLVertexArrayObject;private buffer:WebGLBuffer;
  private fallback:WebGLTexture;
  private size:WebGLUniformLocation|null;private mode:WebGLUniformLocation|null;private tex:WebGLUniformLocation|null;private shade:WebGLUniformLocation|null;
- private data=new Float32Array(8192);private used=0;private gpuCapacity=262152;private gpuOffset=0;private gradientOffsets=new Float32Array(8);private gradientColors=new Float32Array(32);
+ private data=new Float32Array(8192);private used=0;private gpuCapacity=2097168;private gpuOffset=0;private gradientOffsets=new Float32Array(8);private gradientColors=new Float32Array(32);
  private solidCache=new Map<string,Float32Array>();
  private gradientUniforms:Record<string,WebGLUniformLocation|null>={};
  constructor(gl:WebGL2RenderingContext){

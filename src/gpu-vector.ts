@@ -39,7 +39,7 @@ class RadialBatch{
  }
 }
 type DirtyRect=[number,number,number,number];
-type Target={layer:HTMLCanvasElement;tex:WebGLTexture;fbo:WebGLFramebuffer;w:number;h:number;valid:boolean;order:number;contentVisible?:boolean;stencil?:WebGLRenderbuffer};
+type Target={layer:HTMLCanvasElement;tex:WebGLTexture;fbo:WebGLFramebuffer;w:number;h:number;valid:boolean;order:number;contentVisible?:boolean;hiddenSince?:number;stencil?:WebGLRenderbuffer};
 class Group{
  readonly host:HTMLCanvasElement;readonly gl:WebGL2RenderingContext;readonly mesh:GPUMesh;readonly smoke:RadialBatch;readonly acid:GPUAcidDrops;
  private stencils=new Map<string,WebGLRenderbuffer>();private visibleKey='';private program:WebGLProgram;private vao:WebGLVertexArrayObject;private rectUniform:WebGLUniformLocation|null;private imageUniform:WebGLUniformLocation|null;
@@ -108,7 +108,12 @@ class Group{
   this.setupComposite(this.staticFbo,w,h,partial);gl.uniform4f(this.rectUniform,0,0,1,1);for(const t of targets)this.drawTexture(t.tex);gl.disable(gl.SCISSOR_TEST);this.staticDirty=false;this.staticFull=false;this.staticRegion=undefined;this.staticKey=key;this.host.dataset.staticComposite=partial?'partial':'full';
  }
  present(){
-  this.finish();const gl=this.gl,targets=this.targets.filter(t=>t.valid&&t.contentVisible!==false&&!t.layer.hidden&&t.layer.style.display!=='none'),w=Math.max(1,...targets.map(t=>t.w)),h=Math.max(1,...targets.map(t=>t.h));
+  this.finish();const gl=this.gl,now=performance.now();
+  for(const t of this.targets){if(t.order<=60||!t.valid||t.contentVisible!==false||t.hiddenSince===undefined||now-t.hiddenSince<1500)continue;
+   gl.bindFramebuffer(gl.FRAMEBUFFER,t.fbo);gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.STENCIL_ATTACHMENT,gl.RENDERBUFFER,null);
+   gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,t.tex);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,null);t.w=t.h=0;t.valid=false;t.stencil=undefined;
+  }
+  const targets=this.targets.filter(t=>t.valid&&t.contentVisible!==false&&!t.layer.hidden&&t.layer.style.display!=='none'),w=Math.max(1,...targets.map(t=>t.w)),h=Math.max(1,...targets.map(t=>t.h));
   const visibleKey=targets.map(t=>t.layer.id).join(':')+'|'+this.game.style.transform+'|'+this.game.clientWidth+':'+this.game.clientHeight;
   if(!this.dirty&&this.visibleKey===visibleKey&&this.host.width===w&&this.host.height===h)return;
   this.visibleKey=visibleKey;
@@ -141,7 +146,7 @@ export class GPUVector implements ArtContext{
  }
  get framebuffer(){return this.target.fbo;}
  // Empty transient targets must not consume a full-screen compositor draw.
- setContentVisible(visible:boolean){this.target.contentVisible=visible;}
+ setContentVisible(visible:boolean){if(this.target.contentVisible!==visible){this.target.contentVisible=visible;this.target.hiddenSince=visible?undefined:performance.now();}}
  beginNative(w:number,h:number,W=390,H=h/w*W){this.group.bind(this.target);this.mesh.begin(w,h,W,H,true);return this.mesh;}
  // Begin a custom native shader pass without clearing retained damage tiles.
  bindRetained(partial=false){this.group.bind(this.target,partial);return this.target.fbo;}
