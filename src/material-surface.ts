@@ -143,6 +143,15 @@ export class MaterialField{
  keys(){return this.tiles.keys();}
  inTile(key:string){return this.tiles.get(key)??[];}
 }
+// Sample the pre-explosion surface so one blast cannot recursively deepen its own fresh glass damage.
+export function applyBoardBlast(progress:PenetrationState,field:MaterialField,x:number,y:number,H:number){
+ const centerDepth=field.at(x,y),contacts:{x:number;y:number}[]=[];
+ if(centerDepth===3)contacts.push({x,y});
+ // A charge can also break the exposed PCB beside its center, even if the center is already a void.
+ const rim:{x:number;y:number}[]=[];for(const radius of [19,36])for(let i=0;i<8;i++){const a=i*Math.PI/4+(radius===36?Math.PI/8:0),X=x+Math.cos(a)*radius,Y=y+Math.sin(a)*radius;if(X>=0&&X<=390&&Y>=0&&Y<=H&&field.at(X,Y)===3)rim.push({x:X,y:Y});}
+ const result=progress.hit(x,y,'bomb',centerDepth);let n=0;for(const q of rim){if(n>=4)break;if(contacts.some(c=>Math.hypot(c.x-q.x,c.y-q.y)<16))continue;const r=progress.hit(q.x,q.y,'bomb',3);if(r.before===3){contacts.push(q);n++;}}
+ return {...result,boardContacts:contacts};
+}
 export function createMaterialSurface(game:HTMLElement,d:Damage,drill:DrillDamage,saw:SawDamage,extra:ExtraState){
  const field=new MaterialField(),progress=new PenetrationState(),layer=document.createElement('canvas');
  layer.id='material-cores';layer.setAttribute('aria-hidden','true');Object.assign(layer.style,{pointerEvents:'none',zIndex:'0'});game.append(layer);
@@ -154,5 +163,5 @@ export function createMaterialSurface(game:HTMLElement,d:Damage,drill:DrillDamag
   for(let i=0;i<list.length;i++)if(changed||rev[i]!==list[i]){field.replace(sources[i],build[i]());rev[i]=list[i];}
  }
  function draw(){sync();layer.dataset.penetrationStage=String(progress.stage);layer.dataset.cores=String(field.count);layer.dataset.renderer='native-scene-material';}
- return {sync,draw,progress,field,hit:(x:number,y:number,tool:PenetrationTool)=>progress.hit(x*390,y*H,tool,field.at(x*390,y*H)),at:(x:number,y:number,exclude='')=>field.at(x*390,y*H,exclude),atLogical:(x:number,y:number)=>field.at(x,y)};
+ return {sync,draw,progress,field,blast:(x:number,y:number)=>applyBoardBlast(progress,field,x*390,y*H,H),hit:(x:number,y:number,tool:PenetrationTool)=>progress.hit(x*390,y*H,tool,field.at(x*390,y*H)),at:(x:number,y:number,exclude='')=>field.at(x*390,y*H,exclude),atLogical:(x:number,y:number)=>field.at(x,y)};
 }

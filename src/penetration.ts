@@ -27,12 +27,16 @@ export class PenetrationState{
     c={id,x,y,energy:0,stage:0,seed:Math.random(),cores:[0,0,0]};this.cells.set(id,c);}
   }
   const floor=PENETRATION_THRESHOLDS[foreign],old=c.stage;
-  c.energy=Math.min(6.4,Math.max(c.energy,floor)+DOSE[tool]);
+  const boardBlast=tool==='bomb'&&before===3;
+  c.energy=Math.min(6.4,Math.max(c.energy,floor)+(boardBlast?3.2:DOSE[tool]));
   c.stage=penetrationStage(c.energy);this.stage=Math.max(this.stage,c.stage) as Layer;
   // Preserve the inherited surface. Create new, nested material cores only
   // when the current hit actually advances beyond the pre-hit material.
   for(let n=Math.max(2,before+1);n<=c.stage;n++)c.cores[n-2]=Math.max(c.cores[n-2],RADII[tool][n-2]);
-  if(old!==c.stage)this.revision++;
+  // Exposed board is brittle: a direct blast punches a broad through-hole
+  // with a torn board rim, independent of the weapon that exposed it.
+  if(boardBlast){c.cores[0]=Math.max(c.cores[0],32);c.cores[1]=Math.max(c.cores[1],25);c.cores[2]=Math.max(c.cores[2],18);}
+  if(old!==c.stage||boardBlast)this.revision++;
   return {before,after:c.stage,glass:before<2};
  }
  reset(){this.cells.clear();this.stage=0;this.revision++;}

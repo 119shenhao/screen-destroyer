@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {PenetrationState} from '../src/penetration.ts';
-import {MaterialField,penetrationMaterials} from '../src/material-surface.ts';
+import {MaterialField,penetrationMaterials,applyBoardBlast} from '../src/material-surface.ts';
 import {ShotDamage} from '../src/smg.ts';
 import {ExtraState} from '../src/extra-weapons.ts';
 for(const tool of ['smg','shotgun','tesla'])test(tool+' progresses locally through all layers',()=>{
@@ -36,4 +36,12 @@ test('shotgun center pellet shares the same local penetration progression',()=>{
  s.pelletImpact=(x,y)=>p.hit(x,y,'shotgun');
  for(let i=0;i<9;i++)s.start('shotgun',195,200,i,390,840,()=>{});
  assert.equal(p.stage,4);assert.equal(s.stage,4);assert.ok(s.pelletHoles.length<72);
+});
+
+test('direct bomb on externally exposed board creates a broad void in one hit',()=>{
+ const p=new PenetrationState(),r=p.hit(100,200,'bomb',3);assert.equal(r.before,3);assert.equal(r.after,4);assert.equal(r.glass,false);const f=new MaterialField();f.replace('penetration',penetrationMaterials(p));assert.equal(f.at(110,200),4);assert.ok(f.at(124,200)>=2);assert.equal(f.at(150,200),0);
+});
+test('bomb beside a void breaks surrounding exposed board without damaging distant board',()=>{
+ const p=new PenetrationState(),f=new MaterialField();const points=Array.from({length:32},(_,i)=>[100+Math.cos(i*Math.PI/16)*45,200+Math.sin(i*Math.PI/16)*45]);f.replace('board',[{id:'board',depth:3,points,signature:'board',bounds:[55,155,145,245]}]);
+ const r=applyBoardBlast(p,f,100,200,840);assert.equal(r.after,4);assert.ok(r.boardContacts.length>1);f.replace('penetration',penetrationMaterials(p));assert.equal(f.at(100,200),4);assert.equal(f.at(110,200),4);assert.equal(f.at(250,200),0);
 });
