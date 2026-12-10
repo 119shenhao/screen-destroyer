@@ -26,6 +26,7 @@ export function triangles(points:Point[]):Point[][]{
 export class GPUMesh{
  private gl:WebGL2RenderingContext;
  private program:WebGLProgram;private vao:WebGLVertexArrayObject;private buffer:WebGLBuffer;
+ private fallback:WebGLTexture;
  private size:WebGLUniformLocation|null;private mode:WebGLUniformLocation|null;private tex:WebGLUniformLocation|null;private shade:WebGLUniformLocation|null;
  private data=new Float32Array(8192);private used=0;
  private gradientUniforms:Record<string,WebGLUniformLocation|null>={};
@@ -90,11 +91,12 @@ export class GPUMesh{
  }`);
   const p=gl.createProgram()!;gl.attachShader(p,vs);gl.attachShader(p,fs);gl.linkProgram(p);gl.deleteShader(vs);gl.deleteShader(fs);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p)||'Mesh link failed');
   this.program=p;for(const name of ['invX','invY','gradAB','radii','stopCount','offsets[0]','colors[0]','effectBox','effectArgs'])this.gradientUniforms[name]=gl.getUniformLocation(p,name);this.size=gl.getUniformLocation(p,'size');this.mode=gl.getUniformLocation(p,'mode');this.tex=gl.getUniformLocation(p,'board');this.shade=gl.getUniformLocation(p,'shade');
+  this.fallback=gl.createTexture()!;gl.activeTexture(gl.TEXTURE3);gl.bindTexture(gl.TEXTURE_2D,this.fallback);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array([255,255,255,255]));gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);gl.activeTexture(gl.TEXTURE0);
   this.vao=gl.createVertexArray()!;this.buffer=gl.createBuffer()!;gl.bindVertexArray(this.vao);gl.bindBuffer(gl.ARRAY_BUFFER,this.buffer);gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,2,gl.FLOAT,false,24,0);gl.enableVertexAttribArray(1);gl.vertexAttribPointer(1,4,gl.FLOAT,false,24,8);
  }
  begin(w:number,h:number,W=390,H=h/w*W,clear=true){
   const gl=this.gl;this.used=0;gl.viewport(0,0,w,h);if(clear){gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);}
-  gl.useProgram(this.program);gl.bindVertexArray(this.vao);gl.bindBuffer(gl.ARRAY_BUFFER,this.buffer);gl.uniform2f(this.size,W,H);gl.uniform1i(this.mode,0);gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
+  gl.useProgram(this.program);gl.bindVertexArray(this.vao);gl.bindBuffer(gl.ARRAY_BUFFER,this.buffer);gl.uniform2f(this.size,W,H);gl.uniform1i(this.mode,0);gl.activeTexture(gl.TEXTURE3);gl.bindTexture(gl.TEXTURE_2D,this.fallback);gl.uniform1i(this.tex,3);gl.activeTexture(gl.TEXTURE0);gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
  }
  private vertex(p:Point,c:Color){if(this.used+6>this.data.length){const n=new Float32Array(this.data.length*2);n.set(this.data);this.data=n;}this.data.set([p[0],p[1],...c],this.used);this.used+=6;}
  triangle(a:Point,b:Point,c:Point,paint:Paint){for(const p of [a,b,c])this.vertex(p,typeof paint==='function'?paint(p):paint);}
@@ -134,7 +136,7 @@ export class GPUMesh{
  erase(){this.flush();this.gl.blendFunc(this.gl.ZERO,this.gl.ONE_MINUS_SRC_ALPHA);}
  normal(){this.flush();this.gl.blendFunc(this.gl.ONE,this.gl.ONE_MINUS_SRC_ALPHA);}
  board(texture:WebGLTexture,center:Point,r:number,pts:Point[]){
-  this.flush();const gl=this.gl;gl.activeTexture(gl.TEXTURE3);gl.bindTexture(gl.TEXTURE_2D,texture);gl.uniform1i(this.tex,3);gl.uniform1i(this.mode,1);gl.uniform3f(this.shade,...center,r);this.fan(center,pts,[1,1,1,1]);this.flush();gl.uniform1i(this.mode,0);gl.activeTexture(gl.TEXTURE0);
+  this.flush();const gl=this.gl;gl.activeTexture(gl.TEXTURE3);gl.bindTexture(gl.TEXTURE_2D,texture);gl.uniform1i(this.tex,3);gl.uniform1i(this.mode,1);gl.uniform3f(this.shade,...center,r);this.fan(center,pts,[1,1,1,1]);this.flush();gl.uniform1i(this.mode,0);gl.bindTexture(gl.TEXTURE_2D,this.fallback);gl.activeTexture(gl.TEXTURE0);
  }
 }
 export function overlayContext(layer:HTMLCanvasElement,retained=false){
