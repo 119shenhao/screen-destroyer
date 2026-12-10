@@ -80,6 +80,7 @@ export class GPUVector implements ArtContext{
   this.group=group(game,z);this.gl=this.group.gl;this.mesh=this.group.mesh;this.target=this.group.add(layer,order);
  }
  get framebuffer(){return this.target.fbo;}
+ beginNative(w:number,h:number,W=390,H=h/w*W){this.group.bind(this.target);this.mesh.begin(w,h,W,H,true);return this.mesh;}
  flush(){this.mesh.flush();}
  finish(){this.group.finish();}
  present(){this.group.present();}
