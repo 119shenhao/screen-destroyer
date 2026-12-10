@@ -18,7 +18,13 @@ jobs:
         with:
           node-version: '22'
           package-manager-cache: false
-      - run: npm ci --no-audit --no-fund
+      - name: Install dependencies
+        run: |
+          if [ -f package-lock.json ]; then
+            npm ci --no-audit --no-fund
+          else
+            npm install --no-audit --no-fund
+          fi
       - run: npm run test:release
       - run: npm run build
       - name: Check native bomb rendering in Chromium
