@@ -1,3 +1,4 @@
+import {GPUVector} from './gpu-vector.ts';
 // Shared world-space smoke wisps from electrically or thermally overheated insects.
 export const ELECTRIC_SMOKE_THRESHOLD=.55,ELECTRIC_CORPSE_SMOKE=2.8,MAX_ELECTRIC_SMOKE=128;
 const clamp=(n:number)=>Math.max(0,Math.min(1,n));
@@ -8,7 +9,6 @@ type Puff={x:number;y:number;vx:number;vy:number;age:number;life:number;radius:n
 export class ElectricSmokeField{
  readonly puffs:Puff[]=[];
  private carry=new WeakMap<object,number>();
- private sprites:HTMLCanvasElement[]=[];
  step(dt:number){
   dt=Math.max(0,Math.min(.05,dt));
   for(let i=this.puffs.length-1;i>=0;i--){
@@ -29,21 +29,10 @@ export class ElectricSmokeField{
  }
  resize(sx:number,sy:number){for(const p of this.puffs){p.x*=sx;p.y*=sy;}}
  reset(){this.puffs.length=0;this.carry=new WeakMap();}
- private sprite(index:number){
-  if(this.sprites[index])return this.sprites[index];
-  const cv=document.createElement('canvas');cv.width=cv.height=64;const c=cv.getContext('2d');if(!c)return cv;
-  for(let i=0;i<7;i++){
-   const a=i*2.39996+index*.7,r=7+Math.sin(i*3+index)*4,x=32+Math.cos(a)*r,y=32+Math.sin(a)*r;
-   const rad=15+Math.sin(i*1.3+index)*4,g=c.createRadialGradient(x,y,0,x,y,rad);
-   g.addColorStop(0,'rgba(104,103,101,.47)');g.addColorStop(.42,'rgba(74,73,72,.35)');g.addColorStop(.78,'rgba(55,54,53,.13)');g.addColorStop(1,'rgba(55,54,53,0)');
-   c.fillStyle=g;c.fillRect(x-rad,y-rad,rad*2,rad*2);
-  }
-  this.sprites[index]=cv;return cv;
- }
- draw(c:CanvasRenderingContext2D){
+ draw(c:GPUVector){
   c.save();
   for(const p of this.puffs){const u=p.age/p.life,alpha=clamp(p.age/.07)*Math.pow(1-u,1.45)*p.opacity,r=p.radius*(1+u*2.5);
-   c.save();c.translate(p.x,p.y);c.rotate(p.angle);c.globalAlpha=alpha;c.drawImage(this.sprite(Math.floor(p.seed*10)%4),-r,-r,r*2,r*2);c.restore();
+   c.save();c.translate(p.x,p.y);c.rotate(p.angle);c.globalAlpha=alpha;c.effect(8,-r,-r,r*2,r*2,Math.floor(p.seed*10)%4);c.restore();
   }
   c.restore();
  }
