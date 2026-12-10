@@ -164,9 +164,10 @@ export class GPUFireField extends FireSimulation{
  private width=0;private height=0;private clock=0;private half:boolean;
  private data=new Float32Array(8192);private n=0;
  private layer:HTMLCanvasElement;
- constructor(layer:HTMLCanvasElement){
-  super();this.layer=layer;
-  const gl=layer.getContext('webgl2',{alpha:true,premultipliedAlpha:true,antialias:false,preserveDrawingBuffer:true});
+ private sharedContext=false;
+ constructor(layer:HTMLCanvasElement,context?:WebGL2RenderingContext){
+  super();this.layer=layer;this.sharedContext=!!context;
+  const gl=context??layer.getContext('webgl2',{alpha:true,premultipliedAlpha:true,antialias:false,preserveDrawingBuffer:true});
   if(!gl)throw Error('WebGL2 required for combustion field');
   this.gl=gl;this.half=!!gl.getExtension('EXT_color_buffer_float');
   const build=(vert:string,frag:string)=>{
@@ -242,10 +243,11 @@ export class GPUFireField extends FireSimulation{
   gl.uniform1f(gl.getUniformLocation(this.field,'encode'),encode);gl.uniform1i(gl.getUniformLocation(this.field,'ember'),Number(ember));
   if(this.n){gl.bufferData(gl.ARRAY_BUFFER,this.data.subarray(0,this.n),gl.DYNAMIC_DRAW);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,this.n/8);}
  }
- drawGPU(dt:number,sources:FireSource[],scale:number,w:number,h:number){
+ drawGPU(dt:number,sources:FireSource[],scale:number,w:number,h:number,output?:{framebuffer:WebGLFramebuffer;width:number;height:number}){
   this.clock+=clamp(dt,0,.12);this.step(sources,dt);
   if(scale<=0||w<=0||h<=0)return;
   const gl=this.gl,sx=w/scale,sy=h/scale;
+  gl.disable(gl.SCISSOR_TEST);gl.disable(gl.STENCIL_TEST);gl.colorMask(true,true,true,true);
   this.resize(Math.max(1,Math.round(sx)),Math.max(1,Math.round(sy)));
   const densityEncode=this.half?1:.25;
   gl.bindFramebuffer(gl.FRAMEBUFFER,this.fbo);gl.viewport(0,0,this.width,this.height);
@@ -253,7 +255,7 @@ export class GPUFireField extends FireSimulation{
   this.n=0;
   for(const p of this.particles){if(p.ember)continue;const u=p.age/p.life,rad=p.size/scale*(.75+u*.65)*(1-.46*smooth((u-.62)/.38));this.push(p.x/scale,p.y/scale,rad,rad*(1.55+u*.45),fireEnvelope(u),1-u*.82,p.oy/scale,0);}
   const blobs=this.n/8;this.batch(sx,sy,densityEncode,false);
-  gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,this.layer.width,this.layer.height);gl.clear(gl.COLOR_BUFFER_BIT);gl.disable(gl.BLEND);
+  gl.bindFramebuffer(gl.FRAMEBUFFER,output?.framebuffer??null);gl.viewport(0,0,output?.width??this.layer.width,output?.height??this.layer.height);if(output){gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);}else{gl.clear(gl.COLOR_BUFFER_BIT);gl.disable(gl.BLEND);}
   gl.useProgram(this.shade);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,this.target);gl.uniform1i(gl.getUniformLocation(this.shade,'field'),0);
   gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,this.noiseTex);gl.uniform1i(gl.getUniformLocation(this.shade,'noiseTex'),1);
   gl.uniform2f(gl.getUniformLocation(this.shade,'size'),sx,sy);gl.uniform1f(gl.getUniformLocation(this.shade,'clock'),this.clock);gl.uniform1f(gl.getUniformLocation(this.shade,'encode'),densityEncode);
@@ -263,5 +265,5 @@ export class GPUFireField extends FireSimulation{
   gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);this.batch(sx,sy,1,true);gl.disable(gl.BLEND);
   this.layer.dataset.gpuBlobs=String(blobs);this.layer.dataset.gpuEmbers=String(this.n/8);
  }
- reset(){super.reset();this.clock=0;const gl=this.gl;gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);this.layer.dataset.gpuBlobs='0';this.layer.dataset.gpuEmbers='0';}
+ reset(){super.reset();this.clock=0;const gl=this.gl;if(!this.sharedContext){gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);}this.layer.dataset.gpuBlobs='0';this.layer.dataset.gpuEmbers='0';}
 }
