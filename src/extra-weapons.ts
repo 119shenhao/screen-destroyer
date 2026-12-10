@@ -164,17 +164,22 @@ export function createExtras(game:HTMLElement,nav:HTMLElement){
   pellets.style.display='block';
  }
  let shotgunFlashSeed=.5;
- let active:ExtraMode|undefined,seen=-1,last=0,particles:Particle[]=[],lastTime=0,nextVapor=0,fireVisible=false,jetVisible=false,puffsVisible=false,modelVisible=false,lastPaint=-Infinity;
+ let idleDrawKey='',active:ExtraMode|undefined,seen=-1,last=0,particles:Particle[]=[],lastTime=0,nextVapor=0,fireVisible=false,jetVisible=false,puffsVisible=false,modelVisible=false,lastPaint=-Infinity;
 
  const scale=()=>Math.max(.01,game.clientWidth/390),H=()=>game.clientHeight/scale();
  function emit(x:number,y:number,kind:Particle['kind'],n:number){for(let i=0;i<n&&particles.length<240;i++){const a=Math.random()*TAU,s=35+Math.random()*125;particles.push({x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s-20,age:0,life:kind==='smoke'||kind==='steam'?1.1:.25+Math.random()*.5,size:kind==='smoke'||kind==='steam'?9+Math.random()*8:1+Math.random()*3,kind});}}
  function hitWrap(hit:Hit):Hit{return (kind,x,y,r,n,glass)=>{hit(kind,x*scale(),y*scale(),r*scale(),n);if(kind==='shotgun'&&(glass??(state.materialAt(x,y)<2)))emit(x,y,'glass',4);};}
  function start(x:number,y:number,t:number,hit:Hit){if(!active)return;state.start(active,x*390,y*H(),t,390,H(),hitWrap(hit));if(active==='shotgun'){shotgunFlashSeed=Math.random();emit(x*390,y*H(),'smoke',9);}}
- function step(t:number,hit:Hit){const dt=last?clamp(t-last,0,.05):0;last=t;const before=state.hits;state.step(t,dt,390,H(),hitWrap(hit));if(state.held&&state.mode&&state.hits!==before){const a=state.aim;if(state.mode==='flamethrower'){emit(a.x,a.y,'smoke',2);if([...state.dynamic].some(c=>c.wet>.05&&Math.hypot(c.x-a.x,c.y-a.y)<18))emit(a.x,a.y,'steam',2);}}
+ function step(t:number,hit:Hit){const dt=last?clamp(t-last,0,.05):0;last=t;const before=state.hits;state.step(t,dt,390,H(),hitWrap(hit));if(state.held&&state.mode&&state.hits!==before){const a=state.aim;if(state.mode==='flamethrower'){emit(a.x,a.y,'smoke',2);for(const c of state.dynamic){if(c.wet>.05&&Math.hypot(c.x-a.x,c.y-a.y)<18){emit(a.x,a.y,'steam',2);break;}}}}
  if(t>=nextVapor&&state.pools.length){nextVapor=t+.24;const p=state.pools[Math.floor(Math.random()*state.pools.length)];emit(p.x,p.y,'steam',1);}
  for(const p of particles){p.age+=dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=(p.kind==='smoke'||p.kind==='steam'?-65:150)*dt;}particles=particles.filter(p=>p.age<p.life);}
  function draw(t:number){
   const w=game.clientWidth,h=game.clientHeight,r=renderRatio(w,h,'soft'),W=Math.round(w*r),HH=Math.round(h*r);if(!W||!HH)return;
+  // Retain static weapon damage; don't clear/composite an empty effects layer on every other weapon frame.
+  const idle=!active&&!state.animating&&!state.dirty.size&&!state.full&&!particles.length&&!fire.particles.length&&!fireVisible&&!jetVisible&&!puffsVisible&&!modelVisible;
+  const idleKey=W+':'+HH+':'+w+':'+h+':'+devicePixelRatio+':'+state.revision;
+  if(idle&&idleDrawKey===idleKey)return;
+  idleDrawKey=idle?idleKey:'';
   drawPellets(w,h);
   if(damage.width!==W||damage.height!==HH){for(const c of [damage,flames,effect]){c.width=W;c.height=HH;}seen=-1;state.full=true;fireVisible=false;jetVisible=false;puffsVisible=false;modelVisible=false;lastTime=0;}
   const s=W/390,hh=HH/s;

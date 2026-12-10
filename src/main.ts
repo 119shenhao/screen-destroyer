@@ -153,7 +153,9 @@ try{
  let baseRevision=-1,baseWidth=0,baseHeight=0,baseDpr=0,baseAnimated=false,baseMode='';
  const tick=(ms:number)=>{
   const t=ms/1000;
-  bomb.step(t,(x,y)=>{bugs.blast(x*canvas.clientWidth,y*canvas.clientHeight);surface.sync();const glass=materialAt(x,y)<2||[0,Math.PI/2,Math.PI,Math.PI*1.5].some(a=>surface.atLogical(x*390+Math.cos(a)*30,y*canvas.clientHeight/Math.max(1,canvas.clientWidth)*390+Math.sin(a)*30)<2);surface.hit(x,y,'bomb');d.strike(x,y,canvas.clientWidth,canvas.clientHeight,t,true,0,glass);if(!document.hidden){audio.play('bomb-blast',.85);vibrate(80);}update();});
+  let detonated=false;
+  bomb.step(t,(x,y)=>{bugs.blast(x*canvas.clientWidth,y*canvas.clientHeight);surface.sync();const glass=materialAt(x,y)<2||[0,Math.PI/2,Math.PI,Math.PI*1.5].some(a=>surface.atLogical(x*390+Math.cos(a)*30,y*canvas.clientHeight/Math.max(1,canvas.clientWidth)*390+Math.sin(a)*30)<2);surface.hit(x,y,'bomb');d.strike(x,y,canvas.clientWidth,canvas.clientHeight,t,true,0,glass);if(!document.hidden){audio.play('bomb-blast',.85);}detonated=true;});
+  if(detonated){if(!document.hidden)vibrate(80);update();}
   surface.sync();
   if(tesla.active&&tesla.state.held){if(tesla.step(t,(x,y)=>{bugs.electrocute(x,y);surface.hit(x/Math.max(1,canvas.clientWidth),y/Math.max(1,canvas.clientHeight),'tesla');vibrate(9); })){teslaStage=Math.max(tesla.state.stage,surface.progress.stage);teslaHits=tesla.state.scars.size;update();}if(!document.hidden)audio.loop('tesla-arc','tesla-arc',.54);}
   game.dataset.teslaAudio=String(audio.isLooping('tesla-arc'));

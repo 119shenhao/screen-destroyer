@@ -98,9 +98,14 @@ export class GPUMesh{
   const gl=this.gl;this.used=0;gl.viewport(0,0,w,h);if(clear){gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);}
   gl.useProgram(this.program);gl.bindVertexArray(this.vao);gl.bindBuffer(gl.ARRAY_BUFFER,this.buffer);gl.uniform2f(this.size,W,H);gl.uniform1i(this.mode,0);gl.activeTexture(gl.TEXTURE3);gl.bindTexture(gl.TEXTURE_2D,this.fallback);gl.uniform1i(this.tex,3);gl.activeTexture(gl.TEXTURE0);gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
  }
- private vertex(p:Point,c:Color){if(this.used+6>this.data.length){const n=new Float32Array(this.data.length*2);n.set(this.data);this.data=n;}this.data.set([p[0],p[1],...c],this.used);this.used+=6;}
+ private vertex(p:Point,c:Color){if(this.used+6>this.data.length){const n=new Float32Array(this.data.length*2);n.set(this.data);this.data=n;}const i=this.used,d=this.data;d[i]=p[0];d[i+1]=p[1];d[i+2]=c[0];d[i+3]=c[1];d[i+4]=c[2];d[i+5]=c[3];this.used=i+6;}
  triangle(a:Point,b:Point,c:Point,paint:Paint){for(const p of [a,b,c])this.vertex(p,typeof paint==='function'?paint(p):paint);}
- polygon(pts:Point[],paint:Paint){for(const [a,b,c] of triangles(pts))this.triangle(a,b,c,paint);}
+ polygon(pts:Point[],paint:Paint){
+  // Convex paths (ellipses, rectangles, small glass facets) need no ear clipping.
+  // Keep the general triangulator for concave or self-intersecting input.
+  if(pts.length>=3){let sign=0,turn=0,convex=true;for(let i=0;i<pts.length;i++){const a=pts[i],b=pts[(i+1)%pts.length],c=pts[(i+2)%pts.length],ux=b[0]-a[0],uy=b[1]-a[1],vx=c[0]-b[0],vy=c[1]-b[1];if(Math.hypot(ux,uy)<1e-7||Math.hypot(vx,vy)<1e-7)continue;const cross=ux*vy-uy*vx;turn+=Math.atan2(cross,ux*vx+uy*vy);if(Math.abs(cross)<1e-9)continue;const s=Math.sign(cross);if(sign&&sign!==s){convex=false;break;}sign=s;}if(convex&&sign&&Math.abs(Math.abs(turn)-Math.PI*2)<1e-5){for(let i=1;i+1<pts.length;i++)this.triangle(pts[0],pts[i],pts[i+1],paint);return;}}
+  for(const [a,b,c] of triangles(pts))this.triangle(a,b,c,paint);
+ }
  fan(center:Point,pts:Point[],paint:Paint){for(let i=0;i<pts.length;i++)this.triangle(center,pts[i],pts[(i+1)%pts.length],paint);}
  rect(x:number,y:number,w:number,h:number,paint:Paint){this.polygon([[x,y],[x+w,y],[x+w,y+h],[x,y+h]],paint);}
  path(pts:Point[],width:number,paint:Paint,closed=false,roundCaps=true){

@@ -19,15 +19,15 @@ class Gradient implements CanvasGradient{
  addColorStop(t:number,c:string){this.stops.push([t,color(c)]);this.stops.sort((a,b)=>a[0]-b[0]);}
 }
 type Subpath={points:Point[];closed:boolean};
-type Target={layer:HTMLCanvasElement;tex:WebGLTexture;fbo:WebGLFramebuffer;w:number;h:number;valid:boolean;order:number};
+type Target={layer:HTMLCanvasElement;tex:WebGLTexture;fbo:WebGLFramebuffer;w:number;h:number;valid:boolean;order:number;stencil?:WebGLRenderbuffer};
 class Group{
  readonly host:HTMLCanvasElement;readonly gl:WebGL2RenderingContext;readonly mesh:GPUMesh;
- private stencil:WebGLRenderbuffer;private sw=0;private sh=0;private program:WebGLProgram;private vao:WebGLVertexArrayObject;
+ private stencils=new Map<string,WebGLRenderbuffer>();private visibleKey='';private program:WebGLProgram;private vao:WebGLVertexArrayObject;
  private targets:Target[]=[];private active?:Target;private dirty=true;
  constructor(game:HTMLElement,z:number){
   const host=document.createElement('canvas');host.id='gpu-weapon-group-'+z;host.dataset.gpuGroup=String(z);host.setAttribute('aria-hidden','true');Object.assign(host.style,{pointerEvents:'none',zIndex:String(z)});game.append(host);
   const gl=host.getContext('webgl2',{alpha:true,premultipliedAlpha:true,antialias:false,preserveDrawingBuffer:true});if(!gl)throw Error('WebGL2 required for weapon group');
-  this.host=host;this.gl=gl;this.mesh=new GPUMesh(gl);this.stencil=gl.createRenderbuffer()!;
+  this.host=host;this.gl=gl;this.mesh=new GPUMesh(gl);
   const compile=(type:number,src:string)=>{const s=gl.createShader(type)!;gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s)||'Weapon compositor shader failed');return s;};
   const vs=compile(gl.VERTEX_SHADER,`#version 300 es
   out vec2 uv;void main(){uv=vec2(float((gl_VertexID<<1)&2),float(gl_VertexID&2));gl_Position=vec4(uv*2.-1.,0.,1.);}`);
@@ -47,16 +47,18 @@ class Group{
   gl.disable(gl.SCISSOR_TEST);gl.disable(gl.STENCIL_TEST);gl.disable(gl.DEPTH_TEST);gl.disable(gl.CULL_FACE);gl.colorMask(true,true,true,true);gl.bindFramebuffer(gl.FRAMEBUFFER,t.fbo);
   const resized=w!==t.w||h!==t.h;
   if(resized){t.w=w;t.h=h;gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,t.tex);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,w,h,0,gl.RGBA,gl.UNSIGNED_BYTE,null);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,t.tex,0);}
-  if(w!==this.sw||h!==this.sh){gl.bindRenderbuffer(gl.RENDERBUFFER,this.stencil);gl.renderbufferStorage(gl.RENDERBUFFER,gl.STENCIL_INDEX8,w,h);this.sw=w;this.sh=h;}
-  gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.STENCIL_ATTACHMENT,gl.RENDERBUFFER,this.stencil);
-  if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE)throw Error('Weapon target framebuffer incomplete');
+  // Reuse a stencil per size instead of reallocating on each layer switch.
+  const key=w+':'+h;let stencil=this.stencils.get(key);if(!stencil){stencil=gl.createRenderbuffer()!;gl.bindRenderbuffer(gl.RENDERBUFFER,stencil);gl.renderbufferStorage(gl.RENDERBUFFER,gl.STENCIL_INDEX8,w,h);this.stencils.set(key,stencil);}
+  if(t.stencil!==stencil||resized){const old=t.stencil;gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.STENCIL_ATTACHMENT,gl.RENDERBUFFER,stencil);t.stencil=stencil;if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE)throw Error('Weapon target framebuffer incomplete');if(old&&old!==stencil&&!this.targets.some(target=>target.stencil===old)){for(const [k,v] of this.stencils)if(v===old){this.stencils.delete(k);break;}gl.deleteRenderbuffer(old);}}
   gl.stencilMask(255);gl.clearStencil(0);gl.clear(gl.STENCIL_BUFFER_BIT);
   this.mesh.begin(w,h,w,h,resized||!t.valid);t.valid=true;this.active=t;this.dirty=true;
  }
  finish(){if(this.active){this.mesh.flush();this.active=undefined;}}
  present(){
   this.finish();const gl=this.gl,targets=this.targets.filter(t=>t.valid&&!t.layer.hidden&&t.layer.style.display!=='none'),w=Math.max(1,...targets.map(t=>t.w)),h=Math.max(1,...targets.map(t=>t.h));
-  if(!this.dirty&&this.host.width===w&&this.host.height===h)return;
+  const visibleKey=targets.map(t=>t.layer.id).join(':');
+  if(!this.dirty&&this.visibleKey===visibleKey&&this.host.width===w&&this.host.height===h)return;
+  this.visibleKey=visibleKey;
   if(this.host.width!==w||this.host.height!==h){this.host.width=w;this.host.height=h;}
   gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,w,h);gl.disable(gl.STENCIL_TEST);gl.disable(gl.SCISSOR_TEST);gl.colorMask(true,true,true,true);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
   gl.useProgram(this.program);gl.bindVertexArray(this.vao);gl.activeTexture(gl.TEXTURE0);gl.uniform1i(gl.getUniformLocation(this.program,'image'),0);

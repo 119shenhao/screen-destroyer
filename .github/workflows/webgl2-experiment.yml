@@ -80,6 +80,8 @@ jobs:
           NODE
       - name: Full game WebGL2 browser acceptance
         run: node scripts/webgl2-acceptance.mjs
+      - name: Measure frame pacing under bomb and fire load
+        run: node scripts/webgl2-frame-pacing.mjs
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
@@ -88,4 +90,5 @@ jobs:
             webgl2-bomb.png
             webgl2-fire.png
             webgl2-acceptance/
+            webgl2-frame-pacing.json
           if-no-files-found: ignore
