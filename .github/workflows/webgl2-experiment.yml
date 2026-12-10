@@ -78,6 +78,8 @@ jobs:
             }finally{await browser.close();}
           })().catch(e=>{console.error(e);process.exitCode=1;});
           NODE
+      - name: Full game WebGL2 browser acceptance
+        run: node scripts/webgl2-acceptance.mjs
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
@@ -85,4 +87,5 @@ jobs:
           path: |
             webgl2-bomb.png
             webgl2-fire.png
+            webgl2-acceptance/
           if-no-files-found: ignore
