@@ -54,7 +54,8 @@ export class NativeScene{
  private updateMaterial(){const f=this.material;if(!f||f.revision===this.materialRevision)return;this.materialRevision=f.revision;this.dirty=true;const gl=this.gl;
   this.shapes??=new NativeShapes(gl);for(const p of [...f.all()].sort(compare)){const k=color(p);let x=0,y=0;for(const q of p.points){x+=q[0];y+=q[1];}this.shapes.polygon(x/p.points.length,y/p.points.length,p.points,ink(k==='board'?0xffffff:parseInt(k.slice(1),16)),Number(k==='board'));}this.uploads+=this.shapes.retain();
  }
- private materialBoard(){if(!this.material?.count)return;const gl=this.gl;if(!this.board){this.board=image(gl);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,makeBoard(this.w,this.h,this.w/390));this.uploads+=this.w*this.h*4;}this.shapes?.drawRetained(390,this.h/this.w*390,this.board);}
+ get boardImage(){const gl=this.gl;if(!this.board){this.board=image(gl);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,makeBoard(this.w,this.h,this.w/390));this.uploads+=this.w*this.h*4;}return this.board;}
+ private materialBoard(){if(this.material?.count)this.shapes?.drawRetained(390,this.h/this.w*390,this.boardImage);}
  present(){if(!this.w||!this.h||this.gl.isContextLost())return;const gl=this.gl;this.uploads=0;this.group(this.lower);this.group(this.upper);this.updateMaterial();
   if(this.dirty){gl.bindFramebuffer(gl.FRAMEBUFFER,this.staticFbo);gl.viewport(0,0,this.w,this.h);gl.disable(gl.SCISSOR_TEST);this.blit(this.lcd,false,false);if(this.lower.tex)this.blit(this.lower.tex,true);if(this.extra)this.blit(this.extra);if(this.upper.tex)this.blit(this.upper.tex,true);this.materialBoard();this.staticBuilds++;this.dirty=false;}
   gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,this.w,this.h);gl.disable(gl.SCISSOR_TEST);this.blit(this.staticImage,false,false);

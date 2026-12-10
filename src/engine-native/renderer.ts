@@ -56,7 +56,7 @@ export function unionDamage(keys:Iterable<string>,tile:number,w:number,h:number)
 export class NativeRenderer{
  readonly gl:WebGL2RenderingContext;readonly atlas:Atlas;
  private spriteProgram:WebGLProgram;private copyProgram:WebGLProgram;private vao:WebGLVertexArrayObject;private emptyVAO:WebGLVertexArrayObject;
- private buffers:WebGLBuffer[]=[];private bufferIndex=0;private data=new Float32Array(8192*STRIDE);private retained?:WebGLTexture;private fbo:WebGLFramebuffer;
+ private stream:WebGLBuffer;private streamCapacity=65536;private streamOffset=0;private data=new Float32Array(512*STRIDE);private retained?:WebGLTexture;private fbo:WebGLFramebuffer;
  private size:WebGLUniformLocation|null;private time:WebGLUniformLocation|null;private width=0;private height=0;
  stats={draws:0,uploads:0,instances:0,damagePasses:0};
  readonly canvas:HTMLCanvasElement;logicalW:number;logicalH:number;
@@ -66,7 +66,7 @@ export class NativeRenderer{
   this.shared=!!sharedGL;const gl=sharedGL??canvas.getContext('webgl2',{alpha:true,premultipliedAlpha:true,antialias:false,depth:false,stencil:false,preserveDrawingBuffer:false});if(!gl)throw Error('WebGL2 unavailable');this.gl=gl;
   this.atlas=new Atlas(gl);this.spriteProgram=program(gl,vs,frag);this.copyProgram=program(gl,copyVS,copyFS);this.size=gl.getUniformLocation(this.spriteProgram,'size');this.time=gl.getUniformLocation(this.spriteProgram,'time');
   this.vao=gl.createVertexArray()!;this.emptyVAO=gl.createVertexArray()!;this.fbo=gl.createFramebuffer()!;
-  for(let i=0;i<3;i++){const b=gl.createBuffer()!;gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,this.data.byteLength,gl.DYNAMIC_DRAW);this.buffers.push(b);}
+  this.stream=gl.createBuffer()!;gl.bindBuffer(gl.ARRAY_BUFFER,this.stream);gl.bufferData(gl.ARRAY_BUFFER,this.streamCapacity,gl.STREAM_DRAW);
   gl.useProgram(this.spriteProgram);gl.uniform1i(gl.getUniformLocation(this.spriteProgram,'sprites'),0);gl.useProgram(this.copyProgram);gl.uniform1i(gl.getUniformLocation(this.copyProgram,'image'),0);
   this.resize(canvas.width,canvas.height);
  }
@@ -76,20 +76,20 @@ export class NativeRenderer{
  }
  beginFrame(){this.stats.draws=this.stats.uploads=this.stats.instances=this.stats.damagePasses=0;}
  draw(items:readonly Sprite[],now:number,region?:Bounds){
-  const gl=this.gl,d=this.data;let n=0;
+  const gl=this.gl;let d=this.data,n=0;
   for(const p of items){
    if(p.alpha<=0||p.w<=0||p.h<=0)continue;
    if(region){const r=Math.hypot(p.w,p.h)*.5;if(p.x+r<region.x||p.x-r>region.x+region.w||p.y+r<region.y||p.y-r>region.y+region.h)continue;}
-   if(n+STRIDE>d.length)throw Error('native sprite capacity exceeded');
+   if(n+STRIDE>d.length){const larger=new Float32Array(d.length*2);larger.set(d);this.data=d=larger;}
    d[n++]=p.x;d[n++]=p.y;d[n++]=p.w;d[n++]=p.h;
    for(const u of p.uv)d[n++]=u;
    d[n++]=p.alpha;d[n++]=p.angle??0;d[n++]=p.vx??0;d[n++]=p.vy??0;
    d[n++]=p.born??0;d[n++]=p.life??0;d[n++]=p.gravity??0;d[n++]=p.spin??0;
   }
   if(!n)return;gl.useProgram(this.spriteProgram);gl.bindVertexArray(this.vao);
-  const buffer=this.buffers[this.bufferIndex++%this.buffers.length];gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
-  for(let i=0;i<4;i++){gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,4,gl.FLOAT,false,STRIDE*4,i*16);gl.vertexAttribDivisor(i,1);}
-  gl.bufferSubData(gl.ARRAY_BUFFER,0,d,0,n);gl.uniform2f(this.size,this.logicalW,this.logicalH);gl.uniform1f(this.time,now);
+  gl.bindBuffer(gl.ARRAY_BUFFER,this.stream);const bytes=n*4;if(this.streamOffset+bytes>this.streamCapacity){this.streamCapacity=Math.max(this.streamCapacity,bytes*4);this.streamOffset=0;gl.bufferData(gl.ARRAY_BUFFER,this.streamCapacity,gl.STREAM_DRAW);}
+  for(let i=0;i<4;i++){gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,4,gl.FLOAT,false,STRIDE*4,this.streamOffset+i*16);gl.vertexAttribDivisor(i,1);}
+  gl.bufferSubData(gl.ARRAY_BUFFER,this.streamOffset,d,0,n);this.streamOffset+=bytes;gl.uniform2f(this.size,this.logicalW,this.logicalH);gl.uniform1f(this.time,now);
   gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,this.atlas.texture);gl.enable(gl.BLEND);gl.blendEquation(gl.FUNC_ADD);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
   gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,n/STRIDE);this.stats.draws++;this.stats.instances+=n/STRIDE;this.stats.uploads+=n*4;
  }

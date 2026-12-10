@@ -13,7 +13,7 @@ try{
  await page.addInitScript(()=>{const old=HTMLCanvasElement.prototype.getContext;window.__nativeContexts=new Set();HTMLCanvasElement.prototype.getContext=function(...args){const c=old.apply(this,args);if(args[0]==='webgl2'&&c)window.__nativeContexts.add(c);return c;};});
  page.on('pageerror',e=>{report.errors.push(e.message);console.error('NATIVE_PAGE_ERROR',e.stack??e.message);});
  page.on('console',m=>{if(m.type()==='error')console.error(m.text());});
- await page.goto(url,{waitUntil:'networkidle'});await page.waitForSelector('#game[data-ready="true"]');await page.waitForSelector('#extra-damage[data-renderer="native-webgl2-damage"]',{timeout:15000});assert.deepEqual(report.errors,[]);
+ await page.goto(url,{waitUntil:'networkidle'});await page.waitForSelector('#game[data-ready="true"]');await page.waitForSelector('#extra-damage[data-renderer="native-webgl2-damage"]',{state:'attached',timeout:15000});assert.deepEqual(report.errors,[]);
  const choose=async id=>{if(!(await page.locator('#tool-menu').isVisible()))await page.locator('#tools').click();await page.locator('#'+id).click();};
  for(const id of ['acid','flamethrower','freeze']){
   await choose('repair');await choose('hammer');
@@ -25,6 +25,7 @@ try{
    for(let i=0;i<10;i++){await page.mouse.move(150+i%4*24,315+Math.floor(i/4)*34);await page.waitForTimeout(350);}
    await page.waitForFunction(id=>document.querySelector('#extra-flames').dataset.nativeJet===id,id,{timeout:20000});
    if(id==='flamethrower')await page.waitForFunction(()=>Number(document.querySelector('#extra-flames').dataset.gpuBlobs)>0,{},{timeout:20000});
+   await page.evaluate(()=>{window.__nativeSampling=false;});
    await page.screenshot({path:'native-game-results/'+id+'.png',timeout:60000});
   }finally{await page.mouse.up();}
   await page.waitForTimeout(1000);
@@ -33,7 +34,7 @@ try{
    return {weapon:id,frames:a.length,p95:a[Math.floor((a.length-1)*.95)],cells:Number(d.dataset.cells),atlas:Number(d.dataset.nativeAtlas),draws:Number(d.dataset.nativeDraws),uploads:Number(d.dataset.nativeUploadBytes),renderer:d.dataset.renderer,fireRenderer:f.dataset.renderer,damageGL:document.querySelector('#screen').getContext('webgl2')?.getError(),fireGL:0,contexts:window.__nativeContexts.size,staticBuilds:Number(document.querySelector('#screen').dataset.nativeStaticBuilds),ready:document.querySelector('#game').dataset.ready};
   },id);
   report.rows.push(row);console.log('NATIVE_REAL_GAME',JSON.stringify(row));
-  assert.equal(row.renderer,'native-webgl2-damage');assert.equal(row.damageGL,0);assert.equal(row.contexts,1);assert.equal(row.fireGL,0);assert(row.cells>0);assert.equal(row.ready,'true');assert(row.atlas>=75);
+  assert.equal(row.renderer,'native-webgl2-damage');assert.equal(row.damageGL,0);assert.equal(row.contexts,1);assert(row.frames>0);assert.equal(row.fireGL,0);assert(row.cells>0);assert.equal(row.ready,'true');assert(row.atlas>=75);
   if(id==='flamethrower')assert.equal(row.fireRenderer,'native-shared-combustion');assert.deepEqual(report.errors,[]);
  }
  await choose('repair');await page.waitForFunction(()=>Number(document.querySelector('#extra-damage').dataset.cells)===0);
