@@ -62,7 +62,7 @@ export class NativeScene{
    const shape=old?.shape??new NativeShapes(this.gl),[tx,ty]=key.split(':').map(Number),bounds={x:tx*64,y:ty*64,w:64,h:64};let board=false;const center=(p:MaterialPatch)=>{let x=0,y=0;for(const q of p.points){x+=q[0];y+=q[1];}return [x/p.points.length,y/p.points.length] as const;};
    // Draw all shallower surfaces in order, then every hole rim before its
    // black center; overlapping holes never paint material back into a void.
-   for(const p of patches){if(p.depth===5)continue;const k=color(p),[x,y]=center(p);if(k==='board')board=true;shape.polygon(x,y,p.points,ink(k==='board'||k==='backlight'?0xffffff:parseInt(k.slice(1),16)),k==='board'?1:k==='backlight'?2:0);if(k==='backlight')shape.bevel(x,y,p.points,.85,ink(0x9299a2),ink(0x30343b));}
+   for(const p of patches){if(p.depth===5)continue;const k=color(p),[x,y]=center(p);if(k==='board')board=true;shape.polygon(x,y,p.points,ink(k==='board'||k==='backlight'?0xffffff:parseInt(k.slice(1),16)),p.depth===2?3:k==='board'?1:k==='backlight'?2:0);if(k==='backlight')shape.bevel(x,y,p.points,.85,ink(0x9299a2),ink(0x30343b));}
    for(const p of patches)if(p.depth===5){const [x,y]=center(p),expand=(r:number)=>p.points.map(q=>{const dx=q[0]-x,dy=q[1]-y,k=1+r/Math.max(.001,Math.hypot(dx,dy));return [x+dx*k,y+dy*k] as [number,number];});const outer=expand(2.6);shape.polygon(x,y,outer,ink(0x756044));shape.bevel(x,y,outer,.7,ink(0xb89565),ink(0x3b2d21));shape.polygon(x,y,expand(1.25),ink(0x201918));}
    for(const p of patches)if(p.depth===5){const [x,y]=center(p);shape.polygon(x,y,p.points,ink(0x000000));}
    bytes+=shape.retain();rebuilt+=patches.length;this.materialTiles.set(key,{shape,bounds,board});

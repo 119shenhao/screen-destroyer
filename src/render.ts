@@ -9,6 +9,7 @@ import {shardOverlay} from './shards';
 import {boardOverlay} from './board';
 import {faultOverlay} from './faults';
 import {blotGLSL} from './blot';
+import {lcdMaterialGLSL} from './engine-native/lcd-material.ts';
 import {nativeScene} from './engine-native/scene.ts';
 const vertex=`#version 300 es
 void main(){vec2 p=vec2(float((gl_VertexID<<1)&2),float(gl_VertexID&2));gl_Position=vec4(p*2.-1.,0.,1.);}`;
@@ -25,6 +26,7 @@ const float TAU=6.2831853;
 float hash(float x){return fract(sin(x*127.1)*43758.5453);}
 float line(float d,float w){return 1.-smoothstep(w,w+.65,abs(d));}
 ${blotGLSL}
+${lcdMaterialGLSL}
 void main(){
  vec2 uv=vec2(gl_FragCoord.x,resolution.y-gl_FragCoord.y)/resolution;
  vec2 size=resolution/resolution.x*390.;
@@ -57,14 +59,14 @@ void main(){
     c=mix(c,edgeColor,glow*.96);
    }
    float blot=1.-smoothstep(-.9,1.4,edge);dead=max(dead,blot);
-   c=mix(c,vec3(.006,.007,.012),blot);
+
   }else{
    float frost=exp(-r*(n==1.?.13:.085));
    c=mix(c,vec3(.88,.93,.96),frost*(n==1.?.48:.68));
   }
  }
  // Reapply the union of dead-pixel silhouettes after all color effects.
- c=mix(c,vec3(.006,.007,.012),dead);
+ if(dead>0.)c=mix(c,damagedLCD(p,vec3(.09,.085,.12)),dead);
  if(elapsed>=0.&&elapsed<.57){
   vec2 q=p-last*size;float t=elapsed;
   c+=vec3(.48)*exp(-length(q)*.055)*max(0.,1.-t*15.)*(1.-dead);
