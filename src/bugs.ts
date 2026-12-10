@@ -398,6 +398,9 @@ export class BugScene{
  bugs:Bug[]=[];marks:Mark[]=[];readonly electricSmoke=new ElectricSmokeField();squashed=0;lastImpact=1;strikes=0;shocks=0;
  private sizes:number[]=[];private colors:number[]=[];
  private started=false;
+ // A continuous contact may ignite once; leaving and re-contacting can ignite again.
+ private fireContacts=new WeakMap<Bug,WeakSet<Bug>>();
+ fireTransfers=0;
  start(w:number,h:number){
   if(this.started||w<=0||h<=0)return;
   this.started=true;
@@ -497,7 +500,24 @@ export class BugScene{
   }
   return affected;
  }
+ private transferBodyFire(){
+  // Snapshot donors before igniting recipients so chains advance in simulation
+  // time, not array order. Smoke-only bodies and dead bodies are not donors.
+  const donors=this.bugs.filter(b=>!b.dead&&bodyFirePower(b.burn)>0),next=new WeakMap<Bug,WeakSet<Bug>>();
+  for(const a of donors){const contacts=new WeakSet<Bug>();next.set(a,contacts);
+   for(const b of this.bugs){if(a===b||b.dead)continue;
+    const radius=(a.size+b.size)*.38;
+    const dz=(a.air?.z??0)-(b.air?.z??0);
+    if(Math.hypot(a.x-b.x,a.y-b.y,dz)>radius)continue;
+    contacts.add(b);
+    if(this.fireContacts.get(a)?.has(b)||bodyFirePower(b.burn)>0||(b.cold??0)>=.55)continue;
+    b.burn=igniteBody(b.burn);frightenBug(b,a.x,a.y,radius,true);this.fireTransfers++;
+   }
+  }
+  this.fireContacts=next;
+ }
  advance(dt:number,w:number,h:number){
+  if(dt>0)this.transferBodyFire();
   this.electricSmoke.step(dt);
   // Existing marks advance once; a newly landed burning insect transfers its
   // exact remaining flame/smoke timer, without a second update that frame.
@@ -514,7 +534,7 @@ export class BugScene{
   // Avoid a one-frame overstay at the exact five-second boundary (100 × .05).
   this.marks=this.marks.filter(m=>m.age<5-1e-8);
  }
- reset(){this.bugs=[];this.marks=[];this.electricSmoke.reset();this.squashed=0;this.strikes=0;this.shocks=0;this.lastImpact=1;this.sizes=[];this.colors=[];}
+ reset(){this.bugs=[];this.marks=[];this.electricSmoke.reset();this.squashed=0;this.strikes=0;this.shocks=0;this.lastImpact=1;this.sizes=[];this.colors=[];this.fireContacts=new WeakMap();this.fireTransfers=0;}
 }
 export function createBugMode(game:HTMLElement,nav:HTMLElement){
  const overlay=document.createElement('canvas');overlay.id='bug-overlay';overlay.hidden=true;overlay.style.display='none';overlay.setAttribute('aria-hidden','true');
@@ -532,7 +552,7 @@ export function createBugMode(game:HTMLElement,nav:HTMLElement){
   if(nw!==w||nh!==h){for(const b of [...scene.bugs,...scene.marks]){b.x*=nw/Math.max(1,w);b.y*=nh/Math.max(1,h);}scene.electricSmoke.resize(nw/Math.max(1,w),nh/Math.max(1,h));w=nw;h=nh;}
 
  }
- function report(){overlay.dataset.active=String(scene.bugs.length);overlay.dataset.squashed=String(scene.squashed);overlay.dataset.deadAirborne=String(scene.bugs.filter(b=>b.dead&&b.air).length);overlay.dataset.strikes=String(scene.strikes);overlay.dataset.stunned=String(scene.bugs.filter(b=>!b.dead&&(b.electric?.stun??0)>0).length);overlay.dataset.electricSmoke=String(scene.electricSmoke.puffs.length);overlay.dataset.burnSmoke=String(scene.electricSmoke.puffs.length);overlay.dataset.deathAnimations=JSON.stringify(scene.marks.filter(m=>m.death).map(m=>({kind:m.death!.kind,age:m.age,duration:m.death!.duration,activity:deathPose(m.death!,m.age).activity,x:m.x,y:m.y})));overlay.dataset.burning=String([...scene.bugs,...scene.marks].filter(b=>bodyFirePower(b.burn)>0).length);overlay.dataset.afterFireSmoke=String([...scene.bugs,...scene.marks].filter(b=>!bodyFirePower(b.burn)&&bodySmokePower(b.burn)>0).length);overlay.dataset.charged=String(scene.bugs.filter(b=>!b.dead&&electricPower(b.electric)>0).length);overlay.dataset.shocks=String(scene.shocks);overlay.dataset.airborne=String(scene.bugs.filter(b=>b.air&&b.air.z>.5).length);overlay.dataset.injured=String(scene.bugs.filter(b=>b.injury).length);overlay.dataset.headless=String(scene.bugs.filter(b=>b.injury?.headless).length);overlay.dataset.spray=String(scene.marks.reduce((n,m)=>n+m.spray.filter(f=>f.kind==='drop').length,0));overlay.dataset.fragments=String(scene.marks.reduce((n,m)=>n+m.spray.filter(f=>f.kind!=='drop').length,0));overlay.dataset.bursts=JSON.stringify(scene.marks.map(m=>({pattern:m.pattern,age:m.age,drops:m.spray.filter(f=>f.kind==='drop').length,fragments:m.spray.filter(f=>f.kind!=='drop').length})));overlay.dataset.targets=JSON.stringify(scene.bugs.map(b=>[Math.round(b.x),Math.round(visualY(b))]));overlay.dataset.variants=JSON.stringify(scene.bugs.map(b=>({size:b.size,color:palettes[b.palette].name,dead:!!b.dead,limbMotion:limbMotion(b),injured:!!b.injury,headless:!!b.injury?.headless,angle:b.angle,shape:b.shape,height:b.air?.z??0,panic:panicLevel(b),capacity:crawlCapacity(b),drive:crawlDrive(b),baseSpeed:b.speed,ground:[b.x,b.y],electricAfter:b.electric?.after??0,electricPower:electricPower(b.electric),electricMobility:electricMobility(b.electric),thermal:b.thermal??0,burnRemaining:b.burn?.remaining??0,burnSmokeRemaining:b.burn?.smoke??0,damage:b.damage??Array(9).fill(0)})));if(selected)game.dataset.mode='bugs';else if(!game.dataset.mode||game.dataset.mode==='bugs')game.dataset.mode='hammer';}
+ function report(){overlay.dataset.active=String(scene.bugs.length);overlay.dataset.squashed=String(scene.squashed);overlay.dataset.deadAirborne=String(scene.bugs.filter(b=>b.dead&&b.air).length);overlay.dataset.strikes=String(scene.strikes);overlay.dataset.stunned=String(scene.bugs.filter(b=>!b.dead&&(b.electric?.stun??0)>0).length);overlay.dataset.electricSmoke=String(scene.electricSmoke.puffs.length);overlay.dataset.burnSmoke=String(scene.electricSmoke.puffs.length);overlay.dataset.deathAnimations=JSON.stringify(scene.marks.filter(m=>m.death).map(m=>({kind:m.death!.kind,age:m.age,duration:m.death!.duration,activity:deathPose(m.death!,m.age).activity,x:m.x,y:m.y})));overlay.dataset.fireTransfers=String(scene.fireTransfers);overlay.dataset.burning=String([...scene.bugs,...scene.marks].filter(b=>bodyFirePower(b.burn)>0).length);overlay.dataset.afterFireSmoke=String([...scene.bugs,...scene.marks].filter(b=>!bodyFirePower(b.burn)&&bodySmokePower(b.burn)>0).length);overlay.dataset.charged=String(scene.bugs.filter(b=>!b.dead&&electricPower(b.electric)>0).length);overlay.dataset.shocks=String(scene.shocks);overlay.dataset.airborne=String(scene.bugs.filter(b=>b.air&&b.air.z>.5).length);overlay.dataset.injured=String(scene.bugs.filter(b=>b.injury).length);overlay.dataset.headless=String(scene.bugs.filter(b=>b.injury?.headless).length);overlay.dataset.spray=String(scene.marks.reduce((n,m)=>n+m.spray.filter(f=>f.kind==='drop').length,0));overlay.dataset.fragments=String(scene.marks.reduce((n,m)=>n+m.spray.filter(f=>f.kind!=='drop').length,0));overlay.dataset.bursts=JSON.stringify(scene.marks.map(m=>({pattern:m.pattern,age:m.age,drops:m.spray.filter(f=>f.kind==='drop').length,fragments:m.spray.filter(f=>f.kind!=='drop').length})));overlay.dataset.targets=JSON.stringify(scene.bugs.map(b=>[Math.round(b.x),Math.round(visualY(b))]));overlay.dataset.variants=JSON.stringify(scene.bugs.map(b=>({size:b.size,color:palettes[b.palette].name,dead:!!b.dead,limbMotion:limbMotion(b),injured:!!b.injury,headless:!!b.injury?.headless,angle:b.angle,shape:b.shape,height:b.air?.z??0,panic:panicLevel(b),capacity:crawlCapacity(b),drive:crawlDrive(b),baseSpeed:b.speed,ground:[b.x,b.y],electricAfter:b.electric?.after??0,electricPower:electricPower(b.electric),electricMobility:electricMobility(b.electric),thermal:b.thermal??0,burnRemaining:b.burn?.remaining??0,burnSmokeRemaining:b.burn?.smoke??0,damage:b.damage??Array(9).fill(0)})));if(selected)game.dataset.mode='bugs';else if(!game.dataset.mode||game.dataset.mode==='bugs')game.dataset.mode='hammer';}
  function visibility(on:boolean){overlay.hidden=!on;overlay.style.display=on?'block':'none';}
  function wake(){if(!frame){last=0;frame=1;}wakeMain?.();}
  function reset(){frame=0;last=0;scene.reset();host.setBugs(undefined);visibility(false);report();}

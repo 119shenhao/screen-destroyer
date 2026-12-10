@@ -55,18 +55,18 @@ export class ExtraState{
  private key(x:number,y:number){return Math.round(x/GRID)+':'+Math.round(y/GRID);}
  cell(x:number,y:number){const k=this.key(x,y);let c=this.cells.get(k);if(!c){if(this.cells.size>=MAX_CELLS)return; c={x:Math.round(x/GRID)*GRID,y:Math.round(y/GRID)*GRID,coldDepth:0,heat:0,thermalDepth:0,laserDepth:0,ice:0,acid:0,burn:0,wet:0,seed:Math.random()*TAU,fireUntil:0,hole:0,shattered:false,spread:0,spreadAt:0};this.cells.set(k,c);}return c;}
  dose(kind:FieldMode,x:number,y:number,amount:number,t:number,weight=1){
-  const material=this.materialAt(Math.round(x/GRID)*GRID,Math.round(y/GRID)*GRID);if(material>=LAYER.VOID){if(kind==='freeze'){const old=this.cells.get(this.key(x,y));if(old){old.heat=Math.max(0,old.heat-amount);old.fireUntil=Math.min(old.fireUntil,t);old.ice=0;this.mark(old);this.track(old,t);}}return;}
+  const material=this.materialAt(Math.round(x/GRID)*GRID,Math.round(y/GRID)*GRID);if(material>=LAYER.VOID&&kind!=='freeze')return;
   const c=this.cell(x,y);if(!c)return;const before=this.visual(c);
   if(kind==='laser')c.laserDepth=Math.max(c.laserDepth,material>=LAYER.LCD?Math.max(.25,layerFloor('laser',material)):0);
   if(kind==='flamethrower')c.thermalDepth=Math.max(c.thermalDepth,layerFloor('thermal',material));
   if(kind==='acid')c.acid=Math.max(c.acid,layerFloor('acid',material));
-  if(kind==='freeze'){c.heat=Math.max(0,c.heat-amount);c.fireUntil=Math.min(c.fireUntil,t);c.ice=Math.max(c.ice,Math.min(weight,c.ice+amount*weight));c.wet=0;c.shattered=false;if(c.ice>=.68&&weight>=.55)c.coldDepth=Math.min(4.6,Math.max(c.coldDepth,layerFloor('freeze',material))+amount*weight*.85);}
+  if(kind==='freeze'){c.heat=Math.max(0,c.heat-amount);c.fireUntil=Math.min(c.fireUntil,t);c.ice=Math.max(c.ice,Math.min(weight,c.ice+amount*weight));c.wet=0;c.shattered=false;if(material<LAYER.VOID&&c.ice>=.68&&weight>=.55)c.coldDepth=Math.min(4.6,Math.max(c.coldDepth,layerFloor('freeze',material))+amount*weight*.85);}
   else if(kind==='acid'){c.acid=clamp(c.acid+amount*(1+c.heat*.4),0,1);}
   else if(kind==='laser'){c.laserDepth=Math.min(LASER_MAX_DEPTH,c.laserDepth+amount);c.ice=0;c.wet=0;c.shattered=false;c.heat=clamp(c.heat+amount,0,1);}
   else {const melt=Math.min(c.ice,amount*1.4);c.ice-=melt;c.wet=clamp(c.wet+melt,0,1);c.heat=clamp(c.heat+amount,0,1);c.burn=clamp(c.burn+amount*.32,0,1);c.thermalDepth=Math.min(3.2,c.thermalDepth+amount*weight);if(c.heat>.55){if(c.fireUntil<=t){c.spread=2;c.spreadAt=t+.45;}c.fireUntil=Math.max(c.fireUntil,t+2.8);}}
   this.stage=Math.max(this.stage,freezeStressStage(c.coldDepth),acidStage(c.acid),thermalStage(c.thermalDepth),c.laserDepth>=1.75?4:c.laserDepth>=1?3:c.laserDepth>0?2:0,c.hole>.8?4:c.hole>.18||c.burn>.45||c.acid>.65?3:1);if(before!==this.visual(c))this.mark(c);else this.checkMaterial(c);this.track(c,t);
  }
- shatter(x:number,y:number,r=28){let n=0;for(const c of this.cells.values())if(c.ice>.45&&this.materialAt(c.x,c.y)<2&&Math.hypot(c.x-x,c.y-y)<r){c.ice=0;c.shattered=true;c.hole=Math.max(c.hole,.22);this.mark(c);n++;}if(n){this.stage=Math.max(this.stage,2);}return n;}
+ shatter(x:number,y:number,r=28){let n=0;for(const c of this.cells.values())if(c.ice>.45&&Math.hypot(c.x-x,c.y-y)<r){c.ice=0;const glass=this.materialAt(c.x,c.y)<LAYER.LCD;c.shattered=glass;if(glass)c.hole=Math.max(c.hole,.22);this.mark(c);n++;}if(n){this.stage=Math.max(this.stage,2);}return n;}
  start(mode:ExtraMode,x:number,y:number,t:number,w:number,h:number,hit:Hit){
   this.mode=mode;this.aim={x,y};this.last={x,y};this.held=true;this.next=t;if(mode==='acid')this.nextPool=t;
   if(mode==='shotgun'){this.flash=t;this.hits++;for(let i=0;i<8;i++){const a=i*2.399963+Math.random()*.8,r=i===0?0:10+Math.sqrt(i)*10,px=clamp(x+Math.cos(a)*r,0,w),py=clamp(y+Math.sin(a)*r,0,h);const contact=this.pelletImpact?.(px,py);if(contact)this.stage=Math.max(this.stage,contact.after);const glass=contact?.glass??(this.materialAt(px,py)<2);if(glass){this.pelletHoles.push({id:this.pelletId++,x:px/Math.max(1,w),y:py/Math.max(1,h),seed:Math.random()});this.revision++;}hit(mode,px,py,5,1,glass);}this.stage=Math.max(this.stage,this.pelletImpact?1:3);this.held=false;}

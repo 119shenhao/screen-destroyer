@@ -23,9 +23,9 @@ test('explicit z order overrides legacy inline values, independent of DOM creati
  assert.equal(shards.style.zIndex,String(v.shards));assert.equal(dock.style.zIndex,String(v.dock));
 });
 
-test('both LCD fault sources precede every weapon mark; deepest material is last',()=>{
+test('both LCD fault sources precede every weapon mark; frost coats the deepest material',()=>{
  assert.deepEqual(order.slice(0,2),['display-faults','saw-faults']);
  for(const id of ['fracture-overlay','internal-board','shot-damage','shotgun-damage','drill-damage','saw-damage','tesla-damage','extra-damage']){assert(order.indexOf(id)>1);assert(order.indexOf(id)<order.indexOf('material-cores'));assert(z['display-faults']<z[id]);}
- assert.equal(order.at(-1),'material-cores');
+ assert.equal(order.at(-2),'material-cores');assert.equal(order.at(-1),'surface-frost');
  assert.equal(new Set(order).size,order.length);
 });

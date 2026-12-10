@@ -153,3 +153,12 @@ test('acid splash spreads outward, falls, fades and keeps a finite runoff lifeti
  let contacts=0;for(let i=1;i<240;i++)s.step(i/60,1/60,390,844,()=>contacts++);
  assert.ok(contacts>0);assert.equal(s.pools.length,0);assert.equal(s.animating,false);
 });
+
+test('freeze coats every material including void without repairing it or creating material inside it',()=>{
+ for(const depth of [0,1,2,3,4,5]){const s=new ExtraState();s.materialAt=()=>depth;
+  for(let i=0;i<8;i++)s.dose('freeze',100,100,.16,i*.1);
+  const c=s.cells.get('10:10');assert.equal(c.ice,1);if(depth===5){assert.equal(c.coldDepth,0);assert.equal(c.hole,0);}
+  assert.ok(s.shatter(100,100)>0);assert.equal(c.ice,0);if(depth>=2){assert.equal(c.hole,0);assert.equal(c.shattered,false);}
+  s.reset();assert.equal(s.cells.size,0);
+ }
+});

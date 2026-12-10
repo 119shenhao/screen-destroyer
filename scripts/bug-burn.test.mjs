@@ -47,3 +47,17 @@ test('cached flame raster varies over time and fades to transparent edges',()=>{
  assert(a.some((v,i)=>i%4===3&&v>150));
  for(let y=0;y<64;y++){assert.equal(a[(y*48)*4+3],0);assert.equal(a[(y*48+47)*4+3],0);}
 });
+
+test('living burning insects ignite contacting neighbors in a chain, not remote or smoke-only insects',()=>{
+ const s=new BugScene(),a=s.place(100,200,390,844),b=s.place(115,200,390,844),c=s.place(130,200,390,844),far=s.place(300,600,390,844);
+ for(const bug of [a,b,c,far]){bug.size=36;bug.speed=0;}
+ c.x=145;a.burn=igniteBody(undefined,()=>.5);s.advance(.01,390,844);
+ assert.ok(bodyFirePower(b.burn)>0);assert.equal(c.burn,undefined);assert.equal(far.burn,undefined);assert.ok(b.flee>0);assert.equal(s.fireTransfers,1);
+ c.x=130;s.advance(.01,390,844);assert.ok(bodyFirePower(c.burn)>0);assert.equal(s.fireTransfers,2);
+ const before=b.burn.remaining;s.advance(.01,390,844);assert.ok(b.burn.remaining<before);
+ extinguishBody(a.burn);extinguishBody(b.burn);extinguishBody(c.burn);s.advance(.01,390,844);assert.equal(s.fireTransfers,2);
+ s.reset();assert.equal(s.fireTransfers,0);
+});
+test('frozen insects and vertical separation block contact ignition',()=>{
+ const s=new BugScene(),a=s.place(100,200,390,844),b=s.place(100,200,390,844);a.size=b.size=36;a.speed=b.speed=0;b.cold=1;a.burn=igniteBody(undefined,()=>.5);s.advance(.01,390,844);assert.equal(b.burn,undefined);
+});

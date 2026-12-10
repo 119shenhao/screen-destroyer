@@ -15,6 +15,7 @@ function glow(color:string){const c=document.createElement('canvas');c.width=c.h
 export class NativeDamageSurface{
  private renderer:NativeRenderer;private shapes:NativeShapes;private lines:NativeLines;private board:WebGLTexture;
  private crackCache=new WeakMap<Cell,ReturnType<typeof thermalCrackPaths>>();private retainedCracks:NativeLines;private crackCells=new Set<Cell>();private frostCache=new WeakMap<Cell,ReturnType<typeof brokenFrostPaths>>();
+ private frostSprites:Sprite[]=[];private frostRevision=0;
  private regionW=0;private regionH=0;private outlines:NativeOutlines;private acidUnits=new WeakMap<Cell,Point[]>();private thermalUnits=new WeakMap<Cell,Point[]>();private nearby=new Map<number,Cell[]>();private candidates:Cell[]=[];private all:Cell[]=[];private sprites:Sprite[]=[];
  private canvas:HTMLCanvasElement;
  private host?:NativeScene;
@@ -35,7 +36,16 @@ export class NativeDamageSurface{
  paint(cells:Iterable<Cell>,keys:Iterable<string>,tile:number,full:boolean){
   const r=this.renderer,H=r.logicalH,dirtyKeys=[...keys],regions=full?[undefined]:damageRegions(dirtyKeys,tile,390,H);
   if(!regions.length)return 0;r.beginFrame();let total=0,bytes=0,draws=0;
-  const all=this.all;all.length=0;for(const bin of this.nearby.values())bin.length=0;for(const c of cells)all.push(c);for(const c of all){const key=Math.floor(c.x/64)+1024*Math.floor(c.y/64);let bin=this.nearby.get(key);if(!bin){bin=[];this.nearby.set(key,bin);}bin.push(c);}if(this.host){this.host.setExtraBoard(false);this.board=this.host.emptyBoard;}const cracked=all.filter(c=>thermalStage(c.thermalDepth)>0);if(cracked.length!==this.crackCells.size||cracked.some(c=>!this.crackCells.has(c))){this.crackCells=new Set(cracked);for(const c of cracked.sort((a,b)=>a.y-b.y||a.x-b.x)){let paths=this.crackCache.get(c);if(!paths){paths=thermalCrackPaths(c);this.crackCache.set(c,paths);}for(const p of paths){this.retainedCracks.path(p.points,p.width+.75,ink(0x100c13,p.alpha*.85),.5,.65);this.retainedCracks.path(p.points,p.width,ink(0xe9f1f4,p.alpha));}}bytes+=this.retainedCracks.retain();}for(const region of regions){const result=this.paintRegion(all,region);total+=result.cells;bytes+=result.bytes;draws+=result.draws;}if(this.host)this.host.setExtra(r.retainedImage,full?undefined:dirtyKeys);else r.present([],0);
+  const all=this.all;all.length=0;for(const bin of this.nearby.values())bin.length=0;for(const c of cells)all.push(c);for(const c of all){const key=Math.floor(c.x/64)+1024*Math.floor(c.y/64);let bin=this.nearby.get(key);if(!bin){bin=[];this.nearby.set(key,bin);}bin.push(c);}if(this.host){this.host.setExtraBoard(false);this.board=this.host.emptyBoard;}const cracked=all.filter(c=>thermalStage(c.thermalDepth)>0);if(cracked.length!==this.crackCells.size||cracked.some(c=>!this.crackCells.has(c))){this.crackCells=new Set(cracked);for(const c of cracked.sort((a,b)=>a.y-b.y||a.x-b.x)){let paths=this.crackCache.get(c);if(!paths){paths=thermalCrackPaths(c);this.crackCache.set(c,paths);}for(const p of paths){this.retainedCracks.path(p.points,p.width+.75,ink(0x100c13,p.alpha*.85),.5,.65);this.retainedCracks.path(p.points,p.width,ink(0xe9f1f4,p.alpha));}}bytes+=this.retainedCracks.retain();}for(const region of regions){const result=this.paintRegion(all,region);total+=result.cells;bytes+=result.bytes;draws+=result.draws;}if(this.host){
+   this.host.setExtra(r.retainedImage,full?undefined:dirtyKeys);
+   // Reuse the existing atlas and retained compositor. Frost is a translucent
+   // surface coating, not a material patch; draw it after the deepest cores.
+   const stamps=this.frostSprites;stamps.length=0;
+   for(const crystal of [false,true])for(const c of all){const l=frostLevel(c.ice);if(crystal?l<3:!l)continue;
+    stamps.push({x:c.x,y:c.y,w:FROST_RADIUS*2,h:FROST_RADIUS*2,uv:r.atlas.get('frost:'+Math.floor(c.seed*7)%FROST_VARIANTS+':'+Number(crystal)),alpha:crystal?.85*Math.pow((l-2)/6,1.35):.79*Math.pow(l/8,1.65)});}
+   const host=this.host;host.setStaticPass('surface-frost',String(++this.frostRevision),stamps.length>0,()=>{r.draw(stamps,0,host.staticRegion);},full?undefined:dirtyKeys);
+   this.canvas.dataset.frostOverlayStamps=String(stamps.length);
+  }else r.present([],0);
   this.canvas.dataset.nativeDraws=String(r.stats.draws+draws);this.canvas.dataset.nativeUploadBytes=String(r.stats.uploads+bytes);this.canvas.dataset.nativeAtlas=String(r.atlas.count);this.canvas.dataset.nativeRegions=String(regions.length);return total;
  }
  private paintRegion(cells:Iterable<Cell>,region?:Bounds){
@@ -70,8 +80,8 @@ export class NativeDamageSurface{
    {const bytes=this.outlines.draw(390,H,this.board);if(bytes){shapeBytes+=bytes;shapeDraws++;}}
    for(const c of list){const l=laserLevel(c.laserDepth);if(l)stamp('laser:'+l,c.x,c.y,laserRadius(l)+5.5);}flush();
    for(const c of list){const l=laserLevel(c.laserDepth);if(l)g.circle(c.x,c.y,laserRadius(l),ink(0x040405),32);}geom();
-   for(const c of list){const l=frostLevel(c.ice);if(l)stamp('frost:'+Math.floor(c.seed*7)%FROST_VARIANTS+':0',c.x,c.y,FROST_RADIUS,.79*Math.pow(l/8,1.65));}flush();
-   for(const c of list){const l=frostLevel(c.ice);if(l>=3)stamp('frost:'+Math.floor(c.seed*7)%FROST_VARIANTS+':1',c.x,c.y,FROST_RADIUS,.85*Math.pow((l-2)/6,1.35));}flush();
+   if(!this.host)for(const c of list){const l=frostLevel(c.ice);if(l)stamp('frost:'+Math.floor(c.seed*7)%FROST_VARIANTS+':0',c.x,c.y,FROST_RADIUS,.79*Math.pow(l/8,1.65));}flush();
+   if(!this.host)for(const c of list){const l=frostLevel(c.ice);if(l>=3)stamp('frost:'+Math.floor(c.seed*7)%FROST_VARIANTS+':1',c.x,c.y,FROST_RADIUS,.85*Math.pow((l-2)/6,1.35));}flush();
   });return {cells:list.length,bytes:shapeBytes,draws:shapeDraws};
  }
 }
