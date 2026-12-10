@@ -153,3 +153,114 @@ export class FireField extends FireSimulation{
  }
  reset(){super.reset();this.clock=0;this.frame=undefined;}
 }
+
+/** Native WebGL2 scalar field: additive density/temperature accumulation followed
+ * by a world-space combustion shader. Shares the original particle simulation. */
+export class GPUFireField extends FireSimulation{
+ private gl:WebGL2RenderingContext;
+ private field:WebGLProgram;private shade:WebGLProgram;
+ private vao:WebGLVertexArrayObject;private buffer:WebGLBuffer;
+ private target:WebGLTexture;private noiseTex:WebGLTexture;private fbo:WebGLFramebuffer;
+ private width=0;private height=0;private clock=0;private half:boolean;
+ private data=new Float32Array(8192);private n=0;
+ constructor(private layer:HTMLCanvasElement){
+  super();
+  const gl=layer.getContext('webgl2',{alpha:true,premultipliedAlpha:true,antialias:false,preserveDrawingBuffer:true});
+  if(!gl)throw Error('WebGL2 required for combustion field');
+  this.gl=gl;this.half=!!gl.getExtension('EXT_color_buffer_float');
+  const build=(vert:string,frag:string)=>{
+   const compile=(type:number,source:string)=>{const s=gl.createShader(type)!;gl.shaderSource(s,source);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s)||'Fire shader compilation failed');return s;};
+   const p=gl.createProgram()!,v=compile(gl.VERTEX_SHADER,vert),f=compile(gl.FRAGMENT_SHADER,frag);
+   gl.attachShader(p,v);gl.attachShader(p,f);gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p)||'Fire shader linking failed');gl.deleteShader(v);gl.deleteShader(f);return p;
+  };
+  this.field=build(`#version 300 es
+  layout(location=0) in vec4 box;
+  layout(location=1) in vec4 info;
+  uniform vec2 size;
+  out vec2 uv;out vec4 v;out float wy;
+  void main(){vec2 q=vec2(float(gl_VertexID&1),float((gl_VertexID>>1)&1))*2.-1.;
+    float c=cos(info.w),s=sin(info.w);vec2 pos=q*box.zw;
+    pos=vec2(c*pos.x-s*pos.y,s*pos.x+c*pos.y)+box.xy;
+    uv=q;v=info;wy=pos.y;gl_Position=vec4(pos.x/size.x*2.-1.,1.-pos.y/size.y*2.,0.,1.);}
+  `,`#version 300 es
+  precision highp float;
+  in vec2 uv;in vec4 v;in float wy;uniform float encode;uniform int ember;out vec4 color;
+  void main(){
+    if(ember==1){float a=v.x*(1.-smoothstep(.70,1.,abs(uv.y)))*(1.-smoothstep(.75,1.,abs(uv.x)));vec3 c=mix(vec3(1.,.859,.569),vec3(.718,.302,.082),step(.4,v.y));color=vec4(c*a,a);return;}
+    float z=max(0.,1.-dot(uv,uv)),m=z*z*v.x*.91*encode;
+    color=vec4(m,m*v.y,m*clamp((v.z-wy+96.)/192.,0.,1.),0.);
+  }`);
+  this.shade=build(`#version 300 es
+  out vec2 uv;
+  void main(){vec2 q=vec2(float((gl_VertexID<<1)&2),float(gl_VertexID&2));uv=q;gl_Position=vec4(q*2.-1.,0.,1.);}
+  `,`#version 300 es
+  precision highp float;
+  in vec2 uv;uniform sampler2D field;uniform sampler2D noiseTex;uniform vec2 size;uniform float clock;uniform float encode;out vec4 color;
+  float ns(vec2 p){return texture(noiseTex,(p+.5)/128.).r;}
+  vec3 ramp(float t){vec3 a[6]=vec3[6](vec3(105,13,3),vec3(206,43,5),vec3(255,100,12),vec3(255,174,52),vec3(255,226,141),vec3(255,248,216));float p=clamp(t,0.,1.)*5.;int i=int(floor(p));return mix(a[i],a[min(i+1,5)],fract(p))/255.;}
+  void main(){
+    vec3 f=texture(field,uv).rgb/encode;float m=f.r;if(m<.012){color=vec4(0);return;}
+    vec2 world=vec2(uv.x,1.-uv.y)*size;
+    float height=clamp((f.b/m*192.-96.)/68.,0.,1.);
+    float swirl=sin(world.y*.17+clock*6.)*5.;
+    float n=ns(vec2(world.x*.92+swirl,world.y*1.1+clock*47.)),fine=ns(vec2(world.x*1.8,world.y*1.9+clock*76.));
+    float threshold=.12+height*.07+(n-.48)*.44+(fine-.5)*.14;
+    float density=max(0.,m-threshold),a=smoothstep(0.,.62,density)*(.93-height*.31);
+    float temp=clamp(f.g/max(.001,m)*.83+min(.16,density*.06)+(n-.5)*.23-height*.10,0.,1.);
+    color=vec4(ramp(temp)*a,a);
+  }`);
+  this.vao=gl.createVertexArray()!;this.buffer=gl.createBuffer()!;
+  gl.bindVertexArray(this.vao);gl.bindBuffer(gl.ARRAY_BUFFER,this.buffer);
+  for(let i=0;i<2;i++){gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,4,gl.FLOAT,false,32,i*16);gl.vertexAttribDivisor(i,1);}
+  this.target=gl.createTexture()!;this.fbo=gl.createFramebuffer()!;this.noiseTex=gl.createTexture()!;
+  gl.bindTexture(gl.TEXTURE_2D,this.noiseTex);
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.R8,N,N,0,gl.RED,gl.UNSIGNED_BYTE,Uint8Array.from(texture,n=>Math.round(n*255)));
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.REPEAT);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.REPEAT);
+  layer.dataset.renderer='webgl2';
+ }
+ private resize(w:number,h:number){
+  if(w===this.width&&h===this.height)return;
+  const gl=this.gl;this.width=w;this.height=h;
+  gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,this.target);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+  gl.bindFramebuffer(gl.FRAMEBUFFER,this.fbo);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,this.target,0);
+  const allocate=()=>gl.texImage2D(gl.TEXTURE_2D,0,this.half?gl.RGBA16F:gl.RGBA8,w,h,0,gl.RGBA,this.half?gl.HALF_FLOAT:gl.UNSIGNED_BYTE,null);
+  allocate();if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE&&this.half){this.half=false;allocate();}
+  if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE)throw Error('Fire framebuffer unavailable');
+  gl.bindFramebuffer(gl.FRAMEBUFFER,null);this.layer.dataset.fieldFormat=this.half?'rgba16f':'rgba8';
+ }
+ private push(x:number,y:number,rx:number,ry:number,a:number,b:number,c:number,d:number){
+  if(this.n+8>this.data.length){const next=new Float32Array(this.data.length*2);next.set(this.data);this.data=next;}
+  this.data.set([x,y,rx,ry,a,b,c,d],this.n);this.n+=8;
+ }
+ private batch(sizeX:number,sizeY:number,encode:number,ember:boolean){
+  const gl=this.gl;gl.useProgram(this.field);gl.bindVertexArray(this.vao);gl.bindBuffer(gl.ARRAY_BUFFER,this.buffer);
+  gl.uniform2f(gl.getUniformLocation(this.field,'size'),sizeX,sizeY);
+  gl.uniform1f(gl.getUniformLocation(this.field,'encode'),encode);gl.uniform1i(gl.getUniformLocation(this.field,'ember'),Number(ember));
+  if(this.n){gl.bufferData(gl.ARRAY_BUFFER,this.data.subarray(0,this.n),gl.DYNAMIC_DRAW);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,this.n/8);}
+ }
+ drawGPU(dt:number,sources:FireSource[],scale:number,w:number,h:number){
+  this.clock+=clamp(dt,0,.12);this.step(sources,dt);
+  if(scale<=0||w<=0||h<=0)return;
+  const gl=this.gl,sx=w/scale,sy=h/scale;
+  this.resize(Math.max(1,Math.round(sx)),Math.max(1,Math.round(sy)));
+  const densityEncode=this.half?1:.25;
+  gl.bindFramebuffer(gl.FRAMEBUFFER,this.fbo);gl.viewport(0,0,this.width,this.height);
+  gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE);
+  this.n=0;
+  for(const p of this.particles){if(p.ember)continue;const u=p.age/p.life,rad=p.size/scale*(.75+u*.65)*(1-.46*smooth((u-.62)/.38));this.push(p.x/scale,p.y/scale,rad,rad*(1.55+u*.45),fireEnvelope(u),1-u*.82,p.oy/scale,0);}
+  const blobs=this.n/8;this.batch(sx,sy,densityEncode,false);
+  gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,this.layer.width,this.layer.height);gl.clear(gl.COLOR_BUFFER_BIT);gl.disable(gl.BLEND);
+  gl.useProgram(this.shade);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,this.target);gl.uniform1i(gl.getUniformLocation(this.shade,'field'),0);
+  gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,this.noiseTex);gl.uniform1i(gl.getUniformLocation(this.shade,'noiseTex'),1);
+  gl.uniform2f(gl.getUniformLocation(this.shade,'size'),sx,sy);gl.uniform1f(gl.getUniformLocation(this.shade,'clock'),this.clock);gl.uniform1f(gl.getUniformLocation(this.shade,'encode'),densityEncode);
+  gl.bindVertexArray(this.vao);gl.drawArrays(gl.TRIANGLES,0,3);
+  this.n=0;
+  for(const p of this.particles){if(!p.ember)continue;const dx=p.vx*.015/scale,dy=p.vy*.015/scale;this.push(p.x/scale-dx/2,p.y/scale-dy/2,Math.max(.5,p.size/scale/2),Math.max(.5,Math.hypot(dx,dy)/2),fireEnvelope(p.age/p.life)*.82,p.age/p.life,0,Math.atan2(-dx,dy));}
+  gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);this.batch(sx,sy,1,true);gl.disable(gl.BLEND);
+  this.layer.dataset.gpuBlobs=String(blobs);this.layer.dataset.gpuEmbers=String(this.n/8);
+ }
+ reset(){super.reset();this.clock=0;const gl=this.gl;gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);this.layer.dataset.gpuBlobs='0';this.layer.dataset.gpuEmbers='0';}
+}
