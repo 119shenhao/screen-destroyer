@@ -1,3 +1,4 @@
+import {GPUVector} from './gpu-vector.ts';
 // Cosmetic cold vapor and surface frost; no additional simulation cells.
 export const MIST_WIDTH=160,MIST_HEIGHT=64,MIST_HZ=30,FROST_RADIUS=14,FROST_VARIANTS=8;
 const TAU=Math.PI*2;
@@ -32,16 +33,11 @@ export function renderColdMist(pixels:Uint8ClampedArray,time:number,length:numbe
  }
 }
 export class ColdMist{
- private canvas?:HTMLCanvasElement;private ctx?:CanvasRenderingContext2D;private frame?:ImageData;
- private last=-Infinity;private length=0;
- draw(c:CanvasRenderingContext2D,x:number,y:number,X:number,Y:number,t:number){
+ draw(c:GPUVector,x:number,y:number,X:number,Y:number,t:number){
   const dx=X-x,dy=Y-y,d=Math.hypot(dx,dy);if(d<1)return;
-  if(!this.canvas){this.canvas=document.createElement('canvas');this.canvas.width=MIST_WIDTH;this.canvas.height=MIST_HEIGHT;this.ctx=this.canvas.getContext('2d')??undefined;this.frame=this.ctx?.createImageData(MIST_WIDTH,MIST_HEIGHT);}
-  if(!this.ctx||!this.frame)return;
-  if(t<this.last||t-this.last>=1/MIST_HZ||Math.abs(d-this.length)>24){renderColdMist(this.frame.data,t,d);this.ctx.putImageData(this.frame,0,0);this.last=t;this.length=d;}
   const half=clamp(13+d*.065,16,35);
-  c.save();c.translate(x,y);c.rotate(Math.atan2(dy,dx));c.imageSmoothingEnabled=true;
-  c.drawImage(this.canvas,0,-half,d+Math.min(9,d*.05),half*2);
+  c.save();c.translate(x,y);c.rotate(Math.atan2(dy,dx));
+  c.effect(4,0,-half,d+Math.min(9,d*.05),half*2,0,t,d);
   // A handful of tiny fast-moving angular ice flecks, never large glowing beads.
   c.fillStyle='#f4fcff';
   for(let i=0;i<12;i++){
@@ -53,7 +49,7 @@ export class ColdMist{
   }
   c.restore();
  }
- reset(){this.last=-Infinity;this.length=0;}
+ reset(){}
 }
 export const FREEZE_CONTACT_RADIUS=30;
 // The cap also falls with distance, so holding forever cannot flatten the gradient.
@@ -61,69 +57,58 @@ export function frostWeight(distance:number){return 1-smooth((distance-3)/(FREEZ
 export function frostLevel(ice:number){return ice>0?Math.min(8,Math.ceil(ice*8)):0;}
 type FrostCell={x:number;y:number;ice:number;seed:number};
 const SIZE=80;
-function frostTexture(variant:number,crystals:boolean){
- const cv=document.createElement('canvas');cv.width=cv.height=SIZE;
- const c=cv.getContext('2d');if(!c)return cv;
- const rand=random(991+variant*1021);
- if(!crystals){
-  const im=c.createImageData(SIZE,SIZE);
-  for(let y=0;y<SIZE;y++)for(let x=0;x<SIZE;x++){
-   const i=(y*SIZE+x)*4,dx=(x+ .5-SIZE/2)/(SIZE/2),dy=(y+.5-SIZE/2)/(SIZE/2),r=Math.hypot(dx,dy);
-   const n=noise(x*.09+variant*7,y*.09+variant*11),fine=noise(x*.47+variant*5,y*.47);
-   const edge=smooth((1-r)/.40);
-   const coverage=edge*clamp((1-r*.55)*(.49+n*.51)+(fine-.5)*.27);
-   im.data[i]=202+fine*39;im.data[i+1]=228+fine*23;im.data[i+2]=242+fine*13;im.data[i+3]=Math.round(coverage*205);
-  }
-  c.putImageData(im,0,0);
- }else{
-  // Small dendritic fern-like growths with asymmetric side branches, not snowflake icons.
-  c.lineCap='round';c.lineJoin='round';
-  for(let j=0;j<11;j++){
-   const a=rand()*TAU,r=rand()*24,x=SIZE/2+Math.cos(a)*r,y=SIZE/2+Math.sin(a)*r;
-   const dir=rand()*TAU,len=7+rand()*15;
-   const ux=Math.cos(dir),uy=Math.sin(dir);
-   c.strokeStyle='rgba(249,253,255,'+(.42+rand()*.42)+')';c.lineWidth=.75+rand()*.65;
-   c.beginPath();c.moveTo(x,y);c.lineTo(x+ux*len,y+uy*len);c.stroke();
-   for(let k=1;k<=4;k++){
-    const f=k/5,px=x+ux*len*f,py=y+uy*len*f;
-    for(const sign of [-1,1]){
-     if(rand()<.17)continue;
-     const ang=dir+sign*(.65+rand()*.45),bl=len*(.22+rand()*.20)*(1-f*.65);
-     const bx=px+Math.cos(ang)*bl,by=py+Math.sin(ang)*bl;
-     c.lineWidth=.55+rand()*.38;c.beginPath();c.moveTo(px,py);c.lineTo(bx,by);c.stroke();
-     if(bl>3){c.lineWidth=.55;c.beginPath();c.moveTo((px+bx)/2,(py+by)/2);c.lineTo((px+bx)/2+ux*bl*.35,(py+by)/2+uy*bl*.35);c.stroke();}
-    }
+type IceLine={x:number;y:number;X:number;Y:number;width:number;alpha:number};
+const crystalCache=new Map<number,IceLine[]>();
+function crystalLines(variant:number){
+ let lines=crystalCache.get(variant);if(lines)return lines;
+ lines=[];const rand=random(991+variant*1021);
+ const add=(x:number,y:number,X:number,Y:number,width:number,alpha:number)=>{
+  const r=Math.hypot((x+X)*.5-40,(y+Y)*.5-40);
+  lines!.push({x,y,X,Y,width,alpha:alpha*clamp((40-r)/26)});
+ };
+ for(let j=0;j<11;j++){
+  const a=rand()*TAU,r=rand()*24,x=SIZE/2+Math.cos(a)*r,y=SIZE/2+Math.sin(a)*r;
+  const dir=rand()*TAU,len=7+rand()*15,ux=Math.cos(dir),uy=Math.sin(dir),alpha=.42+rand()*.42;
+  add(x,y,x+ux*len,y+uy*len,.75+rand()*.65,alpha);
+  for(let k=1;k<=4;k++){
+   const f=k/5,px=x+ux*len*f,py=y+uy*len*f;
+   for(const sign of [-1,1]){
+    if(rand()<.17)continue;
+    const ang=dir+sign*(.65+rand()*.45),bl=len*(.22+rand()*.20)*(1-f*.65),bx=px+Math.cos(ang)*bl,by=py+Math.sin(ang)*bl;
+    add(px,py,bx,by,.55+rand()*.38,alpha);
+    if(bl>3)add((px+bx)/2,(py+by)/2,(px+bx)/2+ux*bl*.35,(py+by)/2+uy*bl*.35,.55,alpha);
    }
   }
-  // Fade both the texture and fine crystals smoothly at the cell edge.
-  const mask=c.createRadialGradient(40,40,14,40,40,40);mask.addColorStop(0,'#fff');mask.addColorStop(1,'rgba(255,255,255,0)');
-  c.globalCompositeOperation='destination-in';c.fillStyle=mask;c.fillRect(0,0,SIZE,SIZE);
  }
- return cv;
+ crystalCache.set(variant,lines);return lines;
+}
+function frostArt(c:GPUVector,v:number,crystals:boolean,x:number,y:number,w:number,h:number){
+ if(!crystals){c.effect(5,x,y,w,h,v);return;}
+ c.save();c.translate(x,y);c.scale(w/SIZE,h/SIZE);c.lineCap='round';c.lineJoin='round';
+ for(const l of crystalLines(v)){if(l.alpha<=0)continue;c.strokeStyle='rgba(249,253,255,'+l.alpha+')';c.lineWidth=l.width;c.beginPath();c.moveTo(l.x,l.y);c.lineTo(l.X,l.Y);c.stroke();}
+ c.restore();
 }
 export class FrostSurface{
- private cache=new Map<number,HTMLCanvasElement>();
- private texture(v:number,crystals:boolean){const key=v+(crystals?FROST_VARIANTS:0);let cv=this.cache.get(key);if(!cv){cv=frostTexture(v,crystals);this.cache.set(key,cv);}return cv;}
  // Paint the same fine frost texture on the actual insect silhouette in local coordinates.
- drawCoat(c:CanvasRenderingContext2D,cold:number,seed:number,parts:ReadonlyArray<readonly [number,number,number,number]>){
+ drawCoat(c:GPUVector,cold:number,seed:number,parts:ReadonlyArray<readonly [number,number,number,number]>){
   const level=frostLevel(cold);if(!level)return;
   c.save();c.globalAlpha=1;c.beginPath();
   for(const [x,y,rx,ry] of parts){c.moveTo(x+rx,y);c.ellipse(x,y,rx,ry,0,0,TAU);}
   c.clip();
   const v=Math.abs(Math.floor(seed))%FROST_VARIANTS;
-  c.globalAlpha=.68*Math.pow(cold,1.15);c.drawImage(this.texture(v,false),-19,-11,39,22);
-  c.globalAlpha=.80*smooth((cold-.16)/.70);c.drawImage(this.texture(v,true),-19,-12,30,24);c.drawImage(this.texture((v+3)%FROST_VARIANTS,true),1,-10,21,20);
+  c.globalAlpha=.68*Math.pow(cold,1.15);frostArt(c,v,false,-19,-11,39,22);
+  c.globalAlpha=.80*smooth((cold-.16)/.70);frostArt(c,v,true,-19,-12,30,24);frostArt(c,(v+3)%FROST_VARIANTS,true,1,-10,21,20);
   c.restore();
  }
- draw(c:CanvasRenderingContext2D,cells:FrostCell[]){
-  c.save();c.globalCompositeOperation='source-over';
+ draw(c:GPUVector,cells:FrostCell[]){
+  c.save();
   // Two passes ensure the overlapping haze cannot wash out previously drawn crystals.
-  for(const b of cells){const level=frostLevel(b.ice);if(!level)continue;const v=Math.floor(b.seed*7)%FROST_VARIANTS,r=FROST_RADIUS;c.globalAlpha=.79*Math.pow(level/8,1.65);c.drawImage(this.texture(v,false),b.x-r,b.y-r,2*r,2*r);}
-  for(const b of cells){const level=frostLevel(b.ice);if(level<3)continue;const v=Math.floor(b.seed*7)%FROST_VARIANTS,r=FROST_RADIUS;c.globalAlpha=.85*Math.pow((level-2)/6,1.35);c.drawImage(this.texture(v,true),b.x-r,b.y-r,2*r,2*r);}
+  for(const b of cells){const level=frostLevel(b.ice);if(!level)continue;const v=Math.floor(b.seed*7)%FROST_VARIANTS,r=FROST_RADIUS;c.globalAlpha=.79*Math.pow(level/8,1.65);frostArt(c,v,false,b.x-r,b.y-r,2*r,2*r);}
+  for(const b of cells){const level=frostLevel(b.ice);if(level<3)continue;const v=Math.floor(b.seed*7)%FROST_VARIANTS,r=FROST_RADIUS;c.globalAlpha=.85*Math.pow((level-2)/6,1.35);frostArt(c,v,true,b.x-r,b.y-r,2*r,2*r);}
   c.restore();
  }
 }
-export function paintBrokenFrost(c:CanvasRenderingContext2D,x:number,y:number,seed:number){
+export function paintBrokenFrost(c:GPUVector,x:number,y:number,seed:number){
  const rand=random(Math.floor(seed*136781)),n=3+Math.floor(rand()*3);
  c.save();c.lineJoin='round';c.lineCap='round';
  for(let i=0;i<n;i++){
