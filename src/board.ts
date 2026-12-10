@@ -1,4 +1,6 @@
 import type {Damage} from './damage';
+import {GPUMesh,overlayContext,hex} from './gpu-mesh.ts';
+import {GPUBoard} from './gpu-board.ts';
 type Point=[number,number];
 function rng(seed:number){let n=seed>>>0;return ()=>{n=(Math.imul(n,1664525)+1013904223)>>>0;return n/4294967296;};}
 function polygon(c:CanvasRenderingContext2D,pts:Point[]){
@@ -53,36 +55,31 @@ function outline(x:number,y:number,r:number,seed:number):Point[]{
 }
 export function boardOverlay(screen:HTMLCanvasElement,fracture:HTMLCanvasElement){
  const layer=document.createElement('canvas');layer.id='internal-board';layer.setAttribute('aria-hidden','true');layer.style.pointerEvents='none';fracture.after(layer);
- const c=layer.getContext('2d');let revision=-1,board:HTMLCanvasElement|undefined;
+ const gl=overlayContext(layer,true),c=new GPUMesh(gl),board=new GPUBoard(gl);let revision=-1;
  return (d:Damage,w:number,h:number)=>{
-  if(!c)return;
+  if(w<1||h<1)return;
   if(layer.width===w&&layer.height===h&&revision===d.revision)return;
-  if(layer.width!==w||layer.height!==h){layer.width=w;layer.height=h;board=undefined;}
-  else c.clearRect(0,0,w,h);
+  if(layer.width!==w||layer.height!==h){layer.width=w;layer.height=h;}
   revision=d.revision;
-  const s=w/390;c.save();c.scale(s,s);
-  let holes=0;
+  const s=w/390;let holes=0;
+  // Texture is generated lazily, once per render size, on this GPU context.
+  let texture:WebGLTexture|undefined;
+  for(let i=0;i<d.count;i++){if(d.data[i*4+2]>=4&&!d.blastSlots[i]){texture=board.getTexture(w,h,s);break;}}
+  c.begin(w,h);
   for(let i=0;i<d.count;i++){
-   const k=i*4,n=d.data[k+2];if(n<4||d.blastSlots[i])continue;
+   const k=i*4,n=d.data[k+2];if(n<4||d.blastSlots[i]||!texture)continue;
    holes++;
-   if(!board)board=makeBoard(w,h,w/390);
-   const x=d.data[k]*w/s,y=d.data[k+1]*h/s,seed=d.data[k+3];
-   const r=8.5+(n-4)*1.6;
+   const x=d.data[k]*390,y=d.data[k+1]*h/s,seed=d.data[k+3],r=8.5+(n-4)*1.6;
    const outer=outline(x,y,r+2.4,seed),inner=outline(x,y,r,seed);
-   // Opaque rim masks only the glass that was physically removed; surrounding cracks survive.
-   polygon(c,outer);c.fillStyle='#111419';c.fill();
-   c.strokeStyle='#52565b';c.lineWidth=.7;c.stroke();
-   polygon(c,inner);c.save();c.clip();
-   c.drawImage(board,0,0,w/s,h/s);
-   const shade=c.createRadialGradient(x,y,r*.42,x,y,r*1.13);shade.addColorStop(0,'rgba(0,0,0,0)');shade.addColorStop(.72,'rgba(0,0,0,.18)');shade.addColorStop(1,'rgba(0,0,0,.72)');
-   c.fillStyle=shade;c.fillRect(x-r*1.3,y-r*1.3,r*2.6,r*2.6);c.restore();
-   polygon(c,inner);c.strokeStyle='#797b79';c.lineWidth=.65;c.stroke();
+   c.fan([x,y],outer,hex(0x111419));c.path(outer,.7,hex(0x52565b),true);
+   c.board(texture,[x,y],r,inner);
+   c.path(inner,.65,hex(0x797b79),true);
    for(let j=0;j<outer.length;j+=2){
     const a=outer[j],b=outer[(j+1)%outer.length],p=inner[j];
-    polygon(c,[a,b,p]);c.fillStyle=j%4===0?'#777b7e':'#31363c';c.fill();
-    c.beginPath();c.moveTo(...a);c.lineTo(...p);c.strokeStyle='#858c90';c.lineWidth=.35;c.stroke();
+    c.triangle(a,b,p,hex(j%4===0?0x777b7e:0x31363c));
+    c.path([a,p],.35,hex(0x858c90));
    }
   }
-  c.restore();layer.dataset.holes=String(holes);
+  c.flush();layer.dataset.holes=String(holes);
  };
 }
