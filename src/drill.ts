@@ -1,6 +1,7 @@
+import {GPUVector} from './gpu-vector.ts';
 import {renderRatio,renderSize} from './resolution.ts';
 import {glassFleck,glassAlpha,paintGlassFleck} from './glass-spray.ts';
-import {FireField,type FireSource} from './fire-particles.ts';
+import {GPUFireField,type FireSource} from './fire-particles.ts';
 import {drillGlassBurst,drillFireVolume} from './drill-audio.ts';
 // Virtual screen drill, independent of hammer and SMG damage.
 const TAU=Math.PI*2,clamp=(v:number,a:number,b:number)=>Math.max(a,Math.min(b,v));
@@ -27,7 +28,7 @@ export class DrillDamage{
  reset(){this.holes=[];this.dirty.clear();this.stage=0;this.revision++;}
 }
 function rng(seed:number){let n=(seed*4294967295)>>>0;return()=>{n=(Math.imul(n,1664525)+1013904223)>>>0;return n/4294967296;};}
-function paintBore(c:CanvasRenderingContext2D,b:Bore,H:number){
+function paintBore(c:GPUVector,b:Bore,H:number){
  const r=rng(b.seed),depth=b.depth,stage=drillStage(depth),radius=3+Math.min(1.7,depth)*7,x=b.x*390,y=b.y*H;
  c.save();c.translate(x,y);c.lineJoin='round';c.lineCap='round';
  const frost=c.createRadialGradient(0,0,0,0,0,radius*2.1);frost.addColorStop(0,'rgba(237,249,255,.72)');frost.addColorStop(1,'rgba(240,250,255,0)');c.fillStyle=frost;c.fillRect(-radius*2.1,-radius*2.1,radius*4.2,radius*4.2);
@@ -58,13 +59,10 @@ export function createDrill(game:HTMLElement,nav:HTMLElement){
  const state=new DrillDamage(),damage=document.createElement('canvas'),tool=document.createElement('canvas');
  damage.id='drill-damage';tool.id='drill-overlay';for(const e of [damage,tool]){e.style.pointerEvents='none';e.setAttribute('aria-hidden','true');}
  const faults=game.querySelector('#display-faults');if(faults)faults.before(damage);else game.append(damage);game.append(tool);tool.style.zIndex='1';
- const c=damage.getContext('2d'),g=tool.getContext('2d'),button=nav.querySelector<HTMLButtonElement>('#drill')!;
+ const c=new GPUVector(game,damage,30,31),g=new GPUVector(game,tool,90,92),button=nav.querySelector<HTMLButtonElement>('#drill')!;
  let active=false,held=false,x=.5,y=.35,side:'left'|'right'='right',lastX=.5,lastY=.35,previous=0,spin=0,phase=0,material=0,particles:Dust[]=[],revision=-1,drawnCount=0;
  let glassBurst=false,nextGlass=0,fireVolume=0;
- const hot=new Map<Bore,HotSpot>();let smoke:Smoke[]=[];const fire=new FireField();
- // One reusable soft smoke sprite per shade, rather than per-particle blur.
- const smokeSprite=(dark:boolean)=>{const cv=document.createElement('canvas');cv.width=cv.height=64;const ctx=cv.getContext('2d');if(ctx){const z=ctx.createRadialGradient(32,32,3,32,32,32);z.addColorStop(0,dark?'rgba(44,45,49,.8)':'rgba(130,135,139,.70)');z.addColorStop(.48,dark?'rgba(65,66,70,.48)':'rgba(156,159,160,.40)');z.addColorStop(1,'rgba(100,105,110,0)');ctx.fillStyle=z;ctx.fillRect(0,0,64,64);}return cv;};
- const sprites=[smokeSprite(false),smokeSprite(true)];
+ const hot=new Map<Bore,HotSpot>();let smoke:Smoke[]=[];const fire=new GPUFireField(tool,g.gl);
  function heat(b:Bore,t:number){
   const kind=drillHeat(b.depth);if(kind==='none')return;
   let h=hot.get(b);if(!h){h={b,smokeUntil:0,fireUntil:0,nextSmoke:t};hot.set(b,h);}
@@ -102,7 +100,7 @@ export function createDrill(game:HTMLElement,nav:HTMLElement){
    c.setTransform(scale,0,0,scale,0,0);const dirty=state.takeDirty();
    if(resized||state.holes.length<drawnCount||!state.holes.length){c.clearRect(0,0,390,H);for(const b of state.holes)paintBore(c,b,H);}
    else for(const b of dirty){const X=b.x*390,Y=b.y*H,R=55;c.save();c.beginPath();c.rect(X-R,Y-R,R*2,R*2);c.clip();c.clearRect(X-R,Y-R,R*2,R*2);for(const a of state.holes)if(Math.abs(a.x*390-X)<R+55&&Math.abs(a.y*H-Y)<R+55)paintBore(c,a,H);c.restore();}
-   revision=state.revision;drawnCount=state.holes.length;
+   revision=state.revision;drawnCount=state.holes.length;c.finish();
   }
   damage.dataset.holes=String(state.holes.length);damage.dataset.stage=String(state.stage);damage.dataset.depth=String(Math.max(0,...state.holes.map(b=>b.depth)));
   if(!g)return;if(tool.width!==pw||tool.height!==ph){tool.width=pw;tool.height=ph;}
@@ -127,8 +125,8 @@ export function createDrill(game:HTMLElement,nav:HTMLElement){
    }
   }
   if(smoke.length>100)smoke.splice(0,smoke.length-100);
-  smoke=smoke.filter(p=>p.age<p.life);for(const p of smoke){p.age+=dt;p.x+=p.vx*dt+Math.sin(p.age*4+p.size)*dt*5*fxScale;p.y+=p.vy*dt;const age=clamp(p.age/p.life,0,1),size=p.size*(1+age*2.6);g.globalAlpha=Math.min(1,age*9)*(1-age)*(p.dark?.60:.54);g.drawImage(sprites[p.dark?1:0],p.x-size*.5,p.y-size*.5,size,size);}g.globalAlpha=1;
-  fire.draw(g,fireDt,sources,fxScale);
+  smoke=smoke.filter(p=>p.age<p.life);for(const p of smoke){p.age+=dt;p.x+=p.vx*dt+Math.sin(p.age*4+p.size)*dt*5*fxScale;p.y+=p.vy*dt;const age=clamp(p.age/p.life,0,1),size=p.size*(1+age*2.6);g.globalAlpha=Math.min(1,age*9)*(1-age)*(p.dark?.60:.54);g.softSmoke(p.x,p.y,size,[[0,p.dark?'rgba(44,45,49,.8)':'rgba(130,135,139,.70)'],[.48,p.dark?'rgba(65,66,70,.48)':'rgba(156,159,160,.40)'],[1,'rgba(100,105,110,0)']]);}g.globalAlpha=1;
+  if(sources.length||fire.particles.length){g.flush();fire.drawGPU(fireDt,sources,fxScale,w,h,{framebuffer:g.framebuffer,width:pw,height:ph});g.resume();}
   fireVolume=drillFireVolume(fires,fire.particles.length);
   tool.dataset.fireParticles=String(fire.particles.length);
   tool.dataset.smoke=String(smokers);tool.dataset.flames=String(fires);tool.dataset.smokeParticles=String(smoke.length);
@@ -150,7 +148,7 @@ export function createDrill(game:HTMLElement,nav:HTMLElement){
    poly([[108,44],[139,44],[144,57],[105,57]],grad(105,44,144,57,['#cfab39','#72571c','#30383e']));
    g.fillStyle='#26313a';for(let j=0;j<5;j++)g.fillRect(113+j*4,-9,2,14);g.fillStyle='#56616a';g.fillRect(72,-7,8,14);g.restore();g.restore();
   }
-  tool.dataset.active=String(active);tool.dataset.running=String(held);tool.dataset.spin=spin.toFixed(3);tool.dataset.material=String(material);tool.dataset.side=side;
+  tool.dataset.active=String(active);tool.dataset.running=String(held);tool.dataset.spin=spin.toFixed(3);tool.dataset.material=String(material);tool.dataset.side=side;g.finish();
  }
  let previousDraw=0;
  function reset(){state.reset();held=false;spin=0;material=0;particles=[];smoke=[];fire.reset();hot.clear();previous=0;glassBurst=false;nextGlass=0;fireVolume=0;}
