@@ -2,6 +2,7 @@
 // adjacent scene layers share a context and are composited in their old order.
 // No Canvas2D raster, readback, or bitmap transfer is used.
 import {GPUMesh,rgba,type Point,type Color} from './gpu-mesh.ts';
+import {GPUAcidDrops,type AcidDrop} from './gpu-acid-drop.ts';
 type Matrix=[number,number,number,number,number,number];
 const identity=():Matrix=>[1,0,0,1,0,0];
 const map=(m:Matrix,x:number,y:number):Point=>[m[0]*x+m[2]*y+m[4],m[1]*x+m[3]*y+m[5]];
@@ -40,7 +41,7 @@ class RadialBatch{
 type DirtyRect=[number,number,number,number];
 type Target={layer:HTMLCanvasElement;tex:WebGLTexture;fbo:WebGLFramebuffer;w:number;h:number;valid:boolean;order:number;contentVisible?:boolean;stencil?:WebGLRenderbuffer};
 class Group{
- readonly host:HTMLCanvasElement;readonly gl:WebGL2RenderingContext;readonly mesh:GPUMesh;readonly smoke:RadialBatch;
+ readonly host:HTMLCanvasElement;readonly gl:WebGL2RenderingContext;readonly mesh:GPUMesh;readonly smoke:RadialBatch;readonly acid:GPUAcidDrops;
  private stencils=new Map<string,WebGLRenderbuffer>();private visibleKey='';private program:WebGLProgram;private vao:WebGLVertexArrayObject;private rectUniform:WebGLUniformLocation|null;private imageUniform:WebGLUniformLocation|null;
  private targets:Target[]=[];private active?:Target;private dirty=true;
  private staticTex:WebGLTexture;private staticFbo:WebGLFramebuffer;private staticW=0;private staticH=0;private staticDirty=true;private staticKey='';private staticFull=true;private staticRegion?:DirtyRect;
@@ -50,7 +51,7 @@ class Group{
   const host=document.createElement('canvas');host.id='gpu-weapon-group-0';host.dataset.gpuGroup='0';host.dataset.renderer='webgl2';host.setAttribute('aria-hidden','true');Object.assign(host.style,{position:'fixed',inset:'0',width:'100%',height:'100%',pointerEvents:'none',zIndex:'3'});document.body.append(host);
   host.addEventListener('webglcontextlost',e=>{e.preventDefault();host.style.visibility='hidden';game.querySelector('#screen')?.dispatchEvent(new Event('webglcontextlost',{cancelable:true}));});
   const gl=host.getContext('webgl2',{alpha:true,premultipliedAlpha:true,antialias:false,preserveDrawingBuffer:true});if(!gl)throw Error('WebGL2 required for weapon group');
-  this.host=host;this.gl=gl;this.mesh=new GPUMesh(gl);this.smoke=new RadialBatch(gl);this.staticTex=gl.createTexture()!;this.staticFbo=gl.createFramebuffer()!;
+  this.host=host;this.gl=gl;this.mesh=new GPUMesh(gl);this.smoke=new RadialBatch(gl);this.acid=new GPUAcidDrops(gl);this.staticTex=gl.createTexture()!;this.staticFbo=gl.createFramebuffer()!;
   const compile=(type:number,src:string)=>{const s=gl.createShader(type)!;gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s)||'Weapon compositor shader failed');return s;};
   const vs=compile(gl.VERTEX_SHADER,`#version 300 es
   out vec2 uv;uniform vec4 rect;void main(){uv=vec2(float((gl_VertexID<<1)&2),float(gl_VertexID&2));gl_Position=vec4((rect.xy+uv*rect.zw)*2.-1.,0.,1.);}`);
@@ -165,7 +166,7 @@ export class GPUVector implements ArtContext{
  fill(){if(this.shadowBlur>0){const col=color(this.shadowColor);for(let i=4;i>=1;i--){const c:Color=[col[0],col[1],col[2],col[3]*this.globalAlpha*.085];for(const p of this.paths)this.mesh.path(p.points,this.shadowBlur*this.strokeScale()*i/4,c,true);}}this.paint(this.fillStyle,c=>this.shape(this.paths,c));}
  stroke(){const width=this.lineWidth*this.strokeScale();this.paint(this.strokeStyle,c=>{for(const p of this.paths)this.mesh.path(p.points,width,c,p.closed,this.lineCap==='round');});}
  private corners(x:number,y:number,w:number,h:number){return [map(this.matrix,x,y),map(this.matrix,x+w,y),map(this.matrix,x+w,y+h),map(this.matrix,x,y+h)];}
- fillRect(x:number,y:number,w:number,h:number){this.paint(this.fillStyle,c=>this.mesh.polygon(this.corners(x,y,w,h),c));}
+ fillRect(x:number,y:number,w:number,h:number){if(!w||!h)return;this.paint(this.fillStyle,c=>{const p=this.corners(x,y,w,h);this.mesh.triangle(p[0],p[1],p[2],c);this.mesh.triangle(p[0],p[2],p[3],c);});}
  strokeRect(x:number,y:number,w:number,h:number){this.paint(this.strokeStyle,c=>this.mesh.path(this.corners(x,y,w,h),this.lineWidth*this.strokeScale(),c,true));}
  clearRect(x:number,y:number,w:number,h:number){
   const [a,b,c,d,e,f]=this.matrix;
@@ -190,6 +191,7 @@ export class GPUVector implements ArtContext{
  }
  // Translation-independent cache for fixed solid artwork.
  cachedSolid(key:string,x:number,y:number,draw:()=>void){const [a,b,c,d]=this.matrix,[X,Y]=map(this.matrix,x,y);this.mesh.cachedSolid([key,a,b,c,d,this.globalAlpha,this.lineCap,this.lineJoin,this.shadowBlur,this.shadowColor].join(':'),X,Y,draw);}
+ acidDrops(items:AcidDrop[]){if(!items.length)return true;if(this.clips.length||this.shadowBlur>0)return false;this.flush();this.group.acid.draw(items,this.matrix,this.target.w,this.target.h,this.lineCap==='round');this.resume();return true;}
  softSmokeBatch(items:SmokeItem[]){if(!items.length)return;const [a,b,c,d]=this.matrix;if(this.clips.length||b!==0||c!==0||a<=0||d<=0||items.some(p=>p.stops.length!==3||p.stops[0][0]!==0||p.stops[2][0]!==1)){const old=this.globalAlpha;for(const p of items){this.globalAlpha=p.alpha;this.softSmoke(p.x,p.y,p.size,p.stops);}this.globalAlpha=old;return;}this.flush();this.group.smoke.draw(items,this.matrix,this.target.w,this.target.h);this.resume();}
  softSmoke(x:number,y:number,size:number,stops:[number,string][]){const g=this.createRadialGradient(x,y,size/64,x,y,size/2);for(const [t,c] of stops)g.addColorStop(t,c);const old=this.fillStyle;this.fillStyle=g;this.fillRect(x-size/2,y-size/2,size,size);this.fillStyle=old;}
  effect(kind:4|5|6|7|8,x:number,y:number,w:number,h:number,seed=0,time=0,amount=0){

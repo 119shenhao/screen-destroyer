@@ -1,4 +1,5 @@
 import {GPUVector} from './gpu-vector.ts';
+import type {AcidDrop} from './gpu-acid-drop.ts';
 // Fictional corrosive liquid: bounded visual work, separate from thermal damage.
 const TAU=Math.PI*2;
 const clamp=(v:number)=>Math.max(0,Math.min(1,v));
@@ -32,12 +33,14 @@ function paintScar(c:GPUVector,variant:number,level:number,x:number,y:number,r:n
  if(level>=3){c.beginPath();c.arc(p.x,p.y,p.r,p.a,p.a+1.65);c.strokeStyle='rgba(207,204,112,'+(.16+v*.24)+')';c.lineWidth=.8;c.stroke();}}
  c.restore();});
 }
-function paintDrop(c:GPUVector,x:number,y:number,w:number,h:number){
+function paintDropLegacy(c:GPUVector,x:number,y:number,w:number,h:number){
  c.save();c.translate(x,y);c.scale(w/40,h/48);
  c.beginPath();c.moveTo(20,2);c.bezierCurveTo(25,15,37,23,37,33);c.bezierCurveTo(37,49,3,49,3,33);c.bezierCurveTo(3,23,14,15,20,2);c.closePath();
  const g=c.createLinearGradient(3,0,37,0);g.addColorStop(0,'rgba(59,85,15,.9)');g.addColorStop(.28,'rgba(172,202,61,.9)');g.addColorStop(.50,'rgba(214,229,117,.85)');g.addColorStop(.74,'rgba(111,150,30,.94)');g.addColorStop(1,'rgba(42,65,14,.95)');c.fillStyle=g;c.fill();
  c.strokeStyle='rgba(225,239,155,.85)';c.lineWidth=1;c.beginPath();c.moveTo(12,19);c.quadraticCurveTo(7,27,9,34);c.stroke();c.restore();
 }
+function paintDrops(c:GPUVector,items:AcidDrop[]){if(c.acidDrops(items))return;for(const p of items){c.save();c.translate(p.x,p.y);c.rotate(p.angle);c.globalAlpha=p.alpha;paintDropLegacy(c,p.ox,p.oy,p.w,p.h);c.restore();}}
+function paintDrop(c:GPUVector,x:number,y:number,w:number,h:number){paintDrops(c,[{x,y,w,h,angle:0,ox:0,oy:0,alpha:c.globalAlpha}]);}
 export function acidJetProfile(u:number,t:number){
  const p=clamp(u);
  return {offset:Math.sin(p*15-t*22)*p*2.4+Math.sin(p*31-t*38)*p*1.2,width:3.8+3.6*p+Math.sin(p*20-t*20)*p*.8};
@@ -65,13 +68,14 @@ export class AcidEffects{
   c.strokeStyle='rgba(43,69,14,.65)';c.lineWidth=.65;c.stroke();
   c.beginPath();for(let i=0;i<profile.length;i++){const p=profile[i],px=d*i/24,py=p.offset-p.width*.17;if(i===0)c.moveTo(px,py);else c.lineTo(px,py);}c.strokeStyle='rgba(244,250,191,.65)';c.lineWidth=.8;c.stroke();
   // Bounded droplets near the turbulent outer stream; no particle allocation.
+  const droplets:AcidDrop[]=[];
   for(let i=0;i<ACID_DROPLETS;i++){
    const u=(t*(1.8+(i%3)*.22)+i*.61803398875)%1;
    const side=i%2?1:-1,spread=side*(3+Math.abs(Math.sin(i*2.39996))*12)*u*u;
    const p=acidJetProfile(u,t),r=.9+(i%4)*.37;
-   c.save();c.translate(u*d,p.offset+spread);c.rotate(-Math.PI/2+side*u*.24);c.globalAlpha=.52+.42*u;paintDrop(c,-r,-r*2,r*2,r*4);c.restore();
+   droplets.push({x:u*d,y:p.offset+spread,angle:-Math.PI/2+side*u*.24,alpha:.52+.42*u,ox:-r,oy:-r*2,w:r*2,h:r*4});
   }
-  c.restore();
+  paintDrops(c,droplets);c.restore();
  }
  drawPool(c:GPUVector,x:number,y:number,fade:number,t:number,seed:number,atImpact=false){
   c.save();c.globalAlpha=fade;
@@ -89,7 +93,7 @@ export class AcidEffects{
   // An expanding, irregular thin liquid sheet breaks into distinct droplets.
   const u=clamp(age/.17);
   if(age<.20){const r=4+20*Math.pow(u,.60);c.save();c.globalAlpha=(1-u*.75)*.85;c.beginPath();outline(c,x,y,r,Math.floor(seed),.90);c.fillStyle='rgba(143,187,55,.43)';c.fill();c.strokeStyle='rgba(230,244,172,.90)';c.lineWidth=1.2;c.stroke();c.restore();}
-  for(let i=0;i<ACID_SPLASH_COUNT;i++){const p=acidSplashPose(i,age,seed);if(p.alpha<=0)continue;c.save();c.globalAlpha=p.alpha;this.drawDrop(c,x+p.x,y+p.y,p.size,p.vx,p.vy);c.restore();}
+  const droplets:AcidDrop[]=[];for(let i=0;i<ACID_SPLASH_COUNT;i++){const p=acidSplashPose(i,age,seed);if(p.alpha<=0)continue;droplets.push({x:x+p.x,y:y+p.y,angle:Math.atan2(p.vy,p.vx)-Math.PI/2,ox:-p.size*.65,oy:-p.size,w:p.size*1.3,h:p.size*2,alpha:p.alpha});}paintDrops(c,droplets);
  }
  drawRunoff(c:GPUVector,x:number,y:number,ox:number,oy:number,age:number,fade:number,t:number,seed:number){
   if(fade<=0)return;
@@ -108,6 +112,6 @@ export class AcidEffects{
   if(age<.8)this.drawPool(c,ox,oy,fade*.36*(1-age/.8),t,seed,true);
  }
  drawDrop(c:GPUVector,x:number,y:number,size:number,vx:number,vy:number){
-  c.save();c.translate(x,y);c.rotate(Math.atan2(vy,vx)-Math.PI/2);paintDrop(c,-size*.65,-size,size*1.3,size*2);c.restore();
+  paintDrops(c,[{x,y,angle:Math.atan2(vy,vx)-Math.PI/2,ox:-size*.65,oy:-size,w:size*1.3,h:size*2,alpha:c.globalAlpha}]);
  }
 }

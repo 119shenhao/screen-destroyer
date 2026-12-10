@@ -115,7 +115,7 @@ export class GPUMesh{
   for(const [a,b,c] of triangles(pts))this.triangle(a,b,c,paint);
  }
  fan(center:Point,pts:Point[],paint:Paint){for(let i=0;i<pts.length;i++)this.triangle(center,pts[i],pts[(i+1)%pts.length],paint);}
- rect(x:number,y:number,w:number,h:number,paint:Paint){this.polygon([[x,y],[x+w,y],[x+w,y+h],[x,y+h]],paint);}
+ rect(x:number,y:number,w:number,h:number,paint:Paint){if(!w||!h)return;const a:Point=[x,y],b:Point=[x+w,y],c:Point=[x+w,y+h],d:Point=[x,y+h];this.triangle(a,b,c,paint);this.triangle(a,c,d,paint);}
  path(pts:Point[],width:number,paint:Paint,closed=false,roundCaps=true){
   if(pts.length<2||width<=0)return;
   const p=pts.filter((v,i)=>i===0||Math.hypot(v[0]-pts[i-1][0],v[1]-pts[i-1][1])>1e-7);

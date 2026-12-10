@@ -100,9 +100,9 @@ export function createDrill(game:HTMLElement,nav:HTMLElement){
    c.setTransform(scale,0,0,scale,0,0,!resized&&state.holes.length>=drawnCount&&state.holes.length>0);const dirty=state.takeDirty();
    if(resized||state.holes.length<drawnCount||!state.holes.length){c.clearRect(0,0,390,H);for(const b of state.holes)paintBore(c,b,H);}
    else for(const b of dirty){const X=b.x*390,Y=b.y*H,R=55;c.save();c.beginPath();c.rect(X-R,Y-R,R*2,R*2);c.clip();c.clearRect(X-R,Y-R,R*2,R*2);for(const a of state.holes)if(Math.abs(a.x*390-X)<R+55&&Math.abs(a.y*H-Y)<R+55)paintBore(c,a,H);c.restore();}
-   revision=state.revision;drawnCount=state.holes.length;c.finish();
+   revision=state.revision;drawnCount=state.holes.length;let depth=0;for(const b of state.holes)depth=Math.max(depth,b.depth);damage.dataset.depth=String(depth);c.finish();
   }
-  c.setContentVisible(state.holes.length>0);damage.dataset.holes=String(state.holes.length);damage.dataset.stage=String(state.stage);damage.dataset.depth=String(Math.max(0,...state.holes.map(b=>b.depth)));
+  c.setContentVisible(state.holes.length>0);damage.dataset.holes=String(state.holes.length);damage.dataset.stage=String(state.stage);
   if(!g)return;const blank=!active&&!held&&spin<=.001&&!particles.length&&!hot.size&&!smoke.length&&!fire.particles.length,key=pw+':'+ph+':'+w+':'+h;
   if(blank&&blankKey===key){previousDraw=t;return;}blankKey=blank?key:'';
   if(tool.width!==pw||tool.height!==ph){tool.width=pw;tool.height=ph;}

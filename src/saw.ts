@@ -154,18 +154,18 @@ export function createSaw(game:HTMLElement,nav:HTMLElement){
   if(resized){damage.width=pw;damage.height=ph;}
   if(!c||(!resized&&revision===state.revision))return;
   const sx=pw/390,sy=ph/state.H;c.setTransform(sx,0,0,sy,0,0,!resized&&!state.full);
-  const dirty=state.takeDirty(),all=[...state.cells.values()];
+  const dirty=state.takeDirty();
   function region(X:number,Y:number,W:number,H:number,cells:Cut[]){
    c!.save();c!.beginPath();c!.rect(X,Y,W,H);c!.clip();c!.clearRect(X,Y,W,H);
    for(const l of state.lines){c!.fillStyle=l.color;c!.globalAlpha=.85;if(l.vertical)c!.fillRect(l.at,0,l.width,state.H);else c!.fillRect(0,l.at,390,l.width);}
    c!.globalAlpha=1;paintCuts(c!,cells);c!.restore();
   }
-  if(resized||state.full){region(0,0,390,state.H,all);state.full=false;}
+  if(resized||state.full){region(0,0,390,state.H,[...state.cells.values()]);state.full=false;}
   else for(const key of dirty){const [ix,iy]=key.split(',').map(Number),X=ix*64,Y=iy*64;if(X>=390||Y>=state.H||X+64<=0||Y+64<=0)continue;
    const cells:Cut[]=[];for(let a=Math.floor((X-25)/CELL);a<=Math.ceil((X+89)/CELL);a++)for(let b=Math.floor((Y-25)/CELL);b<=Math.ceil((Y+89)/CELL);b++){const item=state.cells.get(a+','+b);if(item)cells.push(item);}
    region(X,Y,64,64,cells);
   }
-  revision=state.revision;c.finish();
+  revision=state.revision;let through=0;for(const cell of state.cells.values())if(cell.stage===4)through++;damage.dataset.throughCells=String(through);c.finish();
  }
  function model(g:GPUVector,w:number,h:number,t:number){
   const s=Math.min(w/390,h/350),right=held?x<=.5:true,bx=right?w-36*s:36*s,by=h-12*s;
@@ -222,7 +222,7 @@ export function createSaw(game:HTMLElement,nav:HTMLElement){
   for(const p of smoke){p.age+=dt;p.x+=p.vx*dt+Math.sin(p.age*4)*dt*5*s;p.y+=p.vy*dt;const u=p.age/p.life,size=p.size*(1+u*2.4);smokeBatch.push({x:p.x,y:p.y,size,alpha:Math.min(1,u*8)*(1-u)*.54,stops:[[0,'rgba(70,73,77,.75)'],[.5,'rgba(110,113,117,.37)'],[1,'rgba(130,135,140,0)']]});}g.softSmokeBatch(smokeBatch);g.globalAlpha=1;
   if(sources.length||fire.particles.length){g.flush();fire.drawGPU(fireDt,sources,s,w,h,{framebuffer:g.framebuffer,width:pw,height:ph});g.resume();}fireVolume=drillFireVolume(fires,fire.particles.length);
   if(active)model(g,w,h,t);
-  tool.dataset.active=String(active);tool.dataset.running=String(held);tool.dataset.spin=spin.toFixed(3);tool.dataset.material=String(material);tool.dataset.farGlass=String(far);tool.dataset.smoke=String(smokers);tool.dataset.flames=String(fires);tool.dataset.fireParticles=String(fire.particles.length);tool.dataset.phase=phase.toFixed(2);tool.dataset.burnCarry=String(stroke.carry);tool.dataset.moveSpeed=(t-lastMotion<.10?inputSpeed:0).toFixed(1);damage.dataset.throughCells=String([...state.cells.values()].filter(c=>c.stage===4).length);g.finish();g.setContentVisible(active||flecks.length>0||hot.size>0||smoke.length>0||fire.particles.length>0);
+  tool.dataset.active=String(active);tool.dataset.running=String(held);tool.dataset.spin=spin.toFixed(3);tool.dataset.material=String(material);tool.dataset.farGlass=String(far);tool.dataset.smoke=String(smokers);tool.dataset.flames=String(fires);tool.dataset.fireParticles=String(fire.particles.length);tool.dataset.phase=phase.toFixed(2);tool.dataset.burnCarry=String(stroke.carry);tool.dataset.moveSpeed=(t-lastMotion<.10?inputSpeed:0).toFixed(1);g.finish();g.setContentVisible(active||flecks.length>0||hot.size>0||smoke.length>0||fire.particles.length>0);
  }
  function reset(){state.reset();stop();held=false;spin=0;material=0;phase=0;last=0;flecks=[];smoke=[];hot.clear();fire.reset();fireVolume=0;glassBurst=false;}
  function burnSources(t:number){const w=game.clientWidth,h=game.clientHeight,s=Math.min(w/390,h/350),out:{x:number;y:number;radius:number;strength:number}[]=[];for(const a of hot.values())if(a.fire>t)out.push({x:a.x*w,y:a.y*h,radius:19*s,strength:clamp((a.fire-t)/.85,0,1)});return out;}
