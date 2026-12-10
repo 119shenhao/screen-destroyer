@@ -10,9 +10,9 @@ const report={environment:'Chromium SwiftShader real-game correctness and frame 
 await fs.mkdir('native-game-results',{recursive:true});
 try{
  const page=await browser.newPage({viewport:{width:390,height:844},deviceScaleFactor:1,hasTouch:true,isMobile:true,locale:'en-US'});
- page.on('pageerror',e=>report.errors.push(e.message));
+ page.on('pageerror',e=>{report.errors.push(e.message);console.error('NATIVE_PAGE_ERROR',e.stack??e.message);});
  page.on('console',m=>{if(m.type()==='error')console.error(m.text());});
- await page.goto(url,{waitUntil:'networkidle'});await page.waitForSelector('#game[data-ready="true"]');
+ await page.goto(url,{waitUntil:'networkidle'});await page.waitForSelector('#game[data-ready="true"]');await page.waitForSelector('#extra-damage[data-renderer="native-webgl2-damage"]',{timeout:15000});assert.deepEqual(report.errors,[]);
  const choose=async id=>{if(!(await page.locator('#tool-menu').isVisible()))await page.locator('#tools').click();await page.locator('#'+id).click();};
  for(const id of ['acid','flamethrower','freeze']){
   await choose('repair');await choose('hammer');

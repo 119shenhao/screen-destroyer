@@ -9,7 +9,7 @@ export class NativeLines{
  uniform vec2 size;uniform float pixel;out vec2 local;flat out vec4 color;flat out vec2 dimensions;
  void main(){vec2 a=endpoints.xy,b=endpoints.zw,delta=b-a;float len=max(length(delta),.0001);vec2 axis=delta/len,normal=vec2(-axis.y,axis.x);float pad=radius+pixel;
  vec2 q=vec2(float(gl_VertexID&1),float((gl_VertexID>>1)&1));local=vec2(mix(-pad,len+pad,q.x),mix(-pad,pad,q.y));vec2 p=a+axis*local.x+normal*local.y;gl_Position=vec4(p.x/size.x*2.-1.,1.-p.y/size.y*2.,0.,1.);color=tint;dimensions=vec2(len,radius);}`,`#version 300 es
- precision mediump float;in vec2 local;flat in vec4 color;flat in vec2 dimensions;uniform float pixel;out vec4 frag;
+ precision highp float;in vec2 local;flat in vec4 color;flat in vec2 dimensions;uniform float pixel;out vec4 frag;
  void main(){float dist=length(vec2(local.x-clamp(local.x,0.,dimensions.x),local.y));float a=color.a*(1.-smoothstep(dimensions.y-pixel*.5,dimensions.y+pixel*.5,dist));frag=vec4(color.rgb*a,a);}`);
   this.vao=gl.createVertexArray()!;this.buffer=gl.createBuffer()!;this.size=gl.getUniformLocation(this.p,'size');this.pixel=gl.getUniformLocation(this.p,'pixel');
  }
