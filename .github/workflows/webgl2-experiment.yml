@@ -59,6 +59,7 @@ jobs:
               await page.locator('#flamethrower').click();
               await page.mouse.move(175,360);await page.mouse.down();
               try{
+                await page.waitForFunction(()=>document.querySelector('#extra-flames').dataset.jet==='true');
                 await page.waitForFunction(()=>Number(document.querySelector('#extra-flames').dataset.gpuBlobs)>20,{},{timeout:15000});
                 const flame=await page.locator('#extra-flames').evaluate(c=>{
                   const g=c.getContext('webgl2'),pixels=new Uint8Array(c.width*c.height*4);
@@ -71,6 +72,7 @@ jobs:
                 console.log('FIRE_GPU_REPORT',JSON.stringify(flame));
                 await page.screenshot({path:'webgl2-fire.png'});
               }finally{await page.mouse.up();}
+              await page.waitForFunction(()=>document.querySelector('#extra-flames').dataset.jet==='false');
               assert.deepEqual(errors,[]);
 
             }finally{await browser.close();}
