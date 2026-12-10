@@ -1,3 +1,4 @@
+import {BulletMarks} from './engine-native/bullet-marks.ts';
 import {bakeArt,type ModelPose} from './engine-native/models.ts';
 import {AcidEffects,acidStage,acidLevel,acidWeight,ACID_IMPACT_RADIUS,ACID_SUPPORT,ACID_POOL_LIFE,ACID_SETTLE_TIME,acidRunoffFade} from './acid-effects.ts';
 import {ColdMist,FrostSurface,frostLevel,frostWeight,FREEZE_CONTACT_RADIUS,paintBrokenFrost} from './freeze-effects.ts';
@@ -170,16 +171,8 @@ export function createExtras(game:HTMLElement,nav:HTMLElement){
  const damage=layer('extra-damage','0'),pellets=layer('shotgun-damage','0'),flames=layer('extra-flames','1'),effect=layer('extra-overlay','1'),g=effect.getContext('2d')!,fire=new FireSimulation(),flameJet=new FlameJet(),laserScars=new LaserScars(),coldMist=new ColdMist(),frostSurface=new FrostSurface(),acidEffects=new AcidEffects();
  const pc=pellets.getContext('2d')!;let pelletPainted=0;
  pellets.dataset.holes='0';pellets.style.display='none';
- function drawPellets(w:number,h:number){
-  const holes=state.pelletHoles;
-  if(!holes.length){if(pelletPainted){pc.setTransform(1,0,0,1,0,0);pc.clearRect(0,0,pellets.width,pellets.height);pellets.width=1;pellets.height=1;}pelletPainted=0;pellets.dataset.holes='0';pellets.style.display='none';return;}
-  const detail=renderSize(w,h,'detail');
-  const resized=pellets.width!==detail.width||pellets.height!==detail.height;
-  if(resized){pellets.width=detail.width;pellets.height=detail.height;pelletPainted=0;}
-  if(pelletPainted>holes.length){pc.setTransform(1,0,0,1,0,0);pc.clearRect(0,0,pellets.width,pellets.height);pelletPainted=0;}
-  if(pelletPainted!==holes.length){const s=pellets.width/390,H=pellets.height/s;pc.setTransform(s,0,0,s,0,0);for(let i=pelletPainted;i<holes.length;i++)paintBulletHole(pc,holes[i],H);pelletPainted=holes.length;pellets.dataset.holes=String(holes.length);}
-  pellets.style.display='block';
- }
+ let nativePellets:BulletMarks|undefined;
+ function drawPellets(w:number,h:number){nativePellets??=new BulletMarks(host);nativePellets.update(pellets.id,state.pelletHoles,h/w*390);pellets.width=pellets.height=1;pellets.dataset.holes=String(state.pelletHoles.length);pellets.dataset.renderer='native-bullet-marks';}
  let shotgunFlashSeed=.5,nativeDamage:NativeDamageSurface|undefined,overlayVisible=false;
  let active:ExtraMode|undefined,seen=-1,last=0,particles:Particle[]=[],lastTime=0,nextVapor=0,fireVisible=false,lastPaint=-Infinity;
  const sprite=(color:string)=>{const cv=document.createElement('canvas');cv.width=cv.height=48;glow(cv.getContext('2d')!,24,24,24,color);return cv;};

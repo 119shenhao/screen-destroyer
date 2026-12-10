@@ -1,3 +1,4 @@
+import {BulletMarks} from './engine-native/bullet-marks.ts';
 import {bakeArt,type ModelPose} from './engine-native/models.ts';
 import type {EffectStamp} from './engine-native/effect-sprites.ts';
 import {nativeScene} from './engine-native/scene.ts';
@@ -116,14 +117,8 @@ export function createSMG(game:HTMLElement,nav:HTMLElement){
   if(particles.length>230)particles.splice(0,particles.length-230);
   weapon.dataset.shots=String(shotCount);
  }
- function paintHoles(w:number,h:number,clear:boolean){
-  if(!c)return;
-  const s=w/390,H=h/s;c.setTransform(s,0,0,s,0,0);
-  if(clear||painted>state.holes.length){c.clearRect(0,0,390,H);painted=0;}
-  for(let k=painted;k<state.holes.length;k++)paintBulletHole(c,state.holes[k],H);
-  painted=state.holes.length;
-  damage.dataset.holes=String(state.holes.length);damage.dataset.shots=String(state.shots);damage.dataset.stage=String(state.stage);
- }
+ let nativeMarks:BulletMarks|undefined,markW=0,markH=0;
+ function paintHoles(w:number,h:number,_clear:boolean){nativeMarks??=new BulletMarks(host);nativeMarks.update(damage.id,state.holes,h/w*390);damage.dataset.holes=String(state.holes.length);damage.dataset.shots=String(state.shots);damage.dataset.stage=String(state.stage);damage.dataset.renderer='native-bullet-marks';}
  function paintCrosshair(ctx:CanvasRenderingContext2D,w:number,h:number,t:number){
   const age=t-last,show=active&&age>=0&&age<.16;
   weapon.dataset.crosshair=String(show);
@@ -175,8 +170,7 @@ export function createSMG(game:HTMLElement,nav:HTMLElement){
  function draw(t:number){
   const w=game.clientWidth,h=game.clientHeight,ratio=renderRatio(w,h,'model');if(!w||!h)return;
   const pw=Math.round(w*ratio),ph=Math.round(h*ratio),detail=renderSize(w,h,'detail');
-  const resized=damage.width!==detail.width||damage.height!==detail.height;
-  if(resized){damage.width=detail.width;damage.height=detail.height;}
+  const resized=markW!==detail.width||markH!==detail.height;markW=detail.width;markH=detail.height;damage.width=damage.height=1;
   if(resized||revision!==state.revision){paintHoles(detail.width,detail.height,resized||state.holes.length===0);revision=state.revision;}
   if(!g)return;
   if(weapon.width!==pw||weapon.height!==ph){weapon.width=pw;weapon.height=ph;}
