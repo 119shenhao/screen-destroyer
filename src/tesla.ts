@@ -1,3 +1,4 @@
+import {GPUVector} from './gpu-vector.ts';
 import {renderRatio,renderSize} from './resolution.ts';
 const TAU=Math.PI*2;
 const clamp=(n:number,a:number,b:number)=>Math.max(a,Math.min(b,n));
@@ -26,11 +27,11 @@ export function arcPoints(a:Point,b:Point,random:()=>number=Math.random,roughnes
  for(let i=1;i<n;i++){const u=i/n,j=(random()-.5)*Math.min(24,d*.32)*roughness*Math.sin(Math.PI*u);out.push({x:a.x+dx*u-dy/Math.max(1,d)*j,y:a.y+dy*u+dx/Math.max(1,d)*j});}
  out.push(b);return out;
 }
-function path(c:CanvasRenderingContext2D,p:Point[]){c.beginPath();c.moveTo(p[0].x,p[0].y);for(const q of p.slice(1))c.lineTo(q.x,q.y);}
-function arc(c:CanvasRenderingContext2D,p:Point[],power=1){
+function path(c:GPUVector,p:Point[]){c.beginPath();c.moveTo(p[0].x,p[0].y);for(const q of p.slice(1))c.lineTo(q.x,q.y);}
+function arc(c:GPUVector,p:Point[],power=1){
  for(const [width,color] of [[8,'rgba(34,85,255,.19)'],[3.8,'rgba(74,160,255,.66)'],[1.25,'rgba(233,249,255,.98)']] as const){path(c,p);c.strokeStyle=color;c.lineWidth=width*power;c.stroke();}
 }
-function coil(c:CanvasRenderingContext2D,x:number,y:number,angle:number,on:boolean){
+function coil(c:GPUVector,x:number,y:number,angle:number,on:boolean){
  c.save();c.translate(x,y);c.rotate(angle);
  const g=c.createLinearGradient(0,-17,0,17);g.addColorStop(0,'#aabac8');g.addColorStop(.23,'#576b7c');g.addColorStop(.65,'#24313c');g.addColorStop(1,'#101a22');
  c.fillStyle=g;c.strokeStyle='#8b9da8';c.lineWidth=1;c.fillRect(-79,-16,44,32);c.strokeRect(-79,-16,44,32);
@@ -44,7 +45,7 @@ function coil(c:CanvasRenderingContext2D,x:number,y:number,angle:number,on:boole
 export function createTesla(game:HTMLElement,nav:HTMLElement){
  const button=nav.querySelector<HTMLButtonElement>('#tesla')!,state=new TeslaState();
  function canvas(id:string,z:string){const layer=document.createElement('canvas');layer.id=id;layer.setAttribute('aria-hidden','true');Object.assign(layer.style,{pointerEvents:'none',zIndex:z});game.append(layer);return layer;}
- const damage=canvas('tesla-damage','0'),layer=canvas('tesla-overlay','1'),dc=damage.getContext('2d')!,c=layer.getContext('2d')!;
+ const damage=canvas('tesla-damage','0'),layer=canvas('tesla-overlay','1'),dc=new GPUVector(game,damage,50,50),c=new GPUVector(game,layer,90,94);
  let active=false,dirty=true,seen=-1,arcAt=-1,arcs:Point[][]=[];
  function draw(t:number){
   const w=game.clientWidth,h=game.clientHeight,r=renderRatio(w,h,'model'),W=Math.round(w*r),H=Math.round(h*r);if(!W||!H)return;
@@ -57,7 +58,7 @@ export function createTesla(game:HTMLElement,nav:HTMLElement){
     const g=dc.createRadialGradient(x,y,0,x,y,r);g.addColorStop(0,m.dose>=.52?'rgba(5,8,17,.96)':'rgba(46,26,54,.58)');g.addColorStop(.45,'rgba(39,19,43,'+m.dose*.87+')');g.addColorStop(.76,'rgba(139,67,36,'+m.dose*.53+')');g.addColorStop(1,'rgba(95,42,22,0)');dc.fillStyle=g;dc.fillRect(x-r,y-r,r*2,r*2);
     if(m.dose>=.52){dc.save();dc.beginPath();dc.arc(x,y,r*.76,0,TAU);dc.clip();for(let i=0;i<5;i++){dc.fillStyle=['#1d9cd5','#bc42ad','#54bf75'][i%3];dc.globalAlpha=.45;dc.fillRect(x+(i-2)*3,y-r*.65+Math.sin(m.seed+i)*4,1.1,r*1.3);}dc.restore();}
    }
-   seen=state.revision;damage.dataset.scars=String(state.scars.size);damage.dataset.stage=String(state.stage);
+   dc.finish();seen=state.revision;damage.dataset.scars=String(state.scars.size);damage.dataset.stage=String(state.stage);
   }
   if(!dirty&&!state.held)return;
   c.setTransform(s,0,0,s,0,0);c.clearRect(0,0,390,hh);
@@ -72,7 +73,7 @@ export function createTesla(game:HTMLElement,nav:HTMLElement){
     const glow=c.createRadialGradient(target.x,target.y,0,target.x,target.y,32);glow.addColorStop(0,'rgba(210,242,255,.78)');glow.addColorStop(.22,'rgba(91,165,255,.39)');glow.addColorStop(1,'rgba(57,80,255,0)');c.fillStyle=glow;c.fillRect(target.x-32,target.y-32,64,64);
    }
   }
-  layer.dataset.held=String(state.held);layer.dataset.pulses=String(state.pulses);layer.dataset.arcs=String(active&&state.held?arcs.length:0);dirty=false;
+  layer.dataset.held=String(state.held);layer.dataset.pulses=String(state.pulses);layer.dataset.arcs=String(active&&state.held?arcs.length:0);dirty=false;c.finish();
  }
  return {button,state,get active(){return active;},setActive(v:boolean){active=v;dirty=true;button.setAttribute('aria-pressed',String(v));},start(x:number,y:number,t:number){state.start(x,y,t);dirty=true;},aim(x:number,y:number){state.aim(x,y);dirty=true;},stop(){state.stop();dirty=true;},step:(t:number,pulse:(x:number,y:number)=>void)=>state.step(t,game.clientWidth,game.clientHeight,pulse),draw,reset(){state.reset();dirty=true;}};
 }
