@@ -22,7 +22,1633 @@ jobs:
         with:
           node-version: '22'
           package-manager-cache: false
+      - name: Identify unchanged production inputs
+        id: production-key
+        run: |
+          echo "key=$(git ls-tree HEAD | grep -v 
+          if [ -f package-lock.json ]; then
+            npm ci --no-audit --no-fund
+          else
+            echo "::warning::Bootstrapping missing package-lock.json; commit it for reproducible builds."
+            npm install --no-audit --no-fund
+            node -e 'const s=require("node:fs").readFileSync("package-lock.json","utf8"); for(let i=0;i<s.length;i+=800) console.log("LOCK_CHUNK:"+JSON.stringify(s.slice(i,i+800)))'
+          fi
+      - name: Test release checks
+        if: github.event_name != 'push' || !contains(github.event.head_commit.message, '[manual-preview]')
+        run: npm run test:release
+      - name: Build and validate assets
+        if: steps.production-cache.outputs.cache-hit != 'true'
+        run: npm run build
+      - name: Save production-only build
+        if: steps.production-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: dist
+          key: production-dist-v1-${{ runner.os }}-node22-${{ steps.production-key.outputs.key }}
+      # Preserve the production build at the site root; publish an independently
+      # built experimental snapshot at /webgl2/ for side-by-side testing.
+      - name: Checkout pinned WebGL2 preview snapshot
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: d1c1f77840a19bbd26b229ad5ed8031c07699ff0
+          path: .webgl2-preview-source
+          persist-credentials: false
+      - name: Build independent WebGL2 preview
+        working-directory: .webgl2-preview-source
+        run: |
+          if [ -f package-lock.json ]; then
+            npm ci --no-audit --no-fund
+          else
+            npm install --no-audit --no-fund
+          fi
+          npm run build
+      - name: Assemble side-by-side preview
+        run: |
+          test -f dist/index.html
+          test -f .webgl2-preview-source/dist/index.html
+          test ! -e dist/webgl2
+          mkdir -p dist/webgl2
+          cp -a .webgl2-preview-source/dist/. dist/webgl2/
+          node scripts/check-dist.mjs dist
+      - name: Upload validated game
+        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5
+        with:
+          path: dist
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5
+
+  browser-preview:
+    if: github.event_name != 'push' || !contains(github.event.head_commit.message, '[manual-preview]')
+    needs: deploy
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - name: Install isolated Playwright
+        run: |
+          npm install --prefix "$RUNNER_TEMP/preview-test" --no-save --no-package-lock --no-audit --no-fund playwright@1.58.2
+          "$RUNNER_TEMP/preview-test/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Verify deployed mobile page and capture screenshot
+        run: |
+          mkdir -p preview
+          node <<'NODE'
+          const { chromium } = require(process.env.RUNNER_TEMP + '/preview-test/node_modules/playwright');
+          const fs = require('node:fs');
+          const assert = require('node:assert/strict');
+          (async () => {
+            const browser = await chromium.launch({args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+            try {
+              const page = await browser.newPage({viewport:{width:390,height:844},deviceScaleFactor:1,isMobile:true,hasTouch:true,locale:'en-US'});
+              const errors = [];
+              page.on('pageerror', e => errors.push(e.message));
+              page.on('requestfailed', r => errors.push(r.url()+' '+r.failure()?.errorText));
+              page.on('response', r => {if(r.status() >= 400) errors.push(r.status()+' '+r.url());});
+              const response = await page.goto('https://119shenhao.github.io/screen-destroyer/',{waitUntil:'networkidle',timeout:45000});
+              assert.equal(response.status(),200);
+              await page.waitForSelector('#game[data-ready="true"][data-version="0.27.11"]',{timeout:20000});
+              const game=page.locator('#game');
+              // Every live scene canvas must be above every permanent damage canvas,
+              // including while the screen is transformed by the impact shake.
+              {
+                const scene=await page.evaluate(()=>{
+                  const game=document.querySelector('#game'),z=id=>Number(getComputedStyle(document.getElementById(id)).zIndex);
+                  const read=()=>({layers:[...game.querySelectorAll(':scope > canvas')].map(e=>({id:e.id,z:z(e.id),pointer:getComputedStyle(e).pointerEvents})),isolation:getComputedStyle(game).isolation,root:z('game'),shards:z('glass-shards'),dock:z('tool-dock')});
+                  const before=read(),old=game.style.transform;
+                  game.style.transform='translate(2px,3px) scale(1.01)';const after=read();game.style.transform=old;
+                  return {before,after};
+                });
+                const permanent=['screen','fracture-overlay','internal-board','shot-damage','drill-damage','saw-damage','display-faults','tesla-damage','extra-damage','shotgun-damage','material-cores'];
+                const live=['extra-flames','bug-overlay','impact-overlay','smg-overlay','drill-overlay','saw-overlay','tesla-overlay','extra-overlay','bomb-overlay'];
+                for(const s of [scene.before,scene.after]){
+                  assert.equal(s.isolation,'isolate');assert(s.root<s.shards&&s.shards<s.dock);
+                  assert.equal(s.layers.length,permanent.length+live.length);
+                  const map=Object.fromEntries(s.layers.map(e=>[e.id,e]));
+                  for(const id of permanent)for(const obj of live)assert(map[id].z<map[obj].z,id+' occludes '+obj);
+                  for(const item of s.layers)if(item.id!=='screen')assert.equal(item.pointer,'none');
+                }
+                console.log('SCENE_LAYER_ORDER: passed');
+              }
+              // Verify onboarding before the longer screenshot/gameplay checks.
+              {
+                const strip=page.locator('.weapon-strip'),row=page.locator('.weapon-row'),prev=page.locator('#weapon-scroll-left'),next=page.locator('#weapon-scroll-right');
+                await page.waitForFunction(()=>document.querySelector('.weapon-strip').dataset.hint==='done',{},{timeout:10000});
+                assert(Number(await strip.getAttribute('data-hint-peak'))>=25,'First-use nudge should visibly move');
+                assert.equal(await row.evaluate(e=>e.scrollLeft),0);
+                assert(await next.isVisible());assert(!(await prev.isVisible()));
+                await next.click();
+                await page.waitForFunction(()=>document.querySelector('.weapon-row').scrollLeft>=150);
+                assert(await prev.isVisible());
+                const progress=await page.locator('.weapon-scroll-thumb').evaluate(e=>parseFloat(e.style.left));
+                assert(progress>0);
+                await page.emulateMedia({reducedMotion:'reduce'});
+                await row.evaluate(e=>e.scrollLeft=e.scrollWidth);
+                await page.waitForFunction(()=>document.querySelector('#weapon-scroll-right').hidden);
+                assert(await prev.isVisible());
+                await prev.click();await page.waitForFunction(()=>!document.querySelector('#weapon-scroll-right').hidden);
+                await row.evaluate(e=>e.scrollLeft=0);
+                await page.waitForFunction(()=>document.querySelector('#weapon-scroll-left').hidden);
+                await page.emulateMedia({reducedMotion:'no-preference'});
+                await page.reload({waitUntil:'networkidle'});
+                await page.waitForSelector('#game[data-ready="true"]');
+                assert.equal(await strip.getAttribute('data-hint'),'seen');
+                assert.equal(await row.evaluate(e=>e.scrollLeft),0);
+                console.log('WEAPON_SCROLL_HINT: passed');
+              }
+              // Isolated cross-weapon regression: test both orders on the same point.
+              {
+                const materialPage=await browser.newPage({viewport:{width:390,height:844},deviceScaleFactor:1,isMobile:true,hasTouch:true,locale:'en-US',reducedMotion:'reduce'});
+                try{
+                  await materialPage.goto(page.url(),{waitUntil:'networkidle'});
+                  await materialPage.waitForSelector('#game[data-ready="true"]');
+                  const choose=async id=>{if(!(await materialPage.locator('#tool-menu').isVisible()))await materialPage.locator('#tools').click();await materialPage.locator('#'+id).click();};
+                  const clear=async()=>{if(!(await materialPage.locator('#tool-menu').isVisible()))await materialPage.locator('#tools').click();await materialPage.locator('#repair').click();};
+                  const count=()=>materialPage.locator('#shot-damage').getAttribute('data-holes');
+                  const point=[195,310];
+                  await clear();await choose('smg');await materialPage.touchscreen.tap(...point);
+                  await materialPage.waitForFunction(()=>Number(document.querySelector('#shot-damage').dataset.holes)>=1);
+                  const previous=await count();
+                  await choose('bomb');await materialPage.touchscreen.tap(...point);
+                  await materialPage.waitForFunction(()=>Number(document.querySelector('#material-cores').dataset.cores)>0);
+                  const pixel=await materialPage.locator('#material-cores').evaluate((c,p)=>Array.from(c.getContext('2d').getImageData(Math.round(p[0]*c.width/c.clientWidth),Math.round(p[1]*c.height/c.clientHeight),1,1).data),point);
+                  assert(pixel[3]===255&&Math.max(...pixel.slice(0,3))<25,'Dead LCD must cover old shot');
+                  await choose('smg');await materialPage.touchscreen.tap(...point);await materialPage.waitForTimeout(200);
+                  assert.equal(await count(),previous,'Shot after bomb must not generate glass hole');
+                  await materialPage.touchscreen.tap(45,150);await materialPage.waitForFunction(n=>Number(document.querySelector('#shot-damage').dataset.holes)>n,Number(previous));
+                  await clear();await choose('bomb');await materialPage.touchscreen.tap(...point);
+                  await materialPage.waitForFunction(()=>Number(document.querySelector('#material-cores').dataset.cores)>0);
+                  await choose('smg');await materialPage.touchscreen.tap(...point);await materialPage.waitForTimeout(200);assert.equal(await count(),'0');
+                  await clear();await materialPage.waitForFunction(()=>document.querySelector('#material-cores').dataset.cores==='0');
+                  await choose('smg');
+                  await materialPage.evaluate(()=>{const layer=document.querySelector('#material-cores');window.penetrationStages=[];new MutationObserver(()=>{window.penetrationStages.push(Number(layer.dataset.penetrationStage));}).observe(layer,{attributes:true,attributeFilter:['data-penetration-stage']});});
+                  await materialPage.mouse.move(...point);await materialPage.mouse.down();
+                  await materialPage.waitForFunction(()=>document.querySelector('#material-cores').dataset.penetrationStage==='4',{},{timeout:12000});
+                  await materialPage.mouse.up();
+                  const visited=await materialPage.evaluate(()=>window.penetrationStages);
+                  for(const stage of [1,2,3,4])assert(visited.includes(stage),'Gun must visit material stage '+stage);
+                  const holes=Number(await count()),shots=Number(await materialPage.locator('#shot-damage').getAttribute('data-shots'));
+                  assert(shots>holes&&holes>0,'Deep shots no longer make glass holes');
+                  await clear();await materialPage.waitForFunction(()=>document.querySelector('#material-cores').dataset.penetrationStage==='0'&&document.querySelector('#material-cores').dataset.cores==='0');
+                  // Reproduce a physical bomb placed on a fully black LCD region.
+                  await choose('bomb');await materialPage.touchscreen.tap(...point);
+                  await materialPage.waitForFunction(()=>document.querySelector('#bomb-overlay').dataset.explosions==='1'&&document.querySelector('#bomb-overlay').dataset.blasts==='0'&&!document.querySelector('#game').style.transform);
+                  await materialPage.touchscreen.tap(...point);
+                  await materialPage.waitForFunction(()=>document.querySelector('#bomb-overlay').dataset.pending==='1');
+                  await materialPage.waitForTimeout(120);
+                  const expected=await materialPage.evaluate(p=>{
+                    const b=document.querySelector('#bomb-overlay'),m=document.querySelector('#material-cores'),r=b.getBoundingClientRect(),x=p[0]-8,y=p[1]-10;
+                    const pixel=(c)=>Array.from(c.getContext('2d').getImageData(Math.round((x-r.left)*c.width/r.width),Math.round((y-r.top)*c.height/r.height),1,1).data);
+                    return {x,y,bomb:pixel(b),material:pixel(m)};
+                  },point);
+                  assert(expected.bomb[3]>240&&expected.material[3]>240,'Test requires overlapping opaque bomb and material');
+                  assert(expected.bomb[0]>expected.material[0]+25,'Bomb highlight must differ from black core');
+                  const shot=await materialPage.screenshot({path:'preview/bomb-over-black-display.png'});
+                  const actual=await materialPage.evaluate(async ({png,x,y})=>{
+                    const im=new Image();im.src='data:image/png;base64,'+png;await im.decode();
+                    const c=document.createElement('canvas');c.width=im.width;c.height=im.height;const ctx=c.getContext('2d');ctx.drawImage(im,0,0);
+                    return Array.from(ctx.getImageData(x,y,1,1).data);
+                  },{png:shot.toString('base64'),x:expected.x,y:expected.y});
+                  assert(Math.abs(actual[0]-expected.bomb[0])<35&&actual[0]>expected.material[0]+20,'Bomb must visibly cover black damage in composited screenshot');
+                  console.log('BOMB_OVER_MATERIAL: passed');
+                  await clear();
+                  console.log('CROSS_WEAPON_MATERIAL: passed');
+                }finally{await materialPage.close();}
+              }
+              // Keep this regression in a lexical block: no collisions with gameplay variables.
+              {
+                const neon=page.locator('.dock-neon'),flow=page.locator('.dock-flow-canvas');
+                await page.waitForFunction(()=>document.querySelector('.dock-flow-canvas')?.dataset.flowState==='running');
+                assert.equal(await neon.locator('radialGradient').count(),0,'No live SVG gradient repaint');
+                assert.equal(await flow.getAttribute('data-flow-period'),'6000');
+                assert.equal(await flow.evaluate(e=>getComputedStyle(e).pointerEvents),'none');
+                const pathBefore=await neon.locator('.neon-base').getAttribute('d');
+                const cacheBefore=await flow.evaluate(e=>e.flowCacheBuilds);
+                const phaseBefore=await flow.evaluate(e=>e.flowPhase);
+                await page.waitForFunction(p=>document.querySelector('.dock-flow-canvas').flowPhase!==p,phaseBefore);
+                const lap=await flow.evaluate(async e=>{
+                  const rim=document.querySelector('.neon-base'),initial=e.flowPhase,t0=performance.now(),frames=e.flowFrames;
+                  await new Promise(r=>setTimeout(r,1500));
+                  const p=e.flowPhase,elapsed=performance.now()-t0,expected=(initial+elapsed/6000)%1;
+                  const error=Math.min(Math.abs(p-expected),1-Math.abs(p-expected));
+                  const len=rim.getTotalLength();
+                  return {error,distances:e.flowCenters.map(([x,y],i)=>{const q=rim.getPointAtLength(len*((p+i*.5)%1));return Math.hypot(x-q.x,y-q.y);}),frames:e.flowFrames-frames,ratio:e.width/e.clientWidth,cacheBuilds:e.flowCacheBuilds};
+                });
+                assert(lap.error<.06&&lap.distances.length===2&&lap.distances.every(d=>d<2),'Two opposite six-second sweeps: '+JSON.stringify(lap));
+                assert(lap.frames>5&&lap.frames<=100,'Bounded paint cadence: '+lap.frames);
+                assert(lap.ratio<=1.02,'Do not allocate device-DPR flow canvas');
+                assert.equal(lap.cacheBuilds,cacheBefore,'No per-frame glow cache rebuild');
+                // Actual canvas pixels must brighten when the glow reaches this fixed edge.
+                const dockBox=await page.locator('#tool-dock').boundingBox(),menuBox=await page.locator('#tool-menu').boundingBox();
+                const edgePoint={x:menuBox.x-dockBox.x+1,y:menuBox.y-dockBox.y+40};
+                await page.waitForFunction(p=>document.querySelector('.dock-flow-canvas').flowCenters.some(([x,y])=>Math.hypot(x-p.x,y-p.y)<12),edgePoint,{timeout:8500});
+                const bright=await flow.evaluate((e,p)=>{const data=e.getContext('2d').getImageData(Math.round(p.x),Math.round(p.y)-3,6,7).data;let s=0;for(let i=3;i<data.length;i+=4)s+=data[i];return s;},edgePoint);
+                await page.waitForFunction(p=>{const e=document.querySelector('.dock-flow-canvas');return e.flowCenters.every(([x,y])=>Math.hypot(x-p.x,y-p.y)>e.flowRadius+20);},edgePoint,{timeout:8500});
+                const dim=await flow.evaluate((e,p)=>{const data=e.getContext('2d').getImageData(Math.round(p.x),Math.round(p.y)-3,6,7).data;let s=0;for(let i=3;i<data.length;i+=4)s+=data[i];return s;},edgePoint);
+                assert(bright>500&&dim<bright*.15,'Visible moving light pixels: '+bright+' / '+dim);
+                await page.screenshot({path:'preview/dock-aurora-phase1.png'});
+                await page.waitForTimeout(1000);
+                await page.screenshot({path:'preview/dock-aurora-phase2.png'});
+                await page.setViewportSize({width:428,height:926});
+                await page.waitForFunction(p=>document.querySelector('.neon-base').getAttribute('d')!==p,pathBefore);
+                await page.waitForFunction(n=>document.querySelector('.dock-flow-canvas').flowCacheBuilds>n,cacheBefore);
+                await page.setViewportSize({width:390,height:844});
+                await page.waitForFunction(p=>document.querySelector('.neon-base').getAttribute('d')===p,pathBefore);
+                await page.emulateMedia({reducedMotion:'reduce'});
+                await page.waitForFunction(()=>document.querySelector('.dock-flow-canvas').dataset.flowState==='paused');
+                const paused=await flow.evaluate(e=>e.flowFrames);
+                await page.waitForTimeout(150);
+                assert.equal(await flow.evaluate(e=>e.flowFrames),paused);
+                await page.screenshot({path:'preview/dock-soft-glass-static.png'});
+                await page.emulateMedia({reducedMotion:'no-preference'});
+                await page.locator('#tools').click();
+                assert(!(await flow.isVisible()));
+                await page.waitForFunction(()=>document.querySelector('.dock-flow-canvas').dataset.flowState==='paused');
+                const collapsed=await flow.evaluate(e=>e.flowFrames);
+                await page.waitForTimeout(150);
+                assert.equal(await flow.evaluate(e=>e.flowFrames),collapsed);
+                await page.locator('#tools').click();
+                assert(await flow.isVisible());
+                await page.waitForFunction(()=>document.querySelector('.dock-flow-canvas').dataset.flowState==='running');
+                console.log('DOCK_CACHED_FLOW:'+JSON.stringify({lap,bright,dim}));
+              }
+              // Native menu labels must not be blurred by a transformed/filter ancestor.
+              {
+                const typography=await page.locator('#tool-menu .weapon-row button span').first().evaluate(e=>({fontSize:getComputedStyle(e).fontSize,shadow:getComputedStyle(e).textShadow,transform:getComputedStyle(document.querySelector('#tool-dock')).transform,filter:getComputedStyle(e.closest('button')).filter}));
+                assert.equal(typography.fontSize,'12px');assert.equal(typography.shadow,'none');assert.equal(typography.transform,'none');assert.equal(typography.filter,'none');
+              }
+              assert(!(await page.locator('#simulation-mark').isVisible()),'No game banner on virtual desktop');
+              await page.locator('#settings').click();
+              assert(await page.locator('#simulation-mark').isVisible());
+              assert.match(await page.locator('#simulation-mark').innerText(),/SIMULATION/);
+              await page.locator('#settings-close').click();
+              async function capture(name,log=false){
+                await page.waitForTimeout(2250);
+                const png=await page.screenshot({path:'preview/'+name+'.png'});
+                if(log){const encoded=png.toString('base64');console.log('PREVIEW_PNG_BEGIN '+name);for(let i=0;i<encoded.length;i+=2400)console.log('PREVIEW_PNG_CHUNK:'+encoded.slice(i,i+2400));console.log('PREVIEW_PNG_END '+name);}
+                return png;
+              }
+              // Verify actual high-density backing stores rather than only DPR=1 screenshots.
+              for(const dpr of [2,3]){
+                const hd=await browser.newPage({viewport:{width:428,height:926},deviceScaleFactor:dpr,isMobile:true,hasTouch:true,locale:'en-US'});
+                try {
+                  await hd.goto(page.url(),{waitUntil:'networkidle',timeout:45000});
+                  await hd.waitForFunction(d=>{const c=document.querySelector('#screen');return c.width===428*d&&c.height===926*d&&c.dataset.textureWidth===String(428*d);},dpr);
+                  await hd.locator('#repair').click();
+                  await hd.waitForFunction(()=>document.querySelector('#game').dataset.hits==='0');
+                  const detail=await hd.evaluate(()=>Object.fromEntries(['screen','fracture-overlay','internal-board','display-faults','impact-overlay','glass-shards'].map(id=>{const c=document.getElementById(id);return [id,{w:c.width,h:c.height}];})));
+                  for(const id of ['screen','fracture-overlay','internal-board','display-faults'])assert.equal(detail[id].w,428*dpr);
+                  assert(detail['glass-shards'].w<=856&&detail['impact-overlay'].w<=1070);
+                  await hd.screenshot({path:'preview/retina-dpr'+dpr+'.png'});
+                  const before=Number(await hd.locator('#screen').getAttribute('data-lcd-draws'));
+                  await hd.touchscreen.tap(214,430);
+                  await hd.waitForFunction(()=>Number(document.querySelector('#game').dataset.hits)>0);
+                  await hd.waitForTimeout(2300);
+                  const after=Number(await hd.locator('#screen').getAttribute('data-lcd-draws'));
+                  assert(after>before&&after-before<20,'LCD shader must not redraw during entire hammer animation');
+                  await hd.screenshot({path:'preview/retina-dpr'+dpr+'-damage.png'});
+                  console.log('RETINA:'+JSON.stringify({dpr,detail,lcdDraws:after-before}));
+                } finally {await hd.close();}
+              }
+              // Verify responsive wallpaper and capture every target size before gameplay stress tests.
+              const homePage=await browser.newPage({viewport:{width:320,height:568},deviceScaleFactor:1,isMobile:true,hasTouch:true,locale:'en-US'});
+              const homeErrors=[];homePage.on('pageerror',e=>homeErrors.push(e.message));
+              try {
+                await homePage.goto(page.url(),{waitUntil:'networkidle',timeout:45000});
+                await homePage.waitForSelector('#game[data-ready="true"][data-version="0.27.11"]');
+                await homePage.locator('#repair').click();
+                if(await homePage.locator('#tool-menu').isVisible())await homePage.locator('#tools').click();
+                for(const [width,height] of [[320,568],[390,844],[428,926],[768,1024],[926,428],[1024,768]]){
+                  await homePage.setViewportSize({width,height});
+                  await homePage.waitForFunction(([w,h])=>{const c=document.querySelector('#screen');return c.clientWidth===w&&c.clientHeight===h&&c.width===w&&c.height===h;},[width,height]);
+                  assert(!(await homePage.locator('#simulation-mark').isVisible()));
+                  await homePage.screenshot({path:'preview/home-'+width+'x'+height+'.png',timeout:60000});
+                }
+                assert.deepEqual(homeErrors,[]);
+                console.log('HOME_RESPONSIVE: six viewport captures complete');
+              } finally {await homePage.close();}
+              // Verify all locales before unrelated gameplay regressions; use an isolated page.
+              const localePage=await browser.newPage({viewport:{width:390,height:844},deviceScaleFactor:1,isMobile:true,hasTouch:true,locale:'ja-JP'});
+              const localeErrors=[];
+              localePage.on('pageerror',e=>localeErrors.push(e.message));
+              let languages=[];
+              try {
+                await localePage.goto(page.url(),{waitUntil:'networkidle',timeout:45000});
+                await localePage.waitForSelector('#game[data-ready="true"][data-version="0.27.11"]');
+                const localeGame=localePage.locator('#game');
+                assert.equal(await localePage.locator('html').getAttribute('lang'),'ja');
+                assert.equal(await localePage.title(),'画面クラッシャー');
+                await localePage.locator('#repair').click();
+                await localePage.touchscreen.tap(195,420);
+                await localePage.waitForFunction(()=>Number(document.querySelector('#game').dataset.hits)>0);
+                const preservedHits=await localeGame.getAttribute('data-hits');
+                const preservedStage=await localeGame.getAttribute('data-stage');
+                await localePage.locator('#tools').click();
+                // The menu can already be open depending on repair behavior.
+                if(!(await localePage.locator('#tool-menu').isVisible()))await localePage.locator('#tools').click();
+                await localePage.locator('#settings').click();
+                const lang=localePage.locator('#language-select');
+                assert.equal(await lang.locator('option').count(),31);
+                languages=await lang.locator('option').evaluateAll(o=>o.map(v=>v.value).filter(v=>v!=='system'));
+                for(const l of languages){
+                  await lang.selectOption(l);
+                  assert.equal(await localePage.locator('html').getAttribute('lang'),l);
+                  assert.equal(await localeGame.getAttribute('data-locale'),l);
+                  assert((await localePage.title()).length>0);
+                  assert((await localePage.locator('#hammer span').innerText()).length>0);
+                  assert.equal(await localeGame.getAttribute('data-hits'),preservedHits);
+                  assert.equal(await localeGame.getAttribute('data-stage'),preservedStage);
+                  assert.equal(await localePage.locator('html').getAttribute('dir'),['ar','he'].includes(l)?'rtl':'ltr');
+                }
+                await lang.selectOption('zh-Hans');
+                assert.equal(await localePage.title(),'屏幕破坏者');
+                await localePage.reload({waitUntil:'networkidle'});
+                await localePage.waitForSelector('#game[data-ready="true"][data-version="0.27.11"]');
+                assert.equal(await localePage.title(),'屏幕破坏者');
+                await localePage.locator('#settings').click();
+                await lang.selectOption('system');
+                assert.equal(await localePage.title(),'画面クラッシャー');
+                assert.equal(await localePage.locator('#hammer span').innerText(),'ハンマー');
+                assert.deepEqual(localeErrors,[]);
+                const localeReport={locales:languages.length,languages,systemDetection:true,persistence:true,preservedDamage:true,rtl:true,errors:localeErrors};
+                fs.writeFileSync('preview/i18n-report.json',JSON.stringify(localeReport,null,2));
+                console.log('I18N_REPORT:'+JSON.stringify(localeReport));
+              } finally {await localePage.close();}
+              const startupLayer=page.locator('#bug-overlay');
+              await page.waitForFunction(()=>document.querySelector('#bug-overlay').dataset.active==='2');
+              assert.equal(await game.getAttribute('data-mode'),'hammer');
+              assert(await startupLayer.isVisible());
+              const startupVariants=JSON.parse(await startupLayer.getAttribute('data-variants'));
+              assert(startupVariants.some(b=>b.size>=43&&b.size<=49));
+              assert(startupVariants.some(b=>b.size>=17&&b.size<=23));
+              assert.equal(new Set(startupVariants.map(b=>b.color)).size,2);
+              const startupBefore=await startupLayer.getAttribute('data-targets');
+              await page.waitForFunction(before=>document.querySelector('#bug-overlay').dataset.targets!==before,startupBefore);
+              assert(await page.locator('#tool-menu').isVisible());
+              await page.waitForFunction(()=>document.querySelector('#impact-overlay').dataset.pose==='idle');
+              assert.deepEqual(await page.locator('.weapon-row button').allTextContents(),['HAMMER','SMG','DRILL','CHAINSAW','BOMB','TESLA','LASER','FLAMETHROWER','FREEZE','ACID','SHOTGUN']);
+              assert.deepEqual(await page.locator('.utility-row button').allTextContents(),['BUGS','NEW','PHOTO','SETTINGS']);
+              await page.screenshot({path:'preview/startup-roach-pair.png'});
+              await page.locator('#tools').click();assert(!(await page.locator('#tool-menu').isVisible()));
+              await page.locator('#tools').click();assert(await page.locator('#tool-menu').isVisible());
+              await page.locator('#repair').click();
+              assert.equal(await startupLayer.getAttribute('data-active'),'0');
+              assert.equal(await startupLayer.isVisible(),false);
+              await page.waitForTimeout(500);
+              assert.equal(await startupLayer.getAttribute('data-active'),'0');
+              const intact=await capture('intact',true);
+              const hashes=[];
+              for(let i=1;i<=4;i++){
+                await page.touchscreen.tap(195,420);
+                await page.waitForFunction(i=>document.querySelector('#game').dataset.stage===String(i),i);
+                if(i===1){
+                  await page.waitForFunction(()=>Number(document.querySelector('#glass-shards')?.dataset.active)>0);
+                  const painted=await page.locator('#glass-shards').evaluate(c=>{const a=c.getContext('2d').getImageData(0,0,c.width,c.height).data;let n=0;for(let i=3;i<a.length;i+=4)if(a[i]>30)n++;return n;});
+                  assert(painted>100,'Visible glass fragments must contain painted pixels');
+                  await page.screenshot({path:'preview/glass-flight.png'});
+                }
+                if(i===2){
+                  await page.waitForFunction(()=>document.querySelector('#game').style.transform.includes('translate'));
+                  assert.equal(await page.locator('#fracture-overlay').count(),1);
+                  assert.equal(await page.locator('#impact-overlay').count(),1);
+                  await page.screenshot({path:'preview/hammer-impact.png'});
+                }
+                const png=await capture('stage-'+i,i===1||i===3||i===4);
+                assert.equal(await page.locator('#glass-shards').getAttribute('data-active'),'0');
+                const faults=page.locator('#display-faults');
+                assert.equal(await faults.getAttribute('data-vertical'),i===4?'1':'0');
+                const faultPixels=await faults.evaluate(c=>{const ctx=c.getContext('2d');const a=ctx.getImageData(0,10,c.width,1).data;let n=0;for(let k=3;k<a.length;k+=4)if(a[k]>80)n++;return n;});
+                assert(i===4?faultPixels>=1&&faultPixels<=4:faultPixels===0,'Only fourth hit creates the first narrow column');
+                const holes=await page.locator('#internal-board').getAttribute('data-holes');
+                assert.equal(holes,i===4?'1':'0');
+                if(i===3){
+                  const glass=await page.locator('#fracture-overlay').evaluate(c=>{
+                    const ctx=c.getContext('2d'),center=ctx.getImageData(189,414,12,12).data,around=ctx.getImageData(130,355,130,130).data;
+                    let inside=0,outside=0;
+                    for(let k=3;k<center.length;k+=4)if(center[k]>0)inside++;
+                    for(let k=3;k<around.length;k+=4)if(around[k]>30)outside++;
+                    return {inside,outside};
+                  });
+                  assert.equal(glass.inside,0,'Dead display center must contain no painted glass');
+                  assert(glass.outside>100,'Surrounding fractures must remain visible');
+                  const dark=await page.evaluate(async b64=>{
+                    const image=new Image();image.src='data:image/png;base64,'+b64;await image.decode();
+                    const c=document.createElement('canvas');c.width=image.width;c.height=image.height;const ctx=c.getContext('2d');ctx.drawImage(image,0,0);
+                    const a=ctx.getImageData(170,395,50,50).data;let n=0;
+                    for(let k=0;k<a.length;k+=4)if(a[k]<45&&a[k+1]<45&&a[k+2]<45)n++;
+                    return n;
+                  },png.toString('base64'));
+                  assert(dark>350&&dark<2100,'Stage 3 must contain a compact, not oversized black display blot');
+                }
+                if(i===4){
+                  const pixels=await page.locator('#internal-board').evaluate(c=>{
+                    const a=c.getContext('2d').getImageData(170,395,50,50).data;let green=0,gold=0,opaque=0;
+                    for(let k=0;k<a.length;k+=4){if(a[k+3]<200)continue;opaque++;if(a[k+1]>a[k]*1.2&&a[k+1]>a[k+2]*1.15&&a[k+1]>32)green++;if(a[k]>90&&a[k+1]>75&&a[k+2]<a[k]*.8)gold++;}
+                    return {green,gold,opaque};
+                  });
+                  assert(pixels.opaque>110&&pixels.opaque<650&&pixels.green>8&&pixels.gold>1,'Stage 4 must reveal a small internal board opening with visible traces');
+                }
+                assert(!png.equals(intact));hashes.push(require('node:crypto').createHash('sha256').update(png).digest('hex'));
+              }
+              assert.equal(new Set(hashes).size,4);
+              const firstLine=await page.locator('#display-faults').evaluate(c=>Array.from(c.getContext('2d').getImageData(0,10,c.width,1).data));
+              const firstMeta=JSON.parse(await page.locator('#display-faults').getAttribute('data-lines'));
+              assert.equal(firstMeta[0].color,'#29eaff');
+              assert.equal(firstMeta[0].orientation,'vertical');
+              await page.touchscreen.tap(195,420);
+              await page.waitForFunction(()=>document.querySelector('#display-faults').dataset.vertical==='2');
+              await capture('hit-5',true);
+              const five=JSON.parse(await page.locator('#display-faults').getAttribute('data-lines'));
+              assert.deepEqual(five[0],firstMeta[0]);
+              assert.equal(five[1].color,'#60ff19');assert(five[1].width>five[0].width);
+              assert.equal(five[2].orientation,'horizontal');assert.equal(five[2].color,'#f326d9');
+              const secondLine=await page.locator('#display-faults').evaluate(c=>Array.from(c.getContext('2d').getImageData(0,10,c.width,1).data));
+              for(let k=0;k<firstLine.length;k+=4)if(firstLine[k+3]>80)assert.deepEqual(secondLine.slice(k,k+4),firstLine.slice(k,k+4));
+              await page.touchscreen.tap(90,150);
+              await page.waitForFunction(()=>document.querySelector('#game').dataset.hits==='6');
+              assert.equal(await page.locator('#display-faults').getAttribute('data-vertical'),'2');
+              // Seven local blows reach the shared void stage. The old test
+              // incorrectly demanded further damage at that missing material.
+              for(let hit=7;hit<=8;hit++){
+                await page.touchscreen.tap(195,420);
+                await page.waitForFunction(n=>Number(document.querySelector('#game').dataset.hits)===n,hit);
+                await page.waitForTimeout(360);
+              }
+              const beforeVoid=JSON.parse(await page.locator('#display-faults').getAttribute('data-lines'));
+              for(let i=0;i<3;i++){
+                await page.touchscreen.tap(195,420);
+                await page.waitForTimeout(360);
+              }
+              assert.equal(await game.getAttribute('data-hits'),'8','A fully perforated center cannot take more material damage');
+              assert.deepEqual(JSON.parse(await page.locator('#display-faults').getAttribute('data-lines')),beforeVoid,'No new fault stripes from missing material');
+              // Continue striking the other intact location; existing stripes
+              // persist and the fourth/fifth local hits create new stripes.
+              for(let hit=9;hit<=12;hit++){
+                await page.touchscreen.tap(90,150);
+                await page.waitForFunction(n=>Number(document.querySelector('#game').dataset.hits)===n,hit);
+                await page.waitForTimeout(360);
+              }
+              await capture('hit-12',true);
+              const later=JSON.parse(await page.locator('#display-faults').getAttribute('data-lines'));
+              assert.deepEqual(later.slice(0,beforeVoid.length),beforeVoid);
+              assert(later.length>beforeVoid.length,'Damage to remaining screen material still generates new faults');
+              assert(later.filter(l=>l.orientation==='vertical').length>later.filter(l=>l.orientation==='horizontal').length);
+              console.log('VOID_AND_REMAINING_MATERIAL: passed');
+              await page.locator('#tools').click();
+              await page.locator('#repair').click();
+              assert.equal(await game.getAttribute('data-stage'),'0');
+              assert.equal(await game.getAttribute('data-hits'),'0');
+              await capture('repaired');
+              assert.equal(await page.locator('#display-faults').getAttribute('data-lines'),'[]');
+              assert.equal(await page.locator('#glass-shards').getAttribute('data-active'),'0');
+              // Two quick, separate impacts: the first cohort must still exist and the particle canvas must not shake.
+              await page.touchscreen.tap(110,220);
+              await page.waitForFunction(()=>Number(document.querySelector('#glass-shards').dataset.active)>0);
+              const first=JSON.parse(await page.locator('#glass-shards').getAttribute('data-bursts'))[0];
+              await page.touchscreen.tap(270,230);
+              await page.waitForFunction(first=>{const s=document.querySelector('#glass-shards');const ids=JSON.parse(s.dataset.bursts||'[]');return ids.includes(first)&&ids.some(i=>i!==first);},first);
+              const detached=await page.locator('#glass-shards').evaluate(s=>{const r=s.getBoundingClientRect();return !s.closest('#game')&&Math.abs(r.left)<1&&Math.abs(r.top)<1&&Math.abs(r.width-innerWidth)<1;});
+              assert(detached,'Airborne fragments must not inherit screen shake');
+              await page.screenshot({path:'preview/overlapping-glass-bursts.png'});
+              await page.waitForFunction(()=>document.querySelector('#glass-shards').dataset.active==='0',{},{timeout:4000});
+              // Persistent scene: selecting BUGS alone spawns nothing, and each touch places one.
+              await page.locator('#tools').click();
+              await page.locator('#repair').click();
+              await page.locator('#tools').click();
+              await page.locator('#bugs').click();
+              assert(await page.locator('#tool-menu').isVisible());
+              await page.waitForFunction(()=>document.querySelector('#impact-overlay').dataset.pose==='hidden');
+              const bugLayer=page.locator('#bug-overlay');
+              assert.equal(await bugLayer.getAttribute('data-active'),'0');
+              for(const [j,[x,y]] of [[80,180],[300,180],[80,600],[300,600],[195,420]].entries()){
+                const beforePlacementSound=Number(await game.getAttribute('data-menu-played'));
+                await page.touchscreen.tap(x,y);
+                await page.waitForFunction(n=>document.querySelector('#bug-overlay').dataset.active===String(n),j+1);
+                assert.equal(await game.getAttribute('data-menu-cue'),'ui-bugs');
+                assert.equal(Number(await game.getAttribute('data-menu-played')),beforePlacementSound+1);
+                assert(await page.locator('#tool-menu').isVisible());
+              }
+              await page.screenshot({path:'preview/bugs-menu-open.png'});
+              const variants=JSON.parse(await bugLayer.getAttribute('data-variants'));
+              assert.equal(new Set(variants.map(b=>b.color)).size,5);
+              assert(Math.min(...variants.map(b=>b.size))<=23&&Math.max(...variants.map(b=>b.size))>=43);
+              await page.locator('#hammer').click();
+              assert(!(await page.locator('#tool-menu').isVisible()));
+              await page.waitForFunction(()=>document.querySelector('#impact-overlay').dataset.pose==='idle');
+              assert.equal(await game.getAttribute('data-mode'),'hammer');
+              assert.equal(await bugLayer.getAttribute('data-active'),'5');
+              assert(await bugLayer.isVisible());
+              const before=await bugLayer.getAttribute('data-targets');
+              await page.waitForFunction(before=>document.querySelector('#bug-overlay').dataset.targets!==before,before);
+              const visible=await bugLayer.evaluate(c=>{const a=c.getContext('2d').getImageData(0,0,c.width,c.height).data;let n=0;for(let i=3;i<a.length;i+=4)if(a[i]>50)n++;return n;});
+              assert(visible>100,'Persistent insects must paint visible pixels');
+              await page.screenshot({path:'preview/crawling-bugs.png'});
+              const point=await page.waitForFunction(()=>{const o=document.querySelector('#bug-overlay'),v=JSON.parse(o.dataset.variants),p=JSON.parse(o.dataset.targets);return p.find(([x,y],i)=>v[i].size<=23&&x>40&&x<350&&y>90&&y<800)||false;});
+              const [bx,by]=await point.jsonValue();
+              await page.touchscreen.tap(bx,by);
+              await page.waitForFunction(()=>document.querySelector('#bug-overlay').dataset.squashed==='1');
+              assert.equal(await bugLayer.getAttribute('data-active'),'4');
+              assert.equal(await game.getAttribute('data-hits'),'0');
+              assert.equal(await game.getAttribute('data-stage'),'0');
+              assert(Number(await bugLayer.getAttribute('data-spray'))>=5,'Contact must produce liquid spray');
+              const burst=JSON.parse(await bugLayer.getAttribute('data-bursts'))[0];
+              assert(burst.pattern>=0&&burst.pattern<=3);
+              await page.screenshot({path:'preview/squashed-bug.png'});
+              await page.waitForTimeout(350);
+              await page.screenshot({path:'preview/squash-settled.png'});
+              await page.waitForTimeout(1800);
+              assert.equal(await bugLayer.getAttribute('data-active'),'4','No automatic replacement');
+              const empty=await page.evaluate(()=>{const targets=JSON.parse(document.querySelector('#bug-overlay').dataset.targets);for(let y=140;y<780;y+=80)for(let x=50;x<350;x+=80)if(targets.every(([bx,by])=>Math.hypot(bx-x,by-y)>90))return [x,y];throw Error('No empty test point');});
+              await page.touchscreen.tap(...empty);
+              await page.waitForFunction(()=>document.querySelector('#game').dataset.hits==='1');
+              assert.equal(await bugLayer.getAttribute('data-active'),'4');
+              await page.locator('#tools').click();
+              await page.locator('#bugs').click();
+              assert.equal(await bugLayer.getAttribute('data-active'),'4');
+              // Selecting BUGS from another tool does not spawn; tapping it again adds exactly one.
+              const beforeRandomSound=Number(await game.getAttribute('data-menu-played'));
+              await page.locator('#bugs').click();
+              await page.waitForFunction(()=>document.querySelector('#bug-overlay').dataset.active==='5');
+              assert.equal(await page.locator('#bugs').getAttribute('aria-pressed'),'true');
+              assert.equal(Number(await game.getAttribute('data-menu-played')),beforeRandomSound+1);
+              assert(await page.locator('#tool-menu').isVisible());
+              await page.locator('#hammer').click();
+              // Verify a real hammer hit updates a large insect's local anatomy; exact outcome depends on motion.
+              const large=await page.waitForFunction(()=>{const o=document.querySelector('#bug-overlay'),v=JSON.parse(o.dataset.variants),p=JSON.parse(o.dataset.targets);return p.find(([x,y],i)=>v[i].size>=43&&x>50&&x<340&&y>95&&y<795&&p.every(([a,b],j)=>j===i||Math.hypot(a-x,b-y)>55))||false;});
+              const strikes=Number(await bugLayer.getAttribute('data-strikes'));
+              await page.touchscreen.tap(...await large.jsonValue());
+              await page.waitForFunction(n=>Number(document.querySelector('#bug-overlay').dataset.strikes)>n,strikes);
+              const remaining=JSON.parse(await bugLayer.getAttribute('data-variants'));
+              assert(remaining.some(v=>v.damage.some(n=>n>0))||Number(await bugLayer.getAttribute('data-squashed'))>=2);
+              await page.screenshot({path:'preview/local-roach-damage.png'});
+              await page.locator('#tools').click();
+              await page.locator('#repair').click();
+              assert.equal(await bugLayer.getAttribute('data-active'),'0');
+              assert.equal(await bugLayer.getAttribute('data-squashed'),'0');
+              assert.equal(await bugLayer.getAttribute('data-spray'),'0');
+              assert.equal(await bugLayer.getAttribute('data-fragments'),'0');
+              assert.equal(await bugLayer.isVisible(),false);
+              assert.equal(await game.getAttribute('data-hits'),'0');
+              // Reload to get a known large/small pair; test visible lift specifically on the large insect.
+              await page.reload({waitUntil:'networkidle'});
+              await page.waitForSelector('#game[data-ready="true"][data-version="0.27.11"]');
+              await page.locator('#tools').click();
+              await page.waitForFunction(()=>document.querySelector('#bug-overlay').dataset.active==='2');
+              const target=await page.waitForFunction(()=>{
+                const o=document.querySelector('#bug-overlay'),v=JSON.parse(o.dataset.variants),p=JSON.parse(o.dataset.targets);
+                const k=v.findIndex(b=>b.size>=43);if(k<0)return false;
+                const [x,y]=p[k];if(y<120||y>760)return false;
+                for(const dx of [-48,48]){const hx=x+dx;if(hx>35&&hx<355&&p.every(([a,b],j)=>j===k||Math.hypot(a-hx,b-y)>65))return [hx,y];}
+                return false;
+              });
+              await page.touchscreen.tap(...await target.jsonValue());
+              await page.waitForFunction(()=>JSON.parse(document.querySelector('#bug-overlay').dataset.variants).some(b=>b.size>=43&&b.height>=15));
+              assert.equal(await game.getAttribute('data-hits'),'1');
+              assert.equal(await bugLayer.getAttribute('data-strikes'),'0');
+              assert.equal(await bugLayer.getAttribute('data-active'),'2');
+              await page.screenshot({path:'preview/roach-shockwave.png'});
+              await page.waitForFunction(()=>document.querySelector('#bug-overlay').dataset.airborne==='0');
+              assert.equal(await bugLayer.getAttribute('data-active'),'2');
+              assert(JSON.parse(await bugLayer.getAttribute('data-variants')).every(b=>b.damage.every(n=>n===0)));
+              const scared=JSON.parse(await bugLayer.getAttribute('data-variants')).find(b=>b.size>=43);
+              assert(scared.panic>0&&scared.drive>scared.baseSpeed,'Large insect must keep fleeing after the shock');
+              await page.locator('#tools').click();
+              await page.locator('#repair').click();
+              assert.equal(await bugLayer.getAttribute('data-shocks'),'0');
+              // SMG: one tap, then held drag, release, switch weapons and repair.
+              await page.locator('#tools').click();
+              await page.locator('#smg').click();
+              assert.equal(await game.getAttribute('data-mode'),'smg');
+              await page.waitForFunction(()=>document.querySelector('#smg-overlay').dataset.active==='true'&&document.querySelector('#smg-overlay').dataset.side==='right'&&document.querySelector('#impact-overlay').dataset.pose==='hidden');
+              await page.screenshot({path:'preview/smg-idle.png'});
+              await page.touchscreen.tap(115,300);
+              const shots=page.locator('#shot-damage'),gun=page.locator('#smg-overlay');
+              await page.waitForFunction(()=>document.querySelector('#shot-damage').dataset.shots==='1');
+              assert.equal(await shots.getAttribute('data-holes'),'1');
+              await page.waitForFunction(()=>document.querySelector('#smg-overlay').dataset.side==='right');
+              const leftAim=JSON.parse(await gun.getAttribute('data-pose'));assert(leftAim.mx<leftAim.x&&leftAim.mirror===-1);
+              await page.screenshot({path:'preview/smg-right-side.png'});
+              const ink=await shots.evaluate(c=>{const p=c.getContext('2d').getImageData(100,285,30,30).data;return p.some((v,i)=>i%4===3&&v>100);});
+              assert(ink,'Shot must draw visible damage');
+              const bright=await shots.evaluate(c=>{const a=c.getContext('2d').getImageData(80,265,70,70).data;let n=0;for(let i=0;i<a.length;i+=4)if(a[i]>205&&a[i+1]>220&&a[i+2]>230&&a[i+3]>120)n++;return n;});
+              assert(bright>20,'Shot fractures must have bright glass highlights');
+              await page.mouse.move(140,335);await page.mouse.down();
+              await page.waitForFunction(()=>document.querySelector('#smg-overlay').dataset.crosshair==='true');
+              await page.waitForFunction(()=>Number(document.querySelector('#smg-overlay').dataset.farGlass)>=3);
+              await page.waitForFunction(()=>Number(document.querySelector('#smg-overlay').dataset.crosshairFlash)>.5);
+              await page.waitForTimeout(300);await page.mouse.move(250,335,{steps:5});
+              await page.waitForTimeout(330);
+              await page.waitForFunction(()=>document.querySelector('#smg-overlay').dataset.side==='left');
+              const rightAim=JSON.parse(await gun.getAttribute('data-pose'));assert(rightAim.mx>rightAim.x&&rightAim.mirror===1);
+              await page.screenshot({path:'preview/smg-left-side.png'});
+              await page.screenshot({path:'preview/smg-firing.png'});await page.mouse.up();
+              const fired=Number(await gun.getAttribute('data-shots'));assert(fired>=5);
+              assert.equal(await game.getAttribute('data-audio-state'),'running');
+              assert.equal(await game.getAttribute('data-audio-cached'),'52');
+              assert(Number(await game.getAttribute('data-audio-played'))>=5);
+              await page.waitForTimeout(400);assert.equal(Number(await gun.getAttribute('data-shots')),fired);
+              assert(Number(await shots.getAttribute('data-holes'))>=1);
+              assert(Number(await shots.getAttribute('data-holes'))<=Number(await shots.getAttribute('data-shots')),'Only hits on remaining glass generate holes');
+              await page.waitForFunction(()=>{const g=document.querySelector('#smg-overlay');return g?.dataset.crosshair==='false'&&g.dataset.crosshairFlash==='0.000';},{},{timeout:5000});
+              assert.equal(await page.locator('#display-faults').getAttribute('data-lines'),'[]');
+              await page.screenshot({path:'preview/smg-damage.png'});
+              await page.locator('#tools').click();await page.locator('#hammer').click();
+              assert.equal(await game.getAttribute('data-mode'),'hammer');
+              await page.waitForFunction(()=>document.querySelector('#impact-overlay').dataset.pose==='idle'&&document.querySelector('#smg-overlay').dataset.active==='false');
+              await page.screenshot({path:'preview/hammer-idle.png'});
+              const saved=await shots.getAttribute('data-shots');
+              await page.touchscreen.tap(195,560);
+              await page.waitForFunction(n=>Number(document.querySelector('#game').dataset.hits)>n,Number(saved));
+              assert.equal(await shots.getAttribute('data-shots'),saved);
+              await page.locator('#tools').click();await page.locator('#repair').click();
+              await page.waitForFunction(()=>document.querySelector('#shot-damage').dataset.holes==='0');
+              assert.equal(await game.getAttribute('data-hits'),'0');
+              await page.locator('#tools').click();const previousMenuSound=Number(await game.getAttribute('data-menu-played'));
+              await page.locator('#settings').click();
+              assert(await page.locator('#settings-panel').isVisible());
+              assert.equal(await game.getAttribute('data-menu-cue'),'ui-tap');assert(Number(await game.getAttribute('data-menu-played'))>previousMenuSound);
+              await page.locator('#sound').click();assert.equal(await page.locator('#sound').getAttribute('aria-pressed'),'false');
+              const mutedCount=await game.getAttribute('data-menu-played');await page.locator('#vibration').click();assert.equal(await game.getAttribute('data-menu-played'),mutedCount);await page.locator('#vibration').click();
+              await page.locator('#sound').click();await page.locator('#settings-close').click();
+              const png=await page.evaluate(()=>{const c=document.createElement('canvas');c.width=32;c.height=32;const ctx=c.getContext('2d');ctx.fillStyle='#be2468';ctx.fillRect(0,0,32,32);return c.toDataURL('image/png').split(',')[1];});
+              await page.locator('#photo-file').setInputFiles({name:'test.png',mimeType:'image/png',buffer:Buffer.from(png,'base64')});
+              await page.waitForFunction(()=>document.querySelector('#game').dataset.background==='photo');
+              await page.waitForTimeout(150);await page.screenshot({path:'preview/photo-screen.png'});
+              await page.touchscreen.tap(195,420);await page.waitForFunction(()=>document.querySelector('#game').dataset.hits==='1');
+              await page.locator('#tools').click();await page.locator('#repair').click();assert.equal(await game.getAttribute('data-background'),'photo');
+              await page.locator('#tools').click();await page.locator('#settings').click();await page.locator('#default-screen').click();assert.equal(await game.getAttribute('data-background'),'default');
+              await page.locator('#tools').click();await page.locator('#drill').click();
+              await page.waitForFunction(()=>document.querySelector('#drill-overlay').dataset.active==='true');
+              const glassBefore=Number(await game.getAttribute('data-drill-glass-played'));
+              await page.mouse.move(150,390);await page.mouse.down();
+              await page.waitForFunction(()=>Number(document.querySelector('#drill-damage').dataset.stage)>=2);
+              assert.equal(await game.getAttribute('data-drill-shake'),'true');
+              assert(Number(await game.getAttribute('data-drill-glass-played'))>glassBefore,'Glass debris must trigger an audible crack');
+              await page.waitForFunction(()=>Number(document.querySelector('#drill-overlay').dataset.farGlass)>=3);
+              await page.waitForFunction(()=>Number(document.querySelector('#drill-overlay').dataset.smoke)>0);
+              assert.equal(await page.locator('#drill-overlay').getAttribute('data-flames'),'0');
+              assert.equal(await game.getAttribute('data-drill-fire-audio'),'false','Smoke alone must not play fire');
+              await page.screenshot({path:'preview/drill-smoking.png'});
+              await page.waitForFunction(()=>Number(document.querySelector('#drill-overlay').dataset.flames)>0);
+              assert.equal(await page.locator('#drill-damage').getAttribute('data-stage'),'4');
+              await page.waitForFunction(()=>Number(document.querySelector('#drill-overlay').dataset.fireParticles)>=12);
+              assert.equal(await game.getAttribute('data-drill-fire-audio'),'true');
+              await page.waitForFunction(()=>{const c=document.querySelector('#drill-overlay');const p=c.getContext('2d').getImageData(122,320,56,62).data;let n=0;for(let i=0;i<p.length;i+=4)if(p[i]>150&&p[i]>p[i+1]*1.15&&p[i+1]>p[i+2]*1.3&&p[i+3]>35)n++;return n>25;},{},{timeout:5000});
+              await page.screenshot({path:'preview/drill-burning.png'});
+              await page.mouse.move(285,480,{steps:15});await page.waitForTimeout(300);await page.mouse.up();
+              await page.waitForFunction(()=>document.querySelector('#drill-overlay').dataset.spin==='0.000');
+              assert.equal(await game.getAttribute('data-drill-shake'),'false');
+              assert.equal(await game.getAttribute('data-drill-fire-audio'),'true','Fire must keep sounding after release');
+              assert(Number(await page.locator('#drill-overlay').getAttribute('data-flames'))>0);
+              assert(Number(await page.locator('#drill-damage').getAttribute('data-holes'))>1);
+              await page.screenshot({path:'preview/drill-track.png'});
+              await page.locator('#tools').click();await page.locator('#hammer').click();assert(Number(await page.locator('#drill-damage').getAttribute('data-holes'))>1);
+              await page.locator('#tools').click();await page.locator('#repair').click();await page.waitForFunction(()=>document.querySelector('#drill-damage').dataset.holes==='0');
+              assert.equal(await page.locator('#drill-overlay').getAttribute('data-flames'),'0');assert.equal(await page.locator('#drill-overlay').getAttribute('data-smoke-particles'),'0');assert.equal(await page.locator('#drill-overlay').getAttribute('data-fire-particles'),'0');
+              assert.equal(await game.getAttribute('data-drill-fire-audio'),'false','NEW must silence burning');
+              await page.locator('#tools').click();await page.locator('#saw').click();
+              const saw=page.locator('#saw-overlay'),cut=page.locator('#saw-damage');
+              await page.waitForFunction(()=>document.querySelector('#saw-overlay').dataset.active==='true');
+              await page.screenshot({path:'preview/saw-idle.png'});
+              await page.mouse.move(95,360);await page.mouse.down();
+              await page.waitForFunction(()=>Number(document.querySelector('#saw-overlay').dataset.farGlass)>=2);
+              assert.equal(await game.getAttribute('data-saw-shake'),'true');
+              assert.equal(await game.getAttribute('data-saw-motor-audio'),'true');
+              await page.mouse.move(285,360,{steps:12});await page.mouse.up();
+              await page.waitForFunction(()=>Number(document.querySelector('#saw-damage').dataset.cells)>=30);
+              const pixels=await cut.evaluate(c=>{const d=c.getContext('2d').getImageData(95,352,190,16).data;let filled=0;for(let x=0;x<190;x++){let on=false;for(let y=0;y<16;y++)if(d[(y*190+x)*4+3]>80)on=true;if(on)filled++;}return filled;});
+              assert(pixels>165,'Saw trail must be continuous, not scattered holes');
+              await page.screenshot({path:'preview/saw-glass-track.png'});
+              await page.mouse.move(190,360);await page.mouse.down();
+              await page.waitForFunction(()=>Number(document.querySelector('#saw-damage').dataset.lines)>0);
+              await page.waitForFunction(()=>Number(document.querySelector('#saw-overlay').dataset.smoke)>0);
+              assert.equal(await game.getAttribute('data-saw-fire-audio'),'false');
+              await page.waitForFunction(()=>Number(document.querySelector('#saw-overlay').dataset.fireParticles)>12);
+              assert.equal(await game.getAttribute('data-saw-fire-audio'),'true');
+              await page.screenshot({path:'preview/saw-burning.png'});
+              await page.waitForFunction(()=>document.querySelector('#saw-overlay').dataset.burnCarry==='true');
+              const throughBefore=Number(await cut.getAttribute('data-through-cells'));
+              for(let i=1;i<=24;i++){await page.waitForTimeout(48);await page.mouse.move(190+i*2,360);}
+              await page.waitForFunction(n=>Number(document.querySelector('#saw-damage').dataset.throughCells)>=n+8,throughBefore);
+              assert.equal(await saw.getAttribute('data-burn-carry'),'true');
+              assert(Number(await saw.getAttribute('data-flames'))>=2,'Slow cut must leave multiple anchored flames');
+              await page.screenshot({path:'preview/saw-burning-trail.png'});
+              await page.mouse.move(315,430);
+              await page.waitForFunction(()=>document.querySelector('#saw-overlay').dataset.burnCarry==='false'&&document.querySelector('#saw-overlay').dataset.material==='1');
+              assert(Number(await saw.getAttribute('data-flames'))>0,'Old flames remain after fast drag');
+              await page.mouse.up();await page.waitForFunction(()=>document.querySelector('#saw-overlay').dataset.spin==='0.000');
+              assert.equal(await game.getAttribute('data-saw-motor-audio'),'false');
+              assert.equal(await game.getAttribute('data-saw-fire-audio'),'true');
+              await page.locator('#tools').click();await page.locator('#hammer').click();assert(Number(await cut.getAttribute('data-cells'))>=30);
+              await page.locator('#tools').click();await page.locator('#repair').click();
+              await page.waitForFunction(()=>document.querySelector('#saw-damage').dataset.cells==='0');
+              assert.equal(await saw.getAttribute('data-fire-particles'),'0');assert.equal(await game.getAttribute('data-saw-fire-audio'),'false');assert.equal(await saw.getAttribute('data-burn-carry'),'false');assert.equal(await cut.getAttribute('data-through-cells'),'0');
+              await page.locator('#tools').click();await page.locator('#tesla').click();
+              const tesla=page.locator('#tesla-overlay'),teslaDamage=page.locator('#tesla-damage');
+              await page.waitForFunction(()=>document.querySelector('#game').dataset.mode==='tesla');
+              await page.mouse.move(180,380);await page.mouse.down();
+              await page.waitForFunction(()=>Number(document.querySelector('#tesla-overlay').dataset.arcs)>0&&document.querySelector('#tesla-damage').dataset.stage==='3');
+              await page.screenshot({path:'preview/tesla-discharge.png'});
+              await page.mouse.move(260,420);await page.waitForFunction(()=>Number(document.querySelector('#tesla-damage').dataset.scars)>=2);
+              await page.mouse.up();await page.waitForFunction(()=>document.querySelector('#tesla-overlay').dataset.held==='false'&&document.querySelector('#game').dataset.teslaAudio==='false');
+              await page.locator('#tools').click();await page.locator('#hammer').click();assert(Number(await teslaDamage.getAttribute('data-scars'))>=2);
+              await page.locator('#tools').click();await page.locator('#repair').click();await page.waitForFunction(()=>document.querySelector('#tesla-damage').dataset.scars==='0');
+              await page.locator('#tools').click();
+              const extraTools=['laser','flamethrower','freeze','acid','shotgun'];
+              for(const id of extraTools){
+                await page.locator('#'+id).click();
+                await page.waitForFunction(id=>document.querySelector('#game').dataset.mode===id,id);
+                await page.mouse.move(180,360);await page.mouse.down();
+                if(id==='shotgun'){
+                  await page.waitForFunction(()=>document.querySelector('#shotgun-damage').dataset.holes==='8',{},{timeout:8000});
+                  assert.equal(await page.locator('#extra-damage').getAttribute('data-cells'),'0','Pellets use only the shared irregular glass painter');
+                  await page.mouse.up();
+                  await page.mouse.click(180,360);
+                  await page.waitForFunction(()=>Number(document.querySelector('#shotgun-damage').dataset.holes)>8);assert(Number(await page.locator('#shotgun-damage').getAttribute('data-holes'))<=16);
+                }else await page.waitForFunction(()=>Number(document.querySelector('#extra-damage').dataset.cells)>0,{},{timeout:8000});
+                await page.screenshot({path:'preview/extra-'+id+'.png'});
+                await page.mouse.up();
+                await page.locator('#tools').click();await page.locator('#repair').click();
+                await page.waitForFunction(()=>document.querySelector('#extra-damage').dataset.cells==='0'&&document.querySelector('#shotgun-damage').dataset.holes==='0');
+                await page.locator('#tools').click();
+              }
+              // Stress the actual touch/render path; verify the grouped source budget and retained damage.
+              await page.locator('#flamethrower').click();
+              await page.mouse.move(45,140);await page.mouse.down();
+              for(let i=0;i<80;i++){await page.mouse.move(45+(i%10)*30,140+Math.floor(i/10)*65);await page.waitForTimeout(125);}
+              await page.waitForFunction(()=>Number(document.querySelector('#extra-damage').dataset.cells)>100);
+              assert(Number(await page.locator('#extra-overlay').getAttribute('data-fires'))<=8);
+              await page.mouse.up();
+              await page.screenshot({path:'preview/flamethrower-stress.png'});
+              await page.locator('#tools').click();await page.locator('#repair').click();
+              await page.waitForFunction(()=>document.querySelector('#extra-damage').dataset.cells==='0');
+              await page.locator('#tools').click();
+              await page.locator('#acid').click();
+              await page.mouse.move(45,130);await page.mouse.down();
+              for(let i=0;i<80;i++){await page.mouse.move(45+(i%10)*30,130+Math.floor(i/10)*65);await page.waitForTimeout(125);}
+              await page.waitForFunction(()=>Number(document.querySelector('#extra-damage').dataset.cells)>100);
+              assert(Number(await page.locator('#extra-overlay').getAttribute('data-acid-pools'))<=26);
+              await page.mouse.up();
+              await page.screenshot({path:'preview/acid-stress.png'});
+              await page.waitForFunction(()=>document.querySelector('#extra-overlay').dataset.acidPools==='0',{},{timeout:7000});
+              assert(Number(await page.locator('#extra-damage').getAttribute('data-cells'))>100);
+              await page.locator('#tools').click();await page.locator('#repair').click();
+              await page.waitForFunction(()=>document.querySelector('#extra-damage').dataset.cells==='0');
+              await page.locator('#tools').click();
+              const menuLayouts=[];
+              for(const [width,height] of [[390,844],[428,926],[768,1024],[926,428],[1024,768]]){
+                await page.setViewportSize({width,height});
+                const layout=await page.locator('.weapon-row').evaluate(row=>{row.scrollLeft=0;const b=[...row.querySelectorAll('button')],r=row.getBoundingClientRect(),sizes=b.map(v=>v.getBoundingClientRect()),visible=sizes.reduce((n,v)=>n+Math.max(0,Math.min(v.right,r.right)-Math.max(v.left,r.left))/v.width,0);return {width:row.clientWidth,scrollWidth:row.scrollWidth,button:sizes[0].width,visible,utility:document.querySelector('.utility-row').clientWidth};});
+                assert(Math.abs(layout.button-104)<1,'Weapons must retain a readable width');
+                assert(layout.utility<=391,'Utility row must not stretch on tablets');
+                if(width===428){assert(Math.abs(layout.visible-3.5)<.08,'428px phone should show 3.5 weapons');assert(layout.scrollWidth>layout.width);await page.screenshot({path:'preview/weapon-menu-iphone-max.png'});await page.locator('.weapon-row').evaluate(row=>row.scrollLeft=row.scrollWidth);await page.waitForFunction(()=>{const row=document.querySelector('.weapon-row'),last=row.lastElementChild;return row.scrollLeft>0&&last.getBoundingClientRect().right<=row.getBoundingClientRect().right+1;});await page.screenshot({path:'preview/weapon-menu-scrolled.png'});}
+                if(width>=768){assert(layout.visible>=5.99,'Tablet and landscape should show more weapons than a phone');assert(layout.scrollWidth>layout.width,'Eleven weapons should scroll at these viewport sizes');}
+                menuLayouts.push({viewport:[width,height],...layout});
+              }
+              await page.setViewportSize({width:390,height:844});
+              const report={locales:languages.length,extraTools,weaponMenuResponsive:menuLayouts,tesla:true,sawBurnCarry:true,chainsaw:true,continuousSawCut:true,sawMaterialAudio:true,sawFire:true,fingerClearGlass:true,dryCombustionAudio:true,drillMaterialAudio:true,continuousFireField:true,fireParticles:true,drillHeat:true,drillShake:true,drill:true,menuAudio:true,idleWeapons:true,bugsMenuPersistent:true,bottomMenu:true,localPhoto:true,brightShotCracks:true,cachedAudio:true,referenceShotCracks:true,shotCrosshair:true,smgOppositeSide:true,smg:true,panicAndMobility:true,roachShockwave:true,localRoachDamage:true,startupRoachPair:true,injuredRoach:true,squashSpray:true,persistentBugScene:true,manualPlacement:true,hammerSquash:true,noRespawn:true,bugVariants:variants,url:page.url(),http:response.status(),stages:[1,2,3,4],reset:true,glassParticles:true,blackDisplay:true,internalBoard:true,independentBursts:true,progressiveFaultLines:true,glassFreeBlackCore:true,persistentFaultEvents:true,errors,viewport:page.viewportSize()};
+              fs.writeFileSync('preview/report.json',JSON.stringify(report,null,2));
+              console.log('PREVIEW_REPORT:'+JSON.stringify(report));
+              assert.deepEqual(errors,[]);
+            } finally {await browser.close();}
+          })().catch(e=>{console.error(e);process.exitCode=1;});
+          NODE
+      - name: Save screenshot and report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: browser-preview
+          path: preview/
+          retention-days: 7
+          if-no-files-found: warn
+\t.github
+          if [ -f package-lock.json ]; then
+            npm ci --no-audit --no-fund
+          else
+            echo "::warning::Bootstrapping missing package-lock.json; commit it for reproducible builds."
+            npm install --no-audit --no-fund
+            node -e 'const s=require("node:fs").readFileSync("package-lock.json","utf8"); for(let i=0;i<s.length;i+=800) console.log("LOCK_CHUNK:"+JSON.stringify(s.slice(i,i+800)))'
+          fi
+      - name: Test release checks
+        if: github.event_name != 'push' || !contains(github.event.head_commit.message, '[manual-preview]')
+        run: npm run test:release
+      - name: Build and validate assets
+        run: npm run build
+      # Preserve the production build at the site root; publish an independently
+      # built experimental snapshot at /webgl2/ for side-by-side testing.
+      - name: Checkout pinned WebGL2 preview snapshot
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: d1c1f77840a19bbd26b229ad5ed8031c07699ff0
+          path: .webgl2-preview-source
+          persist-credentials: false
+      - name: Build independent WebGL2 preview
+        working-directory: .webgl2-preview-source
+        run: |
+          if [ -f package-lock.json ]; then
+            npm ci --no-audit --no-fund
+          else
+            npm install --no-audit --no-fund
+          fi
+          npm run build
+      - name: Assemble side-by-side preview
+        run: |
+          test -f dist/index.html
+          test -f .webgl2-preview-source/dist/index.html
+          test ! -e dist/webgl2
+          mkdir -p dist/webgl2
+          cp -a .webgl2-preview-source/dist/. dist/webgl2/
+          node scripts/check-dist.mjs dist
+      - name: Upload validated game
+        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5
+        with:
+          path: dist
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5
+
+  browser-preview:
+    if: github.event_name != 'push' || !contains(github.event.head_commit.message, '[manual-preview]')
+    needs: deploy
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - name: Install isolated Playwright
+        run: |
+          npm install --prefix "$RUNNER_TEMP/preview-test" --no-save --no-package-lock --no-audit --no-fund playwright@1.58.2
+          "$RUNNER_TEMP/preview-test/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Verify deployed mobile page and capture screenshot
+        run: |
+          mkdir -p preview
+          node <<'NODE'
+          const { chromium } = require(process.env.RUNNER_TEMP + '/preview-test/node_modules/playwright');
+          const fs = require('node:fs');
+          const assert = require('node:assert/strict');
+          (async () => {
+            const browser = await chromium.launch({args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+            try {
+              const page = await browser.newPage({viewport:{width:390,height:844},deviceScaleFactor:1,isMobile:true,hasTouch:true,locale:'en-US'});
+              const errors = [];
+              page.on('pageerror', e => errors.push(e.message));
+              page.on('requestfailed', r => errors.push(r.url()+' '+r.failure()?.errorText));
+              page.on('response', r => {if(r.status() >= 400) errors.push(r.status()+' '+r.url());});
+              const response = await page.goto('https://119shenhao.github.io/screen-destroyer/',{waitUntil:'networkidle',timeout:45000});
+              assert.equal(response.status(),200);
+              await page.waitForSelector('#game[data-ready="true"][data-version="0.27.11"]',{timeout:20000});
+              const game=page.locator('#game');
+              // Every live scene canvas must be above every permanent damage canvas,
+              // including while the screen is transformed by the impact shake.
+              {
+                const scene=await page.evaluate(()=>{
+                  const game=document.querySelector('#game'),z=id=>Number(getComputedStyle(document.getElementById(id)).zIndex);
+                  const read=()=>({layers:[...game.querySelectorAll(':scope > canvas')].map(e=>({id:e.id,z:z(e.id),pointer:getComputedStyle(e).pointerEvents})),isolation:getComputedStyle(game).isolation,root:z('game'),shards:z('glass-shards'),dock:z('tool-dock')});
+                  const before=read(),old=game.style.transform;
+                  game.style.transform='translate(2px,3px) scale(1.01)';const after=read();game.style.transform=old;
+                  return {before,after};
+                });
+                const permanent=['screen','fracture-overlay','internal-board','shot-damage','drill-damage','saw-damage','display-faults','tesla-damage','extra-damage','shotgun-damage','material-cores'];
+                const live=['extra-flames','bug-overlay','impact-overlay','smg-overlay','drill-overlay','saw-overlay','tesla-overlay','extra-overlay','bomb-overlay'];
+                for(const s of [scene.before,scene.after]){
+                  assert.equal(s.isolation,'isolate');assert(s.root<s.shards&&s.shards<s.dock);
+                  assert.equal(s.layers.length,permanent.length+live.length);
+                  const map=Object.fromEntries(s.layers.map(e=>[e.id,e]));
+                  for(const id of permanent)for(const obj of live)assert(map[id].z<map[obj].z,id+' occludes '+obj);
+                  for(const item of s.layers)if(item.id!=='screen')assert.equal(item.pointer,'none');
+                }
+                console.log('SCENE_LAYER_ORDER: passed');
+              }
+              // Verify onboarding before the longer screenshot/gameplay checks.
+              {
+                const strip=page.locator('.weapon-strip'),row=page.locator('.weapon-row'),prev=page.locator('#weapon-scroll-left'),next=page.locator('#weapon-scroll-right');
+                await page.waitForFunction(()=>document.querySelector('.weapon-strip').dataset.hint==='done',{},{timeout:10000});
+                assert(Number(await strip.getAttribute('data-hint-peak'))>=25,'First-use nudge should visibly move');
+                assert.equal(await row.evaluate(e=>e.scrollLeft),0);
+                assert(await next.isVisible());assert(!(await prev.isVisible()));
+                await next.click();
+                await page.waitForFunction(()=>document.querySelector('.weapon-row').scrollLeft>=150);
+                assert(await prev.isVisible());
+                const progress=await page.locator('.weapon-scroll-thumb').evaluate(e=>parseFloat(e.style.left));
+                assert(progress>0);
+                await page.emulateMedia({reducedMotion:'reduce'});
+                await row.evaluate(e=>e.scrollLeft=e.scrollWidth);
+                await page.waitForFunction(()=>document.querySelector('#weapon-scroll-right').hidden);
+                assert(await prev.isVisible());
+                await prev.click();await page.waitForFunction(()=>!document.querySelector('#weapon-scroll-right').hidden);
+                await row.evaluate(e=>e.scrollLeft=0);
+                await page.waitForFunction(()=>document.querySelector('#weapon-scroll-left').hidden);
+                await page.emulateMedia({reducedMotion:'no-preference'});
+                await page.reload({waitUntil:'networkidle'});
+                await page.waitForSelector('#game[data-ready="true"]');
+                assert.equal(await strip.getAttribute('data-hint'),'seen');
+                assert.equal(await row.evaluate(e=>e.scrollLeft),0);
+                console.log('WEAPON_SCROLL_HINT: passed');
+              }
+              // Isolated cross-weapon regression: test both orders on the same point.
+              {
+                const materialPage=await browser.newPage({viewport:{width:390,height:844},deviceScaleFactor:1,isMobile:true,hasTouch:true,locale:'en-US',reducedMotion:'reduce'});
+                try{
+                  await materialPage.goto(page.url(),{waitUntil:'networkidle'});
+                  await materialPage.waitForSelector('#game[data-ready="true"]');
+                  const choose=async id=>{if(!(await materialPage.locator('#tool-menu').isVisible()))await materialPage.locator('#tools').click();await materialPage.locator('#'+id).click();};
+                  const clear=async()=>{if(!(await materialPage.locator('#tool-menu').isVisible()))await materialPage.locator('#tools').click();await materialPage.locator('#repair').click();};
+                  const count=()=>materialPage.locator('#shot-damage').getAttribute('data-holes');
+                  const point=[195,310];
+                  await clear();await choose('smg');await materialPage.touchscreen.tap(...point);
+                  await materialPage.waitForFunction(()=>Number(document.querySelector('#shot-damage').dataset.holes)>=1);
+                  const previous=await count();
+                  await choose('bomb');await materialPage.touchscreen.tap(...point);
+                  await materialPage.waitForFunction(()=>Number(document.querySelector('#material-cores').dataset.cores)>0);
+                  const pixel=await materialPage.locator('#material-cores').evaluate((c,p)=>Array.from(c.getContext('2d').getImageData(Math.round(p[0]*c.width/c.clientWidth),Math.round(p[1]*c.height/c.clientHeight),1,1).data),point);
+                  assert(pixel[3]===255&&Math.max(...pixel.slice(0,3))<25,'Dead LCD must cover old shot');
+                  await choose('smg');await materialPage.touchscreen.tap(...point);await materialPage.waitForTimeout(200);
+                  assert.equal(await count(),previous,'Shot after bomb must not generate glass hole');
+                  await materialPage.touchscreen.tap(45,150);await materialPage.waitForFunction(n=>Number(document.querySelector('#shot-damage').dataset.holes)>n,Number(previous));
+                  await clear();await choose('bomb');await materialPage.touchscreen.tap(...point);
+                  await materialPage.waitForFunction(()=>Number(document.querySelector('#material-cores').dataset.cores)>0);
+                  await choose('smg');await materialPage.touchscreen.tap(...point);await materialPage.waitForTimeout(200);assert.equal(await count(),'0');
+                  await clear();await materialPage.waitForFunction(()=>document.querySelector('#material-cores').dataset.cores==='0');
+                  await choose('smg');
+                  await materialPage.evaluate(()=>{const layer=document.querySelector('#material-cores');window.penetrationStages=[];new MutationObserver(()=>{window.penetrationStages.push(Number(layer.dataset.penetrationStage));}).observe(layer,{attributes:true,attributeFilter:['data-penetration-stage']});});
+                  await materialPage.mouse.move(...point);await materialPage.mouse.down();
+                  await materialPage.waitForFunction(()=>document.querySelector('#material-cores').dataset.penetrationStage==='4',{},{timeout:12000});
+                  await materialPage.mouse.up();
+                  const visited=await materialPage.evaluate(()=>window.penetrationStages);
+                  for(const stage of [1,2,3,4])assert(visited.includes(stage),'Gun must visit material stage '+stage);
+                  const holes=Number(await count()),shots=Number(await materialPage.locator('#shot-damage').getAttribute('data-shots'));
+                  assert(shots>holes&&holes>0,'Deep shots no longer make glass holes');
+                  await clear();await materialPage.waitForFunction(()=>document.querySelector('#material-cores').dataset.penetrationStage==='0'&&document.querySelector('#material-cores').dataset.cores==='0');
+                  // Reproduce a physical bomb placed on a fully black LCD region.
+                  await choose('bomb');await materialPage.touchscreen.tap(...point);
+                  await materialPage.waitForFunction(()=>document.querySelector('#bomb-overlay').dataset.explosions==='1'&&document.querySelector('#bomb-overlay').dataset.blasts==='0'&&!document.querySelector('#game').style.transform);
+                  await materialPage.touchscreen.tap(...point);
+                  await materialPage.waitForFunction(()=>document.querySelector('#bomb-overlay').dataset.pending==='1');
+                  await materialPage.waitForTimeout(120);
+                  const expected=await materialPage.evaluate(p=>{
+                    const b=document.querySelector('#bomb-overlay'),m=document.querySelector('#material-cores'),r=b.getBoundingClientRect(),x=p[0]-8,y=p[1]-10;
+                    const pixel=(c)=>Array.from(c.getContext('2d').getImageData(Math.round((x-r.left)*c.width/r.width),Math.round((y-r.top)*c.height/r.height),1,1).data);
+                    return {x,y,bomb:pixel(b),material:pixel(m)};
+                  },point);
+                  assert(expected.bomb[3]>240&&expected.material[3]>240,'Test requires overlapping opaque bomb and material');
+                  assert(expected.bomb[0]>expected.material[0]+25,'Bomb highlight must differ from black core');
+                  const shot=await materialPage.screenshot({path:'preview/bomb-over-black-display.png'});
+                  const actual=await materialPage.evaluate(async ({png,x,y})=>{
+                    const im=new Image();im.src='data:image/png;base64,'+png;await im.decode();
+                    const c=document.createElement('canvas');c.width=im.width;c.height=im.height;const ctx=c.getContext('2d');ctx.drawImage(im,0,0);
+                    return Array.from(ctx.getImageData(x,y,1,1).data);
+                  },{png:shot.toString('base64'),x:expected.x,y:expected.y});
+                  assert(Math.abs(actual[0]-expected.bomb[0])<35&&actual[0]>expected.material[0]+20,'Bomb must visibly cover black damage in composited screenshot');
+                  console.log('BOMB_OVER_MATERIAL: passed');
+                  await clear();
+                  console.log('CROSS_WEAPON_MATERIAL: passed');
+                }finally{await materialPage.close();}
+              }
+              // Keep this regression in a lexical block: no collisions with gameplay variables.
+              {
+                const neon=page.locator('.dock-neon'),flow=page.locator('.dock-flow-canvas');
+                await page.waitForFunction(()=>document.querySelector('.dock-flow-canvas')?.dataset.flowState==='running');
+                assert.equal(await neon.locator('radialGradient').count(),0,'No live SVG gradient repaint');
+                assert.equal(await flow.getAttribute('data-flow-period'),'6000');
+                assert.equal(await flow.evaluate(e=>getComputedStyle(e).pointerEvents),'none');
+                const pathBefore=await neon.locator('.neon-base').getAttribute('d');
+                const cacheBefore=await flow.evaluate(e=>e.flowCacheBuilds);
+                const phaseBefore=await flow.evaluate(e=>e.flowPhase);
+                await page.waitForFunction(p=>document.querySelector('.dock-flow-canvas').flowPhase!==p,phaseBefore);
+                const lap=await flow.evaluate(async e=>{
+                  const rim=document.querySelector('.neon-base'),initial=e.flowPhase,t0=performance.now(),frames=e.flowFrames;
+                  await new Promise(r=>setTimeout(r,1500));
+                  const p=e.flowPhase,elapsed=performance.now()-t0,expected=(initial+elapsed/6000)%1;
+                  const error=Math.min(Math.abs(p-expected),1-Math.abs(p-expected));
+                  const len=rim.getTotalLength();
+                  return {error,distances:e.flowCenters.map(([x,y],i)=>{const q=rim.getPointAtLength(len*((p+i*.5)%1));return Math.hypot(x-q.x,y-q.y);}),frames:e.flowFrames-frames,ratio:e.width/e.clientWidth,cacheBuilds:e.flowCacheBuilds};
+                });
+                assert(lap.error<.06&&lap.distances.length===2&&lap.distances.every(d=>d<2),'Two opposite six-second sweeps: '+JSON.stringify(lap));
+                assert(lap.frames>5&&lap.frames<=100,'Bounded paint cadence: '+lap.frames);
+                assert(lap.ratio<=1.02,'Do not allocate device-DPR flow canvas');
+                assert.equal(lap.cacheBuilds,cacheBefore,'No per-frame glow cache rebuild');
+                // Actual canvas pixels must brighten when the glow reaches this fixed edge.
+                const dockBox=await page.locator('#tool-dock').boundingBox(),menuBox=await page.locator('#tool-menu').boundingBox();
+                const edgePoint={x:menuBox.x-dockBox.x+1,y:menuBox.y-dockBox.y+40};
+                await page.waitForFunction(p=>document.querySelector('.dock-flow-canvas').flowCenters.some(([x,y])=>Math.hypot(x-p.x,y-p.y)<12),edgePoint,{timeout:8500});
+                const bright=await flow.evaluate((e,p)=>{const data=e.getContext('2d').getImageData(Math.round(p.x),Math.round(p.y)-3,6,7).data;let s=0;for(let i=3;i<data.length;i+=4)s+=data[i];return s;},edgePoint);
+                await page.waitForFunction(p=>{const e=document.querySelector('.dock-flow-canvas');return e.flowCenters.every(([x,y])=>Math.hypot(x-p.x,y-p.y)>e.flowRadius+20);},edgePoint,{timeout:8500});
+                const dim=await flow.evaluate((e,p)=>{const data=e.getContext('2d').getImageData(Math.round(p.x),Math.round(p.y)-3,6,7).data;let s=0;for(let i=3;i<data.length;i+=4)s+=data[i];return s;},edgePoint);
+                assert(bright>500&&dim<bright*.15,'Visible moving light pixels: '+bright+' / '+dim);
+                await page.screenshot({path:'preview/dock-aurora-phase1.png'});
+                await page.waitForTimeout(1000);
+                await page.screenshot({path:'preview/dock-aurora-phase2.png'});
+                await page.setViewportSize({width:428,height:926});
+                await page.waitForFunction(p=>document.querySelector('.neon-base').getAttribute('d')!==p,pathBefore);
+                await page.waitForFunction(n=>document.querySelector('.dock-flow-canvas').flowCacheBuilds>n,cacheBefore);
+                await page.setViewportSize({width:390,height:844});
+                await page.waitForFunction(p=>document.querySelector('.neon-base').getAttribute('d')===p,pathBefore);
+                await page.emulateMedia({reducedMotion:'reduce'});
+                await page.waitForFunction(()=>document.querySelector('.dock-flow-canvas').dataset.flowState==='paused');
+                const paused=await flow.evaluate(e=>e.flowFrames);
+                await page.waitForTimeout(150);
+                assert.equal(await flow.evaluate(e=>e.flowFrames),paused);
+                await page.screenshot({path:'preview/dock-soft-glass-static.png'});
+                await page.emulateMedia({reducedMotion:'no-preference'});
+                await page.locator('#tools').click();
+                assert(!(await flow.isVisible()));
+                await page.waitForFunction(()=>document.querySelector('.dock-flow-canvas').dataset.flowState==='paused');
+                const collapsed=await flow.evaluate(e=>e.flowFrames);
+                await page.waitForTimeout(150);
+                assert.equal(await flow.evaluate(e=>e.flowFrames),collapsed);
+                await page.locator('#tools').click();
+                assert(await flow.isVisible());
+                await page.waitForFunction(()=>document.querySelector('.dock-flow-canvas').dataset.flowState==='running');
+                console.log('DOCK_CACHED_FLOW:'+JSON.stringify({lap,bright,dim}));
+              }
+              // Native menu labels must not be blurred by a transformed/filter ancestor.
+              {
+                const typography=await page.locator('#tool-menu .weapon-row button span').first().evaluate(e=>({fontSize:getComputedStyle(e).fontSize,shadow:getComputedStyle(e).textShadow,transform:getComputedStyle(document.querySelector('#tool-dock')).transform,filter:getComputedStyle(e.closest('button')).filter}));
+                assert.equal(typography.fontSize,'12px');assert.equal(typography.shadow,'none');assert.equal(typography.transform,'none');assert.equal(typography.filter,'none');
+              }
+              assert(!(await page.locator('#simulation-mark').isVisible()),'No game banner on virtual desktop');
+              await page.locator('#settings').click();
+              assert(await page.locator('#simulation-mark').isVisible());
+              assert.match(await page.locator('#simulation-mark').innerText(),/SIMULATION/);
+              await page.locator('#settings-close').click();
+              async function capture(name,log=false){
+                await page.waitForTimeout(2250);
+                const png=await page.screenshot({path:'preview/'+name+'.png'});
+                if(log){const encoded=png.toString('base64');console.log('PREVIEW_PNG_BEGIN '+name);for(let i=0;i<encoded.length;i+=2400)console.log('PREVIEW_PNG_CHUNK:'+encoded.slice(i,i+2400));console.log('PREVIEW_PNG_END '+name);}
+                return png;
+              }
+              // Verify actual high-density backing stores rather than only DPR=1 screenshots.
+              for(const dpr of [2,3]){
+                const hd=await browser.newPage({viewport:{width:428,height:926},deviceScaleFactor:dpr,isMobile:true,hasTouch:true,locale:'en-US'});
+                try {
+                  await hd.goto(page.url(),{waitUntil:'networkidle',timeout:45000});
+                  await hd.waitForFunction(d=>{const c=document.querySelector('#screen');return c.width===428*d&&c.height===926*d&&c.dataset.textureWidth===String(428*d);},dpr);
+                  await hd.locator('#repair').click();
+                  await hd.waitForFunction(()=>document.querySelector('#game').dataset.hits==='0');
+                  const detail=await hd.evaluate(()=>Object.fromEntries(['screen','fracture-overlay','internal-board','display-faults','impact-overlay','glass-shards'].map(id=>{const c=document.getElementById(id);return [id,{w:c.width,h:c.height}];})));
+                  for(const id of ['screen','fracture-overlay','internal-board','display-faults'])assert.equal(detail[id].w,428*dpr);
+                  assert(detail['glass-shards'].w<=856&&detail['impact-overlay'].w<=1070);
+                  await hd.screenshot({path:'preview/retina-dpr'+dpr+'.png'});
+                  const before=Number(await hd.locator('#screen').getAttribute('data-lcd-draws'));
+                  await hd.touchscreen.tap(214,430);
+                  await hd.waitForFunction(()=>Number(document.querySelector('#game').dataset.hits)>0);
+                  await hd.waitForTimeout(2300);
+                  const after=Number(await hd.locator('#screen').getAttribute('data-lcd-draws'));
+                  assert(after>before&&after-before<20,'LCD shader must not redraw during entire hammer animation');
+                  await hd.screenshot({path:'preview/retina-dpr'+dpr+'-damage.png'});
+                  console.log('RETINA:'+JSON.stringify({dpr,detail,lcdDraws:after-before}));
+                } finally {await hd.close();}
+              }
+              // Verify responsive wallpaper and capture every target size before gameplay stress tests.
+              const homePage=await browser.newPage({viewport:{width:320,height:568},deviceScaleFactor:1,isMobile:true,hasTouch:true,locale:'en-US'});
+              const homeErrors=[];homePage.on('pageerror',e=>homeErrors.push(e.message));
+              try {
+                await homePage.goto(page.url(),{waitUntil:'networkidle',timeout:45000});
+                await homePage.waitForSelector('#game[data-ready="true"][data-version="0.27.11"]');
+                await homePage.locator('#repair').click();
+                if(await homePage.locator('#tool-menu').isVisible())await homePage.locator('#tools').click();
+                for(const [width,height] of [[320,568],[390,844],[428,926],[768,1024],[926,428],[1024,768]]){
+                  await homePage.setViewportSize({width,height});
+                  await homePage.waitForFunction(([w,h])=>{const c=document.querySelector('#screen');return c.clientWidth===w&&c.clientHeight===h&&c.width===w&&c.height===h;},[width,height]);
+                  assert(!(await homePage.locator('#simulation-mark').isVisible()));
+                  await homePage.screenshot({path:'preview/home-'+width+'x'+height+'.png',timeout:60000});
+                }
+                assert.deepEqual(homeErrors,[]);
+                console.log('HOME_RESPONSIVE: six viewport captures complete');
+              } finally {await homePage.close();}
+              // Verify all locales before unrelated gameplay regressions; use an isolated page.
+              const localePage=await browser.newPage({viewport:{width:390,height:844},deviceScaleFactor:1,isMobile:true,hasTouch:true,locale:'ja-JP'});
+              const localeErrors=[];
+              localePage.on('pageerror',e=>localeErrors.push(e.message));
+              let languages=[];
+              try {
+                await localePage.goto(page.url(),{waitUntil:'networkidle',timeout:45000});
+                await localePage.waitForSelector('#game[data-ready="true"][data-version="0.27.11"]');
+                const localeGame=localePage.locator('#game');
+                assert.equal(await localePage.locator('html').getAttribute('lang'),'ja');
+                assert.equal(await localePage.title(),'画面クラッシャー');
+                await localePage.locator('#repair').click();
+                await localePage.touchscreen.tap(195,420);
+                await localePage.waitForFunction(()=>Number(document.querySelector('#game').dataset.hits)>0);
+                const preservedHits=await localeGame.getAttribute('data-hits');
+                const preservedStage=await localeGame.getAttribute('data-stage');
+                await localePage.locator('#tools').click();
+                // The menu can already be open depending on repair behavior.
+                if(!(await localePage.locator('#tool-menu').isVisible()))await localePage.locator('#tools').click();
+                await localePage.locator('#settings').click();
+                const lang=localePage.locator('#language-select');
+                assert.equal(await lang.locator('option').count(),31);
+                languages=await lang.locator('option').evaluateAll(o=>o.map(v=>v.value).filter(v=>v!=='system'));
+                for(const l of languages){
+                  await lang.selectOption(l);
+                  assert.equal(await localePage.locator('html').getAttribute('lang'),l);
+                  assert.equal(await localeGame.getAttribute('data-locale'),l);
+                  assert((await localePage.title()).length>0);
+                  assert((await localePage.locator('#hammer span').innerText()).length>0);
+                  assert.equal(await localeGame.getAttribute('data-hits'),preservedHits);
+                  assert.equal(await localeGame.getAttribute('data-stage'),preservedStage);
+                  assert.equal(await localePage.locator('html').getAttribute('dir'),['ar','he'].includes(l)?'rtl':'ltr');
+                }
+                await lang.selectOption('zh-Hans');
+                assert.equal(await localePage.title(),'屏幕破坏者');
+                await localePage.reload({waitUntil:'networkidle'});
+                await localePage.waitForSelector('#game[data-ready="true"][data-version="0.27.11"]');
+                assert.equal(await localePage.title(),'屏幕破坏者');
+                await localePage.locator('#settings').click();
+                await lang.selectOption('system');
+                assert.equal(await localePage.title(),'画面クラッシャー');
+                assert.equal(await localePage.locator('#hammer span').innerText(),'ハンマー');
+                assert.deepEqual(localeErrors,[]);
+                const localeReport={locales:languages.length,languages,systemDetection:true,persistence:true,preservedDamage:true,rtl:true,errors:localeErrors};
+                fs.writeFileSync('preview/i18n-report.json',JSON.stringify(localeReport,null,2));
+                console.log('I18N_REPORT:'+JSON.stringify(localeReport));
+              } finally {await localePage.close();}
+              const startupLayer=page.locator('#bug-overlay');
+              await page.waitForFunction(()=>document.querySelector('#bug-overlay').dataset.active==='2');
+              assert.equal(await game.getAttribute('data-mode'),'hammer');
+              assert(await startupLayer.isVisible());
+              const startupVariants=JSON.parse(await startupLayer.getAttribute('data-variants'));
+              assert(startupVariants.some(b=>b.size>=43&&b.size<=49));
+              assert(startupVariants.some(b=>b.size>=17&&b.size<=23));
+              assert.equal(new Set(startupVariants.map(b=>b.color)).size,2);
+              const startupBefore=await startupLayer.getAttribute('data-targets');
+              await page.waitForFunction(before=>document.querySelector('#bug-overlay').dataset.targets!==before,startupBefore);
+              assert(await page.locator('#tool-menu').isVisible());
+              await page.waitForFunction(()=>document.querySelector('#impact-overlay').dataset.pose==='idle');
+              assert.deepEqual(await page.locator('.weapon-row button').allTextContents(),['HAMMER','SMG','DRILL','CHAINSAW','BOMB','TESLA','LASER','FLAMETHROWER','FREEZE','ACID','SHOTGUN']);
+              assert.deepEqual(await page.locator('.utility-row button').allTextContents(),['BUGS','NEW','PHOTO','SETTINGS']);
+              await page.screenshot({path:'preview/startup-roach-pair.png'});
+              await page.locator('#tools').click();assert(!(await page.locator('#tool-menu').isVisible()));
+              await page.locator('#tools').click();assert(await page.locator('#tool-menu').isVisible());
+              await page.locator('#repair').click();
+              assert.equal(await startupLayer.getAttribute('data-active'),'0');
+              assert.equal(await startupLayer.isVisible(),false);
+              await page.waitForTimeout(500);
+              assert.equal(await startupLayer.getAttribute('data-active'),'0');
+              const intact=await capture('intact',true);
+              const hashes=[];
+              for(let i=1;i<=4;i++){
+                await page.touchscreen.tap(195,420);
+                await page.waitForFunction(i=>document.querySelector('#game').dataset.stage===String(i),i);
+                if(i===1){
+                  await page.waitForFunction(()=>Number(document.querySelector('#glass-shards')?.dataset.active)>0);
+                  const painted=await page.locator('#glass-shards').evaluate(c=>{const a=c.getContext('2d').getImageData(0,0,c.width,c.height).data;let n=0;for(let i=3;i<a.length;i+=4)if(a[i]>30)n++;return n;});
+                  assert(painted>100,'Visible glass fragments must contain painted pixels');
+                  await page.screenshot({path:'preview/glass-flight.png'});
+                }
+                if(i===2){
+                  await page.waitForFunction(()=>document.querySelector('#game').style.transform.includes('translate'));
+                  assert.equal(await page.locator('#fracture-overlay').count(),1);
+                  assert.equal(await page.locator('#impact-overlay').count(),1);
+                  await page.screenshot({path:'preview/hammer-impact.png'});
+                }
+                const png=await capture('stage-'+i,i===1||i===3||i===4);
+                assert.equal(await page.locator('#glass-shards').getAttribute('data-active'),'0');
+                const faults=page.locator('#display-faults');
+                assert.equal(await faults.getAttribute('data-vertical'),i===4?'1':'0');
+                const faultPixels=await faults.evaluate(c=>{const ctx=c.getContext('2d');const a=ctx.getImageData(0,10,c.width,1).data;let n=0;for(let k=3;k<a.length;k+=4)if(a[k]>80)n++;return n;});
+                assert(i===4?faultPixels>=1&&faultPixels<=4:faultPixels===0,'Only fourth hit creates the first narrow column');
+                const holes=await page.locator('#internal-board').getAttribute('data-holes');
+                assert.equal(holes,i===4?'1':'0');
+                if(i===3){
+                  const glass=await page.locator('#fracture-overlay').evaluate(c=>{
+                    const ctx=c.getContext('2d'),center=ctx.getImageData(189,414,12,12).data,around=ctx.getImageData(130,355,130,130).data;
+                    let inside=0,outside=0;
+                    for(let k=3;k<center.length;k+=4)if(center[k]>0)inside++;
+                    for(let k=3;k<around.length;k+=4)if(around[k]>30)outside++;
+                    return {inside,outside};
+                  });
+                  assert.equal(glass.inside,0,'Dead display center must contain no painted glass');
+                  assert(glass.outside>100,'Surrounding fractures must remain visible');
+                  const dark=await page.evaluate(async b64=>{
+                    const image=new Image();image.src='data:image/png;base64,'+b64;await image.decode();
+                    const c=document.createElement('canvas');c.width=image.width;c.height=image.height;const ctx=c.getContext('2d');ctx.drawImage(image,0,0);
+                    const a=ctx.getImageData(170,395,50,50).data;let n=0;
+                    for(let k=0;k<a.length;k+=4)if(a[k]<45&&a[k+1]<45&&a[k+2]<45)n++;
+                    return n;
+                  },png.toString('base64'));
+                  assert(dark>350&&dark<2100,'Stage 3 must contain a compact, not oversized black display blot');
+                }
+                if(i===4){
+                  const pixels=await page.locator('#internal-board').evaluate(c=>{
+                    const a=c.getContext('2d').getImageData(170,395,50,50).data;let green=0,gold=0,opaque=0;
+                    for(let k=0;k<a.length;k+=4){if(a[k+3]<200)continue;opaque++;if(a[k+1]>a[k]*1.2&&a[k+1]>a[k+2]*1.15&&a[k+1]>32)green++;if(a[k]>90&&a[k+1]>75&&a[k+2]<a[k]*.8)gold++;}
+                    return {green,gold,opaque};
+                  });
+                  assert(pixels.opaque>110&&pixels.opaque<650&&pixels.green>8&&pixels.gold>1,'Stage 4 must reveal a small internal board opening with visible traces');
+                }
+                assert(!png.equals(intact));hashes.push(require('node:crypto').createHash('sha256').update(png).digest('hex'));
+              }
+              assert.equal(new Set(hashes).size,4);
+              const firstLine=await page.locator('#display-faults').evaluate(c=>Array.from(c.getContext('2d').getImageData(0,10,c.width,1).data));
+              const firstMeta=JSON.parse(await page.locator('#display-faults').getAttribute('data-lines'));
+              assert.equal(firstMeta[0].color,'#29eaff');
+              assert.equal(firstMeta[0].orientation,'vertical');
+              await page.touchscreen.tap(195,420);
+              await page.waitForFunction(()=>document.querySelector('#display-faults').dataset.vertical==='2');
+              await capture('hit-5',true);
+              const five=JSON.parse(await page.locator('#display-faults').getAttribute('data-lines'));
+              assert.deepEqual(five[0],firstMeta[0]);
+              assert.equal(five[1].color,'#60ff19');assert(five[1].width>five[0].width);
+              assert.equal(five[2].orientation,'horizontal');assert.equal(five[2].color,'#f326d9');
+              const secondLine=await page.locator('#display-faults').evaluate(c=>Array.from(c.getContext('2d').getImageData(0,10,c.width,1).data));
+              for(let k=0;k<firstLine.length;k+=4)if(firstLine[k+3]>80)assert.deepEqual(secondLine.slice(k,k+4),firstLine.slice(k,k+4));
+              await page.touchscreen.tap(90,150);
+              await page.waitForFunction(()=>document.querySelector('#game').dataset.hits==='6');
+              assert.equal(await page.locator('#display-faults').getAttribute('data-vertical'),'2');
+              // Seven local blows reach the shared void stage. The old test
+              // incorrectly demanded further damage at that missing material.
+              for(let hit=7;hit<=8;hit++){
+                await page.touchscreen.tap(195,420);
+                await page.waitForFunction(n=>Number(document.querySelector('#game').dataset.hits)===n,hit);
+                await page.waitForTimeout(360);
+              }
+              const beforeVoid=JSON.parse(await page.locator('#display-faults').getAttribute('data-lines'));
+              for(let i=0;i<3;i++){
+                await page.touchscreen.tap(195,420);
+                await page.waitForTimeout(360);
+              }
+              assert.equal(await game.getAttribute('data-hits'),'8','A fully perforated center cannot take more material damage');
+              assert.deepEqual(JSON.parse(await page.locator('#display-faults').getAttribute('data-lines')),beforeVoid,'No new fault stripes from missing material');
+              // Continue striking the other intact location; existing stripes
+              // persist and the fourth/fifth local hits create new stripes.
+              for(let hit=9;hit<=12;hit++){
+                await page.touchscreen.tap(90,150);
+                await page.waitForFunction(n=>Number(document.querySelector('#game').dataset.hits)===n,hit);
+                await page.waitForTimeout(360);
+              }
+              await capture('hit-12',true);
+              const later=JSON.parse(await page.locator('#display-faults').getAttribute('data-lines'));
+              assert.deepEqual(later.slice(0,beforeVoid.length),beforeVoid);
+              assert(later.length>beforeVoid.length,'Damage to remaining screen material still generates new faults');
+              assert(later.filter(l=>l.orientation==='vertical').length>later.filter(l=>l.orientation==='horizontal').length);
+              console.log('VOID_AND_REMAINING_MATERIAL: passed');
+              await page.locator('#tools').click();
+              await page.locator('#repair').click();
+              assert.equal(await game.getAttribute('data-stage'),'0');
+              assert.equal(await game.getAttribute('data-hits'),'0');
+              await capture('repaired');
+              assert.equal(await page.locator('#display-faults').getAttribute('data-lines'),'[]');
+              assert.equal(await page.locator('#glass-shards').getAttribute('data-active'),'0');
+              // Two quick, separate impacts: the first cohort must still exist and the particle canvas must not shake.
+              await page.touchscreen.tap(110,220);
+              await page.waitForFunction(()=>Number(document.querySelector('#glass-shards').dataset.active)>0);
+              const first=JSON.parse(await page.locator('#glass-shards').getAttribute('data-bursts'))[0];
+              await page.touchscreen.tap(270,230);
+              await page.waitForFunction(first=>{const s=document.querySelector('#glass-shards');const ids=JSON.parse(s.dataset.bursts||'[]');return ids.includes(first)&&ids.some(i=>i!==first);},first);
+              const detached=await page.locator('#glass-shards').evaluate(s=>{const r=s.getBoundingClientRect();return !s.closest('#game')&&Math.abs(r.left)<1&&Math.abs(r.top)<1&&Math.abs(r.width-innerWidth)<1;});
+              assert(detached,'Airborne fragments must not inherit screen shake');
+              await page.screenshot({path:'preview/overlapping-glass-bursts.png'});
+              await page.waitForFunction(()=>document.querySelector('#glass-shards').dataset.active==='0',{},{timeout:4000});
+              // Persistent scene: selecting BUGS alone spawns nothing, and each touch places one.
+              await page.locator('#tools').click();
+              await page.locator('#repair').click();
+              await page.locator('#tools').click();
+              await page.locator('#bugs').click();
+              assert(await page.locator('#tool-menu').isVisible());
+              await page.waitForFunction(()=>document.querySelector('#impact-overlay').dataset.pose==='hidden');
+              const bugLayer=page.locator('#bug-overlay');
+              assert.equal(await bugLayer.getAttribute('data-active'),'0');
+              for(const [j,[x,y]] of [[80,180],[300,180],[80,600],[300,600],[195,420]].entries()){
+                const beforePlacementSound=Number(await game.getAttribute('data-menu-played'));
+                await page.touchscreen.tap(x,y);
+                await page.waitForFunction(n=>document.querySelector('#bug-overlay').dataset.active===String(n),j+1);
+                assert.equal(await game.getAttribute('data-menu-cue'),'ui-bugs');
+                assert.equal(Number(await game.getAttribute('data-menu-played')),beforePlacementSound+1);
+                assert(await page.locator('#tool-menu').isVisible());
+              }
+              await page.screenshot({path:'preview/bugs-menu-open.png'});
+              const variants=JSON.parse(await bugLayer.getAttribute('data-variants'));
+              assert.equal(new Set(variants.map(b=>b.color)).size,5);
+              assert(Math.min(...variants.map(b=>b.size))<=23&&Math.max(...variants.map(b=>b.size))>=43);
+              await page.locator('#hammer').click();
+              assert(!(await page.locator('#tool-menu').isVisible()));
+              await page.waitForFunction(()=>document.querySelector('#impact-overlay').dataset.pose==='idle');
+              assert.equal(await game.getAttribute('data-mode'),'hammer');
+              assert.equal(await bugLayer.getAttribute('data-active'),'5');
+              assert(await bugLayer.isVisible());
+              const before=await bugLayer.getAttribute('data-targets');
+              await page.waitForFunction(before=>document.querySelector('#bug-overlay').dataset.targets!==before,before);
+              const visible=await bugLayer.evaluate(c=>{const a=c.getContext('2d').getImageData(0,0,c.width,c.height).data;let n=0;for(let i=3;i<a.length;i+=4)if(a[i]>50)n++;return n;});
+              assert(visible>100,'Persistent insects must paint visible pixels');
+              await page.screenshot({path:'preview/crawling-bugs.png'});
+              const point=await page.waitForFunction(()=>{const o=document.querySelector('#bug-overlay'),v=JSON.parse(o.dataset.variants),p=JSON.parse(o.dataset.targets);return p.find(([x,y],i)=>v[i].size<=23&&x>40&&x<350&&y>90&&y<800)||false;});
+              const [bx,by]=await point.jsonValue();
+              await page.touchscreen.tap(bx,by);
+              await page.waitForFunction(()=>document.querySelector('#bug-overlay').dataset.squashed==='1');
+              assert.equal(await bugLayer.getAttribute('data-active'),'4');
+              assert.equal(await game.getAttribute('data-hits'),'0');
+              assert.equal(await game.getAttribute('data-stage'),'0');
+              assert(Number(await bugLayer.getAttribute('data-spray'))>=5,'Contact must produce liquid spray');
+              const burst=JSON.parse(await bugLayer.getAttribute('data-bursts'))[0];
+              assert(burst.pattern>=0&&burst.pattern<=3);
+              await page.screenshot({path:'preview/squashed-bug.png'});
+              await page.waitForTimeout(350);
+              await page.screenshot({path:'preview/squash-settled.png'});
+              await page.waitForTimeout(1800);
+              assert.equal(await bugLayer.getAttribute('data-active'),'4','No automatic replacement');
+              const empty=await page.evaluate(()=>{const targets=JSON.parse(document.querySelector('#bug-overlay').dataset.targets);for(let y=140;y<780;y+=80)for(let x=50;x<350;x+=80)if(targets.every(([bx,by])=>Math.hypot(bx-x,by-y)>90))return [x,y];throw Error('No empty test point');});
+              await page.touchscreen.tap(...empty);
+              await page.waitForFunction(()=>document.querySelector('#game').dataset.hits==='1');
+              assert.equal(await bugLayer.getAttribute('data-active'),'4');
+              await page.locator('#tools').click();
+              await page.locator('#bugs').click();
+              assert.equal(await bugLayer.getAttribute('data-active'),'4');
+              // Selecting BUGS from another tool does not spawn; tapping it again adds exactly one.
+              const beforeRandomSound=Number(await game.getAttribute('data-menu-played'));
+              await page.locator('#bugs').click();
+              await page.waitForFunction(()=>document.querySelector('#bug-overlay').dataset.active==='5');
+              assert.equal(await page.locator('#bugs').getAttribute('aria-pressed'),'true');
+              assert.equal(Number(await game.getAttribute('data-menu-played')),beforeRandomSound+1);
+              assert(await page.locator('#tool-menu').isVisible());
+              await page.locator('#hammer').click();
+              // Verify a real hammer hit updates a large insect's local anatomy; exact outcome depends on motion.
+              const large=await page.waitForFunction(()=>{const o=document.querySelector('#bug-overlay'),v=JSON.parse(o.dataset.variants),p=JSON.parse(o.dataset.targets);return p.find(([x,y],i)=>v[i].size>=43&&x>50&&x<340&&y>95&&y<795&&p.every(([a,b],j)=>j===i||Math.hypot(a-x,b-y)>55))||false;});
+              const strikes=Number(await bugLayer.getAttribute('data-strikes'));
+              await page.touchscreen.tap(...await large.jsonValue());
+              await page.waitForFunction(n=>Number(document.querySelector('#bug-overlay').dataset.strikes)>n,strikes);
+              const remaining=JSON.parse(await bugLayer.getAttribute('data-variants'));
+              assert(remaining.some(v=>v.damage.some(n=>n>0))||Number(await bugLayer.getAttribute('data-squashed'))>=2);
+              await page.screenshot({path:'preview/local-roach-damage.png'});
+              await page.locator('#tools').click();
+              await page.locator('#repair').click();
+              assert.equal(await bugLayer.getAttribute('data-active'),'0');
+              assert.equal(await bugLayer.getAttribute('data-squashed'),'0');
+              assert.equal(await bugLayer.getAttribute('data-spray'),'0');
+              assert.equal(await bugLayer.getAttribute('data-fragments'),'0');
+              assert.equal(await bugLayer.isVisible(),false);
+              assert.equal(await game.getAttribute('data-hits'),'0');
+              // Reload to get a known large/small pair; test visible lift specifically on the large insect.
+              await page.reload({waitUntil:'networkidle'});
+              await page.waitForSelector('#game[data-ready="true"][data-version="0.27.11"]');
+              await page.locator('#tools').click();
+              await page.waitForFunction(()=>document.querySelector('#bug-overlay').dataset.active==='2');
+              const target=await page.waitForFunction(()=>{
+                const o=document.querySelector('#bug-overlay'),v=JSON.parse(o.dataset.variants),p=JSON.parse(o.dataset.targets);
+                const k=v.findIndex(b=>b.size>=43);if(k<0)return false;
+                const [x,y]=p[k];if(y<120||y>760)return false;
+                for(const dx of [-48,48]){const hx=x+dx;if(hx>35&&hx<355&&p.every(([a,b],j)=>j===k||Math.hypot(a-hx,b-y)>65))return [hx,y];}
+                return false;
+              });
+              await page.touchscreen.tap(...await target.jsonValue());
+              await page.waitForFunction(()=>JSON.parse(document.querySelector('#bug-overlay').dataset.variants).some(b=>b.size>=43&&b.height>=15));
+              assert.equal(await game.getAttribute('data-hits'),'1');
+              assert.equal(await bugLayer.getAttribute('data-strikes'),'0');
+              assert.equal(await bugLayer.getAttribute('data-active'),'2');
+              await page.screenshot({path:'preview/roach-shockwave.png'});
+              await page.waitForFunction(()=>document.querySelector('#bug-overlay').dataset.airborne==='0');
+              assert.equal(await bugLayer.getAttribute('data-active'),'2');
+              assert(JSON.parse(await bugLayer.getAttribute('data-variants')).every(b=>b.damage.every(n=>n===0)));
+              const scared=JSON.parse(await bugLayer.getAttribute('data-variants')).find(b=>b.size>=43);
+              assert(scared.panic>0&&scared.drive>scared.baseSpeed,'Large insect must keep fleeing after the shock');
+              await page.locator('#tools').click();
+              await page.locator('#repair').click();
+              assert.equal(await bugLayer.getAttribute('data-shocks'),'0');
+              // SMG: one tap, then held drag, release, switch weapons and repair.
+              await page.locator('#tools').click();
+              await page.locator('#smg').click();
+              assert.equal(await game.getAttribute('data-mode'),'smg');
+              await page.waitForFunction(()=>document.querySelector('#smg-overlay').dataset.active==='true'&&document.querySelector('#smg-overlay').dataset.side==='right'&&document.querySelector('#impact-overlay').dataset.pose==='hidden');
+              await page.screenshot({path:'preview/smg-idle.png'});
+              await page.touchscreen.tap(115,300);
+              const shots=page.locator('#shot-damage'),gun=page.locator('#smg-overlay');
+              await page.waitForFunction(()=>document.querySelector('#shot-damage').dataset.shots==='1');
+              assert.equal(await shots.getAttribute('data-holes'),'1');
+              await page.waitForFunction(()=>document.querySelector('#smg-overlay').dataset.side==='right');
+              const leftAim=JSON.parse(await gun.getAttribute('data-pose'));assert(leftAim.mx<leftAim.x&&leftAim.mirror===-1);
+              await page.screenshot({path:'preview/smg-right-side.png'});
+              const ink=await shots.evaluate(c=>{const p=c.getContext('2d').getImageData(100,285,30,30).data;return p.some((v,i)=>i%4===3&&v>100);});
+              assert(ink,'Shot must draw visible damage');
+              const bright=await shots.evaluate(c=>{const a=c.getContext('2d').getImageData(80,265,70,70).data;let n=0;for(let i=0;i<a.length;i+=4)if(a[i]>205&&a[i+1]>220&&a[i+2]>230&&a[i+3]>120)n++;return n;});
+              assert(bright>20,'Shot fractures must have bright glass highlights');
+              await page.mouse.move(140,335);await page.mouse.down();
+              await page.waitForFunction(()=>document.querySelector('#smg-overlay').dataset.crosshair==='true');
+              await page.waitForFunction(()=>Number(document.querySelector('#smg-overlay').dataset.farGlass)>=3);
+              await page.waitForFunction(()=>Number(document.querySelector('#smg-overlay').dataset.crosshairFlash)>.5);
+              await page.waitForTimeout(300);await page.mouse.move(250,335,{steps:5});
+              await page.waitForTimeout(330);
+              await page.waitForFunction(()=>document.querySelector('#smg-overlay').dataset.side==='left');
+              const rightAim=JSON.parse(await gun.getAttribute('data-pose'));assert(rightAim.mx>rightAim.x&&rightAim.mirror===1);
+              await page.screenshot({path:'preview/smg-left-side.png'});
+              await page.screenshot({path:'preview/smg-firing.png'});await page.mouse.up();
+              const fired=Number(await gun.getAttribute('data-shots'));assert(fired>=5);
+              assert.equal(await game.getAttribute('data-audio-state'),'running');
+              assert.equal(await game.getAttribute('data-audio-cached'),'52');
+              assert(Number(await game.getAttribute('data-audio-played'))>=5);
+              await page.waitForTimeout(400);assert.equal(Number(await gun.getAttribute('data-shots')),fired);
+              assert(Number(await shots.getAttribute('data-holes'))>=1);
+              assert(Number(await shots.getAttribute('data-holes'))<=Number(await shots.getAttribute('data-shots')),'Only hits on remaining glass generate holes');
+              await page.waitForFunction(()=>{const g=document.querySelector('#smg-overlay');return g?.dataset.crosshair==='false'&&g.dataset.crosshairFlash==='0.000';},{},{timeout:5000});
+              assert.equal(await page.locator('#display-faults').getAttribute('data-lines'),'[]');
+              await page.screenshot({path:'preview/smg-damage.png'});
+              await page.locator('#tools').click();await page.locator('#hammer').click();
+              assert.equal(await game.getAttribute('data-mode'),'hammer');
+              await page.waitForFunction(()=>document.querySelector('#impact-overlay').dataset.pose==='idle'&&document.querySelector('#smg-overlay').dataset.active==='false');
+              await page.screenshot({path:'preview/hammer-idle.png'});
+              const saved=await shots.getAttribute('data-shots');
+              await page.touchscreen.tap(195,560);
+              await page.waitForFunction(n=>Number(document.querySelector('#game').dataset.hits)>n,Number(saved));
+              assert.equal(await shots.getAttribute('data-shots'),saved);
+              await page.locator('#tools').click();await page.locator('#repair').click();
+              await page.waitForFunction(()=>document.querySelector('#shot-damage').dataset.holes==='0');
+              assert.equal(await game.getAttribute('data-hits'),'0');
+              await page.locator('#tools').click();const previousMenuSound=Number(await game.getAttribute('data-menu-played'));
+              await page.locator('#settings').click();
+              assert(await page.locator('#settings-panel').isVisible());
+              assert.equal(await game.getAttribute('data-menu-cue'),'ui-tap');assert(Number(await game.getAttribute('data-menu-played'))>previousMenuSound);
+              await page.locator('#sound').click();assert.equal(await page.locator('#sound').getAttribute('aria-pressed'),'false');
+              const mutedCount=await game.getAttribute('data-menu-played');await page.locator('#vibration').click();assert.equal(await game.getAttribute('data-menu-played'),mutedCount);await page.locator('#vibration').click();
+              await page.locator('#sound').click();await page.locator('#settings-close').click();
+              const png=await page.evaluate(()=>{const c=document.createElement('canvas');c.width=32;c.height=32;const ctx=c.getContext('2d');ctx.fillStyle='#be2468';ctx.fillRect(0,0,32,32);return c.toDataURL('image/png').split(',')[1];});
+              await page.locator('#photo-file').setInputFiles({name:'test.png',mimeType:'image/png',buffer:Buffer.from(png,'base64')});
+              await page.waitForFunction(()=>document.querySelector('#game').dataset.background==='photo');
+              await page.waitForTimeout(150);await page.screenshot({path:'preview/photo-screen.png'});
+              await page.touchscreen.tap(195,420);await page.waitForFunction(()=>document.querySelector('#game').dataset.hits==='1');
+              await page.locator('#tools').click();await page.locator('#repair').click();assert.equal(await game.getAttribute('data-background'),'photo');
+              await page.locator('#tools').click();await page.locator('#settings').click();await page.locator('#default-screen').click();assert.equal(await game.getAttribute('data-background'),'default');
+              await page.locator('#tools').click();await page.locator('#drill').click();
+              await page.waitForFunction(()=>document.querySelector('#drill-overlay').dataset.active==='true');
+              const glassBefore=Number(await game.getAttribute('data-drill-glass-played'));
+              await page.mouse.move(150,390);await page.mouse.down();
+              await page.waitForFunction(()=>Number(document.querySelector('#drill-damage').dataset.stage)>=2);
+              assert.equal(await game.getAttribute('data-drill-shake'),'true');
+              assert(Number(await game.getAttribute('data-drill-glass-played'))>glassBefore,'Glass debris must trigger an audible crack');
+              await page.waitForFunction(()=>Number(document.querySelector('#drill-overlay').dataset.farGlass)>=3);
+              await page.waitForFunction(()=>Number(document.querySelector('#drill-overlay').dataset.smoke)>0);
+              assert.equal(await page.locator('#drill-overlay').getAttribute('data-flames'),'0');
+              assert.equal(await game.getAttribute('data-drill-fire-audio'),'false','Smoke alone must not play fire');
+              await page.screenshot({path:'preview/drill-smoking.png'});
+              await page.waitForFunction(()=>Number(document.querySelector('#drill-overlay').dataset.flames)>0);
+              assert.equal(await page.locator('#drill-damage').getAttribute('data-stage'),'4');
+              await page.waitForFunction(()=>Number(document.querySelector('#drill-overlay').dataset.fireParticles)>=12);
+              assert.equal(await game.getAttribute('data-drill-fire-audio'),'true');
+              await page.waitForFunction(()=>{const c=document.querySelector('#drill-overlay');const p=c.getContext('2d').getImageData(122,320,56,62).data;let n=0;for(let i=0;i<p.length;i+=4)if(p[i]>150&&p[i]>p[i+1]*1.15&&p[i+1]>p[i+2]*1.3&&p[i+3]>35)n++;return n>25;},{},{timeout:5000});
+              await page.screenshot({path:'preview/drill-burning.png'});
+              await page.mouse.move(285,480,{steps:15});await page.waitForTimeout(300);await page.mouse.up();
+              await page.waitForFunction(()=>document.querySelector('#drill-overlay').dataset.spin==='0.000');
+              assert.equal(await game.getAttribute('data-drill-shake'),'false');
+              assert.equal(await game.getAttribute('data-drill-fire-audio'),'true','Fire must keep sounding after release');
+              assert(Number(await page.locator('#drill-overlay').getAttribute('data-flames'))>0);
+              assert(Number(await page.locator('#drill-damage').getAttribute('data-holes'))>1);
+              await page.screenshot({path:'preview/drill-track.png'});
+              await page.locator('#tools').click();await page.locator('#hammer').click();assert(Number(await page.locator('#drill-damage').getAttribute('data-holes'))>1);
+              await page.locator('#tools').click();await page.locator('#repair').click();await page.waitForFunction(()=>document.querySelector('#drill-damage').dataset.holes==='0');
+              assert.equal(await page.locator('#drill-overlay').getAttribute('data-flames'),'0');assert.equal(await page.locator('#drill-overlay').getAttribute('data-smoke-particles'),'0');assert.equal(await page.locator('#drill-overlay').getAttribute('data-fire-particles'),'0');
+              assert.equal(await game.getAttribute('data-drill-fire-audio'),'false','NEW must silence burning');
+              await page.locator('#tools').click();await page.locator('#saw').click();
+              const saw=page.locator('#saw-overlay'),cut=page.locator('#saw-damage');
+              await page.waitForFunction(()=>document.querySelector('#saw-overlay').dataset.active==='true');
+              await page.screenshot({path:'preview/saw-idle.png'});
+              await page.mouse.move(95,360);await page.mouse.down();
+              await page.waitForFunction(()=>Number(document.querySelector('#saw-overlay').dataset.farGlass)>=2);
+              assert.equal(await game.getAttribute('data-saw-shake'),'true');
+              assert.equal(await game.getAttribute('data-saw-motor-audio'),'true');
+              await page.mouse.move(285,360,{steps:12});await page.mouse.up();
+              await page.waitForFunction(()=>Number(document.querySelector('#saw-damage').dataset.cells)>=30);
+              const pixels=await cut.evaluate(c=>{const d=c.getContext('2d').getImageData(95,352,190,16).data;let filled=0;for(let x=0;x<190;x++){let on=false;for(let y=0;y<16;y++)if(d[(y*190+x)*4+3]>80)on=true;if(on)filled++;}return filled;});
+              assert(pixels>165,'Saw trail must be continuous, not scattered holes');
+              await page.screenshot({path:'preview/saw-glass-track.png'});
+              await page.mouse.move(190,360);await page.mouse.down();
+              await page.waitForFunction(()=>Number(document.querySelector('#saw-damage').dataset.lines)>0);
+              await page.waitForFunction(()=>Number(document.querySelector('#saw-overlay').dataset.smoke)>0);
+              assert.equal(await game.getAttribute('data-saw-fire-audio'),'false');
+              await page.waitForFunction(()=>Number(document.querySelector('#saw-overlay').dataset.fireParticles)>12);
+              assert.equal(await game.getAttribute('data-saw-fire-audio'),'true');
+              await page.screenshot({path:'preview/saw-burning.png'});
+              await page.waitForFunction(()=>document.querySelector('#saw-overlay').dataset.burnCarry==='true');
+              const throughBefore=Number(await cut.getAttribute('data-through-cells'));
+              for(let i=1;i<=24;i++){await page.waitForTimeout(48);await page.mouse.move(190+i*2,360);}
+              await page.waitForFunction(n=>Number(document.querySelector('#saw-damage').dataset.throughCells)>=n+8,throughBefore);
+              assert.equal(await saw.getAttribute('data-burn-carry'),'true');
+              assert(Number(await saw.getAttribute('data-flames'))>=2,'Slow cut must leave multiple anchored flames');
+              await page.screenshot({path:'preview/saw-burning-trail.png'});
+              await page.mouse.move(315,430);
+              await page.waitForFunction(()=>document.querySelector('#saw-overlay').dataset.burnCarry==='false'&&document.querySelector('#saw-overlay').dataset.material==='1');
+              assert(Number(await saw.getAttribute('data-flames'))>0,'Old flames remain after fast drag');
+              await page.mouse.up();await page.waitForFunction(()=>document.querySelector('#saw-overlay').dataset.spin==='0.000');
+              assert.equal(await game.getAttribute('data-saw-motor-audio'),'false');
+              assert.equal(await game.getAttribute('data-saw-fire-audio'),'true');
+              await page.locator('#tools').click();await page.locator('#hammer').click();assert(Number(await cut.getAttribute('data-cells'))>=30);
+              await page.locator('#tools').click();await page.locator('#repair').click();
+              await page.waitForFunction(()=>document.querySelector('#saw-damage').dataset.cells==='0');
+              assert.equal(await saw.getAttribute('data-fire-particles'),'0');assert.equal(await game.getAttribute('data-saw-fire-audio'),'false');assert.equal(await saw.getAttribute('data-burn-carry'),'false');assert.equal(await cut.getAttribute('data-through-cells'),'0');
+              await page.locator('#tools').click();await page.locator('#tesla').click();
+              const tesla=page.locator('#tesla-overlay'),teslaDamage=page.locator('#tesla-damage');
+              await page.waitForFunction(()=>document.querySelector('#game').dataset.mode==='tesla');
+              await page.mouse.move(180,380);await page.mouse.down();
+              await page.waitForFunction(()=>Number(document.querySelector('#tesla-overlay').dataset.arcs)>0&&document.querySelector('#tesla-damage').dataset.stage==='3');
+              await page.screenshot({path:'preview/tesla-discharge.png'});
+              await page.mouse.move(260,420);await page.waitForFunction(()=>Number(document.querySelector('#tesla-damage').dataset.scars)>=2);
+              await page.mouse.up();await page.waitForFunction(()=>document.querySelector('#tesla-overlay').dataset.held==='false'&&document.querySelector('#game').dataset.teslaAudio==='false');
+              await page.locator('#tools').click();await page.locator('#hammer').click();assert(Number(await teslaDamage.getAttribute('data-scars'))>=2);
+              await page.locator('#tools').click();await page.locator('#repair').click();await page.waitForFunction(()=>document.querySelector('#tesla-damage').dataset.scars==='0');
+              await page.locator('#tools').click();
+              const extraTools=['laser','flamethrower','freeze','acid','shotgun'];
+              for(const id of extraTools){
+                await page.locator('#'+id).click();
+                await page.waitForFunction(id=>document.querySelector('#game').dataset.mode===id,id);
+                await page.mouse.move(180,360);await page.mouse.down();
+                if(id==='shotgun'){
+                  await page.waitForFunction(()=>document.querySelector('#shotgun-damage').dataset.holes==='8',{},{timeout:8000});
+                  assert.equal(await page.locator('#extra-damage').getAttribute('data-cells'),'0','Pellets use only the shared irregular glass painter');
+                  await page.mouse.up();
+                  await page.mouse.click(180,360);
+                  await page.waitForFunction(()=>Number(document.querySelector('#shotgun-damage').dataset.holes)>8);assert(Number(await page.locator('#shotgun-damage').getAttribute('data-holes'))<=16);
+                }else await page.waitForFunction(()=>Number(document.querySelector('#extra-damage').dataset.cells)>0,{},{timeout:8000});
+                await page.screenshot({path:'preview/extra-'+id+'.png'});
+                await page.mouse.up();
+                await page.locator('#tools').click();await page.locator('#repair').click();
+                await page.waitForFunction(()=>document.querySelector('#extra-damage').dataset.cells==='0'&&document.querySelector('#shotgun-damage').dataset.holes==='0');
+                await page.locator('#tools').click();
+              }
+              // Stress the actual touch/render path; verify the grouped source budget and retained damage.
+              await page.locator('#flamethrower').click();
+              await page.mouse.move(45,140);await page.mouse.down();
+              for(let i=0;i<80;i++){await page.mouse.move(45+(i%10)*30,140+Math.floor(i/10)*65);await page.waitForTimeout(125);}
+              await page.waitForFunction(()=>Number(document.querySelector('#extra-damage').dataset.cells)>100);
+              assert(Number(await page.locator('#extra-overlay').getAttribute('data-fires'))<=8);
+              await page.mouse.up();
+              await page.screenshot({path:'preview/flamethrower-stress.png'});
+              await page.locator('#tools').click();await page.locator('#repair').click();
+              await page.waitForFunction(()=>document.querySelector('#extra-damage').dataset.cells==='0');
+              await page.locator('#tools').click();
+              await page.locator('#acid').click();
+              await page.mouse.move(45,130);await page.mouse.down();
+              for(let i=0;i<80;i++){await page.mouse.move(45+(i%10)*30,130+Math.floor(i/10)*65);await page.waitForTimeout(125);}
+              await page.waitForFunction(()=>Number(document.querySelector('#extra-damage').dataset.cells)>100);
+              assert(Number(await page.locator('#extra-overlay').getAttribute('data-acid-pools'))<=26);
+              await page.mouse.up();
+              await page.screenshot({path:'preview/acid-stress.png'});
+              await page.waitForFunction(()=>document.querySelector('#extra-overlay').dataset.acidPools==='0',{},{timeout:7000});
+              assert(Number(await page.locator('#extra-damage').getAttribute('data-cells'))>100);
+              await page.locator('#tools').click();await page.locator('#repair').click();
+              await page.waitForFunction(()=>document.querySelector('#extra-damage').dataset.cells==='0');
+              await page.locator('#tools').click();
+              const menuLayouts=[];
+              for(const [width,height] of [[390,844],[428,926],[768,1024],[926,428],[1024,768]]){
+                await page.setViewportSize({width,height});
+                const layout=await page.locator('.weapon-row').evaluate(row=>{row.scrollLeft=0;const b=[...row.querySelectorAll('button')],r=row.getBoundingClientRect(),sizes=b.map(v=>v.getBoundingClientRect()),visible=sizes.reduce((n,v)=>n+Math.max(0,Math.min(v.right,r.right)-Math.max(v.left,r.left))/v.width,0);return {width:row.clientWidth,scrollWidth:row.scrollWidth,button:sizes[0].width,visible,utility:document.querySelector('.utility-row').clientWidth};});
+                assert(Math.abs(layout.button-104)<1,'Weapons must retain a readable width');
+                assert(layout.utility<=391,'Utility row must not stretch on tablets');
+                if(width===428){assert(Math.abs(layout.visible-3.5)<.08,'428px phone should show 3.5 weapons');assert(layout.scrollWidth>layout.width);await page.screenshot({path:'preview/weapon-menu-iphone-max.png'});await page.locator('.weapon-row').evaluate(row=>row.scrollLeft=row.scrollWidth);await page.waitForFunction(()=>{const row=document.querySelector('.weapon-row'),last=row.lastElementChild;return row.scrollLeft>0&&last.getBoundingClientRect().right<=row.getBoundingClientRect().right+1;});await page.screenshot({path:'preview/weapon-menu-scrolled.png'});}
+                if(width>=768){assert(layout.visible>=5.99,'Tablet and landscape should show more weapons than a phone');assert(layout.scrollWidth>layout.width,'Eleven weapons should scroll at these viewport sizes');}
+                menuLayouts.push({viewport:[width,height],...layout});
+              }
+              await page.setViewportSize({width:390,height:844});
+              const report={locales:languages.length,extraTools,weaponMenuResponsive:menuLayouts,tesla:true,sawBurnCarry:true,chainsaw:true,continuousSawCut:true,sawMaterialAudio:true,sawFire:true,fingerClearGlass:true,dryCombustionAudio:true,drillMaterialAudio:true,continuousFireField:true,fireParticles:true,drillHeat:true,drillShake:true,drill:true,menuAudio:true,idleWeapons:true,bugsMenuPersistent:true,bottomMenu:true,localPhoto:true,brightShotCracks:true,cachedAudio:true,referenceShotCracks:true,shotCrosshair:true,smgOppositeSide:true,smg:true,panicAndMobility:true,roachShockwave:true,localRoachDamage:true,startupRoachPair:true,injuredRoach:true,squashSpray:true,persistentBugScene:true,manualPlacement:true,hammerSquash:true,noRespawn:true,bugVariants:variants,url:page.url(),http:response.status(),stages:[1,2,3,4],reset:true,glassParticles:true,blackDisplay:true,internalBoard:true,independentBursts:true,progressiveFaultLines:true,glassFreeBlackCore:true,persistentFaultEvents:true,errors,viewport:page.viewportSize()};
+              fs.writeFileSync('preview/report.json',JSON.stringify(report,null,2));
+              console.log('PREVIEW_REPORT:'+JSON.stringify(report));
+              assert.deepEqual(errors,[]);
+            } finally {await browser.close();}
+          })().catch(e=>{console.error(e);process.exitCode=1;});
+          NODE
+      - name: Save screenshot and report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: browser-preview
+          path: preview/
+          retention-days: 7
+          if-no-files-found: warn
+ | sha256sum | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - name: Restore production build
+        id: production-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: dist
+          key: production-dist-v1-${{ runner.os }}-node22-${{ steps.production-key.outputs.key }}
       - name: Install dependencies
+        if: steps.production-cache.outputs.cache-hit != 'true' || github.event_name != 'push' || !contains(github.event.head_commit.message, '[manual-preview]')
         run: |
           if [ -f package-lock.json ]; then
             npm ci --no-audit --no-fund
@@ -41,7 +1667,7 @@ jobs:
       - name: Checkout pinned WebGL2 preview snapshot
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: 4adc0d0ddb44a26993d12296596ced802e528921
+          ref: d1c1f77840a19bbd26b229ad5ed8031c07699ff0
           path: .webgl2-preview-source
           persist-credentials: false
       - name: Build independent WebGL2 preview
