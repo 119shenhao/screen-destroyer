@@ -1,5 +1,6 @@
+import {GPUVector} from './gpu-vector.ts';
 import type {Damage} from './damage';
-import {GPUMesh,overlayContext,hex} from './gpu-mesh.ts';
+import {GPUMesh,hex} from './gpu-mesh.ts';
 import {GPUBoard} from './gpu-board.ts';
 type Point=[number,number];
 function rng(seed:number){let n=seed>>>0;return ()=>{n=(Math.imul(n,1664525)+1013904223)>>>0;return n/4294967296;};}
@@ -55,7 +56,7 @@ function outline(x:number,y:number,r:number,seed:number):Point[]{
 }
 export function boardOverlay(screen:HTMLCanvasElement,fracture:HTMLCanvasElement){
  const layer=document.createElement('canvas');layer.id='internal-board';layer.setAttribute('aria-hidden','true');layer.style.pointerEvents='none';fracture.after(layer);
- const gl=overlayContext(layer,true),c=new GPUMesh(gl),board=new GPUBoard(gl);let revision=-1;
+ const pass=new GPUVector(screen.parentElement!,layer,30,20),board=new GPUBoard(pass.gl);let revision=-1;
  return (d:Damage,w:number,h:number)=>{
   if(w<1||h<1)return;
   if(layer.width===w&&layer.height===h&&revision===d.revision)return;
@@ -65,7 +66,7 @@ export function boardOverlay(screen:HTMLCanvasElement,fracture:HTMLCanvasElement
   // Texture is generated lazily, once per render size, on this GPU context.
   let texture:WebGLTexture|undefined;
   for(let i=0;i<d.count;i++){if(d.data[i*4+2]>=4&&!d.blastSlots[i]){texture=board.getTexture(w,h,s);break;}}
-  c.begin(w,h);
+  const c=pass.beginNative(w,h);
   for(let i=0;i<d.count;i++){
    const k=i*4,n=d.data[k+2];if(n<4||d.blastSlots[i]||!texture)continue;
    holes++;
@@ -80,6 +81,6 @@ export function boardOverlay(screen:HTMLCanvasElement,fracture:HTMLCanvasElement
     c.path([a,p],.35,hex(0x858c90));
    }
   }
-  c.flush();layer.dataset.holes=String(holes);
+  pass.finish();layer.dataset.holes=String(holes);
  };
 }
