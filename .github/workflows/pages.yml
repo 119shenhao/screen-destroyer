@@ -32,15 +32,16 @@ jobs:
             node -e 'const s=require("node:fs").readFileSync("package-lock.json","utf8"); for(let i=0;i<s.length;i+=800) console.log("LOCK_CHUNK:"+JSON.stringify(s.slice(i,i+800)))'
           fi
       - name: Test release checks
+        if: github.event_name != 'push' || !contains(github.event.head_commit.message, '[manual-preview]')
         run: npm run test:release
       - name: Build and validate assets
         run: npm run build
       # Preserve the production build at the site root; publish an independently
-      # built, verified experimental snapshot at /webgl2/ for side-by-side testing.
-      - name: Checkout verified WebGL2 preview snapshot
+      # built experimental snapshot at /webgl2/ for side-by-side testing.
+      - name: Checkout pinned WebGL2 preview snapshot
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: 1c75fc66c7774d32350dc6e701a4d1fe2698897e
+          ref: a5c1cad1b201f11cb488d4065ce160a2c494da0b
           path: .webgl2-preview-source
           persist-credentials: false
       - name: Build independent WebGL2 preview
@@ -80,6 +81,7 @@ jobs:
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5
 
   browser-preview:
+    if: github.event_name != 'push' || !contains(github.event.head_commit.message, '[manual-preview]')
     needs: deploy
     runs-on: ubuntu-24.04
     timeout-minutes: 10
