@@ -1,0 +1,25 @@
+# Native WebGL2 engine rebuild — isolated development branch
+
+Baseline: main at fafb013816a24469c9fd2036294af9ae2ff525fc. Do not modify main or webgl2-experiment, and do not publish this branch over either preview. The old experiment is a regression reference, not a code base.
+
+## Non-negotiable architecture
+- Preserve game simulation, controls, audio, localization, monetization, material rules and original art. Use the original Canvas version as the visual/behavior reference.
+- One WebGL2 context for the eventual game scene; no Canvas-style path/gradient emulation on the rendering hot path. Atlas immutable art once, batch by compatible state and correct z-order. Offline or one-time Canvas asset baking is allowed, never per-frame Canvas rasterization/uploads.
+- One retained damage target in the initial core, one presentation pass, directly ordered dynamic batches. No full-screen-per-weapon FBO scheme. Localize special density buffers only if measured necessary.
+- Analytic particle trajectories in the vertex shader where exact physics allows; CPU retains collision, damage, gameplay. Bounded typed arrays and reusable GPU streaming buffers. No per-frame readback. Context loss is handled explicitly.
+- Do not claim lower-end device performance or visual parity from software-renderer timings. Keep quality at least equal to production; any intentional adaptive effect quality changes require explicit approval.
+
+## First implementation
+The isolated engine-lab.html uses native instanced quads (one texture atlas, one retained damage surface, one final presentation, direct particle batch). Original 48 acid scars, 16 frost assets and one liquid droplet are baked once using the production art functions, then uploaded. Uses the existing ExtraState simulation for acid/frost and real runoff/splash trajectories. The live laboratory deliberately does not yet render all weapon models, frost mist, glass fractures, opaque material cores, insects, thermal fire or full liquid ribbons. Existing game entry stays intact. This is a vertical-slice foundation, not the rewritten game.
+
+CI verifies native pixel output, retained-region correctness, reset, no GL errors, and two draws for a static sprite workload. Same-asset Canvas/GPU benchmark at 100/500/1500 instances; report CPU submit and rAF P95 separately. No mobile performance claim or pass/fail speed gate from SwiftShader alone.
+
+## Milestones and release gates
+1. Foundation + identical-input sprite benchmark. Fix all correctness issues.
+2. Migrate damage and material geometry with real overlap/depth rules, hammer and acid/frost. Preserve exact static art; benchmark same damage histories.
+3. Native fire density/jet, cold mist, liquid ribbons and unified particles. Separate simulation cadence from display refresh; instrument CPU/GPU without blocking.
+4. Migrate all remaining weapons, insect skeletons, detached shards and UI layering; retain original game state and sound. Remove legacy scene renderer only after parity.
+5. Full regression: every weapon alone and after five hammer strikes; overlapping bombs, sustained flame/acid/freeze, reset, orientation/DPR, photo, pause/resume, all locales and Android bridge. Compare screenshots and sustained frame-time P95, memory, draw calls and upload bytes to main and old WebGL2.
+6. Actual iPhone and representative low-end Android verification. Goal 60 FPS iPhone/midrange, 30 FPS minimum target on lower-end devices in heavy workloads; no promise until measured. Deploy separately only after correctness and performance review.
+
+No background agent is assumed; each verified commit is an explicit checkpoint.

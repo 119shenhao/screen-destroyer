@@ -14,7 +14,7 @@ function outline(c:CanvasRenderingContext2D,x:number,y:number,r:number,seed:numb
  for(let i=0;i<18;i++){const a=a0+i*TAU/18,d=r*(.77+rand()*.38),px=x+Math.cos(a)*d,py=y+Math.sin(a)*d*stretch;if(i===0)c.moveTo(px,py);else c.lineTo(px,py);}
  c.closePath();
 }
-function makeScar(variant:number,level:number){
+export function makeScar(variant:number,level:number){
  const cv=document.createElement('canvas');cv.width=cv.height=96;
  const c=cv.getContext('2d');if(!c)return cv;
  const v=level/8,rand=rng(1279+variant*577),r=28+v*8;
@@ -38,7 +38,7 @@ function makeScar(variant:number,level:number){
  }
  return cv;
 }
-function makeDrop(){
+export function makeDrop(){
  const cv=document.createElement('canvas');cv.width=40;cv.height=48;const c=cv.getContext('2d');if(!c)return cv;
  c.beginPath();c.moveTo(20,2);c.bezierCurveTo(25,15,37,23,37,33);c.bezierCurveTo(37,49,3,49,3,33);c.bezierCurveTo(3,23,14,15,20,2);c.closePath();
  const g=c.createLinearGradient(3,0,37,0);g.addColorStop(0,'rgba(59,85,15,.9)');g.addColorStop(.28,'rgba(172,202,61,.9)');g.addColorStop(.50,'rgba(214,229,117,.85)');g.addColorStop(.74,'rgba(111,150,30,.94)');g.addColorStop(1,'rgba(42,65,14,.95)');c.fillStyle=g;c.fill();

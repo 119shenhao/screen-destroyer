@@ -61,7 +61,7 @@ export function frostWeight(distance:number){return 1-smooth((distance-3)/(FREEZ
 export function frostLevel(ice:number){return ice>0?Math.min(8,Math.ceil(ice*8)):0;}
 type FrostCell={x:number;y:number;ice:number;seed:number};
 const SIZE=80;
-function frostTexture(variant:number,crystals:boolean){
+export function frostTexture(variant:number,crystals:boolean){
  const cv=document.createElement('canvas');cv.width=cv.height=SIZE;
  const c=cv.getContext('2d');if(!c)return cv;
  const rand=random(991+variant*1021);
