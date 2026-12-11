@@ -1,0 +1,90 @@
+name: Capture English iPhone hammer screenshot
+on:
+  push:
+    branches: ['test/store-hammer-en-20261211']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  capture:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Verify and build unchanged production game
+        run: |
+          npm ci --no-audit --no-fund
+          npm run check:precommit
+      - name: Install capture browser
+        run: |
+          npm install --prefix "$RUNNER_TEMP/capture" --no-save --no-package-lock --no-audit --no-fund playwright@1.58.2
+          "$RUNNER_TEMP/capture/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Capture actual English gameplay
+        run: |
+          npm run preview -- --host 127.0.0.1 --port 4173 --strictPort >/tmp/hammer-preview.log 2>&1 &
+          mkdir -p screenshot-output
+          cat > "$RUNNER_TEMP/capture/hammer.cjs" <<'JS'
+          const {chromium}=require('playwright');
+          const fs=require('node:fs/promises');
+          const assert=require('node:assert/strict');
+          const {createHash}=require('node:crypto');
+          const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+          (async()=>{
+            let ready=false;for(let i=0;i<60;i++){try{if((await fetch('http://127.0.0.1:4173/')).ok){ready=true;break;}}catch{}await sleep(500);}assert(ready);
+            const browser=await chromium.launch({args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+            let best=null;
+            try{
+              for(let take=0;take<4;take++){
+                const ctx=await browser.newContext({viewport:{width:402,height:874},deviceScaleFactor:3,isMobile:true,hasTouch:true,locale:'en-US'});
+                try{
+                  const p=await ctx.newPage(),errors=[];
+                  p.on('pageerror',e=>errors.push(e.message));
+                  await p.clock.install();
+                  await p.goto('http://127.0.0.1:4173/',{waitUntil:'load'});
+                  await p.waitForSelector('#game[data-ready="true"]');
+                  assert.equal(await p.locator('#game').getAttribute('data-locale'),'en');
+                  assert.equal(await p.locator('#game').getAttribute('data-mode'),'hammer');
+                  if(await p.locator('#tool-menu').isVisible())await p.locator('#tools').click();
+                  await p.clock.pauseAt(new Date(await p.evaluate(()=>Date.now()+100)));
+                  const state=()=>p.evaluate(()=>{const g=document.querySelector('#game'),m=document.querySelector('#material-cores'),h=document.querySelector('#impact-overlay'),b=document.querySelector('#bug-overlay'),s=document.querySelector('#screen');return {locale:g.dataset.locale,mode:g.dataset.mode,hits:Number(g.dataset.hits),stage:Number(m.dataset.materialStage),phase:h.dataset.phase,voids:Number(m.dataset.hammerVoids||0),bugs:JSON.parse(b.dataset.variants||'[]').filter(x=>!x.dead),w:innerWidth,h:innerHeight,dpr:devicePixelRatio,gl:s.getContext('webgl2').getError()};});
+                  const centers=[[235,405],[238,427],[240,396],[225,420]];
+                  const [x,y]=centers[take];
+                  for(let i=0;i<7;i++){
+                    await p.touchscreen.tap(x,y);
+                    await p.clock.runFor(300);
+                  }
+                  await p.touchscreen.tap(x-55,y+57);await p.clock.runFor(300);
+                  await p.touchscreen.tap(x+34,y-65);await p.clock.runFor(300);
+                  await p.touchscreen.tap(x+18,y+22);
+                  for(let k=0;k<9;k++){
+                    await p.clock.runFor(k===0?48:16);
+                    const s=await state();
+                    if(!['contact','rebound'].includes(s.phase)||s.stage<4||s.bugs.length!==2||s.gl!==0||errors.length)continue;
+                    const visible=s.bugs.every(b=>b.ground&&b.ground[0]>24&&b.ground[0]<378&&b.ground[1]>65&&b.ground[1]<815);
+                    if(!visible)continue;
+                    const png=await p.screenshot({type:'png',scale:'device',timeout:60000});
+                    assert.equal(png.readUInt32BE(16),1206);assert.equal(png.readUInt32BE(20),2622);
+                    const score=(s.phase==='contact'?20:10)+s.stage*10+Math.min(...s.bugs.map(b=>Math.hypot(b.ground[0]-x,b.ground[1]-y)))/100;
+                    if(!best||score>best.score)best={png,score,state:s,take};
+                  }
+                  console.log('HAMMER_TAKE',take,JSON.stringify(await state()),errors);
+                }finally{await ctx.close();}
+              }
+              assert(best,'No eligible actual gameplay frame with hammer and two visible living bugs');
+              await fs.writeFile('screenshot-output/01-hammer-iphone-en-1206x2622.png',best.png);
+              const report={sourceCommit:process.env.GITHUB_SHA,sourceProductionCommit:'8553fe991bea5b38c525a36a7979c562b0ba16f7',take:best.take,state:best.state,width:1206,height:2622,sha256:createHash('sha256').update(best.png).digest('hex')};
+              await fs.writeFile('screenshot-output/report.json',JSON.stringify(report,null,2));
+              console.log('HAMMER_CAPTURE_OK',JSON.stringify(report));
+            }finally{await browser.close();}
+          })().catch(e=>{console.error(e);process.exitCode=1});
+          JS
+          node "$RUNNER_TEMP/capture/hammer.cjs"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: hammer-iphone-en
+          path: screenshot-output/
+          retention-days: 7
+          if-no-files-found: error
