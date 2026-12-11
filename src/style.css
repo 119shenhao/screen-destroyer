@@ -131,3 +131,6 @@ nav button{min-width:0;letter-spacing:.025em}#smg b{font-size:24px;transform:rot
   #tool-menu .utility-row .dock-icon{width:45px;height:20px;flex-basis:20px}
   #tool-menu .utility-row .dock-icon img{width:32px}
 }
+
+/* The tall round bomb artwork must fit completely, not crop to a wide weapon slot. */
+#tool-menu #bomb .dock-icon img{height:100%;width:auto;max-width:100%;object-fit:contain}

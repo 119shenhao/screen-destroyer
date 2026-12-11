@@ -52,7 +52,7 @@ export function createTesla(game:HTMLElement,nav:HTMLElement){
   host.clearModels('tesla');if(active){
    const target={x:state.x*390,y:state.y*hh},tip={x:state.x>.57?68:322,y:Math.max(55,hh-82)};
    const angle=state.held?Math.atan2(target.y-tip.y,target.x-tip.x):state.x>.57?-Math.PI*.25:-Math.PI*.75;
-   {const on=state.held,asset=host.modelAtlas.asset('tesla-'+TOOL_ART_REV+'-'+on,()=>bakeArt(98,60,85,22,ctx=>paintTeslaCoil(ctx,on)));layer.dataset.art=TOOL_ART_REV+'-tesla';host.setModels('tesla',[{asset,x:tip.x,y:tip.y,left:-85,top:-22,w:98,h:60,angle,sx:1,sy:1}]);}
+   {const on=state.held,asset=host.modelAtlas.asset('tesla-'+TOOL_ART_REV+'-'+on,()=>bakeArt(98,60,85,22,ctx=>paintTeslaCoil(ctx,on)));const sy=Math.cos(angle)<0?-1:1;layer.dataset.art=TOOL_ART_REV+'-tesla';layer.dataset.modelPose=JSON.stringify({x:tip.x,y:tip.y,angle,sy});host.setModels('tesla',[{asset,x:tip.x,y:tip.y,left:-85,top:-22,w:98,h:60,angle,sx:1,sy}]);}
    if(state.held){
     const frame=Math.floor(t*25);
     if(arcAt!==frame||dirty){arcAt=frame;const main=arcPoints(tip,target);arcs=[main];for(let j=0;j<4;j++){const root=main[Math.min(main.length-1,Math.floor(main.length*(.43+j*.14)))],a=Math.random()*TAU,dist=17+Math.random()*41;arcs.push(arcPoints(root,{x:target.x+Math.cos(a)*dist,y:target.y+Math.sin(a)*dist},Math.random,.72));}}

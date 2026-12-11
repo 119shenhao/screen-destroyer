@@ -50,12 +50,31 @@ try{
  await choose('repair');await page.waitForFunction(()=>Number(document.querySelector('#extra-damage').dataset.cells)===0);
  report.models=[];
  for(const id of ['smg','drill','saw','bomb','tesla','laser','flamethrower','freeze','acid','shotgun']){
-  await choose(id);const group=['laser','flamethrower','freeze','acid','shotgun'].includes(id)?'extra':id;await page.waitForFunction(({id,group})=>{const model=document.querySelector('#screen').dataset.nativeModelGroups??'';const count=Number(model.split(',').find(s=>s.startsWith(group+':'))?.split(':')[1]??0);const overlay=document.getElementById((group==='extra'?'extra':id)+'-overlay');const expected=id==='smg'?'smg-alloy-v1':'forged-tools-v1-'+id;return document.querySelector('#game').dataset.mode===id&&count>=(id==='saw'?40:id==='drill'?2:1)&&overlay?.dataset.art===expected&&(group!=='extra'||overlay.dataset.mode===id);},{id,group},{timeout:15000});
+  await choose(id);const group=['laser','flamethrower','freeze','acid','shotgun'].includes(id)?'extra':id;await page.waitForFunction(({id,group})=>{const model=document.querySelector('#screen').dataset.nativeModelGroups??'';const count=Number(model.split(',').find(s=>s.startsWith(group+':'))?.split(':')[1]??0);const overlay=document.getElementById((group==='extra'?'extra':id)+'-overlay');const expected=id==='smg'?'smg-alloy-v1':id==='bomb'?'bomb-smooth-orb-v2':'forged-tools-v1-'+id;return document.querySelector('#game').dataset.mode===id&&count>=(id==='saw'?40:id==='drill'?2:1)&&overlay?.dataset.art===expected&&(group!=='extra'||overlay.dataset.mode===id);},{id,group},{timeout:15000});
   const model=await page.evaluate(id=>({weapon:id,instances:Number(document.querySelector('#screen').dataset.nativeModelInstances),groups:document.querySelector('#screen').dataset.nativeModelGroups,contexts:window.__nativeContexts.size,error:document.querySelector('#screen').getContext('webgl2').getError()}),id);
   if(id==='smg'){assert.equal(await page.locator('#smg-overlay').getAttribute('data-art'),'smg-alloy-v1');await page.screenshot({path:'native-game-results/smg-alloy-v1.png',timeout:60000});}
-  if(id!=='smg'){const overlay=group==='extra'?'extra-overlay':id+'-overlay';assert.equal(await page.locator('#'+overlay).getAttribute('data-art'),'forged-tools-v1-'+id);await page.screenshot({path:'native-game-results/forged-'+id+'.png',timeout:60000});}
+  if(id!=='smg'){const overlay=group==='extra'?'extra-overlay':id+'-overlay';assert.equal(await page.locator('#'+overlay).getAttribute('data-art'),id==='bomb'?'bomb-smooth-orb-v2':'forged-tools-v1-'+id);await page.screenshot({path:'native-game-results/forged-'+id+'.png',timeout:60000});}
   report.models.push(model);console.log('NATIVE_MODEL',JSON.stringify(model));assert.equal(model.contexts,1);assert.equal(model.error,0);assert.deepEqual(report.errors,[]);
  }
+ // Tall bomb icon must fit its slot at both regular and compact screen sizes.
+ await choose('bomb');
+ const checkBombFit=()=>page.evaluate(()=>{const i=document.querySelector('#bomb .dock-icon img'),p=i.parentElement.getBoundingClientRect(),r=i.getBoundingClientRect();return r.top>=p.top-.6&&r.bottom<=p.bottom+.6&&r.left>=p.left-.6&&r.right<=p.right+.6;});
+ assert(await checkBombFit(),'Bomb icon cropped in portrait');
+ await page.setViewportSize({width:844,height:390});await page.waitForFunction(()=>window.innerWidth===844);assert(await checkBombFit(),'Bomb icon cropped in compact landscape');await page.setViewportSize({width:390,height:844});
+ // Both sides: wait for the current model pose, not the previously rendered shared group.
+ report.directionModels=[];
+ for(const id of ['tesla','laser','flamethrower','freeze','acid']){
+  await choose('repair');await choose(id);
+  const selector=id==='tesla'?'#tesla-overlay':'#extra-overlay';
+  for(const [x,sy] of [[100,-1],[290,1]]){
+   await page.mouse.move(x,310);await page.mouse.down();
+   try{
+    await page.waitForFunction(({selector,sy,id})=>{const d=document.querySelector(selector).dataset,p=JSON.parse(d.modelPose??'null');return document.querySelector('#game').dataset.mode===id&&d.held==='true'&&p&&p.sy===sy&&Math.cos(p.angle)*p.sy>0&&(sy<0?p.x>195:p.x<195);},{selector,sy,id},{timeout:10000});
+    const pose=JSON.parse(await page.locator(selector).getAttribute('data-model-pose'));assert.equal(pose.sy,sy);report.directionModels.push({id,...pose});await page.screenshot({path:'native-game-results/direction-'+id+'-'+sy+'.png',timeout:60000});
+   }finally{await page.mouse.up();}
+  }
+ }
+ console.log('NATIVE_MODEL_DIRECTIONS',JSON.stringify(report.directionModels));
  // Observe the actual render pose on the impact frame for mirrored taps.
  await choose('repair');await choose('hammer');
  await waitHammerHidden();report.hammerContacts=[];

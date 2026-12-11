@@ -22,3 +22,5 @@
 - `npm run test:release` 检查菜单按钮和图片一一对应、独立 WebP、尺寸、透明 alpha 标记、无旧图集。
 - `npm run build` 及现有真实游戏浏览器回归确认 Vite 输出、15个现有图标及新增图标能实际加载解码。手机视觉验收检查清晰度、轮廓、透明背景、横竖屏布局、多语言标签和选中状态。新增资源不得突破正常发布安全检查。
 - 当前 15 个 ID：`hammer`、`smg`、`drill`、`saw`、`bomb`、`tesla`、`laser`、`flamethrower`、`freeze`、`acid`、`shotgun`、`bugs`、`repair`、`photo`、`settings`。以后可扩充，不设固定上限。
+
+- 高宽比特殊的武器图标（例如完整圆形炸弹含引线火花）须按槽高度等比完整显示；不得用宽度铺满后裁掉上下轮廓。保留独立256×256 WebP，不更改其他按钮。横竖屏均须检查。

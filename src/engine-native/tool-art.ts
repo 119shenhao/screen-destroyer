@@ -62,20 +62,22 @@ export function paintSawLink(c:CanvasRenderingContext2D,odd:boolean){
  rr(-2.5,-2,5,4,1,dark(-2,2),'#1d2a33',.35);
  poly([[-2,-1.4],[-1.8,-3.8],[1.8,-3.8],[2.4,-1.8],[1.1,-.8]],odd?steel(-4,0):dark(-4,0),'#334552',.35);dot(0,.4,.62,'#a9bbc7','#263746',.3);
 }
-export function paintBombOrb(c:CanvasRenderingContext2D,red:boolean){
- const {g,steel,rr,line,dot,bolt}=kit(c);
- const orb=c.createRadialGradient(-9,-12,1,0,0,22);[red?'#fff0d6':'#e2eef8',red?'#e46245':'#728594',red?'#8e2928':'#263747',red?'#36151b':'#101a24'].forEach((k,i)=>orb.addColorStop([0,.28,.65,1][i],k));
- dot(0,0,21,orb,'#162531',.8);
- c.save();c.clip();rr(-23,7,46,8,2,g(0,7,0,15,['#e9bd55','#ae7a25','#4a331b']),'#293642',.5);
- for(let i=-3;i<4;i++)line([[i*10,6],[i*10-6,16]],'#273441',4);
- line([[-20,-2],[-12,5],[0,7],[12,5],[20,-2]],'#101b26aa',.8);
- c.restore();
- rr(-12,-7,24,10,2,g(0,-7,0,3,['#667888','#172530','#0b1720']),'#879ba8',.55);
- rr(-9,-5,18,6,1,red?'#ff715c':'#c94734','#461e23',.5);line([[-6,-2],[6,-2]],'#ffd6a1',.9);
- bolt(-15,-4,1.3);bolt(15,-4,1.3);rr(-6,-25,12,7,2,steel(-25,-18));
- c.beginPath();c.moveTo(0,-25);c.quadraticCurveTo(1,-39,13,-34);c.strokeStyle='#3c271a';c.lineWidth=4;c.stroke();c.strokeStyle='#d4a36b';c.lineWidth=2.2;c.stroke();
- // Same fuse tip as the separately animated original sparks.
- const f=c.createRadialGradient(13,-34,0,13,-34,9);f.addColorStop(0,'#fff9dd');f.addColorStop(.3,'#ffc456');f.addColorStop(1,'#ff850000');c.fillStyle=f;c.fillRect(4,-43,18,18);
+// Smooth black metal sphere matching the approved dock icon; no panel or stripe.
+// Keep the original orb center and the animated fuse tip at (13,-34).
+export function paintBombOrb(c:CanvasRenderingContext2D,bright:boolean){
+ const {g,rr,line,dot}=kit(c);
+ const orb=c.createRadialGradient(-10,-11,.5,0,0,22);
+ [[0,'#e6eff6'],[.16,'#a7b5c0'],[.34,'#59636d'],[.55,'#303943'],[.78,'#141a22'],[1,'#0b1017']].forEach(([p,k])=>orb.addColorStop(Number(p),String(k)));
+ dot(0,0,21,orb,'#65717d',.55);
+ c.save();c.clip();
+ const warm=c.createRadialGradient(14,-15,0,14,-15,20);warm.addColorStop(0,bright?'#ffb64ac7':'#ffb64a91');warm.addColorStop(.32,'#d87c3b68');warm.addColorStop(1,'#ad5c2000');c.fillStyle=warm;c.fillRect(-22,-22,44,44);
+ c.save();c.translate(-10,-11);c.rotate(-.56);c.scale(1,.6);const shine=c.createRadialGradient(0,0,0,0,0,8);shine.addColorStop(0,'#fff');shine.addColorStop(.32,'#eef8ffbb');shine.addColorStop(1,'#d9ecff00');c.fillStyle=shine;c.fillRect(-8,-8,16,16);c.restore();
+ const rim=c.createRadialGradient(9,16,0,9,16,10);rim.addColorStop(0,'#5683b452');rim.addColorStop(1,'#5683b400');c.fillStyle=rim;c.fillRect(-22,-22,44,44);c.restore();
+ rr(-8,-24,16,6,2,g(-8,-24,8,-18,['#b7c3ce','#5a6672','#202830','#84919b']),'#27313a',.65);
+ rr(-6,-27,12,5,2,g(-6,-27,6,-22,['#dce3e8','#3c4853','#171d25','#7a8791']),'#202730',.6);
+ c.beginPath();c.moveTo(0,-25);c.quadraticCurveTo(1,-39,13,-34);c.strokeStyle='#644022';c.lineWidth=4.5;c.stroke();c.strokeStyle='#d1a269';c.lineWidth=3;c.stroke();c.strokeStyle='#ffe2a1';c.lineWidth=.8;c.stroke();
+ for(const [x,y] of [[1,-28],[2,-30.5],[4,-32.5],[7,-34],[10,-34.5]])line([[x-1,y-.4],[x+1,y+1]],'#9a653b',.7);
+ const f=c.createRadialGradient(13,-34,0,13,-34,bright?11:9);f.addColorStop(0,'#fff');f.addColorStop(.18,'#fff0a3');f.addColorStop(.48,'#ff9b39ac');f.addColorStop(1,'#ff850000');c.fillStyle=f;c.fillRect(2,-45,22,22);
 }
 export function paintTeslaCoil(c:CanvasRenderingContext2D,on:boolean){
  const {g,steel,dark,rr,poly,line,dot,bolt,grip}=kit(c);
