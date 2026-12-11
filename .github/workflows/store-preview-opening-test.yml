@@ -1,0 +1,103 @@
+name: Three second store preview test
+on:
+  push:
+    branches: ['test/preview-opening-3s-20261211']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  capture:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Build actual game
+        run: |
+          if [ -f package-lock.json ]; then npm ci --no-audit --no-fund; else npm install --no-audit --no-fund; fi
+          npm run check:precommit
+      - name: Install capture tools
+        run: |
+          npm install --prefix "$RUNNER_TEMP/capture" --no-save --no-package-lock --no-audit --no-fund playwright@1.58.2
+          "$RUNNER_TEMP/capture/node_modules/.bin/playwright" install --with-deps chromium
+          ffmpeg -version
+      - name: Capture real gameplay
+        shell: bash
+        run: |
+          npm run preview -- --host 127.0.0.1 --port 4173 --strictPort >/tmp/store-preview.log 2>&1 &
+          mkdir -p preview-output
+          cat > "$RUNNER_TEMP/capture/record.cjs" <<'JS'
+          const {chromium}=require('playwright');
+          const fs=require('node:fs/promises');
+          const path=require('node:path');
+          const {execFileSync}=require('node:child_process');
+          const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+          const output=path.resolve('preview-output');
+          const tmp=process.env.RUNNER_TEMP;
+          async function main(){
+            for(let i=0;i<60;i++){try{if((await fetch('http://127.0.0.1:4173/')).ok)break;}catch{}await sleep(500);}
+            const browser=await chromium.launch({args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+            const reports=[];
+            let best=null;
+            try{
+              for(let take=0;take<4;take++){
+                const ctx=await browser.newContext({viewport:{width:390,height:844},deviceScaleFactor:1,hasTouch:true,isMobile:true,locale:'en-US'});
+                const page=await ctx.newPage();
+                const errors=[];page.on('pageerror',e=>errors.push(e.message));
+                await page.goto('http://127.0.0.1:4173/',{waitUntil:'networkidle'});
+                await page.waitForSelector('#game[data-ready="true"]');
+                async function choose(id){if(!(await page.locator('#tool-menu').isVisible()))await page.locator('#tools').click();await page.locator('#'+id).click();}
+                await choose('bugs');
+                for(const [x,y] of [[110,270],[275,290],[175,390],[285,480],[110,510],[190,200],[245,570],[80,400]])await page.touchscreen.tap(x,y);
+                await choose('hammer');
+                if(await page.locator('#tool-menu').isVisible())await page.locator('#tools').click();
+                const cdp=await ctx.newCDPSession(page);
+                const frames=[];
+                cdp.on('Page.screencastFrame',e=>{frames.push({data:e.data,t:e.metadata.timestamp});cdp.send('Page.screencastFrameAck',{sessionId:e.sessionId}).catch(()=>{});});
+                await cdp.send('Page.startScreencast',{format:'jpeg',quality:90,everyNthFrame:1});
+                for(let i=0;i<40&&!frames.length;i++)await sleep(25);
+                if(!frames.length)throw Error('No browser frames');
+                const start=Date.now(), startEpoch=start/1000;
+                const p=[180+take*8,350];
+                for(let i=0;i<12;i++){
+                  if(Date.now()-start>=2800)break;
+                  let xy=p;
+                  if(i===0||i===3||i===7||i===10){
+                    const b=await page.evaluate(()=>JSON.parse(document.querySelector('#bug-overlay').dataset.variants||'[]').filter(b=>!b.dead&&b.size>=34&&b.height<3).sort((a,b)=>b.size-a.size)[0]||null);
+                    if(b)xy=[Math.max(20,Math.min(370,b.ground[0]+Math.cos(b.angle)*b.size*7/36)),Math.max(60,Math.min(710,b.ground[1]+Math.sin(b.angle)*b.size*7/36-b.height*.78))];
+                  }
+                  await page.touchscreen.tap(...xy);
+                  await sleep(Math.max(0,start+(i+1)*230-Date.now()));
+                }
+                await sleep(Math.max(0,start+3050-Date.now()));
+                await cdp.send('Page.stopScreencast');
+                const state=await page.evaluate(()=>{const b=document.querySelector('#bug-overlay').dataset,g=document.querySelector('#game').dataset,m=document.querySelector('#material-cores').dataset;return {born:Number(b.broodBorn),events:Number(b.broodEvents),hits:Number(g.hits),stage:Number(m.materialStage),variants:JSON.parse(b.variants||'[]').length};});
+                const valid=frames.filter(f=>Number.isFinite(f.t));if(valid.length<2)throw Error('Insufficient timestamped frames');
+                const folder=path.join(tmp,'take-'+take);await fs.mkdir(folder,{recursive:true});
+                // Select nearest actual captured frame at each presentation timestamp. Never synthesize game effects.
+                let j=0;for(let k=0;k<90;k++){const t=startEpoch+k/30;while(j+1<valid.length&&valid[j+1].t<=t)j++;await fs.writeFile(path.join(folder,String(k).padStart(3,'0')+'.jpg'),Buffer.from(valid[j].data,'base64'));}
+                const video=path.join(folder,'preview.mp4');
+                execFileSync('ffmpeg',['-hide_banner','-loglevel','error','-y','-framerate','30','-i',path.join(folder,'%03d.jpg'),'-c:v','libx264','-pix_fmt','yuv420p','-movflags','+faststart','-t','3',video]);
+                const report={take,...state,capturedFrames:valid.length,errors,silent:true};
+                reports.push(report);console.log('PREVIEW_TAKE',JSON.stringify(report));
+                const score=(state.born>0?1000:0)+(state.stage>=4?500:0)+state.hits*2+valid.length/10-errors.length*1000;
+                if(!best||score>best.score)best={score,video,report};
+                await ctx.close();
+              }
+              if(!best)throw Error('No recorded take');
+              await fs.copyFile(best.video,path.join(output,'preview-opening-3s-v01.mp4'));
+              await fs.writeFile(path.join(output,'report.json'),JSON.stringify({best:best.report,takes:reports,acceptance:best.report.born>0&&best.report.stage>=4&&!best.report.errors.length},null,2));
+            }finally{await browser.close();}
+          }
+          main().catch(e=>{console.error(e);process.exitCode=1;});
+          JS
+          node "$RUNNER_TEMP/capture/record.cjs"
+          ffprobe -v error -show_entries format=duration,size -of json preview-output/preview-opening-3s-v01.mp4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: opening-3s-test
+          path: preview-output/
+          retention-days: 1
+          if-no-files-found: error
