@@ -88,3 +88,10 @@ jobs:
           path: screenshot-output/
           retention-days: 7
           if-no-files-found: error
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: 01-hammer-iphone-en-1206x2622.png
+          path: screenshot-output/01-hammer-iphone-en-1206x2622.png
+          archive: false
+          retention-days: 7
+          if-no-files-found: error
