@@ -97,7 +97,7 @@ jobs:
                   await page.clock.runFor(300);
                   const layout=await page.evaluate(()=>({w:innerWidth,h:innerHeight,dpr:devicePixelRatio,canvasW:document.querySelector('#screen').width,canvasH:document.querySelector('#screen').height}));
                   assert.deepEqual(layout,{w:CW,h:CH,dpr:2,canvasW:W,canvasH:H});
-                  const cdp=await ctx.newCDPSession(page),folder=path.join(tmp,'offline-take-'+take);
+                  const folder=path.join(tmp,'offline-take-'+take);
                   await fs.mkdir(folder,{recursive:true});
                   await page.evaluate(()=>{const c=window.__promoCapture;c.events=[];c.zero=performance.now();c.active=true;});
                   const hashes=new Set(),timeline=[],taps=[];let prevHash='',duplicates=0,hammerFrames=0,previous=0;
@@ -108,8 +108,7 @@ jobs:
                     const state=await page.evaluate(()=>{const b=document.querySelector('#bug-overlay').dataset,g=document.querySelector('#game').dataset,m=document.querySelector('#material-cores').dataset,h=document.querySelector('#impact-overlay').dataset;return {time:performance.now()-window.__promoCapture.zero,phase:h.phase,contact:h.contactFrame||'',hits:Number(g.hits),strikes:Number(b.strikes),stage:Number(m.materialStage),born:Number(b.broodBorn),events:Number(b.broodEvents)};});
                     assert(Math.abs(state.time-target)<=1,'Virtual clock drift');
                     if(state.phase&&state.phase!=='hidden'&&state.phase!=='idle')hammerFrames++;
-                    const shot=await cdp.send('Page.captureScreenshot',{format:'png',fromSurface:true,captureBeyondViewport:false});
-                    const png=Buffer.from(shot.data,'base64');
+                    const png=await page.screenshot({type:'png',scale:'device',timeout:60000});
                     assert.equal(png.readUInt32BE(16),W);assert.equal(png.readUInt32BE(20),H);
                     const hash=createHash('sha256').update(png).digest('hex');if(hash===prevHash)duplicates++;prevHash=hash;hashes.add(hash);
                     await fs.writeFile(path.join(folder,String(f).padStart(3,'0')+'.png'),png);
