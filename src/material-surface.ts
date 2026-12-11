@@ -25,7 +25,7 @@ function radial(x:number,y:number,n:number,r:(a:number)=>number,stretch=1,shift=
 }
 function patch(id:string,depth:CoreLayer,points:Point[],color?:string,style?:'blast'):MaterialPatch{
  const xs=points.map(p=>p[0]),ys=points.map(p=>p[1]);
- const pad=id.startsWith('thermal')||style==='blast'||depth===LAYER.VOID?3:depth===LAYER.BACKLIGHT?1.5:0;return {id,depth,points,color,style,bounds:[Math.min(...xs)-pad,Math.min(...ys)-pad,Math.max(...xs)+pad,Math.max(...ys)+pad],signature:depth+':'+(color??'')+':'+(style??'')+':'+points.map(p=>p.map(v=>v.toFixed(3)).join(',')).join(';')};
+ const pad=id.startsWith('thermal')||id.startsWith('laser')||style==='blast'||depth===LAYER.VOID?3:depth===LAYER.BACKLIGHT?1.5:0;return {id,depth,points,color,style,bounds:[Math.min(...xs)-pad,Math.min(...ys)-pad,Math.max(...xs)+pad,Math.max(...ys)+pad],signature:depth+':'+(color??'')+':'+(style??'')+':'+points.map(p=>p.map(v=>v.toFixed(3)).join(',')).join(';')};
 }
 // Stable per-site polygons: the same center and seed survive every hit.
 // Physical core growth is monotonic; no recent-impact ring buffer can evict it.
@@ -80,7 +80,7 @@ export function extraMaterials(d:ExtraState):MaterialPatch[]{
   if(level>=5)out.push(patch('thermal-void:'+key,LAYER.VOID,thermal(5.6)));
   if(c.laserDepth>0){
    const r=laserRadius(laserLevel(c.laserDepth));
-   out.push(patch('laser:'+key,LAYER.LCD,radial(c.x,c.y,32,()=>r),'#1b151b'));
+   if(laser>=LAYER.LCD)out.push(patch('laser:'+key,LAYER.LCD,radial(c.x,c.y,32,()=>r),'#1b151b'));
    if(laser>=3)out.push(patch('laser-backlight:'+key,LAYER.BACKLIGHT,radial(c.x,c.y,32,()=>r*.84)));
    if(laser>=4)out.push(patch('laser-board:'+key,LAYER.BOARD,radial(c.x,c.y,32,()=>r*.65)));
    if(laser>=5)out.push(patch('laser-void:'+key,LAYER.VOID,radial(c.x,c.y,32,()=>r*.38)));
@@ -129,7 +129,7 @@ function contains(p:MaterialPatch,x:number,y:number){
 // The same stage geometry drives hit testing and the GPU core. Only cosmetic
 // heat rims extend beyond the core; no damage thresholds or radii are changed.
 export const isBlastPatch=(p:MaterialPatch)=>p.style==='blast';
-export const isThermalPatch=(p:MaterialPatch)=>p.id.startsWith('thermal:')||p.id.startsWith('thermal-');
+export const isThermalPatch=(p:MaterialPatch)=>p.id.startsWith('thermal:')||p.id.startsWith('thermal-')||p.id.startsWith('laser:')||p.id.startsWith('laser-');
 export function thermalRimWidth(depth:CoreLayer){return depth===5?2.6:depth===4?1.7:depth===3?1.9:2.6;}
 export class MaterialField{
  private patches=new Map<string,MaterialPatch>();

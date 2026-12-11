@@ -162,3 +162,34 @@ test('freeze coats every material including void without repairing it or creatin
   s.reset();assert.equal(s.cells.size,0);
  }
 });
+
+
+test('laser feedback visits all five contact layers, inherits foreign depth and retains dry damage',async()=>{
+ const {layerAt}=await import('../src/material-layers.ts');
+ const {MaterialField,extraMaterials}=await import('../src/material-surface.ts');
+ const s=new ExtraState(),field=new MaterialField(),seen=new Set();
+ s.materialAt=(x,y)=>field.at(x,y);
+ s.start('laser',150,150,0,390,844,noop);
+ for(let i=0;i<180;i++){s.step(i/60,1/60,390,844,noop);field.replace('extra',extraMaterials(s));seen.add(s.laserLayer);}
+ assert.deepEqual([...seen],[1,2,3,4,5]);assert.equal(field.at(150,150),5);
+ const c=s.cells.get('15:15'),depth=c.laserDepth;
+ s.stop();for(let i=180;i<420;i++)s.step(i/60,1/60,390,844,noop);
+ assert.equal(c.laserDepth,depth);assert.equal(c.fireUntil,0);assert.equal(c.wet,0);
+ const foreign=new ExtraState();foreign.materialAt=()=>3;foreign.start('laser',100,100,0,390,844,noop);foreign.step(0,0,390,844,noop);
+ assert.equal(foreign.laserLayer,3);assert.equal(layerAt('laser',foreign.cells.get('10:10').laserDepth),3);
+ foreign.materialAt=()=>5;foreign.move(300,300);foreign.step(.06,.05,390,844,noop);assert.equal(foreign.laserLayer,5);assert.equal(foreign.cells.has('30:30'),false);
+});
+test('laser residue is bounded, cools and dissipates without affecting permanent damage',async()=>{
+ const {LaserFeedback,LASER_HOT_LIMIT,LASER_PARTICLE_LIMIT,LASER_PROFILES}=await import('../src/laser-feedback.ts');
+ const fx=new LaserFeedback();
+ for(let i=0;i<1200;i++){const t=i/60;fx.contact((i%39)*10,(i%80)*10,(i%5)+1,t);fx.step(t);assert(fx.hotCount<=LASER_HOT_LIMIT);assert(fx.stamps(t).length<=LASER_HOT_LIMIT+LASER_PARTICLE_LIMIT);}
+ assert.deepEqual(fx.stages,[1,2,3,4,5]);assert(fx.smokeCount>0);assert(LASER_PROFILES[4].opacity>LASER_PROFILES[1].opacity);assert.equal(LASER_PROFILES[5].sparks,0);
+ fx.step(24);assert.equal(fx.animating,false);fx.reset();assert.equal(fx.stages.length,0);
+});
+test('six independent laser sound buffers are finite, distinct and loop-edge tapered',async()=>{
+ const {laserSamples,LASER_CONTACT_SOUNDS}=await import('../src/laser-audio.ts');
+ const kinds=['laser-beam',...Object.values(LASER_CONTACT_SOUNDS)];
+ const data=kinds.map(k=>{let seed=19;return laserSamples(24000,k,()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;});});
+ for(const pcm of data){assert.equal(pcm.length,38400);assert.equal(Math.abs(pcm[0]),0);assert.equal(Math.abs(pcm.at(-1)),0);assert(pcm.every(v=>Number.isFinite(v)&&Math.abs(v)<=.9));assert(pcm.some(v=>Math.abs(v)>.01));}
+ for(let i=0;i<data.length;i++)for(let j=0;j<i;j++)assert.notDeepEqual(data[i],data[j]);
+});

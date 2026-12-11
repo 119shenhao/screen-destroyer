@@ -132,6 +132,19 @@ try{
  await choose('repair');await choose('hammer');
  for(const x of [100,109,115]){await page.touchscreen.tap(x,285);await page.waitForTimeout(350);}
  const jitter=await page.evaluate(()=>({stage:Number(document.querySelector('#material-cores').dataset.materialStage),sites:Number(document.querySelector('#material-cores').dataset.impactSites),gl:document.querySelector('#screen').getContext('webgl2').getError()}));console.log('NATIVE_HAMMER_JITTER',JSON.stringify(jitter));assert(jitter.stage>=2);assert(jitter.sites>=2);assert.equal(jitter.gl,0);
+ // Real laser contact sequence, visible GPU smoke and residual cooling; no extra scene context.
+ await choose('repair');await choose('laser');await page.mouse.move(160,300);await page.mouse.down();
+ try{
+  await page.waitForFunction(()=>document.querySelector('#extra-overlay').dataset.laserStages==='1,2,3,4,5',undefined,{timeout:15000});
+  const live=await page.evaluate(()=>({stages:document.querySelector('#extra-overlay').dataset.laserStages,smoke:Number(document.querySelector('#extra-overlay').dataset.laserSmoke),hot:Number(document.querySelector('#extra-overlay').dataset.laserHot),instances:Number(document.querySelector('#extra-flames').dataset.nativeEffectInstances),depth:Number(document.querySelector('#material-cores').dataset.materialStage),contexts:window.__nativeContexts.size,gl:document.querySelector('#screen').getContext('webgl2').getError()}));
+  assert(live.smoke>0&&live.hot>0&&live.instances>0);assert.equal(live.depth,5);assert.equal(live.contexts,1);assert.equal(live.gl,0);report.laserFeedback=live;console.log('NATIVE_LASER_FEEDBACK',JSON.stringify(live));
+  await page.screenshot({path:'native-game-results/laser-layer-feedback.png',timeout:60000});
+ }finally{await page.mouse.up();}
+ await page.waitForFunction(()=>Number(document.querySelector('#extra-overlay').dataset.laserSmoke)>0,undefined,{timeout:1000});
+ await page.waitForFunction(()=>document.querySelector('#extra-overlay').dataset.laserSmoke==='0'&&document.querySelector('#extra-overlay').dataset.laserHot==='0',undefined,{timeout:8000});
+ assert.equal(await page.locator('#material-cores').getAttribute('data-material-stage'),'5');
+ await choose('repair');
+ await page.waitForFunction(()=>document.querySelector('#extra-overlay').dataset.laserStages===''&&document.querySelector('#material-cores').dataset.materialStage==='0');
  report.activeWeapons=[];
  for(const id of ['smg','drill','saw','tesla','laser','shotgun','bomb']){
   await choose('repair');await choose(id);

@@ -15,6 +15,8 @@ import {createBugMode} from './bugs';
 import {squashSamples} from './squash-audio';
 import {createSMG,shotSamples,SHOT_INTERVAL} from './smg';
 import {SoundBank} from './sound-bank';
+import {laserSamples,LASER_CONTACT_SOUNDS} from './laser-audio';
+import {LASER_PROFILES} from './laser-feedback';
 import {menuCue,menuSamples} from './menu-audio';
 import {createDrill,drillShake} from './drill';
 import {drillSamples} from './drill-audio';
@@ -76,7 +78,13 @@ const audio=new SoundBank({
  'saw-motor':variants(1,()=>sawSamples(PCM_RATE,'saw-motor')),
  'saw-glass':variants(1,()=>sawSamples(PCM_RATE,'saw-glass')),
  'saw-display':variants(1,()=>sawSamples(PCM_RATE,'saw-display')),
- 'saw-board':variants(1,()=>sawSamples(PCM_RATE,'saw-board'))
+ 'saw-board':variants(1,()=>sawSamples(PCM_RATE,'saw-board')),
+ 'laser-beam':variants(1,()=>laserSamples(PCM_RATE,'laser-beam')),
+ 'laser-glass':variants(1,()=>laserSamples(PCM_RATE,'laser-glass')),
+ 'laser-lcd':variants(1,()=>laserSamples(PCM_RATE,'laser-lcd')),
+ 'laser-backlight':variants(1,()=>laserSamples(PCM_RATE,'laser-backlight')),
+ 'laser-board':variants(1,()=>laserSamples(PCM_RATE,'laser-board')),
+ 'laser-void':variants(1,()=>laserSamples(PCM_RATE,'laser-void'))
 },PCM_RATE,state=>{game.dataset.audioState=state;});
 game.dataset.audioState='locked';
 function play(n:number){audio.play(n>=2?'hammer-glass':'hammer',.55);}
@@ -122,7 +130,7 @@ try{
  let nextDrillBug=0,drillOnBug=false,nextDrillVibration=0,glassPlayed=0;
  game.dataset.drillGlassPlayed='0';game.dataset.drillFireAudio='false';
  let held:number|undefined,aimX=.5,aimY=.35,nextShot=0;
- function stopFire(){extra.stop();audio.stopLoop('extra-weapon');drill.stop();saw.stop();tesla.stop();bugs.releaseElectric();audio.stopLoop('tesla-arc');game.dataset.teslaAudio='false';render();audio.stopLoop('drill-contact');audio.stopLoop('saw-contact');if(held!==undefined){const id=held;held=undefined;if(canvas.hasPointerCapture(id))canvas.releasePointerCapture(id);}}
+ function stopFire(){extra.stop();audio.stopLoop('extra-weapon');audio.stopLoop('laser-contact');game.dataset.laserAudio='false';drill.stop();saw.stop();tesla.stop();bugs.releaseElectric();audio.stopLoop('tesla-arc');game.dataset.teslaAudio='false';render();audio.stopLoop('drill-contact');audio.stopLoop('saw-contact');if(held!==undefined){const id=held;held=undefined;if(canvas.hasPointerCapture(id))canvas.releasePointerCapture(id);}}
  function select(mode:'hammer'|'bugs'|'smg'|'drill'|'saw'|'bomb'|'tesla'|ExtraMode){
   stopFire();for(const timer of pending)clearTimeout(timer);pending.clear();d.swingTime=d.swingContactTime=-10;
   bugs.setActive(mode==='bugs');gun.setActive(mode==='smg');drill.setActive(mode==='drill');saw.setActive(mode==='saw');bomb.setActive(mode==='bomb');tesla.setActive(mode==='tesla');extra.setActive(EXTRA_MODES.includes(mode as ExtraMode)?mode as ExtraMode:undefined);if(mode!=='drill')audio.stopLoop('drill-motor');if(mode!=='saw')audio.stopLoop('saw-motor');
@@ -166,9 +174,13 @@ try{
   game.dataset.teslaAudio=String(audio.isLooping('tesla-arc'));
   if(extra.active||extra.animating){extra.step(t,extraHit);extraStatus();}
   if(extra.state.held&&!document.hidden&&extra.active&&extra.active!=='shotgun'){
-   const kind=extra.active==='laser'?'tesla-arc':extra.active==='flamethrower'?'drill-fire':extra.active==='freeze'?'drill-glass':'saw-display';
-   audio.loop('extra-weapon',kind,.36,extra.active==='laser'?1.45:extra.active==='freeze'?1.22:1);
-  }else audio.stopLoop('extra-weapon');
+   if(extra.active==='laser'){
+    const layer=extra.state.laserLayer;audio.loop('extra-weapon','laser-beam',.27);
+    audio.loop('laser-contact',LASER_CONTACT_SOUNDS[layer],LASER_PROFILES[layer].contactGain);
+   }else{audio.stopLoop('laser-contact');const kind=extra.active==='flamethrower'?'drill-fire':extra.active==='freeze'?'drill-glass':'saw-display';
+    audio.loop('extra-weapon',kind,.36,extra.active==='freeze'?1.22:1);}
+  }else{audio.stopLoop('extra-weapon');audio.stopLoop('laser-contact');}
+  game.dataset.laserAudio=String(audio.isLooping('laser-contact'));
   if(held!==undefined&&gun.active&&t>=nextShot){shoot(t);nextShot=Math.max(nextShot+SHOT_INTERVAL,t+.025);}
   if(drill.active||drill.animating){
    drill.step(t,(x,y)=>{if(t>=nextDrillBug){nextDrillBug=t+.13;drillOnBug=bugs.strike(x,y,'drill');}return drillOnBug;},(x,y)=>{const exposed=surface.at(x,y);if(t>=nextDrillChip&&exposed>=LAYER.LCD&&exposed<=LAYER.BOARD){nextDrillChip=t+.10;materialContact(x,y,'drill',t,exposed);}return surface.at(x,y,'drill');});

@@ -10,6 +10,7 @@ import {frostTexture,frostLevel,FROST_RADIUS,FROST_VARIANTS,brokenFrostPaths} fr
 import {makeLaserScar,laserLevel,laserRadius} from '../laser-scars.ts';
 import {thermalStage,thermalCrackPaths,thermalOutline} from '../thermal-damage.ts';
 import {makeBoard} from '../board.ts';
+import {layerAt,LAYER} from '../material-layers.ts';
 type Cell={x:number;y:number;seed:number;acid:number;ice:number;burn:number;wet:number;hole:number;thermalDepth:number;laserDepth:number;coldDepth:number;shattered:boolean};
 function glow(color:string){const c=document.createElement('canvas');c.width=c.height=64;const g=c.getContext('2d')!,gradient=g.createRadialGradient(32,32,0,32,32,32);gradient.addColorStop(0,color);gradient.addColorStop(1,'rgba(0,0,0,0)');g.fillStyle=gradient;g.beginPath();g.arc(32,32,32,0,Math.PI*2);g.fill();return c;}
 export class NativeDamageSurface{
@@ -80,6 +81,11 @@ export class NativeDamageSurface{
    {const bytes=this.outlines.draw(390,H,this.board);if(bytes){shapeBytes+=bytes;shapeDraws++;}}
    for(const c of list){const l=laserLevel(c.laserDepth);if(l)stamp('laser:'+l,c.x,c.y,laserRadius(l)+5.5);}flush();
    for(const c of list){const l=laserLevel(c.laserDepth);if(l)g.circle(c.x,c.y,laserRadius(l),ink(0x040405),32);}geom();
+   // Small, dry thermal fractures only while local glass still exists.
+   for(const c of list)if(c.laserDepth>0&&layerAt('laser',c.laserDepth)<LAYER.LCD){
+    const r=laserRadius(laserLevel(c.laserDepth));
+    for(let i=0;i<4;i++){const a=c.seed+i*1.5708,cs=Math.cos(a),sn=Math.sin(a);const p:Point[]=[[c.x+cs*r*.65,c.y+sn*r*.65],[c.x+cs*(r+2)-sn*1.4,c.y+sn*(r+2)+cs*1.4],[c.x+cs*(r+5),c.y+sn*(r+5)]];lines.path(p,.65,ink(0xe3d7d5,.68));}
+   }flushLines();
    if(!this.host)for(const c of list){const l=frostLevel(c.ice);if(l)stamp('frost:'+Math.floor(c.seed*7)%FROST_VARIANTS+':0',c.x,c.y,FROST_RADIUS,.79*Math.pow(l/8,1.65));}flush();
    if(!this.host)for(const c of list){const l=frostLevel(c.ice);if(l>=3)stamp('frost:'+Math.floor(c.seed*7)%FROST_VARIANTS+':1',c.x,c.y,FROST_RADIUS,.85*Math.pow((l-2)/6,1.35));}flush();
   });return {cells:list.length,bytes:shapeBytes,draws:shapeDraws};

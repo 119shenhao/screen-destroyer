@@ -1,8 +1,8 @@
 import {program} from './renderer.ts';
 import {makeDrop} from '../acid-effects.ts';
 import {paintGlassFleck} from '../glass-spray.ts';
-export type EffectStamp={kind:'drop'|'heat'|'steam'|'smoke'|'glass'|'spark'|'case'|'smg-smoke'|'white'|'drill-smoke'|'drill-dark'|'saw-smoke'|'bomb-smoke'|'pcb'|'pcb-char'|'copper'|'lcd-flake'|'backlight-film';x:number;y:number;w:number;h:number;angle:number;alpha:number;vx?:number;vy?:number;age?:number;accel?:number;growth?:number;spin?:number;tint?:readonly [number,number,number]};
-const names=['drop','heat','steam','smoke','glass','spark','case','smg-smoke','white','drill-smoke','drill-dark','saw-smoke','bomb-smoke','pcb','pcb-char','copper','lcd-flake','backlight-film'] as const;
+export type EffectStamp={kind:'drop'|'heat'|'steam'|'smoke'|'glass'|'spark'|'case'|'smg-smoke'|'white'|'drill-smoke'|'drill-dark'|'saw-smoke'|'bomb-smoke'|'pcb'|'pcb-char'|'copper'|'lcd-flake'|'backlight-film'|'laser-vapor'|'laser-rim';x:number;y:number;w:number;h:number;angle:number;alpha:number;vx?:number;vy?:number;age?:number;accel?:number;growth?:number;spin?:number;tint?:readonly [number,number,number]};
+const names=['drop','heat','steam','smoke','glass','spark','case','smg-smoke','white','drill-smoke','drill-dark','saw-smoke','bomb-smoke','pcb','pcb-char','copper','lcd-flake','backlight-film','laser-vapor','laser-rim'] as const;
 const STRIDE=20;
 const vertex=`#version 300 es
 layout(location=0) in vec4 box;layout(location=1) in vec4 pose;layout(location=2) in vec4 motion;layout(location=3) in vec4 timing;layout(location=4) in vec4 color;uniform vec2 size;out vec2 uv;flat out vec4 tint;
@@ -14,6 +14,7 @@ function art(kind:EffectStamp['kind']){const cv=document.createElement('canvas')
  if(kind==='pcb'||kind==='pcb-char'||kind==='copper'){
   const metal=kind==='copper',char=kind==='pcb-char';g.translate(30,30);g.beginPath();g.moveTo(-24,-13);g.lineTo(6,-25);g.lineTo(24,-7);g.lineTo(15,17);g.lineTo(-8,24);g.lineTo(-23,5);g.closePath();const gradient=g.createLinearGradient(-20,-20,22,20);gradient.addColorStop(0,metal?'#f7d797':char?'#4b4838':'#54876b');gradient.addColorStop(.45,metal?'#a75d29':char?'#282820':'#284936');gradient.addColorStop(1,metal?'#70401d':char?'#111715':'#152e26');g.fillStyle=gradient;g.fill();g.strokeStyle=metal?'#ecb773':char?'#8b7561':'#9baf89';g.lineWidth=2.5;g.stroke();g.save();g.clip();if(!metal){g.strokeStyle=char?'#8d6032':'#c99d55';g.lineWidth=2;for(let j=0;j<3;j++){g.beginPath();g.moveTo(-23,-10+j*9);g.lineTo(-2,-10+j*9);g.lineTo(8,1+j*9);g.lineTo(24,1+j*9);g.stroke();}g.fillStyle=char?'#a88d68':'#e0c17c';g.fillRect(-9,-15,7,5);g.fillRect(7,8,6,4);}else{g.strokeStyle='#fff0bd';g.lineWidth=2;g.beginPath();g.moveTo(-19,-11);g.lineTo(6,-20);g.stroke();}g.restore();return cv;
  }
+ if(kind==='laser-vapor'||kind==='laser-rim'){const z=g.createRadialGradient(30,30,0,30,30,30);if(kind==='laser-rim'){z.addColorStop(0,'rgba(255,255,255,0)');z.addColorStop(.43,'rgba(255,255,255,0)');z.addColorStop(.72,'rgba(255,255,255,.93)');z.addColorStop(.87,'rgba(255,255,255,.26)');}else{z.addColorStop(0,'rgba(255,255,255,.74)');z.addColorStop(.45,'rgba(255,255,255,.43)');}z.addColorStop(1,'rgba(255,255,255,0)');g.fillStyle=z;g.fillRect(0,0,60,60);return cv;}
  if(kind==='drop'){g.drawImage(makeDrop(),0,0,60,60);return cv;}
  if(kind==='glass'){g.translate(30,30);paintGlassFleck(g,24);return cv;}
  if(kind==='spark'||kind==='white'){g.fillStyle=kind==='spark'?'#ffd492':'#fff';g.fillRect(0,0,60,60);return cv;}
