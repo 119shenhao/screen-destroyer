@@ -1,0 +1,107 @@
+name: Capture reference-matched English flamethrower screenshot
+on:
+  push:
+    branches: ['test/store-flamethrower-reference-en']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  capture:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Verify and build unchanged production game
+        run: |
+          if [ -f package-lock.json ]; then npm ci --no-audit --no-fund; else echo '::warning::Missing committed lockfile; using project-approved bootstrap'; npm install --no-audit --no-fund; fi
+          npm run check:precommit
+      - name: Install capture browser
+        run: |
+          npm install --prefix "$RUNNER_TEMP/capture" --no-save --no-package-lock --no-audit --no-fund playwright@1.58.2
+          "$RUNNER_TEMP/capture/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Capture actual English gameplay
+        run: |
+          npm run preview -- --host 127.0.0.1 --port 4173 --strictPort >/tmp/game-preview.log 2>&1 &
+          mkdir -p screenshot-output
+          cat > "$RUNNER_TEMP/capture/store.cjs" <<'JS'
+          const {chromium}=require('playwright');
+          const fs=require('node:fs/promises');
+          const assert=require('node:assert/strict');
+          const {createHash}=require('node:crypto');
+          const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+          const file='05-flamethrower-iphone-en-1206x2622.png';
+          (async()=>{
+            let ready=false;for(let i=0;i<60;i++){try{if((await fetch('http://127.0.0.1:4173/')).ok){ready=true;break;}}catch{}await sleep(500);}assert(ready);
+            const browser=await chromium.launch({args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+            let best=null;
+            try{
+              for(let take=0;take<2;take++){
+                const ctx=await browser.newContext({viewport:{width:402,height:874},deviceScaleFactor:3,isMobile:true,hasTouch:true,locale:'en-US'});
+                try{
+                  const p=await ctx.newPage(),errors=[];
+                  p.on('pageerror',e=>errors.push(e.message));
+                  await p.clock.install();
+                  await p.goto('http://127.0.0.1:4173/',{waitUntil:'load'});
+                  await p.waitForSelector('#game[data-ready="true"]');
+                  assert.equal(await p.locator('#game').getAttribute('data-locale'),'en');
+                  const choose=async id=>{if(!(await p.locator('#tool-menu').isVisible()))await p.locator('#tools').click();await p.locator('#'+id).click();};
+                  const tick=ms=>p.clock.runFor(ms);
+                  const state=()=>p.evaluate(()=>{const d=id=>document.getElementById(id)?.dataset??{},g=d('game'),m=d('material-cores'),b=d('bug-overlay'),s=d('screen'),e=d('extra-overlay'),f=d('extra-flames'),x=d('extra-damage');return{locale:g.locale,mode:g.mode,hits:Number(g.hits),stage:Number(m.materialStage),bugs:JSON.parse(b.variants||'[]'),burning:Number(b.burning||0),models:s.nativeModelGroups||'',extra:{...e},jet:f.nativeJet||'',thermalBoard:Number(x.thermalBoard||0),thermalHoles:Number(x.thermalHoles||0),menu:!document.querySelector('#tool-menu').hidden,w:innerWidth,h:innerHeight,dpr:devicePixelRatio,gl:document.querySelector('#screen').getContext('webgl2').getError()};});
+                  const point=(x,y)=>[Math.round(x*402),Math.round(y*874)];
+                  const hold=async(x,y,ms)=>{await p.mouse.move(...point(x,y));await p.mouse.down();await tick(ms);await p.mouse.up();await tick(60);};
+                  await choose('repair');await choose('flamethrower');
+                  if(await p.locator('#tool-menu').isVisible())await p.locator('#tools').click();
+                  await p.clock.pauseAt(new Date(await p.evaluate(()=>Date.now()+100)));
+                  // Three separated damage islands: large upper-left void, smaller upper-right crater, central active burn.
+                  await hold(.285,.23,3500+take*250);
+                  await hold(.916,.115,1500);
+                  await hold(.58,.36,2400+take*300);
+                  console.log('PREBURN',take,JSON.stringify(await state()));
+                  await choose('bugs');
+                  const points=[[.035,.035],[.26,.028],[.67,.05],[.94,.03],[.97,.083],[.025,.17],[.34,.21],[.75,.15],[.74,.20],[.98,.21],[.05,.28],[.04,.39],[.94,.41],[.97,.48],[.05,.56],[.93,.57],[.05,.66],[.95,.69],[.05,.78],[.75,.79],[.06,.93],[.32,.96],[.64,.96],[.74,.94],[.94,.95],[.97,.86],[.88,.30],[.47,.32],[.49,.49],[.14,.86]];
+                  for(const [x,y] of points)await p.touchscreen.tap(...point(x,y));
+                  await choose('flamethrower');
+                  if(await p.locator('#tool-menu').isVisible())await p.locator('#tools').click();
+                  // Ignite live insects near either edge, then hold a diagonal jet from the left-hand weapon to the center.
+                  for(const [x,y] of [[.04,.39],[.05,.66],[.95,.69],[.05,.78]])await hold(x,y,120);
+                  await p.mouse.move(...point(.56,.34));await p.mouse.down();
+                  for(let k=0;k<5;k++){
+                    await tick(160);
+                    const s=await state();
+                    const live=s.bugs.filter(b=>!b.dead&&b.ground&&b.ground[0]>0&&b.ground[0]<402&&b.ground[1]>0&&b.ground[1]<874);
+                    const score=s.burning*10+live.length*2+Math.min(s.thermalHoles,30)*1.5+Math.min(s.thermalBoard,40);
+                    console.log('CANDIDATE',take,k,JSON.stringify({burning:s.burning,live:live.length,thermalHoles:s.thermalHoles,thermalBoard:s.thermalBoard,stage:s.stage,hits:s.hits,jet:s.jet,gl:s.gl,errors}));
+                    if(s.locale!=='en'||s.mode!=='flamethrower'||s.menu||s.gl!==0||errors.length||s.jet!=='flamethrower'||s.extra.held!=='true'||s.thermalHoles<1||s.burning<1||live.length<10||s.w!==402||s.h!==874||s.dpr!==3)continue;
+                    if(!best||score>best.score){
+                      const png=await p.screenshot({type:'png',scale:'device',timeout:60000});
+                      assert.equal(png.readUInt32BE(16),1206);assert.equal(png.readUInt32BE(20),2622);assert.equal(png[25],2);
+                      best={png,score,state:s,take,k};
+                    }
+                  }
+                  await p.mouse.up();
+                }finally{await ctx.close();}
+              }
+              assert(best,'No live gameplay frame passed the required checks');
+              await fs.writeFile('screenshot-output/'+file,best.png);
+              await fs.writeFile('screenshot-output/report.json',JSON.stringify({sourceCommit:'8553fe991bea5b38c525a36a7979c562b0ba16f7',captureCommit:process.env.GITHUB_SHA,width:1206,height:2622,take:best.take,frame:best.k,state:best.state,sha256:createHash('sha256').update(best.png).digest('hex')},null,2));
+              console.log('STORE_CAPTURE_OK',best.take,best.k,best.score,JSON.stringify(best.state));
+            }finally{await browser.close();}
+          })().catch(e=>{console.error(e);process.exitCode=1});
+          JS
+          node "$RUNNER_TEMP/capture/store.cjs"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: flamethrower-report
+          path: screenshot-output/
+          retention-days: 7
+          if-no-files-found: warn
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          path: screenshot-output/*.png
+          archive: false
+          retention-days: 7
+          if-no-files-found: error
