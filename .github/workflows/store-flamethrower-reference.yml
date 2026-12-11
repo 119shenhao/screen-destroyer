@@ -61,6 +61,7 @@ jobs:
                   await hold(.58,.36,2400+take*300);
                   console.log('PREBURN',take,JSON.stringify(await state()));
                   await choose('bugs');
+                  if(await p.locator('#tool-menu').isVisible())await p.locator('#tools').click();
                   const points=[[.035,.035],[.26,.028],[.67,.05],[.94,.03],[.97,.083],[.025,.17],[.34,.21],[.75,.15],[.74,.20],[.98,.21],[.05,.28],[.04,.39],[.94,.41],[.97,.48],[.05,.56],[.93,.57],[.05,.66],[.95,.69],[.05,.78],[.75,.79],[.06,.93],[.32,.96],[.64,.96],[.74,.94],[.94,.95],[.97,.86],[.88,.30],[.47,.32],[.49,.49],[.14,.86]];
                   for(const [x,y] of points)await p.touchscreen.tap(...point(x,y));
                   await choose('flamethrower');
