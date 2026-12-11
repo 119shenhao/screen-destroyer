@@ -403,7 +403,8 @@ export class BugScene{
  private started=false;
  private broodSettled=new WeakSet<Bug>();private broods:PendingBrood[]=[];
  broodEvents=0;broodBorn=0;
- constructor(private broodRandom:()=>number=()=>Math.random()){}
+ private broodRandom:()=>number;
+ constructor(broodRandom:()=>number=()=>Math.random()){this.broodRandom=broodRandom;}
  get broodPending(){return this.broods.reduce((n,q)=>n+q.children.length,0);}
  private settleBrood(b:Bug,parent:Mark){
   if(!b.dead||b.air||this.broodSettled.has(b))return;
