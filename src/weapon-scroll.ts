@@ -54,7 +54,7 @@ export function initWeaponScroll(menu:HTMLElement){
   else if(wasAnimating)shell.dataset.hint='cancelled';
   update();
  }
- function canHint(){return !seen&&!menu.hidden&&!document.hidden&&!reduced.matches&&geometry().overflow&&row.scrollLeft<=1;}
+ function canHint(){return !seen&&!menu.hidden&&!document.hidden&&document.documentElement.dataset.portraitBlocked!=='true'&&!reduced.matches&&geometry().overflow&&row.scrollLeft<=1;}
  function schedule(){
   if(!canHint()||timer||animating)return;
   timer=window.setTimeout(()=>{
@@ -62,7 +62,7 @@ export function initWeaponScroll(menu:HTMLElement){
    remember();animating=true;shell.dataset.hint='running';let start=-1,peak=0;
    const tick=(time:number)=>{
     frame=0;if(!animating)return;
-    if(menu.hidden||document.hidden||reduced.matches){cancel(false);return;}
+    if(menu.hidden||document.hidden||document.documentElement.dataset.portraitBlocked==='true'||reduced.matches){cancel(false);return;}
     if(start<0)start=time;
     const elapsed=time-start;
     row.scrollLeft=hintOffset(elapsed,geometry().max);
@@ -82,6 +82,7 @@ export function initWeaponScroll(menu:HTMLElement){
  // Capture occurs before any weapon selection handler.
  for(const event of ['pointerdown','touchstart','wheel','keydown'] as const)document.addEventListener(event,()=>cancel(true),{capture:true,passive:true});
  document.addEventListener('visibilitychange',()=>{if(document.hidden)cancel(false);else{update();schedule();}});
+ document.addEventListener('game-orientation-change',()=>{if(document.documentElement.dataset.portraitBlocked==='true')cancel(false);else{update();schedule();}});
  reduced.addEventListener('change',()=>{if(reduced.matches)cancel(false);else schedule();});
  document.addEventListener('game-language-change',labels);
  const resize=new ResizeObserver(()=>{update();schedule();});resize.observe(row);resize.observe(menu);

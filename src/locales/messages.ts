@@ -1,5 +1,6 @@
 export const messages = {
   "en": {
+    "portraitRequired": "Rotate your device to portrait to continue.",
     "tap": "Tap anywhere to smash",
     "toggle": "Toggle game tools",
     "hits": "Hits",
@@ -17,6 +18,7 @@ export const messages = {
     "through": "THROUGH HOLE"
   },
   "zh-Hans": {
+    "portraitRequired": "请将设备旋转至竖屏，继续游戏。",
     "tap": "点击屏幕进行破坏",
     "toggle": "展开或收起工具",
     "hits": "击打次数",
@@ -34,6 +36,7 @@ export const messages = {
     "through": "彻底击穿"
   },
   "zh-Hant": {
+    "portraitRequired": "請將裝置旋轉至直向，繼續遊戲。",
     "tap": "點擊螢幕進行破壞",
     "toggle": "展開或收起工具",
     "hits": "擊打次數",
@@ -51,6 +54,7 @@ export const messages = {
     "through": "徹底擊穿"
   },
   "ja": {
+    "portraitRequired": "端末を縦向きにするとゲームを再開できます。",
     "tap": "画面をタップして壊す",
     "toggle": "ツールを開閉",
     "hits": "打撃数",
@@ -68,6 +72,7 @@ export const messages = {
     "through": "貫通"
   },
   "ko": {
+    "portraitRequired": "기기를 세로 방향으로 돌려 게임을 계속하세요.",
     "tap": "화면을 터치해 부수세요",
     "toggle": "도구 열기 또는 닫기",
     "hits": "타격 횟수",
@@ -85,6 +90,7 @@ export const messages = {
     "through": "완전 관통"
   },
   "es-MX": {
+    "portraitRequired": "Gira tu dispositivo a la posición vertical para continuar.",
     "tap": "Toca la pantalla para romperla",
     "toggle": "Mostrar u ocultar herramientas",
     "hits": "Golpes",
@@ -102,6 +108,7 @@ export const messages = {
     "through": "Perforación total"
   },
   "pt-BR": {
+    "portraitRequired": "Gire o dispositivo para a posição vertical para continuar.",
     "tap": "Toque na tela para quebrá-la",
     "toggle": "Mostrar ou ocultar ferramentas",
     "hits": "Golpes",
@@ -119,6 +126,7 @@ export const messages = {
     "through": "Perfuração total"
   },
   "fr": {
+    "portraitRequired": "Tournez votre appareil en mode portrait pour continuer.",
     "tap": "Touchez l’écran pour le briser",
     "toggle": "Afficher ou masquer les outils",
     "hits": "Coups",
@@ -136,6 +144,7 @@ export const messages = {
     "through": "Perforation complète"
   },
   "de": {
+    "portraitRequired": "Drehe dein Gerät ins Hochformat, um fortzufahren.",
     "tap": "Tippe auf den Bildschirm, um ihn zu zerstören",
     "toggle": "Werkzeuge ein- oder ausblenden",
     "hits": "Treffer",
@@ -153,6 +162,7 @@ export const messages = {
     "through": "Durchbrochen"
   },
   "ru": {
+    "portraitRequired": "Поверните устройство вертикально, чтобы продолжить.",
     "tap": "Нажмите на экран, чтобы разбить его",
     "toggle": "Показать или скрыть инструменты",
     "hits": "Удары",
@@ -170,6 +180,7 @@ export const messages = {
     "through": "Сквозное отверстие"
   },
   "it": {
+    "portraitRequired": "Ruota il dispositivo in verticale per continuare.",
     "tap": "Tocca lo schermo per romperlo",
     "toggle": "Mostra o nascondi gli strumenti",
     "hits": "Colpi",
@@ -187,6 +198,7 @@ export const messages = {
     "through": "Perforazione completa"
   },
   "tr": {
+    "portraitRequired": "Devam etmek için cihazınızı dikey konuma çevirin.",
     "tap": "Parçalamak için ekrana dokun",
     "toggle": "Araçları göster veya gizle",
     "hits": "Darbeler",
@@ -204,6 +216,7 @@ export const messages = {
     "through": "Tam delinme"
   },
   "id": {
+    "portraitRequired": "Putar perangkat ke posisi vertikal untuk melanjutkan.",
     "tap": "Ketuk layar untuk menghancurkannya",
     "toggle": "Tampilkan atau sembunyikan alat",
     "hits": "Pukulan",
@@ -221,6 +234,7 @@ export const messages = {
     "through": "Tembus total"
   },
   "vi": {
+    "portraitRequired": "Xoay thiết bị theo chiều dọc để tiếp tục.",
     "tap": "Chạm màn hình để đập vỡ",
     "toggle": "Mở hoặc ẩn công cụ",
     "hits": "Lượt đập",
@@ -238,6 +252,7 @@ export const messages = {
     "through": "Thủng hoàn toàn"
   },
   "th": {
+    "portraitRequired": "หมุนอุปกรณ์เป็นแนวตั้งเพื่อเล่นต่อ",
     "tap": "แตะหน้าจอเพื่อทุบ",
     "toggle": "แสดงหรือซ่อนเครื่องมือ",
     "hits": "จำนวนครั้ง",
@@ -255,6 +270,7 @@ export const messages = {
     "through": "ทะลุทั้งหมด"
   },
   "hi": {
+    "portraitRequired": "जारी रखने के लिए अपने डिवाइस को पोर्ट्रेट मोड में घुमाएँ।",
     "tap": "तोड़ने के लिए स्क्रीन पर टैप करें",
     "toggle": "टूल दिखाएँ या छिपाएँ",
     "hits": "प्रहार",
@@ -272,6 +288,7 @@ export const messages = {
     "through": "पूरी तरह छेद"
   },
   "ar": {
+    "portraitRequired": "أدر جهازك إلى الوضع العمودي للمتابعة.",
     "tap": "اضغط على الشاشة لتحطيمها",
     "toggle": "إظهار الأدوات أو إخفاؤها",
     "hits": "الضربات",
@@ -289,6 +306,7 @@ export const messages = {
     "through": "ثقب كامل"
   },
   "pl": {
+    "portraitRequired": "Obróć urządzenie do pozycji pionowej, aby kontynuować.",
     "tap": "Dotknij ekranu, aby go rozbić",
     "toggle": "Pokaż lub ukryj narzędzia",
     "hits": "Uderzenia",
@@ -306,6 +324,7 @@ export const messages = {
     "through": "Przebicie na wylot"
   },
   "nl": {
+    "portraitRequired": "Draai je apparaat naar de staande stand om verder te gaan.",
     "tap": "Tik op het scherm om het te breken",
     "toggle": "Gereedschap tonen of verbergen",
     "hits": "Treffers",
@@ -323,6 +342,7 @@ export const messages = {
     "through": "Volledig doorboord"
   },
   "uk": {
+    "portraitRequired": "Поверніть пристрій вертикально, щоб продовжити.",
     "tap": "Торкніться екрана, щоб розбити його",
     "toggle": "Показати або приховати інструменти",
     "hits": "Удари",
@@ -340,6 +360,7 @@ export const messages = {
     "through": "Наскрізний отвір"
   },
   "ms": {
+    "portraitRequired": "Putarkan peranti ke kedudukan menegak untuk meneruskan.",
     "tap": "Ketik skrin untuk memecahkannya",
     "toggle": "Papar atau sembunyikan alat",
     "hits": "Pukulan",
@@ -357,6 +378,7 @@ export const messages = {
     "through": "Tembus sepenuhnya"
   },
   "sv": {
+    "portraitRequired": "Vrid enheten till stående läge för att fortsätta.",
     "tap": "Tryck på skärmen för att krossa den",
     "toggle": "Visa eller dölj verktyg",
     "hits": "Träffar",
@@ -374,6 +396,7 @@ export const messages = {
     "through": "Genomgående hål"
   },
   "da": {
+    "portraitRequired": "Drej enheden til stående format for at fortsætte.",
     "tap": "Tryk på skærmen for at knuse den",
     "toggle": "Vis eller skjul værktøjer",
     "hits": "Slag",
@@ -391,6 +414,7 @@ export const messages = {
     "through": "Gennemboret"
   },
   "nb": {
+    "portraitRequired": "Snu enheten til stående format for å fortsette.",
     "tap": "Trykk på skjermen for å knuse den",
     "toggle": "Vis eller skjul verktøy",
     "hits": "Treff",
@@ -408,6 +432,7 @@ export const messages = {
     "through": "Gjennomhullet"
   },
   "fi": {
+    "portraitRequired": "Jatka kääntämällä laite pystyasentoon.",
     "tap": "Riko näyttö napauttamalla",
     "toggle": "Näytä tai piilota työkalut",
     "hits": "Iskut",
@@ -425,6 +450,7 @@ export const messages = {
     "through": "Läpi puhkaistu"
   },
   "cs": {
+    "portraitRequired": "Pokračujte otočením zařízení na výšku.",
     "tap": "Klepnutím rozbij obrazovku",
     "toggle": "Zobrazit nebo skrýt nástroje",
     "hits": "Údery",
@@ -442,6 +468,7 @@ export const messages = {
     "through": "Proraženo skrz"
   },
   "ro": {
+    "portraitRequired": "Rotește dispozitivul în poziție verticală pentru a continua.",
     "tap": "Atinge ecranul pentru a-l sparge",
     "toggle": "Arată sau ascunde uneltele",
     "hits": "Lovituri",
@@ -459,6 +486,7 @@ export const messages = {
     "through": "Perforare completă"
   },
   "hu": {
+    "portraitRequired": "A folytatáshoz fordítsd az eszközt álló helyzetbe.",
     "tap": "Koppints a képernyőre a töréshez",
     "toggle": "Eszközök megjelenítése vagy elrejtése",
     "hits": "Ütések",
@@ -476,6 +504,7 @@ export const messages = {
     "through": "Teljes átszakadás"
   },
   "el": {
+    "portraitRequired": "Περιστρέψτε τη συσκευή σε κατακόρυφο προσανατολισμό για να συνεχίσετε.",
     "tap": "Πάτησε την οθόνη για να τη σπάσεις",
     "toggle": "Εμφάνιση ή απόκρυψη εργαλείων",
     "hits": "Χτυπήματα",
@@ -493,6 +522,7 @@ export const messages = {
     "through": "Πλήρης διάτρηση"
   },
   "he": {
+    "portraitRequired": "סובבו את המכשיר למצב אנכי כדי להמשיך.",
     "tap": "הקש על המסך כדי לשבור אותו",
     "toggle": "הצג או הסתר כלים",
     "hits": "מכות",

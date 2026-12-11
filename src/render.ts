@@ -98,7 +98,7 @@ export function renderer(canvas:HTMLCanvasElement,photo:()=>HTMLCanvasElement|un
   const textureChanged=tw!==w||th!==h||lastPhoto!==currentPhoto||lastLocale!==getLocale();
   if(textureChanged){
    gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,tex);
-   const texture=currentPhoto?photoTexture(currentPhoto,w,h):homeTexture(w,h);
+   const texture=currentPhoto?photoTexture(currentPhoto,w,h):homeTexture(w,h,cssW,cssH);
    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,texture);
    tw=w;th=h;lastPhoto=currentPhoto;lastLocale=getLocale();
    canvas.dataset.textureWidth=String(w);canvas.dataset.textureHeight=String(h);

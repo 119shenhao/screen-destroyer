@@ -1,3 +1,4 @@
+import {gameTime} from './game-clock.ts';
 import {weaponFX,muzzle} from './engine-native/weapon-fx.ts';
 import {ink,type Point} from './engine-native/shapes.ts';
 import {BulletMarks} from './engine-native/bullet-marks.ts';
@@ -103,7 +104,7 @@ export function createSMG(game:HTMLElement,nav:HTMLElement){
  function aim(x:number,y:number){
   aimX=x;aimY=y;
   const next=x>.5?'left':x<.5?'right':side;
-  if(next!==side){side=next;sideChanged=performance.now()/1000;}
+  if(next!==side){side=next;sideChanged=gameTime();}
  }
  function pose(w:number,h:number,t:number){
   const u=clamp((t-sideChanged)/.13,0,1),entry=1-(1-u)**3;
@@ -145,5 +146,5 @@ export function createSMG(game:HTMLElement,nav:HTMLElement){
  }
  function reset(){state.reset();painted=0;particles=[];last=-10;shotCount=0;weapon.dataset.shots='0';}
  weapon.dataset.shots='0';
- return {button,state,setActive,aim,fire,draw,reset,get active(){return active;},get animating(){return particles.length>0||(active&&(performance.now()/1000-sideChanged<.13||performance.now()/1000-last<.16));},get last(){return last;}};
+ return {button,state,setActive,aim,fire,draw,reset,get active(){return active;},get animating(){return particles.length>0||(active&&(gameTime()-sideChanged<.13||gameTime()-last<.16));},get last(){return last;}};
 }

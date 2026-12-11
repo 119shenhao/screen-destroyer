@@ -1,3 +1,4 @@
+import {gameTime} from './game-clock.ts';
 import {paintSawGuide,paintSawMotor,paintSawLink,TOOL_ART_REV} from './engine-native/tool-art.ts';
 import {LAYER,layerAt,layerFloor,SAW_DAMAGE_RATE} from './material-layers.ts';
 import {sawArt} from './engine-native/permanent-art.ts';
@@ -90,7 +91,7 @@ export function createSaw(game:HTMLElement,nav:HTMLElement){
  const fire=new FireSimulation(),hot=new Map<string,Hot>(),stroke=new SawStroke();let smoke:Smoke[]=[],flecks:Fleck[]=[];
  let active=false,held=false,x=.5,y=.35,lx=x,ly=y,spin=0,material=0,phase=0,last=0,lastDraw=0,revision=-1,fireVolume=0,glassBurst=false,nextGlass=0,nextSpark=0,angle=0;
  let inputSpeed=0,lastMotion=0,lastAim=0,pendingFast=false,tipHot='';
- function aim(nx:number,ny:number,t=performance.now()/1000){
+ function aim(nx:number,ny:number,t=gameTime()){
   const w=game.clientWidth,h=game.clientHeight,dist=Math.hypot((nx-x)*390,(ny-y)*h*390/Math.max(1,w));
   if(held&&dist>.01){inputSpeed=sawMoveSpeed(dist,t-lastAim);lastMotion=t;if(inputSpeed>SAW_FAST)pendingFast=true;}
   lastAim=t;x=nx;y=ny;

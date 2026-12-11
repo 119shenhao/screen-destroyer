@@ -1,3 +1,4 @@
+import {tabletPortrait} from './game-clock.ts';
 import {getLocale,t,desktopFormats,isRTL,type Key} from './i18n';
 // Original fictional device desktop. All artwork is drawn locally; no platform assets.
 type Tile = [name:string, color:string, symbol:string];
@@ -9,8 +10,8 @@ const apps:Tile[]=[
  ['Fitness','#dc8352','fitness'],['Market','#388b8e','market'],['Calculator','#62718c','calc'],['Arcade','#a65ec3','arcade']
 ];
 const dock:Tile[]=[['Connect','#24a84e','connect'],['Browse','#287bd4','browse'],['Chat','#20a95c','chat'],['Beats','#e63e67','beats']];
-export function homeTexture(w:number,h:number){
- const locale=getLocale(),f=desktopFormats(locale,navigator.language);const cv=document.createElement('canvas');cv.width=w;cv.height=h;const c=cv.getContext('2d')!;const s=Math.min(w/390,h/620),H=h/s,W=w/s;c.scale(s,s);c.direction=isRTL(locale)?'rtl':'ltr';
+export function homeTexture(w:number,h:number,cssW=w,cssH=h){
+ const locale=getLocale(),f=desktopFormats(locale,navigator.language);const cv=document.createElement('canvas');cv.width=w;cv.height=h;const c=cv.getContext('2d')!;const tablet=tabletPortrait(cssW,cssH),layoutW=tablet?620:390;const s=Math.min(w/layoutW,h/620),H=h/s,W=w/s;c.scale(s,s);c.direction=isRTL(locale)?'rtl':'ltr';
  // Aurora wallpaper: original procedural recreation of the approved purple/cyan concept.
  // Normalized viewport coordinates keep the two color accents on opposite edges at every aspect ratio.
  const bg=c.createLinearGradient(0,0,W*.70,H);
@@ -24,8 +25,8 @@ export function homeTexture(w:number,h:number){
  wash(-.02,1.03,.85,.45,[[0,'#a44ce4'],[.50,'#733ccb99'],[1,'#733ccb00']]);
  wash(1.04,.98,.66,.49,[[0,'#3e28af'],[.50,'#433cc68a'],[1,'#433cc600']]);
  // Only smooth color washes; no decorative curves, folds or bright stripes.
- // Center a compact phone-style grid even in landscape/tablet viewports.
- c.translate((W-390)/2,0);
+ // Preserve the phone layout; a portrait tablet has an independent six-column desktop.
+ c.translate((W-layoutW)/2,0);
  function rounded(x:number,y:number,a:number,b:number,r:number,fill:string){c.fillStyle=fill;c.beginPath();c.roundRect(x,y,a,b,r);c.fill();}
  function text(t:string,x:number,y:number,size:number,color='#fff',weight=500,maxWidth=100){
   c.save();c.fillStyle=color;c.textAlign='center';c.textBaseline='middle';
@@ -182,10 +183,10 @@ export function homeTexture(w:number,h:number){
  // Minimal fictional status indicators: time and charge, no network name or game banner.
  const statusY=29;
  text(f.time,48,statusY,15,'#fff',600,80);
- for(let i=0;i<4;i++)rounded(312+i*5,statusY+5-(i+1)*3,3,(i+1)*3,1,'#fff');
- c.strokeStyle='#ffffffc9';c.lineWidth=1.2;c.beginPath();c.roundRect(340,statusY-5,23,11,3);c.stroke();rounded(343,statusY-2.5,17,6,1.4,'#fff');rounded(365,statusY-2,2,4,1,'#ffffffc9');
+ for(let i=0;i<4;i++)rounded(layoutW-78+i*5,statusY+5-(i+1)*3,3,(i+1)*3,1,'#fff');
+ c.strokeStyle='#ffffffc9';c.lineWidth=1.2;c.beginPath();c.roundRect(layoutW-50,statusY-5,23,11,3);c.stroke();rounded(layoutW-47,statusY-2.5,17,6,1.4,'#fff');rounded(layoutW-25,statusY-2,2,4,1,'#ffffffc9');
  // Equal-width weather and calendar cards, with a calm four-column grid.
- const cardY=58,cardW=164,cardH=Math.min(154,Math.max(120,H*.18)),left=22,right=204;
+ const cardY=58,cardW=tablet?(layoutW-66)/2:164,cardH=Math.min(tablet?180:154,Math.max(120,H*.18)),left=22,right=tablet?44+cardW:204;
  function card(x:number,fill:string|CanvasGradient){c.shadowColor='#10203035';c.shadowBlur=8;c.shadowOffsetY=3;c.fillStyle=fill;c.beginPath();c.roundRect(x,cardY,cardW,cardH,21);c.fill();c.shadowBlur=0;c.shadowOffsetY=0;}
  const weather=c.createLinearGradient(left,cardY,left+cardW,cardY+cardH);
  weather.addColorStop(0,'#164b91');weather.addColorStop(1,'#1875ad');card(left,weather);
@@ -203,11 +204,13 @@ export function homeTexture(w:number,h:number){
  text(f.day,cx,cardY+cardH*.48,Math.min(53,cardH*.42),'#1d2638',500,130);
  text(f.month,cx,cardY+cardH*.78,12,'#536175',500,146);
  const dy=H-82,top=cardY+cardH+27;
- const row=Math.min(88,(dy-top-25)/4),z=Math.min(52,Math.max(28,row-27));
- const gridStart=22,step=86.5,first=gridStart+43.25;
- apps.slice(0,16).forEach((app,i)=>icon(app,first+(i%4)*step-z/2,top+Math.floor(i/4)*row,z));
+ const columns=tablet?6:4,rows=tablet?3:4;
+ const row=Math.min(tablet?112:88,(dy-top-25)/rows),z=Math.min(tablet?62:52,Math.max(28,row-27));
+ const gridStart=22,step=tablet?(layoutW-44)/columns:86.5,first=gridStart+step/2;
+ apps.slice(0,columns*rows).forEach((app,i)=>icon(app,first+(i%columns)*step-z/2,top+Math.floor(i/columns)*row,z));
  // A little breathing room below the last icon row; no redundant Favorites label.
- rounded(15,dy,360,68,24,'#ffffff26');
- const dz=48;dock.forEach((app,i)=>icon(app,first+i*step-dz/2,dy+10,dz,false));
+ const dockW=tablet?Math.min(440,layoutW-30):360,dockX=(layoutW-dockW)/2;
+ rounded(dockX,dy,dockW,68,24,'#ffffff26');
+ const dz=48,dockStep=tablet?dockW/4:step,dockFirst=tablet?dockX+dockStep/2:first;dock.forEach((app,i)=>icon(app,dockFirst+i*dockStep-dz/2,dy+10,dz,false));
  return cv;
 }

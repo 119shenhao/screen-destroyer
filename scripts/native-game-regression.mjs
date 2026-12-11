@@ -64,7 +64,7 @@ try{
   if(!(await page.locator('#tool-menu').isVisible()))await page.locator('#tools').click();
   await bombIcon.waitFor({state:'visible'});
   await page.locator('#bomb').scrollIntoViewIfNeeded();
-  await page.waitForFunction(compact=>matchMedia('(max-height:420px)').matches===compact,compact);
+  await page.waitForFunction(()=>!document.querySelector('#portrait-required').open);
   const m=await bombIcon.evaluate(i=>{
    const p=i.parentElement.getBoundingClientRect(),r=i.getBoundingClientRect(),label=i.closest('button').querySelector('span[data-i18n]').getBoundingClientRect();
    const labels=[...document.querySelectorAll('#tool-menu .weapon-row button')].map(b=>{
@@ -93,9 +93,22 @@ try{
  report.bombIconLayouts=[];
  try{
   report.bombIconLayouts.push(await measureBomb(false));
+  await choose('repair');await choose('smg');
+  await page.touchscreen.tap(190,320);
+  await page.waitForFunction(()=>Number(document.querySelector('#game').dataset.hits)>0);
+  const snapshot=()=>page.evaluate(()=>{const g=document.querySelector('#game'),s=document.querySelector('#screen');return {hits:g.dataset.hits,stage:g.dataset.stage,w:g.clientWidth,h:g.clientHeight,textureW:s.dataset.textureWidth,textureH:s.dataset.textureHeight};});
+  const before=await snapshot();
   await page.setViewportSize({width:844,height:390});
-  await page.waitForFunction(()=>window.innerWidth===844&&matchMedia('(max-height:420px)').matches);
-  report.bombIconLayouts.push(await measureBomb(true));
+  await page.waitForFunction(()=>document.querySelector('#portrait-required').open&&document.documentElement.dataset.portraitBlocked==='true');
+  await page.touchscreen.tap(400,200);await page.waitForTimeout(600);
+  assert.deepEqual(await snapshot(),before,'Landscape must not resize or damage the portrait scene');
+  await page.screenshot({path:'native-game-results/portrait-required.png'});
+  await page.setViewportSize({width:390,height:844});await page.waitForFunction(()=>!document.querySelector('#portrait-required').open);
+  assert.equal(await page.locator('#game').getAttribute('data-hits'),before.hits);
+  await choose('repair');
+  await page.setViewportSize({width:820,height:1180});await page.waitForFunction(()=>document.querySelector('#game').clientWidth===820&&!document.querySelector('#portrait-required').open);
+  report.bombIconLayouts.push(await measureBomb(false));
+  await page.screenshot({path:'native-game-results/tablet-portrait.png'});
  }finally{await page.setViewportSize({width:390,height:844});await page.waitForFunction(()=>window.innerWidth===390&&!matchMedia('(max-height:420px)').matches);}
  // Both sides: wait for the current model pose, not the previously rendered shared group.
  report.directionModels=[];

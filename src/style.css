@@ -145,3 +145,18 @@ nav button{min-width:0;letter-spacing:.025em}#smg b{font-size:24px;transform:rot
 #tool-menu #bomb .dock-icon{height:100%;max-height:100%}
 #tool-menu #bomb .dock-icon img{height:100%;width:auto;max-width:100%;object-fit:contain}
 
+
+/* Portrait-only gameplay. Retain the previous scene size under the opaque modal. */
+#portrait-required:not([open]){display:none}
+#portrait-required[open]{position:fixed;inset:0;margin:0;border:0;padding:24px;width:100%;height:100%;max-width:none;max-height:none;box-sizing:border-box;background:radial-gradient(ellipse at top right,#254f9b,#251a53 65%,#131b37);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;text-align:center;overflow:auto;touch-action:none}
+#portrait-required::backdrop{background:#131b37}
+#portrait-message{max-width:30em;font:600 18px/1.45 system-ui,sans-serif;color:white;margin:0}
+html[data-portrait-blocked=true] #game,html[data-portrait-blocked=true] #tool-dock,html[data-portrait-blocked=true] #glass-shards{visibility:hidden;pointer-events:none}
+@media (orientation:landscape){#game,#tool-dock,#glass-shards{visibility:hidden;pointer-events:none}}
+@media (min-width:600px) and (orientation:portrait){
+ #tool-dock{padding-inline:max(18px,env(safe-area-inset-left));}
+ #tool-menu{max-width:1100px;gap:10px;padding:12px}
+ #tool-menu .utility-row{width:min(100%,480px);gap:10px}
+ #tool-menu .utility-row button{height:60px}
+ #tool-menu .weapon-row button{height:82px}
+}
