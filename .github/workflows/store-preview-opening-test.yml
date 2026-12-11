@@ -1,4 +1,4 @@
-name: Three second store preview HD audio test
+name: Offline frame-exact store preview test
 on:
   push:
     branches: ['test/preview-opening-3s-20261211']
@@ -8,13 +8,13 @@ permissions:
 jobs:
   capture:
     runs-on: ubuntu-24.04
-    timeout-minutes: 12
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '22'
-      - name: Build actual game
+      - name: Build unchanged game
         run: |
           if [ -f package-lock.json ]; then npm ci --no-audit --no-fund; else npm install --no-audit --no-fund; fi
           npm run check:precommit
@@ -23,113 +23,138 @@ jobs:
           npm install --prefix "$RUNNER_TEMP/capture" --no-save --no-package-lock --no-audit --no-fund playwright@1.58.2
           "$RUNNER_TEMP/capture/node_modules/.bin/playwright" install --with-deps chromium
           sudo apt-get update
-          sudo apt-get install -y ffmpeg pulseaudio pulseaudio-utils xvfb openbox x11-utils
+          sudo apt-get install -y ffmpeg
           ffmpeg -version
           ffprobe -version
-      - name: Capture native-size game and actual audio
+      - name: Render lossless frames and mix real game audio on one virtual clock
         shell: bash
         run: |
           npm run preview -- --host 127.0.0.1 --port 4173 --strictPort >/tmp/store-preview.log 2>&1 &
-          mkdir -p preview-output "$RUNNER_TEMP/pulse-runtime"
-          chmod 700 "$RUNNER_TEMP/pulse-runtime"
-          export XDG_RUNTIME_DIR="$RUNNER_TEMP/pulse-runtime"
-          pulseaudio --start --exit-idle-time=-1
-          pactl load-module module-null-sink sink_name=preview rate=48000 channels=2
-          pactl set-default-sink preview
-          export PULSE_SINK=preview
-          pactl list short sources
+          mkdir -p preview-output
           cat > "$RUNNER_TEMP/capture/record.cjs" <<'JS'
           const {chromium}=require('playwright');
           const fs=require('node:fs/promises');
           const path=require('node:path');
-          const {execFileSync,spawn}=require('node:child_process');
+          const {createHash}=require('node:crypto');
+          const {execFileSync,spawnSync}=require('node:child_process');
           const assert=require('node:assert/strict');
           const sleep=ms=>new Promise(r=>setTimeout(r,ms));
           const output=path.resolve('preview-output'),tmp=process.env.RUNNER_TEMP;
-          const W=886,H=1920,CW=443,CH=960;
-          const run=(args)=>execFileSync('ffmpeg',['-hide_banner','-loglevel','error','-y',...args],{stdio:['ignore','pipe','pipe']});
-          function startRecord(file){
-            const proc=spawn('ffmpeg',['-hide_banner','-loglevel','warning','-y','-thread_queue_size','128','-f','x11grab','-draw_mouse','0','-framerate','30','-video_size',W+'x'+H,'-i',process.env.DISPLAY+'+0,0','-thread_queue_size','128','-f','pulse','-sample_rate','48000','-channels','2','-i','preview.monitor','-map','0:v:0','-map','1:a:0','-t','4.4','-c:v','libx264','-preset','ultrafast','-crf','13','-pix_fmt','yuv420p','-c:a','pcm_s16le','-progress','pipe:1','-nostats',file],{stdio:['ignore','pipe','pipe']});
-            let logs='',progress='',first=false,started;
-            const ready=new Promise((resolve,reject)=>{started=resolve;proc.once('error',reject);});
-            proc.stdout.on('data',b=>{progress+=b;if(!first&&/frame=\s*[1-9]/.test(progress)){first=true;started();}});
-            proc.stderr.on('data',b=>logs+=b);
-            const done=new Promise((resolve,reject)=>{proc.once('error',reject);proc.once('close',code=>code===0?resolve():reject(Error('Recorder exited '+code+' '+logs)));});
-            done.catch(()=>{});
-            return {ready,done,proc};
+          const W=886,H=1920,CW=443,CH=960,FPS=30,FRAMES=90,RATE=48000;
+          // Capture the exact buffers and gain selected by the game's own Web Audio graph.
+          // Only the temporary browser context is instrumented; no product source is changed.
+          function hookAudio(){
+            const links=new WeakMap(),connect=AudioNode.prototype.connect,start=AudioBufferSourceNode.prototype.start;
+            const capture=window.__promoCapture={active:false,zero:0,events:[]};
+            AudioNode.prototype.connect=function(dest,...args){links.set(this,dest);return connect.call(this,dest,...args);};
+            AudioBufferSourceNode.prototype.start=function(...args){
+              if(capture.active&&this.buffer){
+                let gain=1,node=links.get(this),guard=0;
+                while(node&&guard++<12){if(node instanceof GainNode)gain*=node.gain.value;node=links.get(node);}
+                const buffer=this.buffer;
+                capture.events.push({ms:performance.now()-capture.zero+Math.max(0,(args[0]||0)-this.context.currentTime)*1000,gain,rate:buffer.sampleRate,loop:this.loop,offset:args[1]||0,playbackRate:this.playbackRate.value,channels:Array.from({length:buffer.numberOfChannels},(_,c)=>Array.from(buffer.getChannelData(c)))});
+              }
+              return start.apply(this,args);
+            };
+          }
+          function wav(events){
+            const n=RATE*3, mix=new Float64Array(n*2);
+            for(const e of events){
+              assert(!e.loop,'Opening capture must contain one-shot original audio only');
+              const start=Math.round(e.ms*RATE/1000),r=e.rate*e.playbackRate/RATE,off=e.offset*e.rate;
+              for(let i=Math.max(0,-start);start+i<n;i++){
+                const p=off+i*r,k=Math.floor(p),frac=p-k;if(k>=e.channels[0].length)break;
+                for(let ch=0;ch<2;ch++){const data=e.channels[Math.min(ch,e.channels.length-1)];const v=data[k]*(1-frac)+(data[k+1]||0)*frac;mix[(start+i)*2+ch]+=v*e.gain;}
+              }
+            }
+            let peak=0,energy=0;for(const v of mix){peak=Math.max(peak,Math.abs(v));energy+=v*v;}
+            assert(peak>.001,'No real audio recorded');
+            const scale=Math.min(1,.95/peak),buf=Buffer.alloc(44+n*4);
+            buf.write('RIFF',0);buf.writeUInt32LE(buf.length-8,4);buf.write('WAVEfmt ',8);buf.writeUInt32LE(16,16);buf.writeUInt16LE(1,20);buf.writeUInt16LE(2,22);buf.writeUInt32LE(RATE,24);buf.writeUInt32LE(RATE*4,28);buf.writeUInt16LE(4,32);buf.writeUInt16LE(16,34);buf.write('data',36);buf.writeUInt32LE(n*4,40);
+            for(let i=0;i<mix.length;i++)buf.writeInt16LE(Math.round(Math.max(-1,Math.min(1,mix[i]*scale))*32767),44+i*2);
+            return {buf,peak,scale,rms:Math.sqrt(energy/mix.length)};
           }
           async function main(){
             let ready=false;for(let i=0;i<60;i++){try{if((await fetch('http://127.0.0.1:4173/')).ok){ready=true;break;}}catch{}await sleep(500);}assert(ready,'Preview unavailable');
+            const browser=await chromium.launch({ignoreDefaultArgs:['--mute-audio'],args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--autoplay-policy=no-user-gesture-required']});
             const reports=[];let best=null;
-            for(let take=0;take<4;take++){
-              const browser=await chromium.launch({headless:false,ignoreDefaultArgs:['--mute-audio'],args:['--kiosk','--start-fullscreen','--window-position=0,0','--window-size=886,1920','--force-device-scale-factor=2','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--autoplay-policy=no-user-gesture-required','--no-first-run','--no-default-browser-check']});
-              try{
+            try{
+              for(let take=0;take<3;take++){
                 const ctx=await browser.newContext({viewport:{width:CW,height:CH},deviceScaleFactor:2,hasTouch:true,isMobile:true,locale:'en-US'});
-                const page=await ctx.newPage();
-                const errors=[];page.on('pageerror',e=>errors.push(e.message));
-                await page.goto('http://127.0.0.1:4173/',{waitUntil:'networkidle'});
-                await page.waitForSelector('#game[data-ready="true"]');
-                const cdp=await ctx.newCDPSession(page);
-                const win=await cdp.send('Browser.getWindowForTarget');
-                await cdp.send('Browser.setWindowBounds',{windowId:win.windowId,bounds:{windowState:'fullscreen'}});
-                await sleep(500);
-                const layout=await page.evaluate(()=>({w:innerWidth,h:innerHeight,dpr:devicePixelRatio,gameW:document.querySelector('#game').clientWidth,gameH:document.querySelector('#game').clientHeight,canvasW:document.querySelector('#screen').width,canvasH:document.querySelector('#screen').height}));
-                assert.equal(layout.w,CW);assert.equal(layout.h,CH);assert.equal(layout.dpr,2);
-                const png=await page.screenshot({scale:'device'});
-                assert.equal(png.readUInt32BE(16),W);assert.equal(png.readUInt32BE(20),H);
-                async function choose(id){if(!(await page.locator('#tool-menu').isVisible()))await page.locator('#tools').click();await page.locator('#'+id).click();}
-                await choose('bugs');
-                for(const [x,y] of [[125,307],[312,330],[199,444],[324,546],[125,580],[216,227],[278,648],[91,455]])await page.touchscreen.tap(x,y);
-                await choose('hammer');
-                if(await page.locator('#tool-menu').isVisible())await page.locator('#tools').click();
-                await sleep(400);
-                const raw=path.join(tmp,'preview-hd-'+take+'.mkv'),video=path.join(tmp,'preview-hd-'+take+'.mp4');
-                const rec=startRecord(raw);
                 try{
-                  await Promise.race([rec.ready,rec.done.then(()=>{throw Error('Recorder stopped before gameplay');}),sleep(6000).then(()=>{throw Error('Recorder start timeout');})]);
-                  const start=Date.now(),p=[204+take*9,398];
-                  for(let i=0;i<12;i++){
-                    if(Date.now()-start>=2750)break;
-                    let xy=p;
-                    if(i===0||i===3||i===7||i===10){
-                      const b=await page.evaluate(()=>JSON.parse(document.querySelector('#bug-overlay').dataset.variants||'[]').filter(b=>!b.dead&&b.size>=34&&b.height<3).sort((a,b)=>b.size-a.size)[0]||null);
-                      if(b)xy=[Math.max(20,Math.min(CW-20,b.ground[0]+Math.cos(b.angle)*b.size*7/36)),Math.max(60,Math.min(CH-140,b.ground[1]+Math.sin(b.angle)*b.size*7/36-b.height*.78))];
+                  await ctx.addInitScript(hookAudio);
+                  const page=await ctx.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
+                  await page.clock.install();
+                  await page.goto('http://127.0.0.1:4173/',{waitUntil:'load'});
+                  await page.waitForSelector('#game[data-ready="true"]');
+                  async function choose(id){if(!(await page.locator('#tool-menu').isVisible()))await page.locator('#tools').click();await page.locator('#'+id).click();}
+                  await choose('bugs');
+                  for(const [x,y] of [[125,307],[312,330],[199,444],[324,546],[125,580],[216,227],[278,648],[91,455]])await page.touchscreen.tap(x,y);
+                  await choose('hammer');
+                  if(await page.locator('#tool-menu').isVisible())await page.locator('#tools').click();
+                  await page.waitForFunction(()=>document.querySelector('#game').dataset.audioState==='running');
+                  await page.clock.pauseAt(new Date(await page.evaluate(()=>Date.now()+100)));
+                  await page.clock.runFor(300);
+                  const layout=await page.evaluate(()=>({w:innerWidth,h:innerHeight,dpr:devicePixelRatio,canvasW:document.querySelector('#screen').width,canvasH:document.querySelector('#screen').height}));
+                  assert.deepEqual(layout,{w:CW,h:CH,dpr:2,canvasW:W,canvasH:H});
+                  const cdp=await ctx.newCDPSession(page),folder=path.join(tmp,'offline-take-'+take);
+                  await fs.mkdir(folder,{recursive:true});
+                  await page.evaluate(()=>{const c=window.__promoCapture;c.events=[];c.zero=performance.now();c.active=true;});
+                  const hashes=new Set(),timeline=[],taps=[];let prevHash='',duplicates=0,hammerFrames=0,previous=0;
+                  const p=[204+take*9,398];
+                  for(let f=0;f<FRAMES;f++){
+                    const target=Math.round(f*1000/FPS);
+                    if(target>previous)await page.clock.runFor(target-previous);previous=target;
+                    const state=await page.evaluate(()=>{const b=document.querySelector('#bug-overlay').dataset,g=document.querySelector('#game').dataset,m=document.querySelector('#material-cores').dataset,h=document.querySelector('#impact-overlay').dataset;return {time:performance.now()-window.__promoCapture.zero,phase:h.phase,contact:h.contactFrame||'',hits:Number(g.hits),strikes:Number(b.strikes),stage:Number(m.materialStage),born:Number(b.broodBorn),events:Number(b.broodEvents)};});
+                    assert(Math.abs(state.time-target)<=1,'Virtual clock drift');
+                    if(state.phase&&state.phase!=='hidden'&&state.phase!=='idle')hammerFrames++;
+                    const shot=await cdp.send('Page.captureScreenshot',{format:'png',fromSurface:true,captureBeyondViewport:false});
+                    const png=Buffer.from(shot.data,'base64');
+                    assert.equal(png.readUInt32BE(16),W);assert.equal(png.readUInt32BE(20),H);
+                    const hash=createHash('sha256').update(png).digest('hex');if(hash===prevHash)duplicates++;prevHash=hash;hashes.add(hash);
+                    await fs.writeFile(path.join(folder,String(f).padStart(3,'0')+'.png'),png);
+                    timeline.push({...state,frame:f,sha256:hash});
+                    if(f%7===0&&f<=77){
+                      let xy=p;const k=f/7;
+                      if([0,3,7,10].includes(k)){
+                        const b=await page.evaluate(()=>JSON.parse(document.querySelector('#bug-overlay').dataset.variants||'[]').filter(b=>!b.dead&&b.size>=34&&b.height<3).sort((a,b)=>b.size-a.size)[0]||null);
+                        if(b)xy=[Math.max(20,Math.min(CW-20,b.ground[0]+Math.cos(b.angle)*b.size*7/36)),Math.max(60,Math.min(CH-140,b.ground[1]+Math.sin(b.angle)*b.size*7/36-b.height*.78))];
+                      }
+                      await page.touchscreen.tap(...xy);taps.push(target);
                     }
-                    await page.touchscreen.tap(...xy);
-                    await sleep(Math.max(0,start+(i+1)*230-Date.now()));
                   }
-                  await sleep(Math.max(0,start+3000-Date.now()));
-                }catch(e){rec.proc.kill('SIGTERM');throw e;}
-                await rec.done;
-                const state=await page.evaluate(()=>{const b=document.querySelector('#bug-overlay').dataset,g=document.querySelector('#game').dataset,m=document.querySelector('#material-cores').dataset;return {born:Number(b.broodBorn),events:Number(b.broodEvents),hits:Number(g.hits),stage:Number(m.materialStage),variants:JSON.parse(b.variants||'[]').length};});
-                run(['-ss','0.30','-i',raw,'-t','3','-map','0:v:0','-map','0:a:0','-c:v','libx264','-preset','medium','-profile:v','high','-level:v','4.0','-b:v','11M','-maxrate','12M','-bufsize','22M','-pix_fmt','yuv420p','-r','30','-c:a','aac','-b:a','256k','-ar','48000','-ac','2','-movflags','+faststart',video]);
-                const probe=JSON.parse(execFileSync('ffprobe',['-v','error','-show_streams','-show_format','-of','json',video],{encoding:'utf8'}));
-                const v=probe.streams.find(s=>s.codec_type==='video'),a=probe.streams.find(s=>s.codec_type==='audio');
-                assert.equal(v.width,W);assert.equal(v.height,H);assert.equal(v.r_frame_rate,'30/1');assert.equal(v.codec_name,'h264');assert.equal(a.codec_name,'aac');assert.equal(a.channels,2);assert.equal(a.sample_rate,'48000');assert(Math.abs(Number(probe.format.duration)-3)<.05);
-                const loud=spawnSyncVolume(video);
-                const report={take,...state,layout,errors,maxVolumeDb:loud,video:{width:v.width,height:v.height,fps:v.r_frame_rate,codec:v.codec_name,bitrate:v.bit_rate},audio:{codec:a.codec_name,channels:a.channels,sampleRate:a.sample_rate,bitrate:a.bit_rate},duration:probe.format.duration};
-                reports.push(report);console.log('HD_PREVIEW_TAKE',JSON.stringify(report));
-                if(loud<=-45||errors.length)continue;
-                const score=(state.born>0?1000:0)+(state.stage>=4?500:0)+state.hits*2+state.born;
-                if(!best||score>best.score)best={score,video,report};
-              }finally{await browser.close();}
-            }
-            assert(best,'No non-silent error-free take');
-            await fs.copyFile(best.video,path.join(output,'preview-opening-3s-v02.mp4'));
-            await fs.writeFile(path.join(output,'report.json'),JSON.stringify({best:best.report,takes:reports,acceptance:best.report.born>0&&best.report.stage>=4},null,2));
-            console.log('HD_PREVIEW_SELECTED',JSON.stringify(best.report));
-          }
-          function spawnSyncVolume(file){
-            const r=require('node:child_process').spawnSync('ffmpeg',['-hide_banner','-i',file,'-vn','-af','volumedetect','-f','null','-'],{encoding:'utf8'});
-            assert.equal(r.status,0);const m=r.stderr.match(/max_volume:\s*(-?[\d.]+) dB/);assert(m,'Cannot measure audio');return Number(m[1]);
+                  await page.clock.runFor(3000-previous);
+                  const events=await page.evaluate(()=>{const c=window.__promoCapture;c.active=false;return c.events;});
+                  const state=timeline.at(-1);
+                  const mixed=wav(events);await fs.writeFile(path.join(folder,'audio.wav'),mixed.buf);
+                  const errorsMs=events.map(e=>Math.min(...taps.map(t=>Math.abs(e.ms-(t+45)))));
+                  const maxSyncMs=Math.max(...errorsMs);
+                  const video=path.join(folder,'preview.mp4');
+                  execFileSync('ffmpeg',['-hide_banner','-loglevel','error','-y','-framerate','30','-i',path.join(folder,'%03d.png'),'-i',path.join(folder,'audio.wav'),'-map','0:v:0','-map','1:a:0','-c:v','libx264','-preset','slow','-profile:v','high','-level:v','4.0','-b:v','12M','-minrate','12M','-maxrate','12M','-bufsize','12M','-x264-params','nal-hrd=cbr:force-cfr=1','-pix_fmt','yuv420p','-r','30','-c:a','aac','-b:a','256k','-ar','48000','-ac','2','-t','3','-movflags','+faststart',video],{stdio:'pipe'});
+                  const probe=JSON.parse(execFileSync('ffprobe',['-v','error','-show_streams','-show_format','-of','json',video],{encoding:'utf8'}));
+                  const v=probe.streams.find(s=>s.codec_type==='video'),a=probe.streams.find(s=>s.codec_type==='audio');
+                  const volume=spawnSync('ffmpeg',['-hide_banner','-i',video,'-vn','-af','volumedetect','-f','null','-'],{encoding:'utf8'});const loud=Number(volume.stderr.match(/max_volume:\s*(-?[\d.]+) dB/)?.[1]);
+                  assert.equal(v.width,W);assert.equal(v.height,H);assert.equal(v.codec_name,'h264');assert.equal(v.r_frame_rate,'30/1');assert.equal(Number(v.nb_frames),FRAMES);assert.equal(a.codec_name,'aac');assert.equal(a.channels,2);assert.equal(a.sample_rate,'48000');assert(Math.abs(Number(probe.format.duration)-3)<.05);
+                  const report={take,layout,hits:state.hits,stage:state.stage,born:state.born,broodEvents:state.events,uniqueFrames:hashes.size,consecutiveDuplicates:duplicates,hammerFrames,audioEvents:events.length,maxSyncMs,sourcePeak:mixed.peak,outputPeakDb:loud,videoBitrate:Number(v.bit_rate),audioBitrate:Number(a.bit_rate),duration:probe.format.duration,errors};
+                  reports.push(report);console.log('OFFLINE_PREVIEW_TAKE',JSON.stringify(report));
+                  const pass=hashes.size>=85&&duplicates<=3&&hammerFrames>=40&&events.length>=8&&maxSyncMs<=1000/FPS&&loud>-40&&Number(v.bit_rate)>=10000000&&Number(v.bit_rate)<=12500000&&state.born>0&&state.stage>=4&&errors.length===0;
+                  if(pass){const score=state.stage*100+state.born*3+hammerFrames+hashes.size; if(!best||score>best.score)best={score,video,report,timeline,audioEvents:events.map(({channels,...e})=>({...e,samples:channels[0].length}))};}
+                }finally{await ctx.close();}
+              }
+              await fs.writeFile(path.join(output,'report.json'),JSON.stringify({best:best?.report??null,takes:reports},null,2));
+              assert(best,'No take met the capture quality gate');
+              await fs.copyFile(best.video,path.join(output,'preview-opening-3s-v03.mp4'));
+              await fs.writeFile(path.join(output,'timeline.json'),JSON.stringify({frames:best.timeline,audio:best.audioEvents},null,2));
+              console.log('OFFLINE_PREVIEW_SELECTED',JSON.stringify(best.report));
+            }finally{await browser.close();}
           }
           main().catch(e=>{console.error(e);process.exitCode=1;});
           JS
-          xvfb-run -a -s "-screen 0 886x1920x24 -nolisten tcp" bash -c 'openbox >/tmp/preview-openbox.log 2>&1 & sleep 1; node "$RUNNER_TEMP/capture/record.cjs"'
-          ffprobe -v error -show_entries format=duration,size:stream=codec_name,width,height,r_frame_rate,sample_rate,channels -of json preview-output/preview-opening-3s-v02.mp4
+          node "$RUNNER_TEMP/capture/record.cjs"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
         with:
-          name: opening-3s-hd-audio-test
+          name: opening-3s-offline-test
           path: preview-output/
           retention-days: 1
-          if-no-files-found: error
+          if-no-files-found: warn
