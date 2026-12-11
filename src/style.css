@@ -133,4 +133,9 @@ nav button{min-width:0;letter-spacing:.025em}#smg b{font-size:24px;transform:rot
 }
 
 /* The tall round bomb artwork must fit completely, not crop to a wide weapon slot. */
+/* Use the unused vertical card padding for the round bomb, without changing card size. */
+#tool-menu .weapon-row #bomb{padding-block:0;gap:0}
+#tool-menu #bomb .dock-icon{height:56px;flex-basis:56px}
 #tool-menu #bomb .dock-icon img{height:100%;width:auto;max-width:100%;object-fit:contain}
+@media(max-height:420px){#tool-menu #bomb .dock-icon{height:37px;flex-basis:37px}}
+

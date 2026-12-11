@@ -60,7 +60,8 @@ try{
  await choose('bomb');
  const checkBombFit=()=>page.evaluate(()=>{const i=document.querySelector('#bomb .dock-icon img'),p=i.parentElement.getBoundingClientRect(),r=i.getBoundingClientRect();return r.top>=p.top-.6&&r.bottom<=p.bottom+.6&&r.left>=p.left-.6&&r.right<=p.right+.6;});
  assert(await checkBombFit(),'Bomb icon cropped in portrait');
- await page.setViewportSize({width:844,height:390});await page.waitForFunction(()=>window.innerWidth===844);assert(await checkBombFit(),'Bomb icon cropped in compact landscape');await page.setViewportSize({width:390,height:844});
+ assert((await page.locator('#bomb .dock-icon img').boundingBox()).height>=54,'Bomb icon must use the larger portrait viewport');
+ await page.setViewportSize({width:844,height:390});await page.waitForFunction(()=>window.innerWidth===844);assert(await checkBombFit(),'Bomb icon cropped in compact landscape');assert((await page.locator('#bomb .dock-icon img').boundingBox()).height>=35,'Bomb icon must use the larger compact viewport');await page.setViewportSize({width:390,height:844});
  // Both sides: wait for the current model pose, not the previously rendered shared group.
  report.directionModels=[];
  for(const id of ['tesla','laser','flamethrower','freeze','acid']){
