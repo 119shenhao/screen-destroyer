@@ -56,12 +56,35 @@ try{
   if(id!=='smg'){const overlay=group==='extra'?'extra-overlay':id+'-overlay';assert.equal(await page.locator('#'+overlay).getAttribute('data-art'),id==='bomb'?'bomb-smooth-orb-v2':'forged-tools-v1-'+id);await page.screenshot({path:'native-game-results/forged-'+id+'.png',timeout:60000});}
   report.models.push(model);console.log('NATIVE_MODEL',JSON.stringify(model));assert.equal(model.contexts,1);assert.equal(model.error,0);assert.deepEqual(report.errors,[]);
  }
- // Tall bomb icon must fit its slot at both regular and compact screen sizes.
+ // Weapon selection intentionally closes the menu. Reopen it before measuring.
  await choose('bomb');
- const checkBombFit=()=>page.evaluate(()=>{const i=document.querySelector('#bomb .dock-icon img'),p=i.parentElement.getBoundingClientRect(),r=i.getBoundingClientRect();return r.top>=p.top-.6&&r.bottom<=p.bottom+.6&&r.left>=p.left-.6&&r.right<=p.right+.6;});
- assert(await checkBombFit(),'Bomb icon cropped in portrait');
- assert((await page.locator('#bomb .dock-icon img').boundingBox()).height>=54,'Bomb icon must use the larger portrait viewport');
- await page.setViewportSize({width:844,height:390});await page.waitForFunction(()=>window.innerWidth===844);assert(await checkBombFit(),'Bomb icon cropped in compact landscape');assert((await page.locator('#bomb .dock-icon img').boundingBox()).height>=35,'Bomb icon must use the larger compact viewport');await page.setViewportSize({width:390,height:844});
+ await page.waitForFunction(()=>document.querySelector('#game').dataset.mode==='bomb');
+ const bombIcon=page.locator('#bomb .dock-icon img');
+ const measureBomb=async (compact)=>{
+  if(!(await page.locator('#tool-menu').isVisible()))await page.locator('#tools').click();
+  await bombIcon.waitFor({state:'visible'});
+  await page.locator('#bomb').scrollIntoViewIfNeeded();
+  await page.waitForFunction(compact=>matchMedia('(max-height:420px)').matches===compact,compact);
+  const m=await bombIcon.evaluate(i=>{
+   const p=i.parentElement.getBoundingClientRect(),r=i.getBoundingClientRect(),label=i.closest('button').querySelector('span').getBoundingClientRect();
+   return {width:r.width,height:r.height,slotHeight:p.height,fit:r.top>=p.top-.6&&r.bottom<=p.bottom+.6&&r.left>=p.left-.6&&r.right<=p.right+.6,labelClear:r.bottom<=label.top+.6,labelHeight:label.height,naturalWidth:i.naturalWidth,naturalHeight:i.naturalHeight};
+  });
+  console.log('BOMB_ICON_LAYOUT',JSON.stringify({compact,...m}));
+  assert(m.width>0&&m.height>0&&m.slotHeight>0&&m.labelHeight>0,'Bomb icon and label must be visible');
+  assert.equal(m.naturalWidth,256);assert.equal(m.naturalHeight,256);
+  assert(m.fit,'Bomb icon cropped');assert(m.labelClear,'Bomb icon overlaps label');
+  assert(m.height>=(compact?35:54),'Bomb icon must use the larger viewport');
+  assert(Math.abs(m.width-m.height)<.6,'Bomb icon must stay square');
+  await page.screenshot({path:'native-game-results/bomb-icon-'+(compact?'landscape':'portrait')+'.png',timeout:60000});
+  return m;
+ };
+ report.bombIconLayouts=[];
+ try{
+  report.bombIconLayouts.push(await measureBomb(false));
+  await page.setViewportSize({width:844,height:390});
+  await page.waitForFunction(()=>window.innerWidth===844&&matchMedia('(max-height:420px)').matches);
+  report.bombIconLayouts.push(await measureBomb(true));
+ }finally{await page.setViewportSize({width:390,height:844});await page.waitForFunction(()=>window.innerWidth===390&&!matchMedia('(max-height:420px)').matches);}
  // Both sides: wait for the current model pose, not the previously rendered shared group.
  report.directionModels=[];
  for(const id of ['tesla','laser','flamethrower','freeze','acid']){
