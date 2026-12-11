@@ -174,5 +174,22 @@ try{
  const target=await page.evaluate(()=>JSON.parse(document.querySelector('#bug-overlay').dataset.targets)[0]);if(target){await page.touchscreen.tap(target[0],target[1]);await page.waitForTimeout(500);}
  assert.equal(await page.locator('#bug-overlay').getAttribute('data-renderer'),'native-skeleton');assert.equal(await page.locator('#screen').getAttribute('data-native-objects'),'true');
  await page.screenshot({path:'native-game-results/native-bug-hit.png',timeout:60000});
+ // Fresh startup pair: force only random outcome in test, use real taps on tracked anatomy.
+ await page.reload({waitUntil:'networkidle'});await page.waitForSelector('#game[data-ready="true"]');
+ await page.waitForFunction(()=>JSON.parse(document.querySelector('#bug-overlay').dataset.variants??'[]').some(b=>b.size>=43));
+ await page.evaluate(()=>{window.__originalBroodRandom=Math.random;Math.random=()=>.1;});
+ try{
+  for(let i=0;i<18;i++){
+   const row=await page.evaluate(()=>{const d=document.querySelector('#bug-overlay').dataset,b=JSON.parse(d.variants).find(b=>b.size>=43&&!b.dead);return {events:Number(d.broodEvents),b};});
+   if(row.events)break;
+   if(row.b){const b=row.b;await page.touchscreen.tap(b.ground[0]+Math.cos(b.angle)*b.size*7/36,b.ground[1]+Math.sin(b.angle)*b.size*7/36-b.height*.78);}
+   await page.waitForTimeout(240);
+  }
+  await page.waitForFunction(()=>Number(document.querySelector('#bug-overlay').dataset.broodBorn)>=5,undefined,{timeout:10000});
+  const brood=await page.evaluate(()=>{const d=document.querySelector('#bug-overlay').dataset;return {events:Number(d.broodEvents),born:Number(d.broodBorn),pending:Number(d.broodPending),variants:JSON.parse(d.variants),contexts:window.__nativeContexts.size,gl:document.querySelector('#screen').getContext('webgl2').getError()};});
+  assert.equal(brood.events,1);assert.equal(brood.born,5);assert.equal(brood.pending,0);assert(brood.variants.filter(b=>b.size<=23&&!b.dead).length>=5);assert.equal(brood.contexts,1);assert.equal(brood.gl,0);
+  report.brood=brood;console.log('NATIVE_BUG_BROOD',JSON.stringify(brood));await page.screenshot({path:'native-game-results/bug-brood.png',timeout:60000});
+ }finally{await page.evaluate(()=>{Math.random=window.__originalBroodRandom;});}
+ await choose('repair');await page.waitForFunction(()=>{const d=document.querySelector('#bug-overlay').dataset;return d.broodBorn==='0'&&d.broodPending==='0'&&d.active==='0';});
  assert.deepEqual(report.errors,[]);
 }finally{await fs.writeFile('native-game-results/report.json',JSON.stringify(report,null,2));await browser.close();}

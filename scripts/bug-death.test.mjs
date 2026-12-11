@@ -32,7 +32,7 @@ test('grounded thermal death creates one animation and transfers remaining fire;
  s.reset();const c=s.place(100,200,390,844);c.size=20;s.strike(100,200,()=>.5);assert.equal(s.marks[0].body,'full');assert.equal(s.marks[0].death,undefined);
 });
 test('airborne death starts ground animation only after landing',()=>{
- const s=new BugScene(),b=s.place(200,400,390,844);b.air={z:40,vz:40,vx:0,vy:0,spin:0,roll:0,bounces:0,blast:true};b.deathCause='blast';killBug(b);s.advance(.05,390,844);assert.equal(s.marks.length,0);
+ const s=new BugScene(()=>1),b=s.place(200,400,390,844);b.air={z:40,vz:40,vx:0,vy:0,spin:0,roll:0,bounces:0,blast:true};b.deathCause='blast';killBug(b);s.advance(.05,390,844);assert.equal(s.marks.length,0);
  for(let i=0;i<200&&s.bugs.length;i++)s.advance(.016,390,844);
  assert.equal(s.bugs.length,0);assert(s.marks[0].death);assert.equal(s.marks[0].age,0);
 });
