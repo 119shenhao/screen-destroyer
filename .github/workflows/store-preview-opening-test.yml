@@ -22,7 +22,10 @@ jobs:
         run: |
           npm install --prefix "$RUNNER_TEMP/capture" --no-save --no-package-lock --no-audit --no-fund playwright@1.58.2
           "$RUNNER_TEMP/capture/node_modules/.bin/playwright" install --with-deps chromium
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
           ffmpeg -version
+          ffprobe -version
       - name: Capture real gameplay
         shell: bash
         run: |
