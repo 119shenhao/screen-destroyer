@@ -16,7 +16,7 @@ jobs:
           node-version: '22'
       - name: Verify and build unchanged production game
         run: |
-          npm ci --no-audit --no-fund
+          if [ -f package-lock.json ]; then npm ci --no-audit --no-fund; else echo '::warning::Missing committed lockfile; using project-approved bootstrap'; npm install --no-audit --no-fund; fi
           npm run check:precommit
       - name: Install capture browser
         run: |
