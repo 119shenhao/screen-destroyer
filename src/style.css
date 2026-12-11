@@ -132,10 +132,16 @@ nav button{min-width:0;letter-spacing:.025em}#smg b{font-size:24px;transform:rot
   #tool-menu .utility-row .dock-icon img{width:32px}
 }
 
-/* The tall round bomb artwork must fit completely, not crop to a wide weapon slot. */
-/* Use the unused vertical card padding for the round bomb, without changing card size. */
-#tool-menu .weapon-row #bomb{padding-block:0;gap:0}
-#tool-menu #bomb .dock-icon{height:56px;flex-basis:56px}
+/* Common label baseline: the bottom row is independent of each artwork's size.
+   Keep the original card dimensions and horizontal scrolling. Wrapped translations
+   grow upwards; the artwork row yields space instead of overlapping the label. */
+#tool-menu .weapon-row button{
+  display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto;
+  justify-items:center;align-items:end;padding-block:0 3px;gap:1px;
+}
+#tool-menu .weapon-row .dock-icon{min-height:0;max-height:100%;align-self:end}
+#tool-menu .weapon-row button>span[data-i18n]{align-self:end}
+/* Tall round artwork uses the available image row, with no cropping or distortion. */
+#tool-menu #bomb .dock-icon{height:100%;max-height:100%}
 #tool-menu #bomb .dock-icon img{height:100%;width:auto;max-width:100%;object-fit:contain}
-@media(max-height:420px){#tool-menu #bomb .dock-icon{height:37px;flex-basis:37px}}
 

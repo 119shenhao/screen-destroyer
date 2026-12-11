@@ -66,15 +66,27 @@ try{
   await page.locator('#bomb').scrollIntoViewIfNeeded();
   await page.waitForFunction(compact=>matchMedia('(max-height:420px)').matches===compact,compact);
   const m=await bombIcon.evaluate(i=>{
-   const p=i.parentElement.getBoundingClientRect(),r=i.getBoundingClientRect(),label=i.closest('button').querySelector('span').getBoundingClientRect();
-   return {width:r.width,height:r.height,slotHeight:p.height,fit:r.top>=p.top-.6&&r.bottom<=p.bottom+.6&&r.left>=p.left-.6&&r.right<=p.right+.6,labelClear:r.bottom<=label.top+.6,labelHeight:label.height,naturalWidth:i.naturalWidth,naturalHeight:i.naturalHeight};
+   const p=i.parentElement.getBoundingClientRect(),r=i.getBoundingClientRect(),label=i.closest('button').querySelector('span[data-i18n]').getBoundingClientRect();
+   const labels=[...document.querySelectorAll('#tool-menu .weapon-row button')].map(b=>{
+    const card=b.getBoundingClientRect(),l=b.querySelector('span[data-i18n]').getBoundingClientRect(),slot=b.querySelector('.dock-icon').getBoundingClientRect();
+    return {id:b.id,bottom:card.bottom-l.bottom,height:l.height,clear:slot.bottom<=l.top+.6,inside:l.top>=card.top-.6&&l.bottom<=card.bottom+.6};
+   });
+   return {width:r.width,height:r.height,slotHeight:p.height,fit:r.top>=p.top-.6&&r.bottom<=p.bottom+.6&&r.left>=p.left-.6&&r.right<=p.right+.6,labelClear:r.bottom<=label.top+.6,labelHeight:label.height,naturalWidth:i.naturalWidth,naturalHeight:i.naturalHeight,labels};
   });
   console.log('BOMB_ICON_LAYOUT',JSON.stringify({compact,...m}));
   assert(m.width>0&&m.height>0&&m.slotHeight>0&&m.labelHeight>0,'Bomb icon and label must be visible');
   assert.equal(m.naturalWidth,256);assert.equal(m.naturalHeight,256);
   assert(m.fit,'Bomb icon cropped');assert(m.labelClear,'Bomb icon overlaps label');
-  assert(m.height>=(compact?35:54),'Bomb icon must use the larger viewport');
+  // The approved common label baseline takes priority over the former bomb-only padding.
+  // The entire square source must still be visible and retain a generous artwork size.
+  assert(m.height>=(compact?33:52),'Bomb icon must retain the enlarged image area');
   assert(Math.abs(m.width-m.height)<.6,'Bomb icon must stay square');
+  assert.equal(m.labels.length,11);
+  const bombLabel=m.labels.find(l=>l.id==='bomb');assert(bombLabel);
+  for(const l of m.labels){
+   assert(l.height>0&&l.clear&&l.inside,'Weapon label overlaps artwork or card: '+l.id);
+   assert(Math.abs(l.bottom-bombLabel.bottom)<.6,'Weapon label baseline misaligned: '+l.id);
+  }
   await page.screenshot({path:'native-game-results/bomb-icon-'+(compact?'landscape':'portrait')+'.png',timeout:60000});
   return m;
  };
