@@ -64,3 +64,7 @@
 ## 2026-12-12 CI 优先与 AI 额度节省（长期有效）
 
 所有者批准固定开发分工：AI 主要负责分析、设计、代码、测试编写及错误修复；完整构建、单测、浏览器回归、压力测试及自动证据优先使用现有 GitHub Actions 官方标准 Runner。提交前保留必要快速检查，完整验证不重复执行；精确 SHA 验收、发布门禁、画面及玩法质量不变。执行规范唯一权威：[DEVELOPMENT_VALIDATION.md](DEVELOPMENT_VALIDATION.md)。
+
+## 2026-12-12 Phase 6C 十九物种生态扩展（待开发）
+
+所有者要求将新增十种生物及生态关系纳入现有文档，供 Codex 后续执行。产品需求和暂定关系/参数唯一见 [REQUIREMENTS.md](REQUIREMENTS.md#2026-12-12-phase-6c--十九物种生态扩展)，技术与分阶段验收见 [ARCHITECTURE_V2.md](ARCHITECTURE_V2.md#phase-6c--物种与生态能力扩展)。原九物种 RC 为已完成基线；新参数待试玩，本次仅文档，不自动进入 Phase 7 或正式发行。
