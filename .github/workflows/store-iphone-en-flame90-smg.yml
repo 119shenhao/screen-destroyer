@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        theme: [flamethrower, smg]
+        theme: [flamethrower]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
@@ -80,25 +80,28 @@ jobs:
                   // Ignite live insects near either edge, then hold a diagonal jet from the left-hand weapon to the center.
                   const placed=await state();assert.equal(placed.bugs.filter(b=>!b.dead).length,90);
                   await p.mouse.move(...point(.13,.10));await p.mouse.down();
-                  for(const [x,y] of [[.13,.10],[.46,.08],[.87,.10],[.94,.24],[.68,.26],[.30,.24],[.10,.35],[.48,.44],[.87,.42],[.90,.60],[.55,.65],[.12,.63],[.18,.80],[.50,.89],[.86,.87],[.56,.34]]){
-                    await p.mouse.move(...point(x,y));await tick(65);
-                  }
-                  await p.mouse.move(...point(.56,.34));
-                  for(let k=0;k<5;k++){
-                    await tick(65);
+                  const sweep=[[.13,.10],[.46,.08],[.87,.10],[.94,.24],[.68,.26],[.30,.24],[.10,.35],[.48,.44],[.87,.42],[.90,.60],[.55,.65],[.12,.63],[.18,.80],[.50,.89],[.86,.87],[.56,.34]];
+                  let k=0;
+                  const frame=async()=>{
+                    k++;
                     const s=await state();
                     const live=s.bugs.filter(b=>!b.dead&&b.ground&&b.ground[0]>0&&b.ground[0]<402&&b.ground[1]>0&&b.ground[1]<874);
                     const burning=live.filter(b=>b.burnRemaining>=.22),bigBurning=burning.filter(b=>b.size>=43).length;
                     const countBands=[[17,23],[24,30],[31,36],[37,42],[43,49]].map(([lo,hi])=>live.filter(b=>b.size>=lo&&b.size<=hi).length);
-                    const score=burning.length*20+bigBurning*4+Math.min(s.thermalHoles,30)*1.5+Math.min(s.thermalBoard,40);
-                    console.log('CANDIDATE',take,k,JSON.stringify({burning:burning.length,bigBurning,live:live.length,thermalHoles:s.thermalHoles,thermalBoard:s.thermalBoard,stage:s.stage,hits:s.hits,jet:s.jet,gl:s.gl,errors}));
-                    if(s.locale!==process.env.EXPECTED_LOCALE||s.mode!=='flamethrower'||s.menu||s.gl!==0||errors.length||s.jet!=='flamethrower'||s.extra.held!=='true'||s.thermalHoles<1||burning.length<45||bigBurning<10||live.length!==90||countBands.some(n=>n!==18)||s.w!==402||s.h!==874||s.dpr!==3)continue;
+                    console.log('CANDIDATE',take,k,JSON.stringify({burning:burning.length,bigBurning,live:live.length,jet:s.jet}));
+                    if(s.locale!==process.env.EXPECTED_LOCALE||s.mode!=='flamethrower'||s.menu||s.gl!==0||errors.length||s.jet!=='flamethrower'||s.extra.held!=='true'||s.thermalHoles<1||burning.length<45||burning.length>50||bigBurning<10||live.length!==90||countBands.some(n=>n!==18)||s.w!==402||s.h!==874||s.dpr!==3)return;
+                    const score=1000-(burning.length-45)*40+bigBurning*4+Math.min(s.thermalHoles,20)+(s.stage===5?10:0);
                     if(!best||score>best.score){
                       const png=await p.screenshot({type:'png',scale:'device',timeout:60000});
                       assert.equal(png.readUInt32BE(16),1206);assert.equal(png.readUInt32BE(20),2622);assert.equal(png[25],2);
                       best={png,score,state:s,take,k};
                     }
+                  };
+                  for(const [x,y] of sweep){
+                    await p.mouse.move(...point(x,y));
+                    for(let i=0;i<4;i++){await tick(16);await frame();}
                   }
+                  for(let i=0;i<12;i++){await tick(50);await frame();}
                   await p.mouse.up();
                 }finally{await ctx.close();}
               }
