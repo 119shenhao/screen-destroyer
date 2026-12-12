@@ -219,8 +219,8 @@ export class MaterialField{
  readonly dirty=new Set<string>();readonly throughDirty=new Set<string>();revision=0;private depthCounts=[0,0,0,0,0,0];
  get deepest():MaterialDepth{for(let i=5;i>=2;i--)if(this.depthCounts[i])return i as CoreLayer;return 0;}
  all(){return this.patches.values();}
- private remove(key:string,old:MaterialPatch){this.sheets.remove(old);for(const tile of tileKeys(old)){const set=this.tiles.get(tile);set?.delete(old);if(!set?.size)this.tiles.delete(tile);this.dirty.add(tile);if(old.depth===LAYER.VOID)this.throughDirty.add(tile);} this.patches.delete(key);this.depthCounts[old.depth]--;this.revision++;}
- private insert(key:string,p:MaterialPatch){this.sheets.add(p);this.patches.set(key,p);this.depthCounts[p.depth]++;this.revision++;for(const tile of tileKeys(p)){let set=this.tiles.get(tile);if(!set){set=new Set();this.tiles.set(tile,set);}set.add(p);this.dirty.add(tile);if(p.depth===LAYER.VOID)this.throughDirty.add(tile);}}
+ private remove(key:string,old:MaterialPatch){this.sheets.remove(old);for(const tile of tileKeys(old)){const set=this.tiles.get(tile);set?.delete(old);if(!set?.size)this.tiles.delete(tile);this.dirty.add(tile);if(old.depth===LAYER.VOID)this.throughDirty.add(tile);} this.patches.delete(key);this.depthCounts[old.clearLCD?1:old.depth]--;this.revision++;}
+ private insert(key:string,p:MaterialPatch){this.sheets.add(p);this.patches.set(key,p);this.depthCounts[p.clearLCD?1:p.depth]++;this.revision++;for(const tile of tileKeys(p)){let set=this.tiles.get(tile);if(!set){set=new Set();this.tiles.set(tile,set);}set.add(p);this.dirty.add(tile);if(p.depth===LAYER.VOID)this.throughDirty.add(tile);}}
  // Update a single stable site without enumerating every historical impact.
  upsert(source:string,p:MaterialPatch){const key=source+'/'+p.id,old=this.patches.get(key);if(old?.signature===p.signature)return;if(old)this.remove(key,old);this.insert(key,p);}
  replace(source:string,next:MaterialPatch[]){

@@ -13,6 +13,7 @@ test('clear LCD survives a glass opening, can break later, no phantom pit or out
  c.sync(844);
  assert.deepEqual(f.layers(195,422),{glass:'absent',lcd:'intact',backlight:'intact',board:'intact',through:false,exposed:2});
  assert.equal(f.markGunContact(195,422),false);
+ assert.equal(f.deepest,0); // no failed LCD, UI falls back to cracked glass from hit count
  assert.equal(c.count,0);
  f.resizeOpenings(600);assert.equal(f.at(195,422),0);
  assert.equal(f.layers(195,300).lcd,'intact');
