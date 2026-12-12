@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {ShotDamage,shotSamples,glassImpactSamples,smgPose,SHOT_INTERVAL,crosshairFlashAlpha,smgTracerAlpha,SMG_TRACER_DURATION} from '../src/smg.ts';
+import {ShotDamage,shotSamples,glassImpactSamples,smgPose,SHOT_INTERVAL,crosshairFlashAlpha,smgTracerAlpha,SMG_TRACER_DURATION,smgTracerProfile} from '../src/smg.ts';
 test('every screen shot keeps an independent mark, including repeated and overlapping positions',()=>{
  const d=new ShotDamage(),first=d.impact(.3,.4,390,844);
  assert.equal(d.holes.length,1);
@@ -72,3 +72,19 @@ test('approved graphite SMG retains the muzzle anchor and uses neutral metal col
   assert(smgTracerAlpha(.04)>smgTracerAlpha(.055));assert(smgTracerAlpha(.055)>0);
   assert.equal(smgTracerAlpha(SMG_TRACER_DURATION),0);assert.equal(smgTracerAlpha(SHOT_INTERVAL),0);
  });
+
+test('SMG tracer optical variation is stable per shot, bounded, and keeps exact endpoints',()=>{
+ const first=smgTracerProfile(.21);
+ assert.deepEqual(first,smgTracerProfile(.21));assert.notDeepEqual(first,smgTracerProfile(.81));
+ for(let i=0;i<100;i++){
+  const p=smgTracerProfile(i/100),q=p.segments;
+  assert(q.length>=8&&q.length<=11);assert(p.width>=.87&&p.width<=1.13);
+  assert(p.brightness>=.91&&p.brightness<=1);
+  assert.equal(q[0].start,0);assert.equal(q[0].offsetStart,0);assert.equal(q.at(-1).end,1);assert.equal(q.at(-1).offsetEnd,0);
+  q.forEach((v,j)=>{
+   assert(v.end>v.start);assert(Math.abs(v.offsetStart)<=.34&&Math.abs(v.offsetEnd)<=.34);
+   assert(v.width>=.84&&v.width<=1.16);assert(v.brightness>=.84&&v.brightness<=1);
+   if(j){assert.equal(v.start,q[j-1].end);assert.equal(v.offsetStart,q[j-1].offsetEnd);}
+  });
+ }
+});

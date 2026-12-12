@@ -33,6 +33,19 @@ export class ShotDamage{
  reset(){this.holes=[];this.shots=0;this.stage=0;this.revision++;this.id=1000000;}
 }
 function seeded(seed:number){let n=(seed*4294967295)>>>0;return ()=>{n=(Math.imul(n,1664525)+1013904223)>>>0;return n/4294967296;};}
+ // Stable for a single shot: natural optical variation, never a moving electric arc.
+ export function smgTracerProfile(seed:number){
+  const r=seeded(seed),count=8+Math.floor(r()*4),width=.87+r()*.26,brightness=.91+r()*.09;
+  const knots=[0],offsets=[0];
+  for(let i=1;i<count;i++){knots.push((i+(r()-.5)*.46)/count);offsets.push((r()-.5)*.68);}
+  knots.push(1);offsets.push(0);
+  const segments=Array.from({length:count},(_,i)=>({
+   start:knots[i],end:knots[i+1],offsetStart:offsets[i],offsetEnd:offsets[i+1],
+   width:.84+r()*.32,brightness:.84+r()*.16,soft:i>0&&i<count-1&&r()<.22
+  }));
+  return {width,brightness,segments};
+ }
+
 // Separate brittle glass transient, pre-mixed with the shot at load time.
 // Multiple bright snaps and ringing fragments follow the initial discharge.
 export function glassImpactSamples(rate:number,random:()=>number=Math.random){
@@ -136,11 +149,21 @@ export function createSMG(game:HTMLElement,nav:HTMLElement){
  function paintTracer(w:number,h:number,t:number){
   const alpha=smgTracerAlpha(t-last);if(!alpha)return;
   const f=weaponFX(host),u=390/w,s=Math.min(w/390,h/350)*u;
-  const path:Point[]=[[tracerOrigin[0]*390,tracerOrigin[1]*h*u],[impactX*390,impactY*h*u]];
-  // Full shot path, frozen at discharge; a thin warm-white core with a soft gold edge.
-  f.lines.path(path,4*s,ink(0xffb34a,alpha*.17));
-  f.lines.path(path,2*s,ink(0xffd580,alpha*.72));
-  f.lines.path(path,.9*s,ink(0xfffbe7,alpha));f.flush();
+  const start:Point=[tracerOrigin[0]*390,tracerOrigin[1]*h*u],end:Point=[impactX*390,impactY*h*u];
+  const dx=end[0]-start[0],dy=end[1]-start[1],length=Math.hypot(dx,dy);if(length<.01)return;
+  const profile=smgTracerProfile(flashSeed),a=alpha*profile.brightness,thickness=profile.width*s;
+  const point=(p:number,offset:number):Point=>[start[0]+dx*p-dy/length*offset*s,start[1]+dy*p+dx/length*offset*s];
+  // Continuous gold halo preserves the complete path; subtle segment variation breaks the ruler-straight appearance.
+  f.lines.path([start,end],4*thickness,ink(0xffb34a,a*.17));
+  for(const q of profile.segments){
+   const path:Point[]=[point(q.start,q.offsetStart),point(q.end,q.offsetEnd)];
+   f.lines.path(path,2*thickness*q.width,ink(0xffd580,a*.72*q.brightness));
+  }
+  for(const q of profile.segments){
+   const path:Point[]=[point(q.start,q.offsetStart),point(q.end,q.offsetEnd)];
+   f.lines.path(path,.9*thickness*q.width,ink(0xfffbe7,a*q.brightness*(q.soft?.54:1)));
+  }
+  f.flush();
  }
  const host=nativeScene(game.querySelector<HTMLCanvasElement>('#screen')!);
  function paintGun(w:number,h:number,t:number){const P=pose(w,h,t),u=390/w,asset=host.modelAtlas.asset(SMG_ART_REV,()=>bakeArt(184,92,24,27,paintAlloySMG));host.setModels('smg',[{asset,x:P.x*u,y:P.y*u,left:-24,top:-27,w:184,h:92,angle:P.a,sx:P.s*u,sy:P.s*P.mirror*u}]);}
