@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {ExtraState,EXTRA_MODES,MAX_CELLS,MAX_FIRE_SOURCES,MAX_ACID_POOLS} from '../src/extra-weapons.ts';
+import {ExtraState,EXTRA_MODES,MAX_CELLS,MAX_FIRE_SOURCES,MAX_ACID_POOLS,shotgunMuzzlePose,shotgunTracerSegments} from '../src/extra-weapons.ts';
 const noop=()=>{};
 test('five tools, cumulative thermal damage and cooling',()=>{const s=new ExtraState();assert.equal(EXTRA_MODES.length,5);for(let i=0;i<9;i++)s.dose('laser',100,100,.25,i*.05);assert.equal(s.stage,4);s.step(1,.05,390,844,noop);assert.ok(s.cells.get('10:10').heat<1);});
 test('freeze shatters and heat melts ice',()=>{const s=new ExtraState();s.dose('freeze',100,100,1,0);s.dose('flamethrower',100,100,.3,0);assert.ok(s.cells.get('10:10').ice<1);assert.ok(s.shatter(100,100)>0);assert.equal(s.cells.get('10:10').ice,0);});
@@ -192,4 +192,24 @@ test('six independent laser sound buffers are finite, distinct and loop-edge tap
  const data=kinds.map(k=>{let seed=19;return laserSamples(24000,k,()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;});});
  for(const pcm of data){assert.equal(pcm.length,38400);assert.equal(Math.abs(pcm[0]),0);assert.equal(Math.abs(pcm.at(-1)),0);assert(pcm.every(v=>Number.isFinite(v)&&Math.abs(v)<=.9));assert(pcm.some(v=>Math.abs(v)>.01));}
  for(let i=0;i<data.length;i++)for(let j=0;j<i;j++)assert.notDeepEqual(data[i],data[j]);
+});
+
+test('shotgun volley records exactly the eight screen impact coordinates, even on exposed material',()=>{
+ const s=new ExtraState(),hits=[],material=[];
+ s.pelletImpact=(x,y)=>{material.push({x,y});return {glass:false,after:4};};
+ s.start('shotgun',195,250,1,390,844,(_kind,x,y)=>hits.push({x,y}));
+ assert.equal(s.pelletHoles.length,0);assert.equal(hits.length,8);
+ assert.deepEqual(s.shotgunVolley.impacts,hits);assert.deepEqual(material,hits);
+ const p=shotgunMuzzlePose({x:195,y:250},844,0);
+ assert.deepEqual(s.shotgunVolley.origin,{x:p.x,y:p.y});
+ const saved=JSON.stringify(s.shotgunVolley);s.move(50,50);assert.equal(JSON.stringify(s.shotgunVolley),saved);
+ for(const [i,hit] of hits.entries()){
+  const segments=shotgunTracerSegments(s.shotgunVolley.origin,hit,(i*.61803398875)%1);
+  assert(segments.length>=2&&segments.length<=3);
+  assert.deepEqual(segments[0].start,[p.x,p.y]);
+  assert(Math.hypot(segments.at(-1).end[0]-hit.x,segments.at(-1).end[1]-hit.y)<1e-9);
+  for(let j=1;j<segments.length;j++)assert(Math.hypot(segments[j].start[0]-segments[j-1].end[0],segments[j].start[1]-segments[j-1].end[1])>0);
+ }
+ s.reset();assert.equal(s.shotgunVolley,undefined);
+ s.start('shotgun',5,5,2,390,844,noop);assert.equal(s.shotgunVolley.impacts.length,8);s.start('laser',5,5,3,390,844,noop);assert.equal(s.shotgunVolley,undefined);
 });
