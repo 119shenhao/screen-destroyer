@@ -1,0 +1,42 @@
+name: One-off icon composite
+on:
+  push:
+    branches: [smg-icon-repair-preview]
+permissions:
+  contents: write
+jobs:
+  composite:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: 3404a847ff00458d5b4d6595c6bcd3f018e11426
+      - name: Composite only the magazine and verify
+        run: |
+          python -m pip install --user pillow
+          python - <<'PY'
+          import base64,io
+          from PIL import Image, ImageChops
+          path='src/assets/icons/smg.webp'
+          before=Image.open(path).convert('RGBA')
+          assert before.size==(256,256)
+          patch=Image.open(io.BytesIO(base64.b64decode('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'))).convert('RGBA')
+          assert patch.size==(44,61)
+          out=before.copy()
+          out.alpha_composite(patch,(111,132))
+          out.save(path,format='WEBP',lossless=True,method=6,exact=True)
+          actual=Image.open(path).convert('RGBA')
+          assert actual.size==before.size
+          assert actual.getpixel((0,0))[3]==0
+          delta=ImageChops.difference(before,actual)
+          box=delta.getbbox(alpha_only=False)
+          assert box and box[0]>=111 and box[1]>=132 and box[2]<=155 and box[3]<=193,box
+          print('Changed bounds:',box)
+          PY
+      - name: Commit asset on result branch
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add src/assets/icons/smg.webp
+          git commit -m "Fill SMG magazine in existing dock icon"
+          git push origin HEAD:refs/heads/smg-icon-repair-result
