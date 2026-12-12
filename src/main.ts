@@ -1,3 +1,4 @@
+import './fauna.ts';
 import {gameClock,gameTime,portraitBlocked} from './game-clock.ts';
 import {LAYER,type Layer} from './material-layers.ts';
 import {AppBridge} from './app-bridge';

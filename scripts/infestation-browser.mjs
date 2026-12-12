@@ -1,3 +1,4 @@
+import {faunaChecks} from './fauna-browser.mjs';
 import { escapeChecks } from './escape-browser.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
@@ -96,6 +97,7 @@ try {
   const after=await pixel(await page.screenshot({path:'native-game-results/clear-lcd.png'}),x,y);
   assert(before.every((v,i)=>Math.abs(v-after[i])<=2),JSON.stringify({before,after,x,y}));
   checks('Single glass aperture shows original LCD pixel');
+  await faunaChecks(page,reset,checks);
   await escapeChecks(page,reset,setFixture,waitData,checks);
   await reset(page); await reset(page);
   checks('Startup and consecutive Reset');
@@ -215,7 +217,7 @@ try {
   const remaining=await page.evaluate(() => {
     const scene = window.infestationTest.getScene();
     for (const b of scene.bugs) if(!b.dead)scene.damageEngine.resolve({
-      source:'laser',x:b.x,y:b.y-(b.air?.z??0)*.78,radius:1,amount:3
+      source:'laser',x:b.x,y:b.y-(b.air?.z??0)*.78-(b.hover??0),radius:1,amount:3
     });
     return scene.population;
   });

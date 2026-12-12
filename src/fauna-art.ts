@@ -1,0 +1,43 @@
+import {bakeArt} from './engine-native/models.ts';
+
+// Small, immutable parts. Scale, orientation, clipping and limb movement
+// remain on the same native batches as the original articulated bodies.
+const pigments:Record<string,string[]>={
+ spider:['#180f18','#473238','#91634a','#ffd58d'],
+ centipede:['#321714','#702919','#c8421f','#ffa949'],
+ ant:['#200b08','#6d2415','#bb4b26','#ffbd7a'],
+ fly:['#101522','#123c44','#338c83','#b1efbe']
+};
+export function chitin(id:string,part:string,variant:number){
+ return bakeArt(24,20,12,10,c=>{
+  const [edge,base,light,glint]=pigments[id];
+  const oval=(x:number,y:number,a:number,b:number,paint:string|CanvasGradient)=>{
+   c.fillStyle=paint;c.beginPath();c.ellipse(x,y,a,b,0,0,Math.PI*2);c.fill();
+  };
+  if(part==='wing'){
+   oval(0,0,11,8,'rgba(199,233,254,.57)');
+   c.strokeStyle='#384951a0';c.lineWidth=.65;c.stroke();
+   for(const y of [-5,-2,3,6]){c.beginPath();c.moveTo(10,0);c.lineTo(-6,y);c.lineTo(-9,y*.8);c.stroke();}
+   return;
+  }
+  const g=c.createRadialGradient(-2,-4,0,0,0,11);
+  g.addColorStop(0,glint);g.addColorStop(.22,light);g.addColorStop(.56,base);g.addColorStop(1,edge);
+  oval(0,0,11.8,9.7,edge);oval(0,0,11,9,g);
+  if(variant%2)oval(0,0,11,9,'#16060839');
+  if(part==='head'){
+   for(const side of [-1,1]){
+    if(id==='fly'){oval(2,side*4,7,4.6,'#790c15');oval(3,side*4,5,3.7,'#d13622');}
+    else oval(5,side*4,3.2,2.7,'#120e12');
+    oval(5,side*4-1,1.3,1.2,'#fff3c9');
+    if(id==='spider')oval(8,side*1.35,1.1,.95,'#ffd693');
+   }
+  }else if(part==='abdomen'){
+   if(id==='spider'){
+    for(const side of [-1,1])for(let i=0;i<3;i++)oval(5-i*4,side*(2+i),2,1.2,'#edab66');
+    oval(-1,0,1.8,4,'#ef6232');
+   }else for(let i=-6;i<9;i+=4){
+    c.strokeStyle=edge+'99';c.lineWidth=1.1;c.beginPath();c.moveTo(i,-6);c.quadraticCurveTo(i-4,0,i,6);c.stroke();
+   }
+  }
+ });
+}
