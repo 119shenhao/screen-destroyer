@@ -7,7 +7,7 @@ import { infestationConfig as config } from './infestation-config.ts';
 const TILE = MATERIAL_TILE;
 const W = 390;
 type Tile = { covered: MultiPolygon; solidArea: number; complete: boolean; patches: Set<MaterialPatch> };
-type Outlet = { x: number; y: number; angle: number; length: number };
+export type Outlet = { x: number; y: number; angle: number; length: number };
 type Seam = { from: number; to: number; component: number };
 type CachedOutlet = Outlet & { until: number };
 const geometry = new WeakMap<MaterialPatch, Polygon>();
@@ -41,6 +41,8 @@ export class ThroughCoverage {
   private field: MaterialField;
   private tiles = new Map<string, Tile>();
   private outlets: Outlet[] = [];
+  private lastEdges: Outlet[] = [];
+  private apertures = new Map<Outlet, number>();
   private recent: CachedOutlet[] = [];
   private outletWeights: number[] = [];
   private height = 0;
@@ -116,6 +118,8 @@ export class ThroughCoverage {
   private isVoid(x: number, y: number) { return this.inside(x, y) && this.field.at(x, y) === LAYER.VOID; }
 
   private rebuildOutlets() {
+    this.lastEdges = this.complete ? this.outlets : [];
+    this.apertures.clear();
     this.outlets = [];
     this.outletWeights = [];
     this.holes = 0;
@@ -179,6 +183,67 @@ export class ThroughCoverage {
         }
       }
     }
+  }
+
+  // Returning insects keep their actual width. A long, hairline cut
+  // must not qualify just because a single depth ray fits inside it.
+  private fits(p: Outlet, width: number) {
+    if (this.fraction >= config.nestFrom) return true;
+    let aperture = this.apertures.get(p);
+    if (aperture === undefined) {
+      const nx = Math.cos(p.angle), ny = Math.sin(p.angle);
+      aperture = 0;
+      for (let d = 1; d <= config.minimumWidths[2] * 2; d++) {
+        const x = p.x + nx*d, y = p.y + ny*d;
+        if (!this.isVoid(x,y)) break;
+        const r = d * config.escape.clearance;
+        if (this.isVoid(x-ny*r,y+nx*r) && this.isVoid(x+ny*r,y-nx*r)
+          && this.isVoid(x+nx*d,y+ny*d)) aperture = d*2;
+        if (aperture >= config.minimumWidths[2]*1.5) break;
+      }
+      this.apertures.set(p, aperture);
+    }
+    return aperture >= width;
+  }
+
+  refuge(x: number, y: number, width: number, occupied: Outlet[], random: () => number,
+    returning = false, original?: Outlet, approach = 0) {
+    const c = config.escape, nest = this.fraction >= config.nestFrom;
+    let chosen: Outlet | undefined, total = 0;
+    // A single visit per candidate. Keep contention checks local even
+    // when many insects choose a refuge during the same explosion.
+    const cell = config.outlet.minRepeatDistance;
+    const occupiedCells = new Set<number>();
+    const stride = Math.ceil(W/cell)+2;
+    for (const q of occupied) {
+      const id = Math.floor(q.x/cell)+stride*Math.floor(q.y/cell);
+      for (let i=-1;i<=1;i++) for (let j=-1;j<=1;j++) occupiedCells.add(id+i+j*stride);
+    }
+    for (const p of this.outlets) {
+      const d = Math.hypot(x-p.x,y-p.y);
+      if (!returning && !nest && d > c.radius) continue;
+      if (approach) {
+        const angle = p.angle+(nest?0:Math.PI);
+        if (!this.inside(p.x+Math.cos(angle)*approach,p.y+Math.sin(angle)*approach)) continue;
+      }
+      if (!this.fits(p,width)) continue;
+      if (original && Math.hypot(original.x-p.x,original.y-p.y)<1) { chosen=p; break; }
+      const crowded = occupiedCells.has(Math.floor(p.x/cell)+stride*Math.floor(p.y/cell));
+      const weight = p.length * (crowded ? c.crowdPenalty : 1) /
+        (returning ? 1 : (d+c.distanceBias)**2);
+      total += weight;
+      if (random()*total < weight) chosen = p;
+    }
+    if (chosen) return this.fitOutlet(chosen,nest,0,()=>.5);
+  }
+
+  validRefuge(target: Outlet, width: number) {
+    return this.outlets.some(p => Math.hypot(target.x-p.x,target.y-p.y)<1 &&
+      Math.cos(target.angle-p.angle)*(this.fraction>=config.nestFrom?1:-1)>0 && this.fits(p,width));
+  }
+
+  lastRefuge(random: () => number) {
+    return this.lastEdges[Math.floor(random()*this.lastEdges.length)];
   }
 
   outlet(now: number, desiredSize: number, random: () => number) {

@@ -23,5 +23,14 @@ export const infestationConfig = {
   minimumWidths: [6, 12, 18],
   nestFrom: .7,
   outlet: { recentPenalty: .28, recentSeconds: 1.6, minRepeatDistance: 16, aimSpread: .32, aimDistance: 18, segmentLength: 8, samples: 6 },
+  escape: {
+    chance: { normal: .075, scared: .25, light: .35, severe: .55, burning: .15 },
+    decision: [1.6, 3.8], alarmCooldown: 1.2, retry: .6, cooldown: [3, 5], hidden: [3, 10],
+    share: .25, minSurface: 1, severeCapacity: .6, severeDose: .8,
+    radius: 210, distanceBias: 42, crowdPenalty: .18, originalChance: .45,
+    bodyWidth: .39, clearance: .8, turnRate: 10, reach: 1, alignment: .07,
+    duration: [.4, .9], tail: .76, speedReference: 115, sizeReference: 50,
+    forcedSpread: 2.5, forcedSpacing: .12, fan: 2.4,
+  },
   emergence: { duration: [.4, .9], tail: .55, panic: 3.6 },
 } as const;

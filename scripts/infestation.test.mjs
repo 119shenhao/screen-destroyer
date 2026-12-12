@@ -200,3 +200,86 @@ test('All existing languages have localized completion text and replay actions',
   assert.equal(translate('en', 'allBugsEliminated'), 'All Bugs Eliminated!');
   assert.equal(translate('zh-Hans', 'allBugsEliminated'), '虫子已全部清除！');
 });
+
+import { chance, decide } from '../src/bug-escape.ts';
+import { crawlCapacity } from '../src/bugs.ts';
+
+test('Escape is event/cycle gated, uses one priority and reserves a surface survivor', () => {
+  const {coverage,update}=fixture();
+  update(rect('port',120,150,170,220));
+  const scene=new BugScene();
+  const b=scene.place(90,180,390,844);
+  const choose=(random)=>decide(scene.bugs,coverage,.02,1,crawlCapacity,assert.fail,random);
+  b.decision=0;
+  choose(()=>0);
+  assert(!b.escape);
+  const other=scene.place(90,180,390,844);
+  other.decision=1;
+  for(let i=0;i<20;i++)choose(()=>assert.fail('per-frame draw'));
+  b.alarm=true;b.rest=0;b.flee=3;
+  assert.equal(chance(b,1),.25);
+  choose(()=>.2);
+  assert.equal(b.escape.state,'seeking');
+  b.injury={remaining:Infinity};
+  assert.equal(chance(b,1),.35);
+  assert.equal(chance(b,.5),.55);
+  b.burn={remaining:1};
+  assert.equal(chance(b,.5),.15);
+});
+
+test('Merged edges retarget seekers, original and alternative exits preserve body fit',()=>{
+  const {coverage,update}=fixture();
+  const left=rect('left',90,100,130,160),right=rect('right',220,100,270,160);
+  update(left,right,rect('slit',130,180,300,182));
+  const s=new BugScene();s.start(390,844);
+  const b=s.bugs[0];
+  Object.assign(b,{x:130,y:135,decision:0});
+  decide(s.bugs,coverage,.01,1,crawlCapacity,assert.fail,()=>.01);
+  const p=b.escape.outlet;
+  assert(p.y<170);
+  const original=coverage.refuge(0,0,18,[],()=>.2,true,p);
+  assert.deepEqual(original,p);
+  const alternate=coverage.refuge(0,0,18,[],()=>p.x>180?.9999:0,true);
+  assert.notEqual(alternate.x>180,p.x>180);
+  update(rect('merged',50,70,300,175));
+  s.advance(.02,390,844,coverage);
+  assert(b.escape && b.escape.outlet!==p);
+  assert(coverage.validRefuge(b.escape.outlet,18));
+});
+
+test('Final destruction reverses entry in place, cancels seeking and retains queued survivors until death',()=>{
+  const {coverage,update}=fixture();
+  update(rect('left',0,0,340,844));
+  const s=new BugScene();
+  for(let i=0;i<16;i++)s.place(220,300,390,844);
+  const [a,b,d,e]=s.bugs;
+  const outlet=coverage.refuge(220,300,16,[],()=>.5);
+  for(const bug of [a,b,d,e])bug.escape={state:'hidden',outlet,revision:coverage.revision,remaining:9};
+  d.escape.state='seeking';
+  e.escape.state='entering';
+  e.emergence={x:outlet.x,y:outlet.y,nx:-1,ny:0,age:.4,duration:.75};
+  update(rect('all',0,0,390,844));
+  s.advance(.02,390,844,coverage);
+  assert(a.emergence&&b.escape.forced&&!d.escape&&!e.escape&&e.emergence.reverse);
+  assert.equal(s.population.forced,1);
+  assert.equal(s.population.total,16);
+  assert.equal(s.created,16);
+  for(let i=0;i<22;i++)s.advance(.025,390,844,coverage);
+  assert(!e.emergence && !s.population.hidden);
+  assert.equal(s.created,16);
+  s.reset();s.start(390,844);
+  assert.equal(s.created,2);
+  assert.equal(s.population.surface,2);
+});
+
+test('The last hidden survivor comes out before rescue and never consumes a birth slot',()=>{
+  const {coverage,update}=fixture();
+  update(rect('opening',80,150,170,220));
+  const s=new BugScene(), b=s.place(100,170,390,844);
+  const outlet=coverage.refuge(100,170,18,[],()=>.5);
+  b.escape={state:'hidden',outlet,revision:coverage.revision,remaining:9};
+  s.advance(.025,390,844,coverage);
+  assert(b.emergence && !b.escape);
+  assert.equal(s.population.emerging,1);
+  assert.equal(s.created,1);
+});
