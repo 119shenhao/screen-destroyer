@@ -41,9 +41,9 @@ export class ShotDamage{
 function seeded(seed:number){let n=(seed*4294967295)>>>0;return ()=>{n=(Math.imul(n,1664525)+1013904223)>>>0;return n/4294967296;};}
  // Stable per shot: irregular visible streaks separated by real transparent gaps.
  export function smgTracerProfile(seed:number){
-  const r=seeded(seed),count=4+Math.floor(r()*3),width=.87+r()*.26,brightness=.91+r()*.09;
-  const blank=.19+r()*.10;
-  const streakWeights=Array.from({length:count},()=>.55+r()*1.45);
+  const r=seeded(seed),count=2+Math.floor(r()*2),width=.87+r()*.26,brightness=.91+r()*.09;
+  const blank=.15+r()*.07;
+  const streakWeights=Array.from({length:count},()=>.8+r()*.9);
   const gapWeights=Array.from({length:count-1},()=>.65+r()*.9);
   const total=(v:number[])=>v.reduce((a,b)=>a+b,0);
   const streakTotal=total(streakWeights),gapTotal=total(gapWeights);
