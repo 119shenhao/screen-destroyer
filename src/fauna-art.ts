@@ -3,6 +3,9 @@ import {bakeArt} from './engine-native/models.ts';
 // Small, immutable parts. Scale, orientation, clipping and limb movement
 // remain on the same native batches as the original articulated bodies.
 const pigments:Record<string,string[]>={
+ wasp:['#221300','#d48700','#ffe44b','#fffccf'],
+ mosquito:['#190f12','#472c27','#967060','#fff2c9'],
+ dragonfly:['#071b2f','#10517c','#28c6bf','#cefbff'],
  cricket:['#130d09','#38221a','#84582e','#e9bc72'],
  pillbug:['#161b23','#41444d','#858c96','#cfcbc3'],
  caterpillar:['#21380b','#688b0d','#c7df34','#fff3bd'],
@@ -42,6 +45,15 @@ export function chitin(id:string,part:string,variant:number){
   }
   oval(0,0,11.8,9.7,edge);oval(0,0,11,9,g);
   if(variant%2)oval(0,0,11,9,'#16060839');
+  if(id==='wasp'&&part==='abdomen'){
+   c.save();c.clip();c.fillStyle='#1c120f';
+   for(let x=-10;x<10;x+=7)c.fillRect(x,-10,3.8,20);
+   c.restore();return;
+  }
+  if(id==='dragonfly'&&part==='head'){
+   for(const side of [-1,1]){oval(2,side*4.5,8,5,'#082938');oval(5,side*5,3,2,'#78ffe9');}
+   return;
+  }
   if(part==='head'&&id==='maggot'){
    oval(5,0,5,5,'#6a351e');return;
   }

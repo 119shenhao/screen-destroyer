@@ -72,7 +72,7 @@ export async function mixedSoak(page,reset){
    created:s.created,heapStart,heapEnd:heap(),lost:gl.isContextLost(),glError:gl.getError()};
  });
  console.log('RC_STATS',JSON.stringify(result));
- assert.equal(result.count,16);
+ assert.equal(result.count,19);
  assert.ok(result.frames>1&&result.attacks>0&&!result.lost);
  assert.equal(result.glError,0);
  await reset(page);

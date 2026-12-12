@@ -1,3 +1,4 @@
+import {reachable,stingHealth,wingHealth} from './flight.ts';
 import {traits,roach} from './creatures.ts';
 import type {Bug} from './bugs.ts';
 import type {DamageEngine} from './attack.ts';
@@ -15,6 +16,7 @@ export const allies=(a:Bug,b:Bug)=>a.team!==undefined&&a.team===b.team;
 export function hunts(a:Bug,b:Bug){
  if(a===b||allies(a,b))return false;
  if(a.team!==undefined&&b.team!==undefined)return true;
+ if(traits(a).id==='dragonfly'&&traits(b).id==='wasp'&&b.size>a.size*.8)return false;
  if(traits(a).grip==='forceps'&&traits(b).id==='ant'&&b.size>a.size*.8)return false;
  return traits(a).instinct.prey.includes(traits(b).id);
 }
@@ -69,6 +71,7 @@ export class Ecology {
    if(m.threatTime<=0||!m.threat||!vulnerable(m.threat)||allies(b,m.threat))m.threat=undefined;
    m.target=undefined;m.state='wander';
    if(!vulnerable(b)||(b.cold??0)>=.92||b.electric?.stun||b.burn?.remaining)continue;
+   if(def.id==='wasp'&&m.cooldown>.5)continue;
    const cx=Math.floor(b.x/cell),cy=Math.floor(b.y/cell);
    let best=Infinity,danger=Infinity,enemy:Bug|undefined,target:Bug|undefined;
    let supporters=0;
@@ -78,8 +81,16 @@ export class Ecology {
      if(q===b||!vulnerable(q))continue;
      const d=(b.x-q.x)**2+(b.y-q.y)**2;
      if(d>rule.sense**2)continue;
-     if(rule.tactic==='pack'&&traits(q)===def&&q.team===b.team&&d<55**2)supporters++;
+     if(traits(q)===def&&q.team===b.team&&d<55**2&&reachable(b,q)&&
+       (q.cold??0)<.92&&!q.electric?.stun&&!q.burn?.remaining){
+      if(rule.tactic==='pack')supporters++;
+      if(def.id==='wasp'&&q.mind?.threat&&q.mind.threatTime>0&&vulnerable(q.mind.threat)&&
+        !allies(b,q.mind.threat)&&Math.hypot(q.mind.threat.x-b.x,q.mind.threat.y-b.y)<rule.sense){
+       m.threat=q.mind.threat;m.threatTime=Math.min(.72,q.mind.threatTime);supporters=Math.min(2,supporters+1);
+      }
+     }
      if(allies(b,q))continue;
+     if(!reachable(b,q)&&(!def.wings||wingHealth(b)<=.5))continue;
      const prey=hunts(b,q),counter=m.threat===q;
      if(prey&&def.grip&&((b.wounds??0)>.6||q.size>b.size*1.45)){
       if(d<danger){enemy=q;danger=d;}continue;
@@ -108,12 +119,13 @@ export class Ecology {
    const turn=step*10*(def.id==='house_centipede'?capacity(b):1);
    b.angle+=Math.max(-turn,Math.min(turn,Math.atan2(Math.sin(delta),Math.cos(delta))));
    b.pause=0;b.untilPause=.35;
-   if(dist>reach||m.cooldown>0||Math.cos(dir-b.angle)<.45)continue;
+   if(!reachable(b,target)||dist>reach||m.cooldown>0||Math.cos(dir-b.angle)<.45)continue;
    const strength=rule.power*gripPower(b)*(.85+.3*random())*capacity(b)*Math.min(1.7,b.size/target.size)
     *(1+.16*Math.min(4,supporters))*(1-.55*(b.wounds??0));
-   const r=engine.resolve({source:'creature',attacker:b,target,reach,amount:strength,toxin:rule.venom});
+   const r=engine.resolve({source:'creature',attacker:b,target,reach,amount:strength,toxin:rule.venom*stingHealth(b)});
    if(r.affected){
     b.strike=.18;
+    if(def.id==='wasp'){b.escapeAngle=dir+Math.PI;b.flee=.36;b.fear=.6;b.angle=dir+Math.PI;}
     if(def.grip&&!target.dead&&!target.held&&!b.held&&target.size<=b.size*1.12&&gripPower(b)>=.55){
      target.held={by:b,left:1.6*gripPower(b)};
      b.pause=rule.interval;

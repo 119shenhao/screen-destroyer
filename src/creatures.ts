@@ -3,6 +3,7 @@ import type {Instinct} from './ecology.ts';
 // are sensory, motor and abdominal tissue. Appendages can be absent.
 export type Zone=readonly [number,number,number,number];
 export type Species={
+ wings?:number; sting?:boolean; ceiling?:number;
  jump?:boolean; segmented?:boolean; curlShell?:number;
  grip?:'arms'|'forceps'; organs?:readonly Zone[];
  instinct:Instinct; id:string; zones:readonly Zone[]; left:number[]; right:number[]; limbs:number[];

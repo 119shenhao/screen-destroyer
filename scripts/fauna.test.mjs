@@ -4,7 +4,7 @@ import '../src/fauna.ts';
 import {species,selectSpecies} from '../src/creatures.ts';
 import {BugScene,impactCoverage,advanceBug} from '../src/bugs.ts';
 import {DamageEngine} from '../src/attack.ts';
-const expected=['roach','spider','centipede','ant','fly','beetle','silverfish','maggot','scorpion','mantis','house_centipede','earwig','cricket','pillbug','caterpillar','slug'];
+const expected=['roach','spider','centipede','ant','fly','beetle','silverfish','maggot','scorpion','mantis','house_centipede','earwig','cricket','pillbug','caterpillar','slug','wasp','mosquito','dragonfly'];
 test('every registered species is reachable in the real birth lottery',()=>{
  const seen=new Set(Array.from({length:1000},(_,i)=>selectSpecies('ordinary',.7,()=>i/1000).id));
  assert.deepEqual([...seen],expected);
@@ -21,8 +21,8 @@ for(const id of expected)test(id+' enters, moves, freezes and dies once',()=>{
  const engine=new DamageEngine(s);
  engine.resolve({source:'freeze',x:b.x,y,radius:5,amount:2});
  advanceBug(b,.01,390,844);assert.ok(b.cold>.92);
- engine.resolve({source:'laser',x:b.x,y:b.y,radius:5,amount:4});
- for(let i=0;i<3;i++)s.advance(.05,390,844);
+ engine.resolve({source:'laser',x:b.x,y:b.y-(b.hover??0)-(b.air?.z??0)*.78,radius:5,amount:4});
+ const settle=b.air?30:3;for(let i=0;i<settle;i++)s.advance(.05,390,844);
  assert.equal(events.length,1);assert.equal(events[0].cause,'laser');
  assert.equal(s.marks.at(-1).species,def);
 });
@@ -94,4 +94,21 @@ test('beetle actively pursues slug, mucus bounded and independent of material',(
  assert.equal(a.mind.target,b);
  for(let i=0;i<120;i++){b.x=60+i*2;advanceBug(b,.05,390,844);}
  assert.ok(b.trail.length>1&&b.trail.length<=18);
+});
+
+import {wingHealth,stingHealth} from '../src/flight.ts';
+test('vertical separation, dive, wing injury and gravity landing',()=>{
+ const s=new BugScene();
+ const add=(id,x)=>s.spawn(390,844,{source:'scene',species:species.get(id),band:3,point:{x,y:160}});
+ const a=add('mantis',100),b=add('mosquito',110),d=add('dragonfly',120);
+ a.team=d.team='hunters';a.angle=0;d.angle=Math.PI;b.hover=24;
+ const tick=()=>s.ecology.step(s.bugs,.13,s.damageEngine,crawlCapacity,()=>.5);
+ tick();assert.ok(!b.wounds);assert.equal(d.mind.target,b);
+ d.hover=24;tick();assert.ok(b.wounds>0||b.dead);
+ d.damage=[];d.damage[9]=d.damage[10]=1;
+ assert.equal(wingHealth(d),.5);
+ advanceBug(d,.02,390,844);assert.ok(d.air.z>0&&d.air.vz<0);
+ for(let i=0;i<30;i++)advanceBug(d,.05,390,844);
+ assert.ok(!d.air&&!d.hover);
+ const w=add('wasp',140);w.damage=[];w.damage[11]=1;assert.equal(stingHealth(w),0);
 });
