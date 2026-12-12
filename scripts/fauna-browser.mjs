@@ -7,8 +7,8 @@ export async function faunaChecks(page,reset,checks){
   scene.bugs=[];
   let i=0;
   for(const def of species.values()){
-   const b=scene.spawn(390,844,{species:def,point:{x:65+i%3*130,y:135+170*Math.floor(i/3)},source:'scene',band:4,palette:i%5});
-   b.angle=-.4;b.pause=4;i++;
+   const b=scene.spawn(390,844,{species:def,point:{x:65+i%3*130,y:85+680*Math.floor(i/3)/Math.ceil(species.size/3)},source:'scene',band:4,palette:i%5});
+   b.angle=-.4;b.pause=4;b.team='gallery';i++;
   }
   return [...species.keys()];
  });
@@ -72,7 +72,7 @@ export async function mixedSoak(page,reset){
    created:s.created,heapStart,heapEnd:heap(),lost:gl.isContextLost(),glError:gl.getError()};
  });
  console.log('RC_STATS',JSON.stringify(result));
- assert.equal(result.count,9);
+ assert.equal(result.count,12);
  assert.ok(result.frames>1&&result.attacks>0&&!result.lost);
  assert.equal(result.glError,0);
  await reset(page);

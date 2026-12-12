@@ -15,6 +15,7 @@ export const allies=(a:Bug,b:Bug)=>a.team!==undefined&&a.team===b.team;
 export function hunts(a:Bug,b:Bug){
  if(a===b||allies(a,b))return false;
  if(a.team!==undefined&&b.team!==undefined)return true;
+ if(traits(a).grip==='forceps'&&traits(b).id==='ant'&&b.size>a.size*.8)return false;
  return traits(a).instinct.prey.includes(traits(b).id);
 }
 export function mind(b:Bug):Mind{
@@ -22,6 +23,23 @@ export function mind(b:Bug):Mind{
 }
 export function retaliation(b:Bug,attacker:Bug){
  const m=mind(b);m.threat=attacker;m.threatTime=2.4;
+}
+export function gripPower(b:Bug){
+ const d=traits(b);
+ if(!d.grip)return 1;
+ const keys=d.grip==='arms'?[d.left[0],d.right[0]]:[d.zones.length-2,d.zones.length-1];
+ return keys.reduce((sum,k)=>sum+Math.max(0,1-(b.damage?.[k]??0)/.82),0)/2;
+}
+export function updateHold(b:Bug,dt:number){
+ b.strike=Math.max(0,(b.strike??0)-dt);
+ const hold=b.held;
+ if(!hold)return;
+ const a=hold.by;
+ hold.left-=dt*(1+Math.abs(Math.sin(b.phase))*.35);
+ if(hold.left<=0||!vulnerable(a)||!vulnerable(b)||allies(a,b)||a.electric?.stun||
+   (a.cold??0)>=.92||a.burn?.remaining||a.injury?.headless||(a.wounds??0)>.6||
+   gripPower(a)<.55||Math.hypot(a.x-b.x,a.y-b.y)>(a.size+b.size)*.56||
+   Math.abs((a.hover??0)-(b.hover??0))>10)b.held=undefined;
 }
 const cell=112;
 const key=(x:number,y:number)=>x+y*65536;
@@ -63,6 +81,9 @@ export class Ecology {
      if(rule.tactic==='pack'&&traits(q)===def&&q.team===b.team&&d<55**2)supporters++;
      if(allies(b,q))continue;
      const prey=hunts(b,q),counter=m.threat===q;
+     if(prey&&def.grip&&((b.wounds??0)>.6||q.size>b.size*1.45)){
+      if(d<danger){enemy=q;danger=d;}continue;
+     }
      if((prey||counter)&&rule.power>0){
       const score=counter?-1:d*(1+(q.wounds??0)*-.4);
       if(score<best){best=score;target=q;}
@@ -83,15 +104,21 @@ export class Ecology {
    m.target=target;
    if(!counter&&rule.tactic==='ambush'&&dist>reach*2.1){m.state='wait';b.pause=.17;continue;}
    m.state=counter?'retaliate':'pursue';
-   const dir=Math.atan2(target.y-b.y,target.x-b.x),delta=dir-b.angle;
-   b.angle+=Math.max(-step*10,Math.min(step*10,Math.atan2(Math.sin(delta),Math.cos(delta))));
+   const dir=Math.atan2(target.y-b.y,target.x-b.x)+(def.grip==='forceps'&&dist<=reach?Math.PI:0),delta=dir-b.angle;
+   const turn=step*10*(def.id==='house_centipede'?capacity(b):1);
+   b.angle+=Math.max(-turn,Math.min(turn,Math.atan2(Math.sin(delta),Math.cos(delta))));
    b.pause=0;b.untilPause=.35;
    if(dist>reach||m.cooldown>0||Math.cos(dir-b.angle)<.45)continue;
-   const strength=rule.power*(.85+.3*random())*capacity(b)*Math.min(1.7,b.size/target.size)
+   const strength=rule.power*gripPower(b)*(.85+.3*random())*capacity(b)*Math.min(1.7,b.size/target.size)
     *(1+.16*Math.min(4,supporters))*(1-.55*(b.wounds??0));
    const r=engine.resolve({source:'creature',attacker:b,target,reach,amount:strength,toxin:rule.venom});
    if(r.affected){
-    this.attacks++;m.cooldown=rule.interval;m.state='attack';b.pause=.12;
+    b.strike=.18;
+    if(def.grip&&!target.dead&&!target.held&&!b.held&&target.size<=b.size*1.12&&gripPower(b)>=.55){
+     target.held={by:b,left:1.6*gripPower(b)};
+     b.pause=rule.interval;
+    }
+    this.attacks++;m.cooldown=rule.interval;m.state='attack';b.pause=Math.max(.12,b.pause);
     if(target.dead){m.hunger=0;m.target=undefined;}
    }
   }

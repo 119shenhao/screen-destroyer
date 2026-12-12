@@ -4,7 +4,7 @@ import '../src/fauna.ts';
 import {species,selectSpecies} from '../src/creatures.ts';
 import {BugScene,impactCoverage,advanceBug} from '../src/bugs.ts';
 import {DamageEngine} from '../src/attack.ts';
-const expected=['roach','spider','centipede','ant','fly','beetle','silverfish','maggot','scorpion'];
+const expected=['roach','spider','centipede','ant','fly','beetle','silverfish','maggot','scorpion','mantis','house_centipede','earwig'];
 test('every registered species is reachable in the real birth lottery',()=>{
  const seen=new Set(Array.from({length:1000},(_,i)=>selectSpecies('ordinary',.7,()=>i/1000).id));
  assert.deepEqual([...seen],expected);
@@ -45,4 +45,25 @@ for(const def of species.values())test(def.id+' seeks a real opening and returns
  assert.equal(scene.field('laser',b.x,b.y,1,4),0);
  for(let i=0;i<550&&b.escape;i++)scene.advance(.025,390,844,c);
  assert.equal(b.id,id);assert.ok(b.emergence);assert.equal(scene.created,2);
+});
+
+import {gripPower,updateHold} from '../src/ecology.ts';
+test('articulated predators constrain movement until injury, escape, expiry or reset',()=>{
+ for(const id of ['mantis','earwig']){
+  const s=new BugScene();
+  const add=(id,x)=>s.spawn(390,844,{source:'scene',species:species.get(id),point:{x,y:100},band:2});
+  const a=add(id,100),b=add(id==='mantis'?'roach':'maggot',112);
+  a.size=36;b.size=28;a.angle=id==='mantis'?0:Math.PI;
+  s.ecology.step(s.bugs,.13,s.damageEngine,crawlCapacity,()=>.5);
+  assert.equal(b.held?.by,a);assert.ok(b.wounds>0&&a.strike>0);
+  const grip=()=>b.held={by:a,left:1};
+  for(const change of [{cold:1},{air:{}},{escape:{}},{dead:true},{wounds:.8}]){
+   grip();Object.assign(a,change);updateHold(b,.05);assert.ok(!b.held);
+   delete a[Object.keys(change)[0]];
+  }
+  grip();updateHold(b,2);assert.ok(!b.held);
+  grip();a.damage=[];a.damage[id==='mantis'?3:9]=1;
+  assert.equal(gripPower(a),.5);updateHold(b,.01);assert.ok(!b.held);
+  grip();s.reset();assert.ok(!b.held);
+ }
 });

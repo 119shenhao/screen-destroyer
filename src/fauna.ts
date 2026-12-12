@@ -7,10 +7,10 @@ const behaviour=(tactic:Instinct['tactic'],prey:string[],power:number,interval:n
  ({tactic,prey,power,interval,venom,sense});
 registerSpecies(defineSpecies('spider',[[12,0,5,5],[5,0,7,7],[-8,0,10,9]],legs(4,12,13),{
  antenna:false,width:1.25,flex:.85,speed:1.24,length:.94,weight:.37,early:.32,escape:.7,
- instinct:behaviour('ambush',['roach','fly','ant','silverfish'],.43,.82,.18)}));
+ instinct:behaviour('ambush',['roach','fly','ant','silverfish','earwig','house_centipede','mantis'],.43,.82,.18)}));
 registerSpecies(defineSpecies('centipede',[[16,0,3,3],[7,0,7,3],[-7,0,11,3]],legs(11,15,5),{
  width:.73,flex:.67,speed:1.22,length:1.42,weight:.28,early:.26,passage:1.14,shell:.93,
- instinct:behaviour('pursue',['roach','ant','maggot','silverfish','spider'],.32,.65,.1)}));
+ instinct:behaviour('pursue',['roach','ant','maggot','silverfish','spider','earwig','house_centipede','mantis'],.32,.65,.1)}));
 registerSpecies(defineSpecies('ant',[[13,0,5,5],[3,0,6,3],[-10,0,8,5]],legs(3,8,9),{
  width:.63,flex:.8,length:.56,speed:1.13,shell:.78,weight:.87,early:1.15,passage:.82,
  instinct:behaviour('pack',['maggot','roach','beetle','centipede'],.21,.52)}));
@@ -28,4 +28,16 @@ registerSpecies(defineSpecies('maggot',[[14,0,4,3],[6,0,7,5],[-7,0,11,5]],[],{
  instinct:behaviour('prey',[],0,1)}));
 registerSpecies(defineSpecies('scorpion',[[12,0,5,4],[4,0,7,6],[-7,0,10,6]],legs(4,10,10),{
  antenna:false,width:1.14,flex:.94,length:1.14,weight:.19,early:.18,speed:.89,passage:1.1,shell:1.33,escape:.48,shock:.78,
- instinct:behaviour('pursue',['spider','roach','centipede','ant','beetle'],.36,1.18,.34,88)}));
+ instinct:behaviour('pursue',['spider','roach','centipede','ant','beetle','mantis','house_centipede','earwig'],.36,1.18,.34,88)}));
+
+// Length relative to the 36-unit rig, speed and shell are multipliers, cooldowns in seconds.
+registerSpecies(defineSpecies('mantis',[[15,0,4,5],[6,0,7,2.6],[-8,0,10,4]],
+ [[16,-9,7,5],[1,-10,5,5],[-11,-12,6,6]],{
+ grip:'arms',length:1.24,width:.8,flex:.85,speed:.95,weight:.21,early:.35,
+ instinct:behaviour('ambush',['fly','roach','ant','house_centipede','earwig'],.65,1.1)}));
+registerSpecies(defineSpecies('house_centipede',[[16,0,3,3],[7,0,7,2.4],[-7,0,11,2.5]],legs(15,15,14),{
+ length:1.23,width:.64,flex:.76,speed:2.2,shell:.65,weight:.19,early:.54,
+ instinct:behaviour('pursue',['roach','silverfish','ant','maggot','fly','earwig'],.28,.48,.08)}));
+registerSpecies(defineSpecies('earwig',[[15,0,4,3],[7,0,6,4],[-6,0,10,3.6]],legs(3,8,7),{
+ grip:'forceps',organs:[[-20,-3,6,3],[-20,3,6,3]],length:.9,width:.75,flex:.78,speed:1.1,weight:.23,
+ instinct:behaviour('pursue',['maggot','silverfish','ant'],.30,.70)}));

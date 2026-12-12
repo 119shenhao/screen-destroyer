@@ -6,7 +6,7 @@ import {BugScene,spawnBug,hitBug,impactCoverage} from '../src/bugs.ts';
 import {igniteBody} from '../src/bug-burn.ts';
 import {responses} from '../src/attack.ts';
 
-test('all eleven tools x nine species: real hits, finite state, no duplicate death',()=>{
+test('all eleven tools x registered species: real hits, finite state, no duplicate death',()=>{
  let n=0;
  for(const def of species.values())for(const source of Object.keys(responses)){
   if(['creature','fire'].includes(source))continue;
@@ -21,7 +21,7 @@ test('all eleven tools x nine species: real hits, finite state, no duplicate dea
   assert.ok(Number.isFinite(b.x+b.y+b.phase));
   assert.equal(deaths.length,Number(!!b.dead));n++;
  }
- assert.equal(n,99);
+ assert.equal(n,132);
 });
 test('hit pruning agrees with exact anatomical sampling, including antennae',()=>{
  for(const def of species.values()){
@@ -43,7 +43,7 @@ test('spatial contact crosses bin boundaries and does not ignite distant or hidd
  assert.equal(scene.fireTransfers,9);
  assert.ok(!scene.bugs[5].burn&&!scene.bugs[3].burn);
 });
-test('600 simulated seconds: nine species, predation, replacement and reset',()=>{
+test('600 simulated seconds: registered species, predation, replacement and reset',()=>{
  let seed=81723,deaths=0;
  const original=Math.random;
  Math.random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
@@ -52,7 +52,7 @@ test('600 simulated seconds: nine species, predation, replacement and reset',()=
   const list=[...species.values()];
   let i=0,peak=0;
   for(let frame=0;frame<12000;frame++){
-   while(s.bugs.length<90)s.spawn(390,844,{source:'scene',species:list[i++%9],band:i%5});
+   while(s.bugs.length<90)s.spawn(390,844,{source:'scene',species:list[i++%list.length],band:i%5});
    s.advance(.05,390,844);peak=Math.max(peak,s.marks.length);
    if(frame%100===0)for(const b of s.bugs)assert.ok(Number.isFinite(b.x+b.y+b.angle+b.phase));
   }

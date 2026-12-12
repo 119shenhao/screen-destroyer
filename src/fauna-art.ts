@@ -3,6 +3,9 @@ import {bakeArt} from './engine-native/models.ts';
 // Small, immutable parts. Scale, orientation, clipping and limb movement
 // remain on the same native batches as the original articulated bodies.
 const pigments:Record<string,string[]>={
+ mantis:['#172811','#528624','#a6d450','#fff6ad'],
+ house_centipede:['#391f12','#96642f','#e7c480','#fff2be'],
+ earwig:['#110d14','#41201b','#92432a','#eab986'],
  beetle:['#041014','#094538','#3da57b','#cbeb6a'],
  silverfish:['#344655','#667f9a','#aec7dc','#f7ffff'],
  maggot:['#81512f','#d89e60','#ffe2aa','#fff8e6'],
@@ -14,7 +17,8 @@ const pigments:Record<string,string[]>={
 };
 export function chitin(id:string,part:string,variant:number){
  return bakeArt(24,20,12,10,c=>{
-  const [edge,base,light,glint]=pigments[id];
+  const [edge,base,light,glint]=id==='mantis'&&variant?variant===1?
+   ['#452e10','#aa7a23','#edc765','#fff4be']:['#291813','#693b20','#ba7743','#ffd7a4']:pigments[id];
   const oval=(x:number,y:number,a:number,b:number,paint:string|CanvasGradient)=>{
    c.fillStyle=paint;c.beginPath();c.ellipse(x,y,a,b,0,0,Math.PI*2);c.fill();
   };
@@ -26,6 +30,12 @@ export function chitin(id:string,part:string,variant:number){
   }
   const g=c.createRadialGradient(-2,-4,0,0,0,11);
   g.addColorStop(0,glint);g.addColorStop(.22,light);g.addColorStop(.56,base);g.addColorStop(1,edge);
+  if(id==='mantis'&&part==='head'){
+   c.beginPath();c.moveTo(-11,-10);c.lineTo(12,0);c.lineTo(-11,10);c.closePath();
+   c.fillStyle=g;c.fill();
+   for(const side of [-1,1]){oval(-5,side*6,4,3,edge);oval(-4,side*6,1.5,1.5,glint);}
+   return;
+  }
   oval(0,0,11.8,9.7,edge);oval(0,0,11,9,g);
   if(variant%2)oval(0,0,11,9,'#16060839');
   if(part==='head'&&id==='maggot'){

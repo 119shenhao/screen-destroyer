@@ -1,8 +1,9 @@
 import type {Instinct} from './ecology.ts';
 // Body coordinates use the original 36-unit local rig. First three zones
 // are sensory, motor and abdominal tissue. Appendages can be absent.
-type Zone=readonly [number,number,number,number];
+export type Zone=readonly [number,number,number,number];
 export type Species={
+ grip?:'arms'|'forceps'; organs?:readonly Zone[];
  instinct:Instinct; id:string; zones:readonly Zone[]; left:number[]; right:number[]; limbs:number[];
  motion:'crawl'|'fly'|'wriggle'; antenna:boolean; brood:boolean;
  width:number;flex:number;passage:number;escape:number;weight:number;early:number;
@@ -12,7 +13,7 @@ export function defineSpecies(id:string,body:readonly Zone[],legs:readonly Zone[
   options:Partial<Omit<Species,'id'|'zones'|'left'|'right'|'limbs'>>={}):Species {
  if(!id||body.length!==3||[...body,...legs].some(z=>!z.every(Number.isFinite)||z[2]<=0||z[3]<=0))throw Error('invalid anatomy');
  const left=legs.map((_,i)=>3+i),right=left.map(i=>i+legs.length);
- const result:Species={id,instinct:{tactic:'prey',prey:[],power:0,venom:0,interval:1,sense:90},zones:[...body,...legs,...legs.map(([x,y,a,b]):Zone=>[x,-y,a,b])],
+ const result:Species={id,instinct:{tactic:'prey',prey:[],power:0,venom:0,interval:1,sense:90},zones:[...body,...legs,...legs.map(([x,y,a,b]):Zone=>[x,-y,a,b]),...options.organs??[]],
    left,right,limbs:[...left,...right],motion:'crawl',antenna:true,brood:false,
    width:1,flex:1,passage:1,escape:1,weight:1,early:1,speed:1,length:1,shell:1,heat:1,acid:1,shock:1,...options};
  for(const n of [result.width,result.flex,result.escape,result.weight,result.early,result.passage,result.speed,result.length,result.shell,result.heat,result.acid,result.shock])
