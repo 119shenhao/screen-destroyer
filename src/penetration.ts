@@ -17,12 +17,18 @@ export class PenetrationState{
   for(let a=ix-1;a<=ix+1;a++)for(let b=iy-1;b<=iy+1;b++){const c=this.cells.get(a+':'+b);if(c){const dist=Math.hypot(c.x-x,c.y-y);if(dist<best){best=dist;found=c;}}}
   return found;
  }
- hit(x:number,y:number,tool:PenetrationTool,foreign:Layer=0){
+ hit(x:number,y:number,tool:PenetrationTool,foreign:Layer=0,surfaceVerified=false){
   let c=this.nearest(x,y);
+  // A spent local cell may only have opened part of its neighborhood. The
+  // authoritative polygon query can still find real material at its rim.
+  // Keep the normal damage and falloff, but give that contact its own site.
+  const rim=surfaceVerified&&foreign<LAYER.VOID&&c?.stage===LAYER.VOID&&Math.hypot(c.x-x,c.y-y)>.0001;
+  const rimId=rim?'rim:'+x.toFixed(4)+':'+y.toFixed(4):undefined;
+  if(rimId)c=this.cells.get(rimId);
   const before=Math.max(c?.stage??0,foreign) as Layer;
   if(before===LAYER.VOID)return {before,after:before,glass:false};
   if(!c){
-   const id=Math.round(x/CELL)+':'+Math.round(y/CELL);
+   const id=rimId??Math.round(x/CELL)+':'+Math.round(y/CELL);
    c=this.cells.get(id);
    if(!c){if(this.cells.size>=MAX_CELLS)return {before,after:before,glass:before<2};
     c={id,x,y,energy:0,stage:0,seed:Math.random(),cores:[0,0,0,0],blastCores:0};this.cells.set(id,c);}

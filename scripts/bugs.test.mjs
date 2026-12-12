@@ -103,7 +103,7 @@ test('corpse can be struck again without increasing kill count',()=>{
  assert(scene.strike(100,100,()=>.5));assert.equal(scene.squashed,1);
  assert(scene.strike(100,100));assert.equal(scene.squashed,1);assert.equal(scene.marks[0].body,'stain');
 });
-test('startup seeds exactly one large and one small roach once; repair never reseeds',()=>{
+test('startup and NEW seed exactly one large and one small roach per round',()=>{
  const scene=new BugScene();scene.start(390,844);
  assert.equal(scene.bugs.length,2);
  assert(scene.bugs[0].size>=43&&scene.bugs[0].size<=49);
@@ -111,10 +111,10 @@ test('startup seeds exactly one large and one small roach once; repair never res
  assert.notEqual(scene.bugs[0].palette,scene.bugs[1].palette);
  assert(scene.bugs.every(b=>b.x>0&&b.x<390&&b.y>0&&b.y<844));
  scene.start(390,844);assert.equal(scene.bugs.length,2);
- scene.reset();scene.start(390,844);assert.equal(scene.bugs.length,0);
+ scene.reset();scene.start(390,844);assert.equal(scene.bugs.length,2);
  for(let j=0;j<400;j++)scene.advance(.016,390,844);
- assert.equal(scene.bugs.length,0);
- scene.place(195,420,390,844);assert.equal(scene.bugs.length,1);
+ assert.equal(scene.bugs.length,2);
+ scene.place(195,420,390,844);assert.equal(scene.bugs.length,3);
 });
 
 test('nearby hammer impulse lifts small insects higher and farther than large ones',()=>{

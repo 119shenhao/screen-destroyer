@@ -1,0 +1,27 @@
+// Seconds are simulation time. Geometry distances use the existing 390-wide
+// material space; emergence travel is relative to the actual insect size.
+export const infestationConfig = {
+  initialBands: [4, 0],
+  first: { delay: [.5, 1], count: [1, 2], holeRadius: 11 },
+  rescue: { delay: [.5, 1], count: [1, 2] },
+  stages: [
+    { from: 0, interval: [3, 5], count: [1, 2], waterline: 10 },
+    { from: .1, interval: [2, 3], count: [1, 3], waterline: 20 },
+    { from: .3, interval: [1, 2], count: [2, 4], waterline: 35, wave: { interval: [20, 30], count: [8, 12] } },
+    { from: .5, interval: [.8, 1.5], count: [2, 5], waterline: 50, wave: { interval: [15, 25], count: [10, 20] } },
+    { from: .7, interval: [.5, 1], count: [3, 6], waterline: 70, wave: { interval: [10, 20], count: [15, 30] } },
+    { from: .9, interval: [.3, .8], count: [4, 8], waterline: 105, wave: { interval: [5, 10], count: [20, 40] } },
+  ],
+  holeRate: { perExtraHole: .1, max: 1.5 },
+  waveDuration: [1, 3],
+  sizes: [
+    { from: 0, weights: [.8, .18, .02] },
+    { from: .1, weights: [.5, .35, .15] },
+    { from: .7, weights: [.3, .4, .3] },
+  ],
+  sizeBands: [[0, 1], [2, 3], [4]],
+  minimumWidths: [6, 12, 18],
+  nestFrom: .7,
+  outlet: { recentPenalty: .28, recentSeconds: 1.6, minRepeatDistance: 16, aimSpread: .32, aimDistance: 18, segmentLength: 8, samples: 6 },
+  emergence: { duration: [.4, .9], tail: .55, panic: 3.6 },
+} as const;

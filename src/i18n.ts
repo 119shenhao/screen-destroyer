@@ -1,8 +1,9 @@
 import {ui} from './locales/ui.ts';
 import {home} from './locales/home.ts';
 import {messages} from './locales/messages.ts';
+import {roundTranslation,type InfestationKey} from './locales/infestation.ts';
 export type Locale=keyof typeof ui;
-export type Key=keyof typeof ui.en|keyof typeof home.en|keyof typeof messages.en;
+export type Key=keyof typeof ui.en|keyof typeof home.en|keyof typeof messages.en|InfestationKey;
 export const locales=Object.keys(ui) as Locale[];
 // Widen values before indexing: spreading 30 literal unions creates 30³ object
 // combinations and exhausts TypeScript's relation cache. Keep exact locale/key sets.
@@ -24,7 +25,7 @@ export function preferredLocale(languages:readonly string[]):Locale{
 export function isRTL(l:Locale){return l==='ar'||l==='he';}
 export function translate(l:Locale,key:Key):string{
  for(const dictionary of dictionaries){const value=dictionary[l][key];if(value!==undefined)return value;}
- return key;
+ return roundTranslation(l,key)??key;
 }
 let choice:Locale|'system'='system',current:Locale='en';
 const storageKey='screen-destroyer.language';

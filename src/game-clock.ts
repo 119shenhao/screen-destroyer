@@ -2,10 +2,11 @@
 export class GameClock {
  private pausedAt:number|undefined;
  private excluded=0;
+ private reasons=new Set<string>();
  get paused(){return this.pausedAt!==undefined;}
  now(real=performance.now()){return (this.pausedAt??real)-this.excluded;}
- pause(real=performance.now()){if(this.pausedAt===undefined)this.pausedAt=real;}
- resume(real=performance.now()){if(this.pausedAt!==undefined){this.excluded+=Math.max(0,real-this.pausedAt);this.pausedAt=undefined;}}
+ pause(real=performance.now(),reason='portrait'){this.reasons.add(reason);if(this.pausedAt===undefined)this.pausedAt=real;}
+ resume(real=performance.now(),reason='portrait'){this.reasons.delete(reason);if(this.pausedAt!==undefined&&!this.reasons.size){this.excluded+=Math.max(0,real-this.pausedAt);this.pausedAt=undefined;}}
 }
 export const gameClock=new GameClock();
 export function gameTime(){return gameClock.now()/1000;}

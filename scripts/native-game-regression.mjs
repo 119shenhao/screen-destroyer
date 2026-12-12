@@ -2,10 +2,10 @@ import {createRequire} from 'node:module';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 const require=createRequire(import.meta.url);
-const {chromium}=require(process.env.RUNNER_TEMP+'/native-engine-test/node_modules/playwright');
+const {chromium}=require(process.env.SCREEN_DESTROYER_PLAYWRIGHT??process.env.RUNNER_TEMP+'/native-engine-test/node_modules/playwright');
 const url='http://127.0.0.1:4173/';
 let ready=false;for(let i=0;i<60;i++){try{if((await fetch(url)).ok){ready=true;break;}}catch{}await new Promise(r=>setTimeout(r,500));}assert(ready,'Preview server unavailable');
-const browser=await chromium.launch({args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+const browser=await chromium.launch({executablePath:process.env.SCREEN_DESTROYER_CHROMIUM,args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
 const report={environment:'Chromium SwiftShader real-game correctness and frame pacing; not mobile GPU timing',rows:[],errors:[]};
 await fs.mkdir('native-game-results',{recursive:true});
 try{
@@ -137,7 +137,7 @@ try{
  // Observe the actual render pose on the impact frame for mirrored taps.
  await choose('repair');await choose('hammer');
  await waitHammerHidden();report.hammerContacts=[];
- for(const [x,y] of [[98,310],[325,420]]){
+ for(const [x,y] of [[98,155],[325,155]]){
   const before=await page.locator('#impact-overlay').getAttribute('data-contact-frame');
   const oldSerial=before?JSON.parse(before).serial:0;
   await page.touchscreen.tap(x,y);
@@ -150,10 +150,10 @@ try{
  await choose('repair');await waitHammerHidden();console.log('NATIVE_HAMMER_IDLE_HIDDEN',true);
  console.log('NATIVE_HAMMER_CONTACT',JSON.stringify(report.hammerContacts));
  // Repeat at actual nearby locations inside the old 48px merge radius.
- await choose('repair');await choose('hammer');for(const x of [140,158,178]){for(let i=0;i<7;i++){await page.touchscreen.tap(x,285);await page.waitForTimeout(330);}}
+ await choose('repair');await choose('hammer');for(const x of [140,158,178]){for(let i=0;i<7;i++){await page.touchscreen.tap(x,135);await page.waitForTimeout(330);}}
  const near=await page.evaluate(()=>({sites:Number(document.querySelector('#material-cores').dataset.impactSites),voids:Number(document.querySelector('#material-cores').dataset.hammerVoids),gl:document.querySelector('#screen').getContext('webgl2').getError()}));console.log('NATIVE_HAMMER_NEARBY',JSON.stringify(near));assert(near.voids>=3);assert.equal(near.gl,0);await page.screenshot({path:'native-game-results/hammer-nearby-holes.png',timeout:60000});
  await choose('repair');await choose('hammer');
- for(const x of [100,109,115]){await page.touchscreen.tap(x,285);await page.waitForTimeout(350);}
+ for(const x of [100,109,115]){await page.touchscreen.tap(x,135);await page.waitForTimeout(350);}
  const jitter=await page.evaluate(()=>({stage:Number(document.querySelector('#material-cores').dataset.materialStage),sites:Number(document.querySelector('#material-cores').dataset.impactSites),gl:document.querySelector('#screen').getContext('webgl2').getError()}));console.log('NATIVE_HAMMER_JITTER',JSON.stringify(jitter));assert(jitter.stage>=2);assert(jitter.sites>=2);assert.equal(jitter.gl,0);
  // Real laser contact sequence, visible GPU smoke and residual cooling; no extra scene context.
  await choose('repair');await choose('laser');await page.mouse.move(160,300);await page.mouse.down();
@@ -219,6 +219,6 @@ try{
   assert.equal(brood.events,1);assert.equal(brood.born,5);assert.equal(brood.pending,0);assert(brood.variants.filter(b=>b.size<=23&&!b.dead).length>=5);assert.equal(brood.contexts,1);assert.equal(brood.gl,0);
   report.brood=brood;console.log('NATIVE_BUG_BROOD',JSON.stringify(brood));await page.screenshot({path:'native-game-results/bug-brood.png',timeout:60000});
  }finally{await page.evaluate(()=>{Math.random=window.__originalBroodRandom;});}
- await choose('repair');await page.waitForFunction(()=>{const d=document.querySelector('#bug-overlay').dataset;return d.broodBorn==='0'&&d.broodPending==='0'&&d.active==='0';});
+ await choose('repair');await page.waitForFunction(()=>{const d=document.querySelector('#bug-overlay').dataset;return d.broodBorn==='0'&&d.broodPending==='0'&&d.active==='2';});
  assert.deepEqual(report.errors,[]);
 }finally{await fs.writeFile('native-game-results/report.json',JSON.stringify(report,null,2));await browser.close();}

@@ -1,0 +1,202 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { Infestation, chooseSize } from '../src/infestation.ts';
+import { ThroughCoverage } from '../src/through-coverage.ts';
+import { MaterialField } from '../src/material-surface.ts';
+import { BugScene, killBug, hitBug } from '../src/bugs.ts';
+import { GameClock } from '../src/game-clock.ts';
+import { locales, translate } from '../src/i18n.ts';
+
+function rect(id, x, y, X, Y, depth = 5) {
+  return { id, depth, signature: [x, y, X, Y, depth].join(':'), bounds: [x, y, X, Y],
+    points: [[x, y], [X, y], [X, Y], [x, Y]] };
+}
+function fixture(h = 844) {
+  const field = new MaterialField();
+  const coverage = new ThroughCoverage(field);
+  return { field, coverage, update(...patches) { field.replace('test', patches); coverage.sync(h); } };
+}
+
+test('Only the union of real through polygons advances area and overlapping holes merge across tiles', () => {
+  const { coverage, update } = fixture(500);
+  const glassAndLCD = rect('lcd', 0, 0, 390, 500, 2);
+  const board = rect('pcb', 0, 0, 390, 500, 4);
+  update(glassAndLCD, board);
+  assert.equal(coverage.fraction, 0);
+  const a = rect('a', 10, 10, 100, 70);
+  const b = rect('b', 60, 20, 128, 100);
+  const c = rect('c', 300, 30, 310, 40);
+  update(a, b, c, board);
+  const through = 90 * 60 + 68 * 80 + 100 - 40 * 50;
+  assert(Math.abs(coverage.fraction - through / (390 * 500)) < 1e-12);
+  assert.equal(coverage.count, 2);
+  update(a, b, c, rect('bridge', 100, 30, 305, 42));
+  assert.equal(coverage.count, 1);
+  update();
+  assert.equal(coverage.count, 0);
+  assert.equal(coverage.fraction, 0);
+});
+
+test('A subpixel remaining board fragment stops completion and supplies valid late outlets', () => {
+  for (const h of [702.25, 853, 1039.2]) {
+    const { coverage, field, update } = fixture(h);
+    const left = rect('left', -11, -20, 125.125, h + 20);
+    const right = rect('right', 125.145, -20, 400, h + 20);
+    update(left, right);
+    assert(coverage.fraction > .9999 && !coverage.complete);
+    assert.equal(coverage.count, 2);
+    for (const random of [() => 0, () => .37, () => .999]) {
+      const exit = coverage.outlet(0, 2, random);
+      assert(exit && exit.size === 2);
+      assert.equal(field.at(exit.x, exit.y), 5);
+      assert(Math.abs(exit.x - 125.135) < .5);
+    }
+    update(left, right, rect('final', 124, -1, 127, h + 1));
+    assert(coverage.complete);
+    assert.equal(coverage.fraction, 1);
+    assert.equal(coverage.outlet(0, 2, () => 0), undefined);
+  }
+});
+
+test('Tiny internal island survives union around it and its four edges remain viable', () => {
+  const { coverage, field, update } = fixture(780);
+  update(rect('left', 0, 0, 200, 780), rect('right', 200.05, 0, 390, 780),
+    rect('top', 199, 0, 201, 185), rect('bottom', 199, 185.04, 201, 780));
+  assert.equal(coverage.count, 1);
+  assert(!coverage.complete);
+  const exits = new Set();
+  for (let i = 0; i < 20; i++) {
+    const exit = coverage.outlet(i / 20, 2, () => i / 20);
+    assert(exit && Math.abs(exit.x - 200) < .1 && Math.abs(exit.y - 185) < .1);
+    assert.equal(field.at(exit.x, exit.y), 5);
+    exits.add(Math.round(exit.angle * 100));
+  }
+  assert(exits.size >= 3);
+});
+
+test('Small clipped edge holes are counted once and too narrow for larger bugs', () => {
+  const { coverage, field, update } = fixture();
+  update(rect('corner', -10, -10, 7, 7));
+  const exit = coverage.outlet(0, 2, () => .35);
+  assert.equal(coverage.count, 1);
+  assert(exit && exit.size === 0);
+  assert.equal(field.at(exit.x, exit.y), 5);
+  assert(exit.x > 0 && exit.y > 0);
+  assert.equal(chooseSize(.01, () => .79), 0);
+  assert.equal(chooseSize(.01, () => .81), 1);
+  assert.equal(chooseSize(.71, () => .98), 2);
+});
+
+test('Medium and large connected openings fit the matching scale before the nest stage',()=>{
+ const {coverage,update}=fixture();
+ update(rect('medium',50,80,65,95));
+ assert.equal(coverage.outlet(0,1,()=>.25).size,1);
+ update(rect('large',50,80,100,130));
+ assert.equal(coverage.outlet(0,2,()=>.25).size,2);
+});
+test('A first hole gets one batch at .5–1s, including with no living bugs', () => {
+  for (const value of [0, .999999]) {
+    const round = new Infestation(() => value);
+    const births = [], collect = b => births.push(b);
+    round.advance(10, 0, collect);
+    assert.equal(round.state, 'initial');
+    round.sync(10, .001, 1, false);
+    round.advance(10.49, 0, collect);
+    assert.equal(births.length, 0);
+    round.advance(11, 0, collect);
+    assert(births.length >= 1 && births.length <= 2);
+    assert(births.every(b => b.kind === 'first'));
+    assert.equal(round.pending, 0);
+  }
+});
+
+test('Rescue reuses a ready reservation, quicker stages shorten timers, and merged exits retain rate', () => {
+  const round = new Infestation(() => .5);
+  const births = [], collect = b => births.push(b);
+  round.sync(0, .01, 1, false);
+  round.advance(.76, 2, collect);
+  round.advance(1, 0, collect);
+  assert.equal(round.pending, 2);
+  round.advance(1.76, 0, collect);
+  assert(births.slice(2).every(b => b.kind === 'rescue'));
+  round.sync(2, .95, 9, false);
+  round.sync(2.02, .95, 1, false);
+  round.advance(2.38, 2, collect);
+  assert(births.some(b => b.kind === 'ordinary'));
+});
+
+test('Waves break the waterline and stop mid-batch at exact 100%; frozen living bugs block completion', () => {
+  const round = new Infestation(() => .5);
+  const births = [], collect = b => births.push(b);
+  round.sync(0, .997, 3, false);
+  round.advance(1, 110, collect);
+  round.advance(7.5, 110, collect);
+  assert.equal(round.waveCount, 1);
+  assert.equal(births.filter(b => b.kind === 'wave').length, 1);
+  assert(round.pending >= 19);
+  round.sync(8, 1, 0, true);
+  assert.equal(round.pending, 0);
+  assert(!round.manualAllowed);
+  round.advance(20, 1, collect);
+  assert.equal(round.state, 'cleanup');
+  round.advance(21, 0, collect);
+  assert.equal(round.state, 'complete');
+  round.advance(30, 0, collect);
+  assert.equal(births.filter(b => b.kind === 'wave').length, 1);
+  round.reset();
+  assert.equal(round.state, 'initial');
+  assert.equal(round.pending, 0);
+  assert.equal(round.born, 0);
+});
+
+test('Emergence moves through the true lip and hides hit regions until exposed', () => {
+  const scenes = new BugScene();
+  const b = scenes.emerge(390, 844, 150, 300, 0, 1);
+  assert(b.x < 150 && b.emergence);
+  assert(!hitBug(b, b.x, b.y, 4));
+  for (let i = 0; i < 9; i++) scenes.advance(.035, 390, 844);
+  assert(b.emergence || b.x > 150);
+  const x = Math.max(150, b.x + b.size * .3);
+  assert(scenes.strike(x, 300, () => .5, 15));
+  assert(!b.emergence);
+});
+
+test('Initial pair and each true death count once including residual heat and airborne deaths', () => {
+  const deaths = [];
+  const scene = new BugScene(() => .99, { death: (x,y) => deaths.push([x,y]), brood: () => assert.fail() });
+  scene.start(390, 844);
+  assert.equal(scene.bugs.length, 2);
+  const [a,b] = scene.bugs;
+  scene.field('freeze', a.x, a.y, 30, 2);
+  scene.advance(.05, 390, 844);
+  assert.equal(deaths.length, 0);
+  scene.field('flamethrower', a.x, a.y, 30, 2);
+  scene.blast(b.x, b.y, 1, () => .5);
+  for (let i = 0; i < 80; i++) scene.advance(.05, 390, 844);
+  assert.equal(deaths.length, 2);
+  assert.equal(killBug(a), false);
+  scene.reset();
+  scene.start(390, 844);
+  assert.equal(scene.bugs.length, 2);
+});
+
+test('Visibility and orientation pauses compose without a scheduling jump', () => {
+  const clock = new GameClock();
+  clock.pause(100, 'background');
+  clock.pause(110);
+  clock.resume(5000, 'background');
+  assert.equal(clock.now(6000), 100);
+  clock.resume(7000);
+  assert.equal(clock.now(7250), 350);
+});
+
+test('All existing languages have localized completion text and replay actions', () => {
+  assert.equal(locales.length, 30);
+  for (const locale of locales) {
+    for (const key of ['allBugsEliminated', 'bugsEliminated', 'screenDestroyed', 'playAgain']) {
+      assert.notEqual(translate(locale, key), key, locale);
+    }
+  }
+  assert.equal(translate('en', 'allBugsEliminated'), 'All Bugs Eliminated!');
+  assert.equal(translate('zh-Hans', 'allBugsEliminated'), '虫子已全部清除！');
+});

@@ -47,3 +47,12 @@ test('bomb beside a void breaks surrounding exposed board without damaging dista
 });
 
 test('blast retains per-core provenance, coherent nested shapes and rim bounds',()=>{const p=new PenetrationState(),f=new MaterialField();p.hit(100,200,'bomb');p.hit(100,200,'bomb',2);p.hit(118,200,'bomb');p.hit(118,200,'bomb',2);const patches=penetrationMaterials(p);assert(patches.every(isBlastPatch));f.replace('penetration',patches);for(let x=100;x<=118;x++)assert.equal(f.at(x,200),3);assert.equal(f.at(100,240),0);for(const q of patches){assert(q.bounds[0]<=Math.min(...q.points.map(v=>v[0]))-2.6);assert.equal(q.points.length,36);}p.hit(280,200,'smg');for(let i=0;i<4;i++)p.hit(280,200,'smg');assert(penetrationMaterials(p).some(q=>!isBlastPatch(q)));});
+
+test('Real material at the edge of a spent cell can still be hit',()=>{
+ const penetration=new PenetrationState();
+ assert.equal(penetration.hit(48,48,'bomb',4,true).after,5);
+ assert.equal(penetration.hit(54,48,'shotgun',5,true).after,5);
+ assert.equal(penetration.hit(54,48,'shotgun',4,true).after,4);
+ assert.equal(penetration.hit(54,48,'bomb',4,true).after,5);
+ assert.equal(penetration.cells.size,2);
+});
