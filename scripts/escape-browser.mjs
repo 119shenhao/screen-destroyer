@@ -102,8 +102,15 @@ export async function escapeChecks(page, reset, setFixture, waitData, checks) {
     const {decide}=await import('/src/bug-escape.ts');
     const {crawlCapacity}=await import('/src/bugs.ts');
     const f=window.infestationTest,s=f.getScene(),c=f.coverage(),verify=window.escapeVerify;
-    while(s.bugs.length<100)s.place(145,415,390,844);
-    for(const b of s.bugs)Object.assign(b,{x:145,y:415,decision:0,rest:0});
+    // Keep the evacuation identity oracle independent of post-return predation.
+    // The mixed endurance test separately requires real hostile attacks.
+    const roster=[...(await import('/src/creatures.ts')).species.values()];
+    while(s.bugs.length<100){
+      const i=s.bugs.length;
+      s.spawn(390,844,{source:'scene',species:roster[i%roster.length],band:i%5});
+    }
+    verify(new Set(s.bugs.map(b=>b.species.id)).size===9,'mixed evacuation roster');
+    for(const b of s.bugs)Object.assign(b,{x:145,y:415,decision:0,rest:0,team:"refuge"});
     decide(s.bugs,c,.01,1,crawlCapacity,()=>{},()=>.02);
     verify(s.population.seeking===25,'reservation limit');
     for(let i=0;i<300&&s.population.hidden<25;i++)s.advance(.025,390,844,c);
@@ -122,8 +129,10 @@ export async function escapeChecks(page, reset, setFixture, waitData, checks) {
   await page.waitForFunction(()=>!window.infestationTest.getScene().population.hidden);
   await page.evaluate(()=>{
     const s=window.infestationTest.getScene();
-    window.escapeVerify(s.created===window.cleanupCreated&&window.survivors.every(b=>s.bugs.includes(b))&&
-      !s.population.entering&&!s.population.seeking&&document.querySelector('#round-complete').hidden,'evacuation');
+    window.escapeVerify(s.created===window.cleanupCreated,'birth during evacuation');
+    window.escapeVerify(window.survivors.every(b=>s.bugs.includes(b)&&!b.dead),'lost returning individual');
+    window.escapeVerify(!s.population.entering&&!s.population.seeking,'new seeker during evacuation');
+    window.escapeVerify(document.querySelector('#round-complete').hidden,'early completion');
     window.escapeVerify(s.bugs.some(b=>b.emergence&&Math.hypot(b.emergence.x-195,b.emergence.y-422)<2),'last edge');
   });
   await reset(page);
