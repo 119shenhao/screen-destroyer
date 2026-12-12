@@ -1,6 +1,12 @@
 // Screen-space material coordinates deliberately do not depend on the heat
 // cell seed or local UV. Overlapping cells therefore paint identical pixels.
 export const thermalMaterialGLSL=`
+// Preserve the weave, heat wrinkles and torn folds in a common violet palette.
+vec3 filmTint(vec3 film){
+ float shade=dot(film,vec3(.30,.59,.11))-.33;
+ return clamp(vec3(.215,.157,.345)+shade*vec3(.68,.56,.80),
+              vec3(.095,.064,.185),vec3(.49,.40,.61));
+}
 vec3 burnedFilm(vec2 p){
  float warp=lcdNoise(p*.085+vec2(18.,4.)),broad=lcdNoise(p*.033);
  float phase=p.x*.32+p.y*.14+warp*5.+broad*3.2;
@@ -13,7 +19,7 @@ vec3 burnedFilm(vec2 p){
  c+=vec3(.025)*(grain-.5);
  float amber=smoothstep(.50,.87,lcdNoise(p*.064+vec2(5.,9.)));
  c=mix(c,vec3(.35,.26,.19),amber*.43);
- return clamp(c,vec3(.17,.17,.17),vec3(.64,.64,.63));
+ return filmTint(c);
 }
 vec3 burnedPCB(vec2 p,vec3 board){
  float soot=smoothstep(.22,.77,lcdNoise(p*.087+vec2(9.,6.)));
@@ -32,7 +38,7 @@ vec3 tornFilm(vec2 p){
  vec3 base=mix(vec3(.25,.275,.30),vec3(.37,.395,.42),cloud);
  base+=vec3(.10,.105,.11)*ridge-vec3(.085,.09,.095)*crease;
  base+=vec3(.026)*(lcdHash(floor(p*2.3))-.5);
- return clamp(base,vec3(.17),vec3(.63));
+ return filmTint(base);
 }
 vec3 scorchedRim(vec2 p,vec3 tint){
  float char=lcdNoise(p*.19+vec2(2.,5.)),grain=lcdHash(floor(p*2.3));
