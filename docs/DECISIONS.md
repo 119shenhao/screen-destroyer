@@ -68,3 +68,7 @@
 ## 2026-12-12 Phase 6C 十九物种生态扩展（待开发）
 
 所有者要求将新增十种生物及生态关系纳入现有文档，供 Codex 后续执行。产品需求和暂定关系/参数唯一见 [REQUIREMENTS.md](REQUIREMENTS.md#2026-12-12-phase-6c--十九物种生态扩展)，技术与分阶段验收见 [ARCHITECTURE_V2.md](ARCHITECTURE_V2.md#phase-6c--物种与生态能力扩展)。原九物种 RC 为已完成基线；新参数待试玩，本次仅文档，不自动进入 Phase 7 或正式发行。
+
+## Phase 6D 四种生物及群体生态扩展（已确认需求、待开发）
+
+所有者同意新增白蚁、红火蚁、臭虫和马陆，保留普通蚂蚁，Phase 6C 后总计23种。唯一产品需求和关系见 [REQUIREMENTS.md](REQUIREMENTS.md#phase-6d--四种生物及群体生态扩展)，技术、阶段与验收见 [ARCHITECTURE_V2.md](ARCHITECTURE_V2.md#phase-6d--四种生物与群体生态扩展)。当前仅写入文档；初始平衡待试玩；不自动扩大此前仅6C的执行授权，不进入Phase 7。

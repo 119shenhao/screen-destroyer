@@ -36,3 +36,4 @@
 - 所有发布门禁、测试内容、精确 SHA 验证、原生/真机未验收项及敏感资源保护继续有效。若现有 CI 能力不足，明确补齐而非绕过。
 - 本规范不调整 ChatGPT 订阅、GitHub 计费政策或仓库可见性，不保证某个任务能在单个额度窗口内完成。
 - 当所有者发起 Phase 6C 时，沿用上述 CI-first 规范，按 [ARCHITECTURE_V2.md 的 Phase 6C](ARCHITECTURE_V2.md#phase-6c--物种与生态能力扩展) 连续完成子阶段及十九物种首发专项，逐阶段精确 SHA 验收、提交检查点，完成后停止；不授权 Phase 7。仅文档提交不代表功能或发布验收。
+- Phase 6D 使用相同 CI-first 规范，阶段范围、测试与停止条件见 [ARCHITECTURE_V2.md](ARCHITECTURE_V2.md#phase-6d--四种生物与群体生态扩展)；仅在所有者发起相应开发任务后实施。所有质量门禁不变。
