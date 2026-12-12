@@ -22,3 +22,27 @@ test('registered response controls heat independently of mechanical anatomy',()=
  assert.equal(b.thermal,1);assert.ok(!b.dead);
  assert.throws(()=>fixture(2,{shell:0}));
 });
+
+import {Infestation} from '../src/infestation.ts';
+import {ThroughCoverage} from '../src/through-coverage.ts';
+import {MaterialField} from '../src/material-surface.ts';
+test('births require usable cross-section, not total slit area',()=>{
+ const f=new MaterialField(),c=new ThroughCoverage(f);
+ f.replace('test',[{id:'slot',depth:5,signature:'1',bounds:[80,80,89,300],points:[[80,80],[89,80],[89,300],[80,300]]}]);
+ c.sync(844);assert.equal(c.outlet(0,0,()=>.15,2),undefined);
+ assert.ok(c.outlet(0,0,()=>.15,.6));
+});
+test('scene, zone and passage deliveries preserve source, disposition and species',()=>{
+ const s=new BugScene(),def=fixture(4,{passage:2});
+ const a=s.spawn(390,844,{source:'zone',team:'A',species:def,band:1});
+ const b=s.emerge(390,844,100,100,0,1,0,def,'wave');
+ assert.equal(a.team,'A');assert.equal(b.birth,'wave');assert.equal(b.species,def);
+ assert.ok(b.emergence.duration>=.8);assert.equal(s.created,2);
+});
+test('blocked ordinary reservations expire, first delivery is retried without duplication',()=>{
+ const round=new Infestation(()=>0);round.sync(0,.05,1,false);
+ let id;round.advance(1,2,b=>{id=b.id;return false});
+ round.advance(1.2,2,b=>b.id===id);assert.equal(round.born,1);
+ round.advance(3,2,()=>false);assert.equal(round.pending,1);
+ round.advance(7,20,()=>false);assert.equal(round.pending,0);
+});

@@ -1,3 +1,4 @@
+import {selectSpecies,roach,type Species,type BirthSource} from './creatures.ts';
 import { gameClock } from './game-clock.ts';
 import { Infestation, chooseBand, chooseSize } from './infestation.ts';
 import { infestationConfig } from './infestation-config.ts';
@@ -11,7 +12,7 @@ type Ports = {
   width: number; height: number;
   population: {total: number; hidden: number};
   open(x: number, y: number, radius: number): void;
-  emerge(x: number, y: number, angle: number, band: number, palette?: number): void;
+  emerge(x: number, y: number, angle: number, band: number, palette?: number, species?:Species,source?:BirthSource): void;
 };
 export const ScreenDestructionRules = {
   firstHole: (round: Infestation, holes: number, full: boolean) =>
@@ -82,10 +83,15 @@ export class GameWorld {
     round.advance(t, population.total, birth => {
       const size = birth.kind === 'first' || birth.kind === 'rescue' || birth.band !== undefined
         ? 0 : chooseSize(fraction,random);
-      const exit = coverage.outlet(t,size,random);
+      let def=selectSpecies(birth.kind,fraction,random);
+      let exit=coverage.outlet(t,size,random,def.width*def.flex);
+      if(!exit&&def!==roach){
+        def=roach;
+        exit=coverage.outlet(t,size,random,1);
+      }
       if (!exit) return false;
       ports.emerge(exit.x*width/390, exit.y*width/390, exit.angle,
-        birth.band ?? chooseBand(exit.size,random), birth.palette);
+        birth.band ?? chooseBand(exit.size,random), birth.palette,def,birth.kind);
       return true;
     }, population.total - population.hidden);
     if (this.rules.complete(round)) {

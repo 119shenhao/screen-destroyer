@@ -1,3 +1,4 @@
+import {traits} from './creatures.ts';
 import type { Bug } from './bugs.ts';
 import type { Outlet, ThroughCoverage } from './through-coverage.ts';
 import { infestationConfig } from './infestation-config.ts';
@@ -73,7 +74,7 @@ export function seek(b: Bug, dt: number, speed: number, scale: number, height: n
   b.angle=p.angle+Math.PI;
   task.state='entering';
   const [min,max]=c.duration;
-  const duration=Math.min(max,min+(max-min)*(b.size/c.sizeReference+1-Math.min(1,speed/c.speedReference))/2);
+  const duration=traits(b).passage*Math.min(max,min+(max-min)*(b.size/c.sizeReference+1-Math.min(1,speed/c.speedReference))/2);
   b.emergence={x,y,nx,ny,age:0,duration};
 }
 
@@ -105,7 +106,7 @@ export function decide(bugs: Bug[], coverage: ThroughCoverage, dt: number, scale
   for (const b of bugs) {
     if (b.dead) continue;
     const task=b.escape;
-    const width=b.size*b.shape*c.bodyWidth/scale;
+    const width=b.size*b.shape*c.bodyWidth/scale*traits(b).width*traits(b).flex/traits(b).length;
     if (task?.state==='hidden') {
       if (coverage.complete && !task.forced) {
         task.forced=true;
@@ -150,7 +151,7 @@ export function decide(bugs: Bug[], coverage: ThroughCoverage, dt: number, scale
     b.alarm=false;
     b.rest=c.alarmCooldown;
     b.decision=sample(c.decision,random);
-    if (slots<=0 || random()>=chance(b,capacity(b))) continue;
+    if (slots<=0 || random()>=chance(b,capacity(b))*traits(b).escape) continue;
     const outlet=coverage.refuge(b.x/scale,b.y/scale,width,occupied,random,false,undefined,b.size*b.antenna/scale);
     if (!outlet) continue;
     b.escape={state:'seeking',outlet,revision:coverage.revision,remaining:0};

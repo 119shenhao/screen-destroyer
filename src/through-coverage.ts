@@ -246,7 +246,7 @@ export class ThroughCoverage {
     return this.lastEdges[Math.floor(random()*this.lastEdges.length)];
   }
 
-  outlet(now: number, desiredSize: number, random: () => number) {
+  outlet(now: number, desiredSize: number, random: () => number, crossSection?:number) {
     if (!this.outlets.length || this.complete) return;
     this.recent = this.recent.filter(p => p.until > now);
     const nest = this.fraction >= config.nestFrom;
@@ -262,7 +262,12 @@ export class ThroughCoverage {
         else lo = middle + 1;
       }
       const p = this.outlets[lo];
-      const fit = this.fitOutlet(p, nest, desiredSize, random);
+      let allowed=desiredSize;
+      if(crossSection!==undefined){
+        while(allowed>=0&&!this.fits(p,config.minimumWidths[allowed]*crossSection))allowed--;
+        if(allowed<0)continue;
+      }
+      const fit = this.fitOutlet(p, nest, allowed, random);
       if (!fallback || fit.size > fallback.size) fallback = fit;
       const repeated = this.recent.some(q => Math.hypot(p.x - q.x, p.y - q.y) < config.outlet.minRepeatDistance);
       if (fit.size === desiredSize && (!repeated || random() < config.outlet.recentPenalty)) {

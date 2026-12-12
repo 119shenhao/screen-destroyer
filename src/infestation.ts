@@ -6,12 +6,13 @@ const sizes = [...config.sizes].reverse();
 
 type Stage = typeof config.stages[number];
 type Range = readonly [number, number];
-type Birth = { due: number; kind: 'first' | 'rescue' | 'ordinary' | 'wave' | 'brood'; band?: number; palette?: number };
+type Birth = { id:number; retry?:number; due: number; kind: 'first' | 'rescue' | 'ordinary' | 'wave' | 'brood'; band?: number; palette?: number };
 export type InfestationState = 'initial' | 'infested' | 'cleanup' | 'complete';
 
 export class Infestation {
   state: InfestationState = 'initial';
   private random: () => number;
+  private serial=0;
   private queue: Birth[] = [];
   private stage?: Stage;
   private regularDue = Infinity;
@@ -47,7 +48,7 @@ export class Infestation {
 
   private reserve(due: number, kind: Birth['kind'], count: number, duration = 0) {
     for (let i = 0; i < count; i++) {
-      this.queue.push({ due: due + duration * i / Math.max(1, count - 1), kind });
+      this.queue.push({ id:++this.serial,due: due + duration * i / Math.max(1, count - 1), kind });
     }
   }
 
@@ -57,7 +58,7 @@ export class Infestation {
     if (!this.active) return false;
     const firstDue = this.queue.find(birth => birth.kind === 'first')?.due ?? now;
     for (const child of children) {
-      this.queue.push({ due: Math.max(now, firstDue) + child.delay, kind: 'brood', band: child.band, palette });
+      this.queue.push({ id:++this.serial,due: Math.max(now, firstDue) + child.delay, kind: 'brood', band: child.band, palette });
     }
     return children.length > 0;
   }
@@ -126,7 +127,14 @@ export class Infestation {
 
     const waiting: Birth[] = [];
     for (const birth of this.queue) {
-      if (birth.due > now || !spawn(birth)) waiting.push(birth);
+      if (birth.due>now || (birth.retry??0)>now) waiting.push(birth);
+      else if(!spawn(birth)){
+        // Re-query geometry after contention. First/rescue retain priority.
+        if(now-birth.due<3||birth.kind==='first'||birth.kind==='rescue'){
+          birth.retry=now+.1;
+          waiting.push(birth);
+        }
+      }
       else {
         this.born++;
         if (birth.kind === 'brood') this.broodBorn++;

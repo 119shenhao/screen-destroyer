@@ -4,6 +4,7 @@ type Zone=readonly [number,number,number,number];
 export type Species={
  id:string; zones:readonly Zone[]; left:number[]; right:number[]; limbs:number[];
  motion:'crawl'|'fly'|'wriggle'; antenna:boolean; brood:boolean;
+ width:number;flex:number;passage:number;escape:number;weight:number;early:number;
  speed:number; length:number; shell:number; heat:number; acid:number; shock:number;
 };
 export function defineSpecies(id:string,body:readonly Zone[],legs:readonly Zone[],
@@ -12,8 +13,8 @@ export function defineSpecies(id:string,body:readonly Zone[],legs:readonly Zone[
  const left=legs.map((_,i)=>3+i),right=left.map(i=>i+legs.length);
  const result:Species={id,zones:[...body,...legs,...legs.map(([x,y,a,b]):Zone=>[x,-y,a,b])],
    left,right,limbs:[...left,...right],motion:'crawl',antenna:true,brood:false,
-   speed:1,length:1,shell:1,heat:1,acid:1,shock:1,...options};
- for(const n of [result.speed,result.length,result.shell,result.heat,result.acid,result.shock])
+   width:1,flex:1,passage:1,escape:1,weight:1,early:1,speed:1,length:1,shell:1,heat:1,acid:1,shock:1,...options};
+ for(const n of [result.width,result.flex,result.escape,result.weight,result.early,result.passage,result.speed,result.length,result.shell,result.heat,result.acid,result.shock])
    if(!Number.isFinite(n)||n<=0)throw Error('invalid trait');
  return result;
 }
@@ -26,3 +27,14 @@ export function registerSpecies(def:Species){
  return def;
 }
 export function traits(b:{species?:Species}){return b.species??roach;}
+
+export type BirthSource='initial'|'manual'|'zone'|'scene'|'first'|'ordinary'|'rescue'|'wave'|'brood';
+export function selectSpecies(source:BirthSource,progress:number,random:()=>number){
+ if(source==='initial'||source==='brood'||species.size===1)return roach;
+ let total=0;
+ const weights=(s:Species)=>s.weight*(progress<.1?s.early:1);
+ for(const s of species.values())total+=weights(s);
+ let pick=random()*total;
+ for(const s of species.values())if((pick-=weights(s))<0)return s;
+ return roach;
+}

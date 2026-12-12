@@ -1,4 +1,4 @@
-import {traits,roach,type Species} from './creatures.ts';
+import {traits,roach,selectSpecies,type BirthSource,type Species} from './creatures.ts';
 import {DamageEngine,type Attack,type Origin,type Result,type Fatality} from './attack.ts';
 import {cooldown,decide,enter,panic,population,seek,type Escape} from './bug-escape.ts';
 import type {ThroughCoverage} from './through-coverage.ts';
@@ -29,7 +29,7 @@ export type BugEvents={
  brood:(children:readonly BroodChild[],palette:number)=>void;
 };
 type Flight={z:number;vz:number;vx:number;vy:number;spin:number;roll:number;bounces:number;blast?:boolean;limbTime?:number;limbSeed?:number};
-export type Bug={species?:Species;team?:string;fatalOrigin?:Origin;fireOrigin?:Origin;acidOrigin?:Origin;wounds?:number;id?:number;escape?:Escape;alarm?:boolean;rest?:number;decision?:number;x:number;y:number;angle:number;turn:number;speed:number;size:number;phase:number;flee:number;fear?:number;escapeAngle?:number;palette:number;pause:number;untilPause:number;shape:number;antenna:number;dead?:boolean;deathAt?:{x:number;y:number};emergence?:Emergence;deathCause?:DeathCause;cold?:number;thermal?:number;laserSmokeHeat?:number;burn?:BodyBurn;acidCoat?:number;acidTime?:number;acidDamage?:number;electric?:ElectricState;electricalDeath?:boolean;thermalDeath?:boolean;air?:Flight;damage?:number[];injury?:{remaining:number;total:number;headless:boolean;steer:number;nextTurn:number}};
+export type Bug={birth?:BirthSource;species?:Species;team?:string;fatalOrigin?:Origin;fireOrigin?:Origin;acidOrigin?:Origin;wounds?:number;id?:number;escape?:Escape;alarm?:boolean;rest?:number;decision?:number;x:number;y:number;angle:number;turn:number;speed:number;size:number;phase:number;flee:number;fear?:number;escapeAngle?:number;palette:number;pause:number;untilPause:number;shape:number;antenna:number;dead?:boolean;deathAt?:{x:number;y:number};emergence?:Emergence;deathCause?:DeathCause;cold?:number;thermal?:number;laserSmokeHeat?:number;burn?:BodyBurn;acidCoat?:number;acidTime?:number;acidDamage?:number;electric?:ElectricState;electricalDeath?:boolean;thermalDeath?:boolean;air?:Flight;damage?:number[];injury?:{remaining:number;total:number;headless:boolean;steer:number;nextTurn:number}};
 type Spray={angle:number;distance:number;radius:number;stretch:number;duration:number;spin:number;rotation:number;kind:'drop'|'shell'|'leg';tone:number;ballistic?:boolean;startHeight?:number};
 type Mark={species?:Species;x:number;y:number;angle:number;size:number;age:number;palette:number;pattern:number;spray:Spray[];rim:number[];flatten:number;shift:number;body:'full'|'head'|'stain'|'collapse';headless:boolean;lostLegs:number[];electricalSmoke?:boolean;thermalSmoke?:boolean;burn?:BodyBurn;death?:DeathAnimation;cold?:number};
 const TAU=Math.PI*2;
@@ -606,15 +606,20 @@ export class BugScene{
   const children=broodPlan(b.size,b.deathCause,this.broodRandom);
   if(children.length)this.events?.brood(children,b.palette);
  }
- emerge(w:number,h:number,x:number,y:number,angle:number,band:number,palette?:number){
-  const b=this.register(spawnBug(w,h,band,palette,{x,y}));
+ spawn(w:number,h:number,request:{source:BirthSource;band:number;palette?:number;species:Species;team?:string;point?:{x:number;y:number}}){
+  const b=spawnBug(w,h,request.band,request.palette,request.point,request.species);
+  b.birth=request.source;b.team=request.team;
+  return this.register(b);
+ }
+ emerge(w:number,h:number,x:number,y:number,angle:number,band:number,palette?:number,species=roach,source:BirthSource='ordinary'){
+  const b=this.spawn(w,h,{source,band,palette,point:{x,y},species});
   this.exit(b,x,y,angle);
   return b;
  }
  private exit(b:Bug,x:number,y:number,angle:number){
   const {duration}=infestationConfig.emergence;
   b.angle=angle;panic(b,angle);
-  const e={x,y,nx:Math.cos(angle),ny:Math.sin(angle),age:0,duration:rand(duration[0],duration[1])};
+  const e={x,y,nx:Math.cos(angle),ny:Math.sin(angle),age:0,duration:rand(duration[0],duration[1])*traits(b).passage};
   b.emergence=e;
   emergencePosition(b,e);
  }
@@ -626,13 +631,13 @@ export class BugScene{
   this.started=true;
   const colors=shuffleFive();
   for(const [i,band] of infestationConfig.initialBands.entries()){
-   this.register(spawnBug(w,h,band,colors[i%colors.length],{x:w*(i===0?.28:.72),y:h*(i===0?.36:.65)}));
+   this.spawn(w,h,{source:'initial',band,palette:colors[i%colors.length],species:roach,point:{x:w*(i===0?.28:.72),y:h*(i===0?.36:.65)}});
   }
  }
  private add(w:number,h:number,point?:{x:number;y:number}){
   if(!this.sizes.length)this.sizes=shuffleFive();
   if(!this.colors.length)this.colors=shuffleFive();
-  const b=spawnBug(w,h,this.sizes.pop()!,this.colors.pop()!,point);return this.register(b);
+  return this.spawn(w,h,{source:'manual',band:this.sizes.pop()!,palette:this.colors.pop()!,point,species:selectSpecies('manual',1,Math.random)});
  }
  place(x:number,y:number,w:number,h:number){return this.add(w,h,{x,y});}
  placeRandom(w:number,h:number,visibleHeight=h){
@@ -823,7 +828,7 @@ export function createBugMode(game:HTMLElement,nav:HTMLElement,events:BugEvents)
  resize();scene.start(w,h);if(scene.bugs.length)wake();
  report();return {button,hammer,engine:scene.damageEngine,testScene:import.meta.env.DEV?scene:undefined,
   get population(){return scene.population;},get created(){return scene.created;},
-  emerge(x:number,y:number,angle:number,band:number,palette?:number){resize();scene.emerge(w,h,x,y,angle,band,palette);wake();},
+  emerge(x:number,y:number,angle:number,band:number,palette?:number,species?:Species,source?:BirthSource){resize();scene.emerge(w,h,x,y,angle,band,palette,species,source);wake();},
   // Publish poses and counters together after this frame’s queued births.
   broodReport(events:number,born:number,pending:number){report();overlay.dataset.broodEvents=String(events);overlay.dataset.broodBorn=String(born);overlay.dataset.broodPending=String(pending);},
   setWake(fn:()=>void){wakeMain=fn;},advance(ms:number,coverage:ThroughCoverage){if(frame)tick(ms,coverage);},get animating(){return !!frame;},setActive,place,placeRandom,attack,releaseElectric(){scene.releaseElectric();},reset,get active(){return selected;},get impactStrength(){return scene.lastImpact;}};
