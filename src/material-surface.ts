@@ -1,3 +1,4 @@
+import {exposedParts} from './material-mask.ts';
 import {MaterialDose} from './material-dose.ts';
 import {SheetIndex,exposure,layersAt,ALL} from './physical-layers.ts';
 import {aperture,type BulletHole} from './bullet-hole.ts';
@@ -30,7 +31,8 @@ function radial(x:number,y:number,n:number,r:(a:number)=>number,stretch=1,shift=
 }
 function patch(id:string,depth:CoreLayer,points:Point[],color?:string,style?:'blast'):MaterialPatch{
  const xs=points.map(p=>p[0]),ys=points.map(p=>p[1]);
- const pad=depth===LAYER.LCD?3:id.startsWith('thermal')||id.startsWith('laser')||style==='blast'||depth===LAYER.VOID?3:depth===LAYER.BACKLIGHT?1.5:0;return {id,depth,points,color,style,bounds:[Math.min(...xs)-pad,Math.min(...ys)-pad,Math.max(...xs)+pad,Math.max(...ys)+pad],signature:depth+':'+(color??'')+':'+(style??'')+':'+points.map(p=>p.map(v=>v.toFixed(3)).join(',')).join(';')};
+ // Include the inward shadow sample even across tile seams.
+ const pad=3;return {id,depth,points,color,style,bounds:[Math.min(...xs)-pad,Math.min(...ys)-pad,Math.max(...xs)+pad,Math.max(...ys)+pad],signature:depth+':'+(color??'')+':'+(style??'')+':'+points.map(p=>p.map(v=>v.toFixed(3)).join(',')).join(';')};
 }
 // Stable per-site polygons: the same center and seed survive every hit.
 // Physical core growth is monotonic; no recent-impact ring buffer can evict it.
@@ -104,7 +106,10 @@ export function extraMaterials(d:ExtraState):MaterialPatch[]{
  }
  return out;
 }
-export function penetrationMaterials(state:PenetrationState):MaterialPatch[]{
+const inheritedCuts=new WeakMap<MaterialField,WeakMap<object,Map<string,MaterialPatch[]>>>();
+export function penetrationMaterials(state:PenetrationState,field?:MaterialField):MaterialPatch[]{
+ let cache=field&&inheritedCuts.get(field);
+ if(field&&!cache)inheritedCuts.set(field,cache=new WeakMap());
  const out:MaterialPatch[]=[];
  for(const c of state.cells.values())for(const depth of CORE_LAYERS){
   const radius=c.cores[depth-2];if(!radius)continue;
@@ -113,7 +118,19 @@ export function penetrationMaterials(state:PenetrationState):MaterialPatch[]{
   // Broad irregular torn lobes, with coherent nested contours and fewer hard
   // alternating polygon corners. Other tools keep their small original shapes.
   const points=blast?radial(c.x,c.y,36,a=>radius*(1+.085*Math.sin(3*a+phase)+.055*Math.sin(5*a+phase2)+.025*Math.sin(9*a+shift)),.92,shift):radial(c.x,c.y,20,()=>radius*(.83+rand()*.31),.92,shift);
-  out.push(patch('penetration:'+c.id+':'+depth,depth,points,depth===LAYER.LCD?'#181621':undefined,blast?'blast':undefined));
+  const p=patch('penetration:'+c.id+':'+depth,depth,points,depth===LAYER.LCD?'#181621':undefined,blast?'blast':undefined);
+  // Same-site contours are already nested. A displaced contact inherits
+  // the real opening from any source, including a different tool.
+  if(!field||!cache||blast||depth===2||c.cores.slice(0,depth-2).every(Boolean)){out.push(p);continue;}
+  let site=cache.get(c);
+  if(!site)cache.set(c,site=new Map());
+  const key=depth+':'+p.signature;
+  let pieces=site.get(key);
+  if(!pieces){
+   pieces=exposedParts(field,p,tileKeys(p)).map((part,i)=>patch(p.id+':clip:'+i,depth,part));
+   site.set(key,pieces);
+  }
+  out.push(...pieces);
  }
  return out;
 }
@@ -166,6 +183,7 @@ export class MaterialField{
  resizeOpenings(H:number){for(const a of this.openings)this.indexOpening(a,H);}
  reset(){
   for(const [key,p] of this.patches)this.remove(key,p);
+  inheritedCuts.delete(this);
   this.dose.reset();
   this.openings.length=this.history=0;
   this.clearGunMarks();
@@ -272,7 +290,7 @@ export function createMaterialSurface(game:HTMLElement,d:Damage,drill:DrillDamag
  function sync(){
   const nextH=game.clientHeight/Math.max(1,game.clientWidth)*390,changed=H!==nextH;H=nextH;
   const list=[d.revision,drill.revision,saw.revision,extra.materialRevision,progress.revision],sources=['impact','drill','saw','extra','penetration'];
-  const build=[()=>impactMaterials(d,H),()=>drillMaterials(drill,H),()=>sawMaterials(saw,H),()=>extraMaterials(extra),()=>penetrationMaterials(progress)];
+  const build=[()=>impactMaterials(d,H),()=>drillMaterials(drill,H),()=>sawMaterials(saw,H),()=>extraMaterials(extra),()=>penetrationMaterials(progress,field)];
   if(changed||impactReset!==d.resetRevision){
    if(impactReset!==d.resetRevision){rev.fill(-1);}
    else field.resizeOpenings(H);

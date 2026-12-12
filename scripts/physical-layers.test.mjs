@@ -79,3 +79,41 @@ test('NEW is synchronous and cannot erase a new opening before first frame',()=>
   s.sync();assert.equal(s.field.at(15,40),5);
  } finally {globalThis.document=old;}
 });
+
+import {penetrationMaterials} from '../src/material-surface.ts';
+test('Offset hits inherit only the exposed parent, including at a tile seam',()=>{
+ const f=new MaterialField(),p=new PenetrationState(),c=new ThroughCoverage(f);
+ const hit=(x,tool)=>{
+  const r=p.hit(x,50,tool,f.at(x,50),true);
+  f.commit('penetration',penetrationMaterials(p,f));
+  return r.after;
+ };
+ assert.equal(hit(56,'smg'),2);
+ const before=Array.from({length:200},(_,i)=>f.at(i/2,50));
+ assert.equal(hit(64,'shotgun'),3);
+ assert.equal(f.at(64,50),3);
+ assert.equal(f.at(70,50),0);
+ assert.equal(hit(64,'smg'),4);
+ assert.equal(hit(64,'shotgun'),5);
+ for(let i=0;i<before.length;i++)if(!before[i])assert.equal(f.at(i/2,50),0);
+ c.sync(100);
+ assert.equal(c.count,1);
+ const through=c.fraction;
+ f.commit('new damage',[box('wider',2,65,89)]);
+ f.commit('penetration',penetrationMaterials(p,f));
+ c.sync(100);
+ assert.equal(c.fraction,through);
+ assert.equal(f.at(70,50),2);
+});
+test('Inherited cut preserves a remaining island and matches coverage in every sheet',()=>{
+ const f=new MaterialField(),p=new PenetrationState(),c=new ThroughCoverage(f);
+ const rect=(id,x,y,X,Y)=>({id,depth:4,points:[[x,y],[X,y],[X,Y],[x,Y]],signature:id,bounds:[x,y,X,Y]});
+ f.commit('external',[rect('left',45,40,51,60),rect('right',52,40,60,60),
+  rect('top',51,40,52,49),rect('bottom',51,51,52,60)]);
+ p.hit(50,50,'smg',4,true);
+ f.commit('penetration',penetrationMaterials(p,f));c.sync(100);
+ assert.equal(f.at(50,50),5);
+ assert.equal(f.at(51.5,50),0);
+ assert.equal(f.at(53,50),5);
+ assert(Math.abs(c.fraction*390*100-f.sheets.area('board',100))<1e-6);
+});

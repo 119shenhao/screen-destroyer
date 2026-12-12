@@ -1,6 +1,7 @@
 // Single native WebGL2 game output. Static legacy art is a transitional input,
 // grouped by original z-order; upload only after its source revision changes.
 // No dynamic Canvas readback or per-frame Canvas-to-WebGL transfers.
+import {MaterialStencil} from './material-stencil.ts';
 import {program} from './renderer.ts';
 import {STATIC_DAMAGE_ORDER} from '../scene-layers.ts';
 import {NativeShapes,ink} from './shapes.ts';
@@ -42,16 +43,22 @@ export class NativeScene{
  private lcd:WebGLTexture;private staticImage:WebGLTexture;private lcdFbo:WebGLFramebuffer;private staticFbo:WebGLFramebuffer;
  private w=0;private h=0;private dirty=true;staticRegion?:Bounds;private dirtyTiles=new Set<string>();private extra?:WebGLTexture;
  private staticPasses=new Map<string,StaticPass>();
- private revisions=new Map<string,number>();private sourcePresence=new Map<string,boolean>();private sourceElements=new Map<string,HTMLCanvasElement>();private shapes?:NativeShapes;private board?:WebGLTexture;private dummy?:WebGLTexture;private materialRevision=-1;private materialTiles=new Map<string,{shape:NativeShapes;bounds:Bounds;board:boolean}>();private materialHasBoard=false;private extraHasBoard=false;
+ private revisions=new Map<string,number>();private sourcePresence=new Map<string,boolean>();private sourceElements=new Map<string,HTMLCanvasElement>();private shapes?:NativeShapes;private board?:WebGLTexture;private dummy?:WebGLTexture;private materialRevision=-1;private mask:WebGLRenderbuffer;private materialTiles=new Map<string,{pass:MaterialStencil;shape:NativeShapes;bounds:Bounds;board:boolean}>();private materialHasBoard=false;private extraHasBoard=false;
  private material?:MaterialField;private effect?:NativePass;private liquid?:NativePass;private bugs?:NativePass;private foreground?:EffectSprites;private foregroundGroups=new Map<string,readonly EffectStamp[]>();private modelBatch?:ModelBatch;private modelGroups=new Map<string,readonly ModelPose[]>();private overlays=new Map<string,NativePass>();private staticBuilds=0;private uploads=0;private pendingStaticBytes=0;private staticWorkDirty=false;private staticWork=new Map<string,{items:number;bytes:number}>();private foregroundItems:EffectStamp[]=[];private modelItems:ModelPose[]=[];
  constructor(canvas:HTMLCanvasElement){this.canvas=canvas;
   const gl=canvas.getContext('webgl2',{alpha:false,antialias:false,premultipliedAlpha:true,depth:false,stencil:false,preserveDrawingBuffer:false});if(!gl)throw Error('Native WebGL2 unavailable');this.gl=gl;
   this.copy=program(gl,vertex,fragment);this.flip=gl.getUniformLocation(this.copy,'flip');this.vao=gl.createVertexArray()!;gl.useProgram(this.copy);gl.uniform1i(gl.getUniformLocation(this.copy,'image'),0);
   this.lcd=image(gl);this.staticImage=image(gl);this.lcdFbo=gl.createFramebuffer()!;this.staticFbo=gl.createFramebuffer()!;
+  this.mask=gl.createRenderbuffer()!;
   canvas.dataset.nativeContext='single';
  }
  private allocate(t:WebGLTexture,f:WebGLFramebuffer,w:number,h:number){const gl=this.gl;gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,t);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB8,w,h,0,gl.RGB,gl.UNSIGNED_BYTE,null);gl.bindFramebuffer(gl.FRAMEBUFFER,f);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,t,0);if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE){gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,w,h,0,gl.RGBA,gl.UNSIGNED_BYTE,null);if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE)throw Error('Native scene framebuffer incomplete');}}
- resize(w:number,h:number){if(w===this.w&&h===this.h)return false;const gl=this.gl;this.canvas.width=w;this.canvas.height=h;this.w=w;this.h=h;this.allocate(this.lcd,this.lcdFbo,w,h);this.allocate(this.staticImage,this.staticFbo,w,h);gl.bindFramebuffer(gl.FRAMEBUFFER,null);this.dirty=true;if(this.board)gl.deleteTexture(this.board);this.board=undefined;this.materialRevision=-1;for(const t of this.materialTiles.values())t.shape.dispose();this.materialTiles.clear();return true;}
+ resize(w:number,h:number){if(w===this.w&&h===this.h)return false;const gl=this.gl;this.canvas.width=w;this.canvas.height=h;this.w=w;this.h=h;this.allocate(this.lcd,this.lcdFbo,w,h);gl.bindRenderbuffer(gl.RENDERBUFFER,this.mask);
+  gl.renderbufferStorage(gl.RENDERBUFFER,gl.STENCIL_INDEX8,w,h);
+  gl.bindRenderbuffer(gl.RENDERBUFFER,null);
+  gl.bindFramebuffer(gl.FRAMEBUFFER,this.staticFbo);
+  gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.STENCIL_ATTACHMENT,gl.RENDERBUFFER,this.mask);
+  this.allocate(this.staticImage,this.staticFbo,w,h);gl.bindFramebuffer(gl.FRAMEBUFFER,null);this.dirty=true;if(this.board)gl.deleteTexture(this.board);this.board=undefined;this.materialRevision=-1;for(const t of this.materialTiles.values())t.shape.dispose();this.materialTiles.clear();return true;}
  beginLCD(tiles?:Iterable<string>){const gl=this.gl;gl.bindFramebuffer(gl.FRAMEBUFFER,this.lcdFbo);gl.viewport(0,0,this.w,this.h);gl.disable(gl.SCISSOR_TEST);gl.disable(gl.BLEND);if(tiles){for(const key of tiles)this.dirtyTiles.add(key);}else this.dirty=true;}
  endLCD(){this.gl.bindFramebuffer(this.gl.FRAMEBUFFER,null);}
  setExtra(t:WebGLTexture,tiles?:Iterable<string>){if(this.extra!==t||!tiles)this.dirty=true;else for(const key of tiles)this.dirtyTiles.add(key);this.extra=t;}
@@ -74,6 +81,7 @@ export class NativeScene{
  private blit(t:WebGLTexture,flip=false,blend=true){const gl=this.gl;gl.useProgram(this.copy);gl.bindVertexArray(this.vao);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,t);gl.uniform1i(this.flip,Number(flip));if(blend){gl.enable(gl.BLEND);gl.blendEquation(gl.FUNC_ADD);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);}else gl.disable(gl.BLEND);gl.drawArrays(gl.TRIANGLES,0,3);}
  private updateMaterial(){const f=this.material;if(!f||f.revision===this.materialRevision)return;const full=this.materialRevision===-1;this.materialRevision=f.revision;const dirty=new Set(full?[...this.materialTiles.keys(),...f.keys()]:f.dirty);if(full)this.dirty=true;let rebuilt=0,bytes=0;
   for(const key of dirty){this.dirtyTiles.add(key);const old=this.materialTiles.get(key),patches=[...f.inTile(key)].sort(compare);if(!patches.length){old?.shape.dispose();this.materialTiles.delete(key);continue;}
+   const pass=new MaterialStencil();
    const shape=old?.shape??new NativeShapes(this.gl),[tx,ty]=key.split(':').map(Number),bounds={x:tx*64,y:ty*64,w:64,h:64};let board=false;const center=(p:MaterialPatch)=>{let x=0,y=0;for(const q of p.points){x+=q[0];y+=q[1];}return [x/p.points.length,y/p.points.length] as const;};
    // Compose the UNION of all rims at a given depth before any core.
    // Adjacent bomb fragments and ordinary mechanical cuts must never draw
@@ -96,12 +104,16 @@ export class NativeScene{
      shape.polygon(a[0],a[1],[b,tip,a],facing>0?ink(0xf3fcff,.66):ink(0x627b99,.42));
     }
    }
+   pass.detail(shape.vertexCount,0);
    for(const p of patches)if(p.clearLCD){
     const [x,y]=center(p);
     shape.polygon(x,y,p.points,ink(0xffffff),8);
    }
    for(const depth of CORE_LAYERS){
     const layer=patches.filter(p=>!p.clearLCD&&p.depth===depth),burned=layer.filter(isThermalPatch),normal=layer.filter(p=>!isThermalPatch(p));
+    const mask=(1<<(depth-1))-1;
+    // Clear apertures and failed LCDs share the same missing-glass bit.
+    if(depth===2)pass.solid(shape.vertexCount,mask);
     // Outer union, including blast-specific torn edges and soft dark borders.
     for(const p of burned)rim(p,thermalRimWidth(depth),depth===2?0x49302a:depth===3?0x4e3b31:depth===4?0x59432e:0x65462e,6);
     for(const p of normal)if(isBlastPatch(p)){
@@ -109,27 +121,32 @@ export class NativeScene{
      else if(depth===3)rim(p,1.35,0x62666c,6);
      else if(depth===4)rim(p,1.5,0x5b5040,6);
      else rim(p,2.6,0x826747,6);
-    }else if(depth===3)rim(p,.85,0x777d85);else if(depth===5)rim(p,2.6,0x756044);
+    }else if(depth===5)rim(p,2.6,0x756044);
     if(depth===5){
      // Two continuous nested edge bands, then every black center. No
      // polygon-by-polygon bevels (which created the fish-scale artifact).
      for(const p of layer)rim(p,1.25,isThermalPatch(p)?0x30211a:0x201918,isThermalPatch(p)||isBlastPatch(p)?6:0);
+     pass.detail(shape.vertexCount,mask>>1);
      for(const p of layer){const [x,y]=center(p);shape.polygon(x,y,p.points,ink(0x000000));}
+     pass.solid(shape.vertexCount,mask);
      continue;
     }
+    pass.detail(shape.vertexCount,mask>>1);
     // A single solid same-depth union; all interiors overwrite every rim.
     for(const p of normal){const k=color(p),[x,y]=center(p);if(k==='board')board=true;shape.polygon(x,y,p.points,ink(k==='board'||k==='backlight'?0xffffff:parseInt(k.slice(1),16)),p.depth===2?3:k==='board'?1:k==='backlight'?(isBlastPatch(p)?7:2):0);}
     for(const p of burned){const [x,y]=center(p);if(depth===4)board=true;shape.polygon(x,y,p.points,ink(depth===2?0x30202a:0xffffff),depth===2?3:depth===3?4:5);}
-    // Each pit stays on its exposed physical layer; deeper solids/voids
-    // are drawn afterwards, never resurrecting old glass or hiding a hole.
+    pass.solid(shape.vertexCount,mask);
     for(const mark of f.gunMarksInTile(key))if(mark.depth===depth){const r=f.gunMarkRadius(mark);if(r>=.65)gunPit(shape,mark,r);}
+    pass.detail(shape.vertexCount,mask);
    }
-   bytes+=shape.retain();rebuilt+=patches.length;this.materialTiles.set(key,{shape,bounds,board});
+   pass.shadeAt(shape.vertexCount);
+   shape.rect(bounds.x-1,bounds.y-1,66,66,ink(0x090716,.39));
+   bytes+=shape.retain();rebuilt+=patches.length;this.materialTiles.set(key,{pass,shape,bounds,board});
   }f.dirty.clear();this.materialHasBoard=false;for(const t of this.materialTiles.values())if(t.board){this.materialHasBoard=true;break;}this.uploads+=bytes;this.staticWork.set('material-cores',{items:rebuilt,bytes});this.staticWorkDirty=true;
  }
  get emptyBoard(){const gl=this.gl;if(!this.dummy){this.dummy=image(gl);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array([0,0,0,255]));}return this.dummy;}
  get boardImage(){const gl=this.gl;if(!this.board){this.board=image(gl);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,makeBoard(this.w,this.h,this.w/390));this.uploads+=this.w*this.h*4;}return this.board;}
- private materialBoard(){if(!this.material?.count||!this.staticRegion)return;const gl=this.gl,H=this.h/this.w*390,region=this.staticRegion,board=this.materialHasBoard?this.boardImage:this.emptyBoard;const scissor=(b:Bounds)=>{const l=Math.max(0,Math.floor(b.x*this.w/390)),r=Math.min(this.w,Math.floor((b.x+b.w)*this.w/390+.000001)),t=Math.max(0,Math.floor(b.y*this.h/H)),bottom=Math.min(this.h,Math.floor((b.y+b.h)*this.h/H+.000001));if(r<=l||bottom<=t)return false;gl.scissor(l,this.h-bottom,r-l,bottom-t);return true;};for(const t of this.materialTiles.values()){const b=t.bounds;if(!intersects(b,region))continue;const x=Math.max(b.x,region.x),y=Math.max(b.y,region.y),r=Math.min(b.x+b.w,region.x+region.w),bottom=Math.min(b.y+b.h,region.y+region.h);if(scissor({x,y,w:r-x,h:bottom-y}))t.shape.drawRetained(390,H,board,this.lcd);}scissor(region);}
+ private materialBoard(){if(!this.material?.count||!this.staticRegion)return;const gl=this.gl,H=this.h/this.w*390,region=this.staticRegion,board=this.materialHasBoard?this.boardImage:this.emptyBoard;const scissor=(b:Bounds)=>{const l=Math.max(0,Math.floor(b.x*this.w/390)),r=Math.min(this.w,Math.floor((b.x+b.w)*this.w/390+.000001)),t=Math.max(0,Math.floor(b.y*this.h/H)),bottom=Math.min(this.h,Math.floor((b.y+b.h)*this.h/H+.000001));if(r<=l||bottom<=t)return false;gl.scissor(l,this.h-bottom,r-l,bottom-t);return true;};for(const t of this.materialTiles.values()){const b=t.bounds;if(!intersects(b,region))continue;const x=Math.max(b.x,region.x),y=Math.max(b.y,region.y),r=Math.min(b.x+b.w,region.x+region.w),bottom=Math.min(b.y+b.h,region.y+region.h);if(scissor({x,y,w:r-x,h:bottom-y}))t.shape.drawRetained(390,H,board,this.lcd,t.pass);}scissor(region);}
  private metric(key:string,value:string|number){const v=String(value);if(this.canvas.dataset[key]!==v)this.canvas.dataset[key]=v;}
  present(){if(!this.w||!this.h||this.gl.isContextLost())return;const gl=this.gl;this.uploads=this.pendingStaticBytes;this.pendingStaticBytes=0;this.updateMaterial();
   const H=this.h/this.w*390,regions=this.dirty?[{x:0,y:0,w:390,h:H}]:damageRegions(this.dirtyTiles,64,390,H);let area=0;

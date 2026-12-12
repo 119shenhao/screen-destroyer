@@ -112,6 +112,50 @@ try {
   const crop=await page.screenshot({path:'native-game-results/glass-rim.png',clip:{x:32,y:32,width:280,height:208}});
   if(process.env.GITHUB_ACTIONS)for(const chunk of crop.toString('base64').match(/.{1,2400}/g))console.log('GLASS_EDGE',chunk);
   checks('Glass-only cut samples desktop; SMG and shotgun break LCD on first contact');
+  // Offset the second ground contact by 8 units at the 192px tile seam.
+  // Keep real weapon input, material updates, renderer and screenshots.
+  await reset(page);
+  await tool(page,'smg');
+  await page.evaluate(()=>{
+    window.savedMaskRandom=Math.random;Math.random=()=>.5;
+    window.infestationTest.getScene().bugs.forEach((b,i)=>Object.assign(b,{x:50,y:600+i*60,rest:20}));
+  });
+  try{
+    const clip={x:152,y:56,width:88,height:80};
+    const frames=[];
+    for(const aim of [200,208,208,208]){
+      await tap(page,aim,96);
+      // Capture the last opening before the first scheduled insect crosses it.
+      await page.waitForTimeout(frames.length===3?420:1200);
+      const stage=await page.evaluate(()=>window.infestationTest.material(200,96));
+      assert.equal(stage,frames.length+2);
+      const png=await page.screenshot({path:'native-game-results/offset-'+stage+'.png',clip});
+      frames.push(png.toString('base64'));
+      if(process.env.GITHUB_ACTIONS)for(const chunk of frames.at(-1).match(/.{1,2400}/g))console.log('OFFSET_FRAME',stage,chunk);
+    }
+    const stats=await page.evaluate(async frames=>{
+      const cv=document.createElement('canvas');cv.width=88;cv.height=80;
+      const ctx=cv.getContext('2d',{willReadFrequently:true});
+      let base;
+      const result=[];
+      for(const frame of frames){
+        const im=new Image();im.src='data:image/png;base64,'+frame;await im.decode();ctx.drawImage(im,0,0);
+        const data=ctx.getImageData(0,0,88,80).data;
+        base??=data;
+        let outside=0,inside=0;
+        for(let y=29;y<=51;y++)for(let x=30;x<=58;x++){
+          const i=4*(y*88+x);
+          const diff=Math.abs(data[i]-base[i])+Math.abs(data[i+1]-base[i+1])+Math.abs(data[i+2]-base[i+2]);
+          if(diff>12){if(x>=53)outside++;else inside++;}
+        }
+        result.push({inside,outside});
+      }
+      return result;
+    },frames);
+    console.log('OFFSET_MASK',JSON.stringify(stats));
+    assert(stats.slice(1).every(r=>r.outside===0&&r.inside>10));
+    checks('Displaced LCD, film, board and through contacts preserve outer glass pixels');
+  }finally{await page.evaluate(()=>{Math.random=window.savedMaskRandom;delete window.savedMaskRandom;});}
   await faunaChecks(page,reset,checks);
   await escapeChecks(page,reset,setFixture,waitData,checks);
   await reset(page); await reset(page);
