@@ -6,7 +6,7 @@ import {bakeArt,type ModelPose} from './engine-native/models.ts';
 import {paintAlloySMG,SMG_ART_REV} from './engine-native/weapon-art.ts';
 import type {EffectStamp} from './engine-native/effect-sprites.ts';
 import {nativeScene} from './engine-native/scene.ts';
-import {paintMuzzleFlash} from './muzzle-flash.ts';
+import {muzzleFlashAlpha} from './muzzle-flash.ts';
 import {paintBulletHole,type BulletHole} from './bullet-hole.ts';
 import {renderRatio,renderSize} from './resolution.ts';
 import {glassFleck,glassAlpha,paintGlassFleck} from './glass-spray.ts';
@@ -142,7 +142,7 @@ export function createSMG(game:HTMLElement,nav:HTMLElement){
 
   host.setForeground('smg',gpu);host.clearModels('smg');if(active){paintGun(w,h,t);const P=pose(w,h,t);weapon.dataset.art=SMG_ART_REV;weapon.dataset.side=P.side;weapon.dataset.pose=JSON.stringify({x:P.x,y:P.y,mx:P.mx,my:P.my,angle:P.a,mirror:P.mirror,target:[aimX*w,aimY*h]});}
   if(active){const P=pose(w,h,t),u=390/w;host.setOverlay('smg',()=>{muzzle(weaponFX(host),P.mx*u,P.my*u,P.a,P.s*u,P.mirror,t-last,flashSeed);paintCrosshair(w,h,t);});}else{weapon.dataset.crosshair='false';weapon.dataset.crosshairFlash='0.000';}
-  weapon.dataset.farGlass=String(farGlass);weapon.dataset.active=String(active);weapon.dataset.particles=String(particles.length);weapon.dataset.firing=String(active&&t-last<.10);
+  weapon.dataset.farGlass=String(farGlass);weapon.dataset.active=String(active);weapon.dataset.particles=String(particles.length);weapon.dataset.firing=String(active&&t-last<.10);weapon.dataset.muzzleFlash=String(active?muzzleFlashAlpha(t-last,.065):0);
  }
  function reset(){state.reset();painted=0;particles=[];last=-10;shotCount=0;weapon.dataset.shots='0';}
  weapon.dataset.shots='0';

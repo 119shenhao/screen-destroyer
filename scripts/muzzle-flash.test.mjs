@@ -25,3 +25,22 @@ test('shotgun fan is distinct, forward-only, deterministic and short-lived',asyn
  paintShotgunFlash(ctx,.015,.42);assert.equal(ops.filter(x=>x[0]==='fill').length,10);
  assert(ops.filter(x=>x[0]==='quadraticCurveTo'||x[0]==='bezierCurveTo'||x[0]==='moveTo').every(x=>x.slice(1).every((v,i)=>i%2||v>=0)));
 });
+
+test('approved native SMG flash uses bounded, seeded forward plumes, fading edges and sparks',async()=>{
+ const {muzzle}=await import('../src/engine-native/weapon-fx.ts');
+ const trace=(age,angle=0,mirror=1,seed=.42,shotgun=false)=>{
+  const ops=[],f={shapes:{radialPolygon:(...args)=>ops.push(['radialPolygon',...args]),gradientPolygon:()=>ops.push(['gradientPolygon'])},lines:{path:(...args)=>ops.push(['path',...args])},ellipse:()=>ops.push(['ellipse']),flush:()=>ops.push(['flush'])};
+  muzzle(f,100,200,angle,1,mirror,age,seed,shotgun);
+  return ops;
+ };
+ const a=trace(0);assert.deepEqual(a,trace(0));assert.notDeepEqual(a,trace(0,0,1,.65));
+ const plumes=a.filter(o=>o[0]==='radialPolygon');assert.equal(plumes.length,9);
+ for(const [,x,y,points,stops] of plumes.slice(1,8)){
+  assert(x>100);assert(points.every(p=>p[0]>=99));assert(stops[0][1][3]>0);assert.equal(stops.at(-1)[1][3],0);
+ }
+ const sparks=a.filter(o=>o[0]==='path');assert.equal(sparks.length,7);assert(sparks.every(o=>o[1].every(p=>p[0]>100)));
+ assert.equal(a.at(-1)[0],'flush');assert.deepEqual(trace(-.01),[]);assert.deepEqual(trace(.065),[]);
+ assert(trace(.04).filter(o=>o[0]==='radialPolygon')[0][4][0][1][3]<plumes[0][4][0][1][3]);
+ const b=trace(0,Math.PI,-1).filter(o=>o[0]==='path');assert(b.every(o=>o[1].every(p=>p[0]<100)));
+ const shotgun=trace(0,0,1,.42,true);assert.equal(shotgun.filter(o=>o[0]==='gradientPolygon').length,9);assert.equal(shotgun.filter(o=>o[0]==='ellipse').length,1);assert.equal(shotgun.filter(o=>o[0]==='radialPolygon').length,0);
+});

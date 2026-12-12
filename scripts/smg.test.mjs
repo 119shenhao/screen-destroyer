@@ -52,3 +52,17 @@ test('reticle flash is bright at discharge, fades quickly, and clears before nex
  assert.equal(crosshairFlashAlpha(.016),1);assert(crosshairFlashAlpha(.04)>.4&&crosshairFlashAlpha(.04)<.7);
  assert.equal(crosshairFlashAlpha(.058),0);assert.equal(crosshairFlashAlpha(SHOT_INTERVAL),0);
 });
+
+test('approved graphite SMG retains the muzzle anchor and uses neutral metal colors',async()=>{
+ const {paintAlloySMG,SMG_ART_REV}=await import('../src/engine-native/weapon-art.ts');
+ const colors=[],points=[];
+ const ctx=new Proxy({},{
+  get:(_,key)=>key==='createLinearGradient'?()=>({addColorStop:(_,c)=>colors.push(c)}):(...args)=>{if(key==='moveTo'||key==='lineTo')points.push(args);},
+  set:(_,key,value)=>{if(typeof value==='string'&&value.startsWith('#'))colors.push(value);return true;}
+ });
+ paintAlloySMG(ctx);
+ assert.equal(SMG_ART_REV,'smg-graphite-v2');
+ assert(colors.length>20);assert(colors.every(c=>{const rgb=[1,3,5].map(i=>parseInt(c.slice(i,i+2),16));return Math.max(...rgb)-Math.min(...rgb)<=4;}));
+ assert.equal(Math.max(...points.map(p=>p[0])),154);
+ assert(points.some(p=>p[0]===56&&p[1]===35),'complete trigger guard');
+});

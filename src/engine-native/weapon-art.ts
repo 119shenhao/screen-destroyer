@@ -3,7 +3,7 @@
 type P=[number,number];
 type Stop=[number,string];
 export const HAMMER_ART_REV='hammer-forged-v1';
-export const SMG_ART_REV='smg-alloy-v1';
+export const SMG_ART_REV='smg-graphite-v2';
 export function paintForgedHammer(c:CanvasRenderingContext2D,headOnly=false){
  c.save();c.lineJoin='round';c.lineCap='round';
  const grad=(x:number,y:number,X:number,Y:number,stops:Stop[])=>{const g=c.createLinearGradient(x,y,X,Y);for(const [p,k] of stops)g.addColorStop(p,k);return g;};
@@ -39,45 +39,45 @@ export function paintForgedHammer(c:CanvasRenderingContext2D,headOnly=false){
 export function paintAlloySMG(c:CanvasRenderingContext2D){
  c.save();c.lineJoin='round';c.lineCap='round';
  const grad=(x:number,y:number,X:number,Y:number,stops:Stop[])=>{const g=c.createLinearGradient(x,y,X,Y);for(const [p,k] of stops)g.addColorStop(p,k);return g;};
- const poly=(pts:P[],fill:string|CanvasGradient,stroke='#101923',w=.8)=>{c.beginPath();c.moveTo(...pts[0]);for(const p of pts.slice(1))c.lineTo(...p);c.closePath();c.fillStyle=fill;c.fill();if(w){c.strokeStyle=stroke;c.lineWidth=w;c.stroke();}};
+ const poly=(pts:P[],fill:string|CanvasGradient,stroke='#17181a',w=.8)=>{c.beginPath();c.moveTo(...pts[0]);for(const p of pts.slice(1))c.lineTo(...p);c.closePath();c.fillStyle=fill;c.fill();if(w){c.strokeStyle=stroke;c.lineWidth=w;c.stroke();}};
  const line=(pts:P[],color:string,w=.55)=>{c.beginPath();c.moveTo(...pts[0]);for(const p of pts.slice(1))c.lineTo(...p);c.strokeStyle=color;c.lineWidth=w;c.stroke();};
- const alloy=(y:number,Y:number)=>grad(0,y,0,Y,[[0,'#a4b4c4'],[.12,'#657587'],[.32,'#3a4654'],[.55,'#222c38'],[.78,'#111923'],[1,'#536474']]);
- const dark=(y:number,Y:number)=>grad(0,y,0,Y,[[0,'#5b6673'],[.3,'#303b47'],[.72,'#151c25'],[1,'#0d141c']]);
- const trim=(y:number,Y:number)=>grad(0,y,0,Y,[[0,'#fff0b1'],[.19,'#d3a14f'],[.5,'#916023'],[.8,'#674013'],[1,'#c59442']]);
+ const alloy=(y:number,Y:number)=>grad(0,y,0,Y,[[0,'#b1b2b4'],[.12,'#727375'],[.32,'#434446'],[.55,'#2a2b2d'],[.78,'#17181a'],[1,'#616264']]);
+ const dark=(y:number,Y:number)=>grad(0,y,0,Y,[[0,'#646567'],[.3,'#393a3c'],[.72,'#1a1b1d'],[1,'#121315']]);
  // Original fictional compact game silhouette, neutral graphite and cool metallic edge lighting.
  poly([[-20,-11],[19,-13],[34,-6],[31,7],[17,13],[-20,11]],alloy(-13,13));
- poly([[-16,-7],[12,-8],[20,-3],[13,6],[-16,7]],'#17212d','#758695',.7);
- poly([[-21,-12],[-17,-12],[-16,12],[-21,12]],dark(-12,12),'#364452',.7);
- line([[-16,-10],[16,-11],[30,-5]],'#a6c4da8c',.7);
+ poly([[-16,-7],[12,-8],[20,-3],[13,6],[-16,7]],'#1f2022','#828385',.7);
+ poly([[-21,-12],[-17,-12],[-16,12],[-21,12]],dark(-12,12),'#414244',.7);
+ line([[-16,-10],[16,-11],[30,-5]],'#bebfc18c',.7);
  // Main receiver, upper bevel and lower shadow.
  poly([[22,-13],[39,-21],[110,-21],[130,-15],[134,-8],[134,11],[111,20],[42,20],[24,12]],alloy(-21,20));
- poly([[39,-21],[110,-21],[130,-15],[116,-12],[43,-14],[23,-10]],grad(0,-22,0,-10,[[0,'#e1e8ef'],[.25,'#91a3b3'],[.6,'#4f6071'],[1,'#273745']]),'#3b4955',.65);
- poly([[25,-9],[44,-14],[113,-12],[130,-7],[130,8],[110,15],[42,15],[25,9]],alloy(-14,15),'#111b26',.75);
- poly([[42,15],[110,15],[134,9],[111,20],[42,20],[25,12]],dark(9,20),'#16212e',.65);
- // Stylized gold accent bands matching the concept, not functional changes.
- poly([[28,-14],[34,-17],[36,13],[30,15]],trim(-17,15),'#664820',.55);
- poly([[120,-13],[124,-12],[124,12],[120,14]],trim(-13,14),'#644821',.45);
- poly([[49,-9],[83,-9],[88,-5],[86,3],[49,3]],'#111a25','#667989',.65);
- poly([[51,-8],[82,-8],[85,-5],[52,-5]],grad(0,-8,0,-5,[[0,'#b0c0cb'],[1,'#596c7d']]),'#536473',.25);
+ poly([[39,-21],[110,-21],[130,-15],[116,-12],[43,-14],[23,-10]],grad(0,-22,0,-10,[[0,'#e6e7e9'],[.25,'#9fa0a2'],[.6,'#5d5e60'],[1,'#343537']]),'#464749',.65);
+ poly([[25,-9],[44,-14],[113,-12],[130,-7],[130,8],[110,15],[42,15],[25,9]],alloy(-14,15),'#191a1c',.75);
+ poly([[42,15],[110,15],[134,9],[111,20],[42,20],[25,12]],dark(9,20),'#1f2022',.65);
+ // Neutral graphite receiver without decorative gold strips.
+ poly([[49,-9],[83,-9],[88,-5],[86,3],[49,3]],'#18191b','#757678',.65);
+ poly([[51,-8],[82,-8],[85,-5],[52,-5]],grad(0,-8,0,-5,[[0,'#bcbdbf'],[1,'#68696b']]),'#606163',.25);
  // Sculpted dark grip and lower silhouette, with layered highlights.
  poly([[17,13],[44,13],[40,23],[35,48],[26,55],[15,53],[11,44]],dark(13,55));
- poly([[18,18],[35,18],[31,44],[24,50],[17,47]],grad(14,0,36,0,[[0,'#6c7884'],[.25,'#394653'],[.7,'#1c2732'],[1,'#101923']]),'#253442',.55);
- for(let i=0;i<6;i++){line([[17,23+i*4],[32-i*.55,22+i*4]],'#8397a64a',.7);line([[17,24+i*4],[32-i*.55,23+i*4]],'#0b131a',.85);}
+ poly([[18,18],[35,18],[31,44],[24,50],[17,47]],grad(14,0,36,0,[[0,'#757678'],[.25,'#434446'],[.7,'#242527'],[1,'#17181a']]),'#313234',.55);
+ for(let i=0;i<6;i++){line([[17,23+i*4],[32-i*.55,22+i*4]],'#9394964a',.7);line([[17,24+i*4],[32-i*.55,23+i*4]],'#111214',.85);}
  poly([[55,16],[77,16],[79,29],[85,55],[80,60],[64,62],[59,48]],alloy(16,62));
- poly([[60,21],[72,21],[76,43],[81,56],[68,58],[64,43]],grad(60,0,81,0,[[0,'#617284'],[.2,'#354554'],[.7,'#19232e'],[1,'#657687']]),'#172331',.6);
- line([[63,23],[66,42],[71,55]],'#a9bac577',.8);
- poly([[62,57],[81,54],[85,57],[80,61],[64,63]],dark(54,63),'#172331',.6);
+ poly([[60,21],[72,21],[76,43],[81,56],[68,58],[64,43]],grad(60,0,81,0,[[0,'#6f7072'],[.2,'#424345'],[.7,'#212224'],[1,'#737476']]),'#202123',.6);
+ line([[63,23],[66,42],[71,55]],'#b6b7b977',.8);
+ poly([[62,57],[81,54],[85,57],[80,61],[64,63]],dark(54,63),'#202123',.6);
+ // Complete dark trigger guard and magazine panel.
+ line([[42,20],[46,34],[56,35],[60,20]],'#353637',2.2);
+ line([[48,21],[49,28],[53,29]],'#7a7b7d',1.1);
  // Distinct side panels and restrained engraved surface details.
- for(let i=0;i<7;i++){const x=93+i*4;poly([[x,-10],[x+2.4,-10],[x+2.4,10],[x,11]],dark(-10,11),'#101720',.3);line([[x+2.5,-8],[x+2.5,9]],'#9fb5c56b',.35);}
- line([[44,-13],[109,-12]],'#d6e5ee9e',.8);line([[43,14],[109,14]],'#64859f8a',.6);
- for(const [x,y] of [[43,9],[87,9],[112,12],[38,-7]]){c.beginPath();c.arc(x,y,1.6,0,Math.PI*2);c.fillStyle='#172430';c.fill();c.strokeStyle='#8a9ba9';c.lineWidth=.45;c.stroke();line([[x-.65,y],[x+.65,y]],'#a0aeb8',.45);}
- for(let i=0;i<28;i++){const x=42+(i*17%45),y=-3+(i*7%13);line([[x,y],[x+2+(i%3),y-.15]],i%2?'#c4d8e51d':'#09131f35',.27);}
+ for(let i=0;i<7;i++){const x=93+i*4;poly([[x,-10],[x+2.4,-10],[x+2.4,10],[x,11]],dark(-10,11),'#151618',.3);line([[x+2.5,-8],[x+2.5,9]],'#b0b1b36b',.35);}
+ line([[44,-13],[109,-12]],'#e1e2e49e',.8);line([[43,14],[109,14]],'#7f80828a',.6);
+ for(const [x,y] of [[43,9],[87,9],[112,12],[38,-7]]){c.beginPath();c.arc(x,y,1.6,0,Math.PI*2);c.fillStyle='#212224';c.fill();c.strokeStyle='#97989a';c.lineWidth=.45;c.stroke();line([[x-.65,y],[x+.65,y]],'#abacae',.45);}
+ for(let i=0;i<28;i++){const x=42+(i*17%45),y=-3+(i*7%13);line([[x,y],[x+2+(i%3),y-.15]],i%2?'#d4d5d71d':'#11121435',.27);}
  // Nose terminates at the unchanged visual muzzle anchor x=154,y=0.
  poly([[130,-8],[149,-7],[154,-5],[154,5],[149,7],[130,8]],alloy(-8,8));
- poly([[145,-7],[151,-7],[154,-5],[154,5],[151,7],[145,7]],grad(0,-7,0,7,[[0,'#adbdca'],[.24,'#61788a'],[.5,'#293947'],[.85,'#152330'],[1,'#698397']]),'#182630',.6);
- line([[153,-4],[153,4]],'#bdcfdd',.65);
+ poly([[145,-7],[151,-7],[154,-5],[154,5],[151,7],[145,7]],grad(0,-7,0,7,[[0,'#babbbd'],[.24,'#737476'],[.5,'#363739'],[.85,'#202123'],[1,'#7e7f81']]),'#232426',.6);
+ line([[153,-4],[153,4]],'#cbccce',.65);
  poly([[43,-23],[54,-23],[55,-19],[43,-19]],alloy(-23,-19));
  poly([[114,-23],[124,-23],[124,-16],[114,-16]],dark(-23,-16));
- for(let i=0;i<11;i++){const x=56+i*4.6;line([[x,-21],[x+2,-21]],'#d7e3ec82',.7);}
+ for(let i=0;i<11;i++){const x=56+i*4.6;line([[x,-21],[x+2,-21]],'#e0e1e382',.7);}
  c.restore();
 }
