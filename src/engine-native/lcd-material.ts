@@ -6,14 +6,22 @@ export const lcdMaterialGLSL=`
 float lcdHash(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
 float lcdNoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(lcdHash(i),lcdHash(i+vec2(1.,0.)),f.x),mix(lcdHash(i+vec2(0.,1.)),lcdHash(i+vec2(1.,1.)),f.x),f.y);}
 vec3 damagedLCD(vec2 p,vec3 stain){
- // Silver-gray LCD with irregular pockets and faint RGB faults.
+ // Irregular low-frequency ink clouds, not a flat black fill or luminous neon.
  float bleed=lcdNoise(p*.060+vec2(11.3,3.7));
  float pockets=lcdNoise(p*.137+vec2(5.7,19.1));
  float flow=smoothstep(.20,.80,bleed+.14*(pockets-.5));
- vec3 graphite=vec3(.43,.46,.50),silver=vec3(.62,.65,.69);
- vec3 base=mix(graphite,silver,flow);
- base+=vec3(.085,.085,.085)*smoothstep(.38,.88,pockets);
- base+=vec3(.035)*sin(p.x*.052+p.y*.031);
+ vec3 purple=vec3(.235,.135,.315),blue=vec3(.155,.205,.355);
+ vec3 base=mix(purple,blue,flow);
+ base+=vec3(.10,.058,.094)*smoothstep(.38,.88,pockets);
+ base+=vec3(.035,.023,.047)*sin(p.x*.052+p.y*.031);
+ // A dark pool and a narrow violet fringe follow the same irregular contour.
+ // Screen coordinates let adjacent cuts join without a seam or a per-hit ring.
+ float dye=.36*bleed+.64*pockets;
+ float width=clamp(fwidth(dye)*.65,.018,.065);
+ float pool=smoothstep(.50-width,.50+width,dye);
+ float fringe=1.-smoothstep(.015,.046+width,abs(dye-.46));
+ base=mix(base,vec3(.091,.058,.183)+vec3(.045,.021,.065)*flow,pool*.84);
+ base+=vec3(.075,.033,.092)*fringe;
  // A small material-specific tint preserves burned, frozen and corroded character.
  base+=clamp(stain-vec3(.09,.085,.12),vec3(-.07),vec3(.15))*.18;
  // Visible but restrained RGB subpixel structure. Fade the pattern at Nyquist
@@ -33,7 +41,7 @@ vec3 damagedLCD(vec2 p,vec3 stain){
  base=mix(base,lineColor,band*step(.94,fault)*broken*.48);
  float scan=step(.975,lcdHash(vec2(floor(p.y*.65),73.1)))*(1.-smoothstep(.10,.35,abs(fract(p.y*.65)-.5)));
  base+=vec3(.041,.033,.06)*scan;
- // Leave headroom for the white edge of the broken glass.
- return clamp(base,vec3(.32,.34,.38),vec3(.81,.84,.88));
+ // Keep every core distinctly brighter and more chromatic than pure black.
+ return clamp(base,vec3(.115,.085,.205),vec3(.54,.49,.67));
 }
 `;

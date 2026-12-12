@@ -26,8 +26,13 @@ const compare=(a:MaterialPatch,b:MaterialPatch)=>{const d=a.depth-b.depth;if(d)r
 // Local, material-colored indentation, not an empty black through-hole.
 function gunPit(shape:NativeShapes,m:GunMark,r:number){
  const points=Array.from({length:18},(_,i)=>{const a=i*Math.PI/9+m.seed*6.2831853,d=r*(.88+.07*Math.sin(a*5+m.seed*19)+.04*Math.sin(a*9+m.seed*13));return [m.x+Math.cos(a)*d,m.y+Math.sin(a)*d] as [number,number];});
- const dark=m.depth===2?0x5c6470:m.depth===3?0x231b35:0x192c23;
- const edge=m.depth===2?0xd3dce8:m.depth===3?0x8a6d9e:0xab9367;
+ if(m.depth===2){
+  // Feather the point of contact into the ink without a circular metallic rim.
+  shape.radialPolygon(m.x,m.y,points,[[0,ink(0x130d29,.82)],[.46,ink(0x201039,.62)],[1,ink(0x291840,0)]]);
+  return;
+ }
+ const dark=m.depth===3?0x20252e:0x192c23;
+ const edge=m.depth===3?0xb0b7c1:0xab9367;
  const opacity=.68+m.wear*.09;
  shape.radialPolygon(m.x,m.y,points,[[0,ink(dark,opacity)],[.48,ink(dark,opacity)],[.75,ink(dark,.65)],[.87,ink(edge,.54)],[1,ink(edge,0)]]);
 }
@@ -101,10 +106,10 @@ export class NativeScene{
     for(const p of burned)rim(p,thermalRimWidth(depth),depth===2?0x49302a:depth===3?0x4e3b31:depth===4?0x59432e:0x65462e,6);
     for(const p of normal)if(isBlastPatch(p)){
      if(depth===2)rim(p,2.0,0x39303d,6);
-     else if(depth===3)rim(p,1.35,0x413651,6);
+     else if(depth===3)rim(p,1.35,0x62666c,6);
      else if(depth===4)rim(p,1.5,0x5b5040,6);
      else rim(p,2.6,0x826747,6);
-    }else if(depth===3)rim(p,.85,0x50416a);else if(depth===5)rim(p,2.6,0x756044);
+    }else if(depth===3)rim(p,.85,0x777d85);else if(depth===5)rim(p,2.6,0x756044);
     if(depth===5){
      // Two continuous nested edge bands, then every black center. No
      // polygon-by-polygon bevels (which created the fish-scale artifact).
