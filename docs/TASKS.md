@@ -278,7 +278,8 @@
 - [x] Phase 4：虫群生成与出入洞调度。
 - [x] Phase 5：自主生态及阵营关系。
 - [x] Phase 6：新增八种生物。
-- [ ] Phase 6 后首发专项验收：完整破屏灭虫候选版、九种生物、全武器及混合生态、性能与真机验证；汇报并等待所有者最终试玩及发行批准。
+- [x] Phase 6 后 H5 首发专项自动化验收，详见本文末尾 RC 报告。
+- [ ] 真机性能、平台联调、所有者试玩与正式发行批准。
 - [ ] Phase 7：虫群大战与自由生态模式（暂缓，另行授权）。
 - [ ] Phase 8：多模式综合验收与性能优化（暂缓多模式部分；首发必需回归与性能验证贯穿 Phase 0～6）。
 
@@ -308,3 +309,69 @@ Phase 6A 35e5a4024b856f6718c054eca8c55a89736a18fc https://github.com/119shenhao/
 Phase 6B f930b69676dfcb39d56fdae0f8ab4a8d24fd3ddc https://github.com/119shenhao/screen-destroyer/actions/runs/48985946176 全门禁及线上 SHA 通过。100/150/200 活虫 FPS 10.32/4.37/4.06，P95(ms) 233.3/333.3/383.2。264/264。八种新增物种已在主线注册。
 
 首发 RC 验收入口为当前提交 Pages 任务。核对精确 SHA、release、4173、4174、verify-live 后从 native-game-results/infestation.json 及 RC_STATS 获取压力和长测结果。新增 99 组引擎命中、600 秒模拟、60 秒九物种浏览器运行与重开、双平台桥接模拟。仅真机可确认的帧耗时、温升、声音震动、广告和支付仍待机测。若中断，先核实本提交 Actions 及线上 SHA，失败则修复对应门禁；停在首发候选，不进入 Phase 7。
+
+## 2026-12-12 破屏灭虫 H5 候选版验收报告
+
+- 代码基线 9e06c0d767c7409e41c076253e2c4312ae52ad82，阶段验收与失败修复记录见上文。最终代码 [678973bb47baef6c70d8ea35a35dbc4bd943c77d](https://github.com/119shenhao/screen-destroyer/commit/678973bb47baef6c70d8ea35a35dbc4bd943c77d)，[CI 48986859306](https://github.com/119shenhao/screen-destroyer/actions/runs/48986859306) 构建、部署、线上 SHA 与资源校验通过。[试玩入口](https://119shenhao.github.io/screen-destroyer/) 随 main 更新。后续文档提交单独按其 SHA 检查 Pages。
+- Ubuntu、Node 22、npm ci、npm run test:release（含 typecheck）269 通过，0 失败、0 跳过，npm run build 含产物检查通过。生产 4173 运行 scripts/native-game-regression.mjs，DEV 4174 运行 scripts/infestation-browser.mjs。Actions 的 production-game-results 保留 7 天，含 infestation.json、fauna.png、fauna-death.png、mixed-rc.png、平板截图等。九物种合照已目视检查，原桌面与底栏可见，九个格位均有不同虫体，最右蜈蚣触须延伸到边缘。未做全画面逐像素等价认证。
+- 玻璃单层开口显示实际 LCD 像素。实测仅玻璃和液晶损伤不出虫，首洞、同帧多死、虫潮期间最后板块破坏、100 只强制返回、隐藏持续受伤、冻结留场、清空待生成、最后击杀、完成提示、再次游戏与快速重置通过。各物种渲染与死亡、九种生物乘十一种工具的伤害引擎命中、繁殖及生态规则通过。99 组为引擎用例，未逐组录制触屏操作。30 套词典键、解锁逻辑、双平台存储和震动模拟接口通过。
+- 600 模拟秒共生成 1010、死亡 920、生态攻击 2454，人口守恒，重置清空。浏览器混合场景按 90 个实体槽补充，开始覆盖九种，60.024 秒内 1565 帧、358 次生态攻击，JS 堆由 28,912,809 到 29,587,080 字节。短时首尾采样无法排除长期泄漏。
+
+### 性能对照
+
+Chromium SwiftShader，390 × 844，DPR 1。压力为活蟑螂加尸痕、燃烧、腐蚀、喷火和双爆炸。帧间隔与 CPU 耗时单位为毫秒。提交耗时不含完整 GPU 执行时间。
+
+|场景|FPS|P50|P95|P99|逻辑均值|绘制提交均值|
+|---|---:|---:|---:|---:|---:|---:|
+|九种混合|26.07|37.0|57.5|73.8|未采样|未采样|
+|100 活虫|13.76|66.6|166.7|183.4|4.66|11.53|
+|150 活虫|5.89|133.3|316.7|350.1|7.10|15.23|
+|200 活虫|5.25|150.0|399.9|400.0|5.44|24.92|
+
+各档 WebGL 错误为 0，未丢失上下文。三档分别采样 61、31、28 帧，最长 766.6、799.9、833.3 毫秒。相较 6B 平均 FPS 上升，200 只 P95 由 383.2 增到 399.9；Phase 0 同档 8.13 FPS、P95 200。不同 Runner 波动较大，不能断言消除了回退。未降低粒子、虫群数量和动画质量。重负载长帧列为实机优先复核项。
+
+### 代码与恢复
+
+原有工具保留输入、动画和视觉反馈。由局内世界结算替代散落在入口的死亡与出生结算，物种定义替代固定六足假设。材质以四层缺失记录判定贯穿，玻璃孔不再一律填黑。旧深度值仍作为渲染投影及工具接口，迁移其消费者并验证等价前保留。BugScene 继续拥有实体，DamageEngine 分派伤害，生态系统只提供意图，细节见 ARCHITECTURE.md。新增出现权重、抗性与捕猎节奏为首轮调校。开局两只蟑螂，机械繁殖仍限蟑螂。无新模式入口、原生工程和商店操作。
+
+代码范围可用 `git diff --name-only 9e06c0d..678973b` 复核，共 38 个路径。
+- .github/workflows/pages.yml
+- docs/ARCHITECTURE.md
+- docs/TASKS.md
+- package-lock.json
+- package.json
+- scripts/attack.test.mjs
+- scripts/creatures.test.mjs
+- scripts/escape-browser.mjs
+- scripts/fauna-browser.mjs
+- scripts/fauna.test.mjs
+- scripts/game-world.test.mjs
+- scripts/infestation-browser.mjs
+- scripts/physical-layers.test.mjs
+- scripts/rc.test.mjs
+- src/attack.ts
+- src/bug-death.ts
+- src/bug-escape.ts
+- src/bugs.ts
+- src/bullet-hole.ts
+- src/creatures.ts
+- src/damage.ts
+- src/drill.ts
+- src/ecology.ts
+- src/engine-native/bullet-marks.ts
+- src/engine-native/scene.ts
+- src/engine-native/shapes.ts
+- src/extra-weapons.ts
+- src/fauna-art.ts
+- src/fauna.ts
+- src/game-world.ts
+- src/infestation.ts
+- src/main.ts
+- src/material-dose.ts
+- src/material-surface.ts
+- src/penetration.ts
+- src/physical-layers.ts
+- src/saw.ts
+- src/through-coverage.ts
+
+后续恢复先对照 main、最新 Pages 的 verify-live 与上述代码 SHA。需要撤回时，通过新提交逆序 revert 目标检查点之后的相关提交并重新过全部门禁，保留历史与备份分支。最后一个阶段基线为 f930b69，整体回退基线为 9e06c0d。本轮到此为止。正式发行前在 iPhone 12 Pro Max、iPad 与 Android WebView 复核密集特效持续运行、温升及内存、后台恢复、手感、震动与声音、广告与内购恢复、各语言布局，按真机瓶颈修复并重新验证。待所有者试玩和批准后再决定发行。
