@@ -200,6 +200,18 @@ try{
  assert.equal(await page.locator('#shot-damage').getAttribute('data-holes'),'0');
  await page.screenshot({path:'native-game-results/smg-over-blast.png',timeout:60000});
  assert.equal(await page.locator('#game').getAttribute('data-kills'),'0');
+ assert.equal(await page.locator('#material-cores').getAttribute('data-gun-marks'),'0');
+ // Real stationary gunfire: a visible pit appears on the newly exposed
+ // backlight, then board, then the true black hole remains deepest.
+ await choose('repair');await choose('smg');
+ const gunStages=new Set();for(let i=0;i<18;i++){
+  await page.touchscreen.tap(195,85);await page.waitForTimeout(230);
+  const row=await page.evaluate(()=>({stage:Number(document.querySelector('#material-cores').dataset.penetrationStage),marks:Number(document.querySelector('#material-cores').dataset.gunMarks),gl:document.querySelector('#screen').getContext('webgl2').getError()}));
+  assert.equal(row.gl,0);if(row.stage>=2&&row.stage<5){assert(row.marks>0);if(!gunStages.has(row.stage))await page.screenshot({path:'native-game-results/gun-material-'+row.stage+'.png',timeout:60000});}
+  gunStages.add(row.stage);if(row.stage===5)break;
+ }
+ assert(gunStages.has(3)&&gunStages.has(4)&&gunStages.has(5));await page.screenshot({path:'native-game-results/gun-material-5.png',timeout:60000});
+ await choose('repair');await page.waitForFunction(()=>document.querySelector('#material-cores').dataset.gunMarks==='0');
  }finally{await page.evaluate(()=>{Math.random=window.__materialRandom;});}
  await choose('repair');await choose('smg');
  report.incremental=[];for(let i=0;i<10;i++){await page.touchscreen.tap(55+(i%5)*65,170+Math.floor(i/5)*105);await page.waitForTimeout(230);const row=await page.evaluate(()=>{const s=document.querySelector('#screen').dataset,d=document.querySelector('#shot-damage').dataset,work=JSON.parse(s.nativeStaticWork??'{}')['shot-damage'];return {holes:Number(d.holes),items:work?.items??0,bytes:work?.bytes??0,gl:document.querySelector('#screen').getContext('webgl2').getError()};});report.incremental.push(row);assert.equal(row.gl,0);if(i>0&&row.holes>report.incremental[i-1].holes)assert.equal(row.items,row.holes-report.incremental[i-1].holes);}

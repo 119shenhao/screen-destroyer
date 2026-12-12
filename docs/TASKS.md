@@ -265,3 +265,5 @@
 - 提交前用 Node 22 执行 `npm run check:precommit`。构建后用端口 4173 预览运行 `scripts/native-game-regression.mjs`。端口 4174 启动 `npm run dev` 后运行 `scripts/infestation-browser.mjs`，覆盖极小残片、虫潮中清场、钻出时的受击、恢复及 100/150/200 只活虫的多特效场景。两套脚本支持通过 `SCREEN_DESTROYER_PLAYWRIGHT` 指定 Playwright 模块。测试用精确形状和负载注入仅在 DEV 可用。
 - 移动设备实机触控、WebView 音频及 GPU 帧率待实机验收。Chromium 软件 WebGL2 的运行记录用于浏览器正确性和开发性能对照。
 - 逃生回归已接入上述浏览器脚本，覆盖转向找洞、合并重选、按体型进出、伤残保持、隐藏持续伤害、击飞与冻结、最后主板强制逃出和重置。调参入口为 `infestationConfig.escape`，正式规则见 [蟑螂逃生与钻洞躲藏](REQUIREMENTS.md#蟑螂逃生与钻洞躲藏)。
+
+- 2026-12-12 枪击背光层视觉连续性：实现液晶/背光/主板的独立凹陷、实际材质边缘限制、跨层遮盖与NEW清理；加入双枪单测与真实SMG浏览器阶段回归。发布验收以本提交的CI和实际手机试玩为准。

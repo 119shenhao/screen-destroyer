@@ -10,7 +10,7 @@ import {damageRegions} from './dirty-regions.ts';
 import {intersects,markTiles} from './geometry-chunks.ts';
 import type {Bounds} from './renderer.ts';
 import {makeBoard} from '../board.ts';
-import {isThermalPatch,isBlastPatch,thermalRimWidth,type MaterialField,type MaterialPatch} from '../material-surface.ts';
+import {isThermalPatch,isBlastPatch,thermalRimWidth,type MaterialField,type MaterialPatch,type GunMark} from '../material-surface.ts';
 import {CORE_LAYERS} from '../material-layers.ts';
 const vertex=`#version 300 es
 out vec2 uv;void main(){uv=vec2(float((gl_VertexID<<1)&2),float(gl_VertexID&2));gl_Position=vec4(uv*2.-1.,0.,1.);}`;
@@ -23,6 +23,14 @@ type StaticPass={key:string;draw:NativePass;has:boolean};
 const lowerIds=STATIC_DAMAGE_ORDER;
 const color=(p:MaterialPatch)=>p.depth===5?'#000000':p.depth===3?'backlight':p.color??(p.depth===4?'board':'#181621');
 const compare=(a:MaterialPatch,b:MaterialPatch)=>{const d=a.depth-b.depth;if(d)return d;const x=color(a),y=color(b);return x===y?0:x==='board'?-1:y==='board'?1:x.localeCompare(y);};
+// Local, material-colored indentation, not an empty black through-hole.
+function gunPit(shape:NativeShapes,m:GunMark,r:number){
+ const points=Array.from({length:18},(_,i)=>{const a=i*Math.PI/9+m.seed*6.2831853,d=r*(.88+.07*Math.sin(a*5+m.seed*19)+.04*Math.sin(a*9+m.seed*13));return [m.x+Math.cos(a)*d,m.y+Math.sin(a)*d] as [number,number];});
+ const dark=m.depth===2?0x231b35:m.depth===3?0x20252e:0x192c23;
+ const edge=m.depth===2?0x8a6d9e:m.depth===3?0xb0b7c1:0xab9367;
+ const opacity=.68+m.wear*.09;
+ shape.radialPolygon(m.x,m.y,points,[[0,ink(dark,opacity)],[.48,ink(dark,opacity)],[.75,ink(dark,.65)],[.87,ink(edge,.54)],[1,ink(edge,0)]]);
+}
 export class NativeScene{
  readonly gl:WebGL2RenderingContext;readonly canvas:HTMLCanvasElement;
  private copy:WebGLProgram;private flip:WebGLUniformLocation|null;private vao:WebGLVertexArrayObject;
@@ -87,6 +95,9 @@ export class NativeScene{
     // A single solid same-depth union; all interiors overwrite every rim.
     for(const p of normal){const k=color(p),[x,y]=center(p);if(k==='board')board=true;shape.polygon(x,y,p.points,ink(k==='board'||k==='backlight'?0xffffff:parseInt(k.slice(1),16)),p.depth===2?3:k==='board'?1:k==='backlight'?(isBlastPatch(p)?7:2):0);}
     for(const p of burned){const [x,y]=center(p);if(depth===4)board=true;shape.polygon(x,y,p.points,ink(depth===2?0x30202a:0xffffff),depth===2?3:depth===3?4:5);}
+    // Each pit stays on its exposed physical layer; deeper solids/voids
+    // are drawn afterwards, never resurrecting old glass or hiding a hole.
+    for(const mark of f.gunMarksInTile(key))if(mark.depth===depth){const r=f.gunMarkRadius(mark);if(r>=.65)gunPit(shape,mark,r);}
    }
    bytes+=shape.retain();rebuilt+=patches.length;this.materialTiles.set(key,{shape,bounds,board});
   }f.dirty.clear();this.materialHasBoard=false;for(const t of this.materialTiles.values())if(t.board){this.materialHasBoard=true;break;}this.uploads+=bytes;this.staticWork.set('material-cores',{items:rebuilt,bytes});this.staticWorkDirty=true;

@@ -56,3 +56,29 @@ test('Real material at the edge of a spent cell can still be hit',()=>{
  assert.equal(penetration.hit(54,48,'bomb',4,true).after,5);
  assert.equal(penetration.cells.size,2);
 });
+
+
+test('gun pits on exposed LCD, film and board do not manufacture physical depth or holes',()=>{
+ const p=new PenetrationState(),f=new MaterialField();
+ const fire=(tool,x=100,y=200)=>{const depth=f.at(x,y);f.markGunContact(x,y);const r=p.hit(x,y,tool,depth,true);f.replace('penetration',penetrationMaterials(p));if(r.after>r.before&&r.after>=2&&r.after<5&&r.site)f.markGunContact(r.site.x,r.site.y);return r;};
+ for(const tool of ['smg','shotgun']){
+  p.reset();f.replace('penetration',[]);f.clearGunMarks();const visited=new Set();
+  for(let i=0;i<25;i++){
+   const r=fire(tool);visited.add(r.after);assert.equal(f.at(100,200),r.after<2?0:r.after);
+   if(r.after>=2&&r.after<5){const m=[...f.gunMarksInTile('1:3')].find(m=>m.depth===r.after);assert(m);assert(f.gunMarkRadius(m)>=.65);}
+  }
+  assert.deepEqual([...visited],[1,2,3,4,5]);assert(f.gunMarkCount>=3);assert.equal(f.at(100,200),5);assert.equal(f.markGunContact(100,200),false);
+  for(const m of f.gunMarksInTile('1:3'))assert.equal(f.gunMarkRadius(m),0);
+  assert.equal(f.at(300,400),0);p.reset();f.replace('penetration',[]);f.clearGunMarks();assert.equal(f.gunMarkCount,0);assert.equal(f.count,0);
+ }
+});
+test('gun pits stay within foreign material geometry and never modify coverage, including tile seams',()=>{
+ const f=new MaterialField(),rect=(id,depth,x,y,X,Y)=>({id,depth,points:[[x,y],[X,y],[X,Y],[x,Y]],signature:id,bounds:[x,y,X,Y]});
+ f.replace('foreign',[rect('film',3,59,59,75,75)]);f.dirty.clear();f.throughDirty.clear();const count=f.count;
+ assert(f.markGunContact(63,63));const m=[...f.gunMarksInTile('0:0')][0];assert([...f.gunMarksInTile('1:1')].includes(m));assert(f.gunMarkRadius(m)<=4);assert(f.dirty.has('1:1'));
+ assert(f.markGunContact(63,63));assert(f.markGunContact(63,63));assert.equal(f.markGunContact(63,63),false);
+ assert.equal(f.count,count);assert.equal(f.deepest,3);assert.equal(f.throughDirty.size,0);assert.equal(f.at(58,63),0);assert.equal(f.markGunContact(58,63),false);
+ assert.equal(f.markGunContact(59.2,63),false); // too close to the true material edge
+ f.replace('later',[rect('hole',5,60,60,67,67)]);assert.equal(f.at(63,63),5);assert.equal(f.gunMarkRadius(m),0);assert.equal(f.markGunContact(63,63),false);
+ f.clearGunMarks();assert.equal(f.gunMarkCount,0);assert.equal(f.at(63,63),5);
+});

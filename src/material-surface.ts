@@ -133,9 +133,51 @@ function contains(p:MaterialPatch,x:number,y:number){
 export const isBlastPatch=(p:MaterialPatch)=>p.style==='blast';
 export const isThermalPatch=(p:MaterialPatch)=>p.id.startsWith('thermal:')||p.id.startsWith('thermal-')||p.id.startsWith('laser:')||p.id.startsWith('laser-');
 export function thermalRimWidth(depth:CoreLayer){return depth===5?2.6:depth===4?1.7:depth===3?1.9:2.6;}
+// Cosmetic gun-impact pits are indexed separately from physical material.
+// They cannot create a core, increase depth, or enter through-hole coverage.
+export type GunMark={x:number;y:number;depth:2|3|4;wear:number;seed:number};
+const GUN_MARK_MAX=3.8;
+function edgeDistance(points:Point[],x:number,y:number){
+ let distance=Infinity;
+ for(let i=0,j=points.length-1;i<points.length;j=i++){
+  const [a,b]=points[j],[c,d]=points[i],dx=c-a,dy=d-b;
+  const t=Math.max(0,Math.min(1,((x-a)*dx+(y-b)*dy)/Math.max(1e-9,dx*dx+dy*dy)));
+  distance=Math.min(distance,Math.hypot(x-a-t*dx,y-b-t*dy));
+ }
+ return distance;
+}
 export class MaterialField{
  private patches=new Map<string,MaterialPatch>();
  private tiles=new Map<string,Set<MaterialPatch>>();
+ private gunMarks=new Map<string,GunMark>();
+ private gunTiles=new Map<string,Set<GunMark>>();
+ get gunMarkCount(){return this.gunMarks.size;}
+ gunMarksInTile(key:string):Iterable<GunMark>{return this.gunTiles.get(key)??[];}
+ // Constrain the entire pit to one real containing polygon, even at the
+ // edge of a torn film. Later deeper cores still paint over the pit.
+ gunMarkRadius(m:GunMark){
+  if(this.at(m.x,m.y)!==m.depth)return 0;
+  let radius=0;
+  for(const q of this.tiles.get(Math.floor(m.x/TILE)+':'+Math.floor(m.y/TILE))??[]){
+   if(q.depth===m.depth&&contains(q,m.x,m.y))radius=Math.max(radius,edgeDistance(q.points,m.x,m.y));
+  }
+  return Math.max(0,Math.min(2.8+(m.wear-1)*.5,radius-.15));
+ }
+ markGunContact(x:number,y:number){
+  const depth=this.at(x,y);
+  if(depth!==2&&depth!==3&&depth!==4)return false;
+  const id=depth+':'+Math.floor(x/4)+':'+Math.floor(y/4),old=this.gunMarks.get(id);
+  if(old&&old.wear>=3)return false;
+  const mark=old??{x,y,depth,wear:0,seed:((Math.imul(Math.floor(x*16),73856093)^Math.imul(Math.floor(y*16),19349663)^depth)>>>0)/4294967296};
+  const next={...mark,wear:mark.wear+1};
+  if(this.gunMarkRadius(next)<.65)return false;
+  mark.wear=next.wear;this.gunMarks.set(id,mark);
+  for(let a=Math.floor((mark.x-GUN_MARK_MAX)/TILE);a<=Math.floor((mark.x+GUN_MARK_MAX)/TILE);a++)for(let b=Math.floor((mark.y-GUN_MARK_MAX)/TILE);b<=Math.floor((mark.y+GUN_MARK_MAX)/TILE);b++){
+   const key=a+':'+b;let set=this.gunTiles.get(key);if(!set){set=new Set();this.gunTiles.set(key,set);}set.add(mark);this.dirty.add(key);
+  }
+  this.revision++;return true;
+ }
+ clearGunMarks(){if(!this.gunMarks.size)return;for(const key of this.gunTiles.keys())this.dirty.add(key);this.gunMarks.clear();this.gunTiles.clear();this.revision++;}
  readonly dirty=new Set<string>();readonly throughDirty=new Set<string>();revision=0;private depthCounts=[0,0,0,0,0,0];
  get deepest():MaterialDepth{for(let i=5;i>=2;i--)if(this.depthCounts[i])return i as CoreLayer;return 0;}
  all(){return this.patches.values();}
@@ -178,6 +220,7 @@ export function createMaterialSurface(game:HTMLElement,d:Damage,drill:DrillDamag
   d.materialDirty.clear();rev[0]=list[0];
   if(changed&&guarantee)addGuarantee();
 
+  if(!progress.cells.size)field.clearGunMarks();
   for(let i=1;i<list.length;i++)if(changed||rev[i]!==list[i]){field.replace(sources[i],build[i]());rev[i]=list[i];}
  }
  function addGuarantee(){
@@ -188,9 +231,19 @@ export function createMaterialSurface(game:HTMLElement,d:Damage,drill:DrillDamag
   field.upsert('round',patch('guarantee-board',LAYER.BOARD,outline(1.28)));
   field.upsert('round',patch('guarantee-void',LAYER.VOID,outline(1)));
  }
- function draw(){sync();layer.dataset.penetrationStage=String(progress.stage);layer.dataset.materialStage=String(field.deepest);layer.dataset.cores=String(field.count);layer.dataset.impactSites=String(d.records.size);layer.dataset.hammerVoids=String([...d.records.values()].filter(p=>!p.blast&&p.strength>=7).length);layer.dataset.renderer='native-scene-material';}
+ function draw(){sync();layer.dataset.penetrationStage=String(progress.stage);layer.dataset.materialStage=String(field.deepest);layer.dataset.cores=String(field.count);layer.dataset.gunMarks=String(field.gunMarkCount);layer.dataset.impactSites=String(d.records.size);layer.dataset.hammerVoids=String([...d.records.values()].filter(p=>!p.blast&&p.strength>=7).length);layer.dataset.renderer='native-scene-material';}
  return {sync,draw,progress,field,
   guarantee(x:number,y:number,radius:number){guarantee={x,y,radius,seed:Math.floor(Math.random()*4294967296)};addGuarantee();},
   resetGuarantee(){guarantee=undefined;field.replace('round',[]);},
-  blast:(x:number,y:number)=>applyBoardBlast(progress,field,x*390,y*H,H),hit:(x:number,y:number,tool:PenetrationTool)=>progress.hit(x*390,y*H,tool,field.at(x*390,y*H),true),at:(x:number,y:number,exclude='')=>field.at(x*390,y*H,exclude),atLogical:(x:number,y:number)=>field.at(x,y)};
+  blast:(x:number,y:number)=>applyBoardBlast(progress,field,x*390,y*H,H),hit:(x:number,y:number,tool:PenetrationTool)=>{
+   const X=x*390,Y=y*H,depth=field.at(X,Y),gun=tool==='smg'||tool==='shotgun';
+   if(gun)field.markGunContact(X,Y);
+   const result=progress.hit(X,Y,tool,depth,true);
+   // Seed the newly exposed physical core at its actual stable site. This
+   // avoids a pristine gray disk replacing a cluster of cracked glass.
+   if(gun&&result.after>result.before&&result.after>=LAYER.LCD&&result.after<LAYER.VOID&&result.site){
+    sync();field.markGunContact(result.site.x,result.site.y);
+   }
+   return result;
+  },at:(x:number,y:number,exclude='')=>field.at(x*390,y*H,exclude),atLogical:(x:number,y:number)=>field.at(x,y)};
 }
