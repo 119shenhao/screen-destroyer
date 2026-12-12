@@ -108,6 +108,7 @@ try{
   await page.waitForFunction(()=>Number(document.querySelector('#game').dataset.hits)>0);
   const snapshot=()=>page.evaluate(()=>{const g=document.querySelector('#game'),s=document.querySelector('#screen');return {hits:g.dataset.hits,stage:g.dataset.stage,w:g.clientWidth,h:g.clientHeight,textureW:s.dataset.textureWidth,textureH:s.dataset.textureHeight};});
   const before=await snapshot();
+  assert.equal(before.stage,'2','First shot and LCD status must publish together');
   await page.setViewportSize({width:844,height:390});
   await page.waitForFunction(()=>document.querySelector('#portrait-required').open&&document.documentElement.dataset.portraitBlocked==='true');
   await page.touchscreen.tap(400,200);await page.waitForTimeout(600);

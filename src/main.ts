@@ -201,7 +201,7 @@ try{
   const [x,y]=smgImpactPoint(aimX,aimY,w,h);
   const hit=bugs.attack({source:'smg',x:x*w,y:y*h}).blocked;shotTime=t;
   surface.sync();let glass=false;
-  if(!hit){const contact=surface.hit(x,y,'smg');glass=contact.glass;if(contact.before!==LAYER.VOID)extra.gunImpactSmoke(x,y,'smg');materialContact(x,y,'smg',t,contact.before);const mark=gun.state.impact(x,y,w,h,glass,contact.after);if(glass)surface.puncture(mark);shotStage=gun.state.stage;shotHits=gun.state.shots;update();}
+  if(!hit){const contact=surface.hit(x,y,'smg');glass=contact.glass;if(contact.before!==LAYER.VOID)extra.gunImpactSmoke(x,y,'smg');materialContact(x,y,'smg',t,contact.before);const mark=gun.state.impact(x,y,w,h,glass,contact.after);if(glass)surface.puncture(mark);shotStage=gun.state.stage;shotHits=gun.state.shots;materialStage=surface.field.deepest;update();}
   gun.fire(x,y,w,h,t,glass);
   audio.play(glass?'shot-glass':'shot',.42);if(hit)audio.play('squash',.40+.43*bugs.impactStrength*.65);game.dataset.audioPlayed=String(audio.played);game.dataset.audioCached=String(audio.cached);
   vibrate(7);
@@ -211,7 +211,7 @@ try{
 
   bugs.attack({source:kind,x,y,radius,amount});
  }
- function extraStatus(){if(extraHits!==extra.state.hits||extraStage!==extra.state.stage){extraHits=extra.state.hits;extraStage=extra.state.stage;update();}}
+ function extraStatus(){if(extraHits!==extra.state.hits||extraStage!==extra.state.stage){extraHits=extra.state.hits;extraStage=extra.state.stage;materialStage=surface.field.deepest;update();}}
  let baseRevision=-1,baseWidth=0,baseHeight=0,baseDpr=0,baseAnimated=false,baseMode='';
  const toolPaintKeys=new Map<string,string>(),toolWasAnimated=new Map<string,boolean>();
  function drawTool(key:string,revision:number,active:boolean,animated:boolean,t:number,paint:(t:number)=>void){const signature=[revision,active,game.clientWidth,game.clientHeight,devicePixelRatio].join(':');if(animated||toolWasAnimated.get(key)||toolPaintKeys.get(key)!==signature){paint(t);toolPaintKeys.set(key,signature);}toolWasAnimated.set(key,animated);}
