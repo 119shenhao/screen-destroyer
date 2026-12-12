@@ -4,7 +4,7 @@ import '../src/fauna.ts';
 import {species,selectSpecies} from '../src/creatures.ts';
 import {BugScene,impactCoverage,advanceBug} from '../src/bugs.ts';
 import {DamageEngine} from '../src/attack.ts';
-const expected=['roach','spider','centipede','ant','fly'];
+const expected=['roach','spider','centipede','ant','fly','beetle','silverfish','maggot','scorpion'];
 test('every registered species is reachable in the real birth lottery',()=>{
  const seen=new Set(Array.from({length:1000},(_,i)=>selectSpecies('ordinary',.7,()=>i/1000).id));
  assert.deepEqual([...seen],expected);
@@ -25,4 +25,24 @@ for(const id of expected)test(id+' enters, moves, freezes and dies once',()=>{
  for(let i=0;i<3;i++)s.advance(.05,390,844);
  assert.equal(events.length,1);assert.equal(events[0].cause,'laser');
  assert.equal(s.marks.at(-1).species,def);
+});
+import {ThroughCoverage} from '../src/through-coverage.ts';
+import {MaterialField} from '../src/material-surface.ts';
+import {decide} from '../src/bug-escape.ts';
+import {crawlCapacity} from '../src/bugs.ts';
+for(const def of species.values())test(def.id+' seeks a real opening and returns with the same identity',()=>{
+ const field=new MaterialField(),c=new ThroughCoverage(field);
+ field.commit('fixture',[{id:'opening',signature:'opening',depth:5,points:[[140,150],[260,150],[260,320],[140,320]],bounds:[140,150,260,320]}]);
+ c.sync(844);
+ const scene=new BugScene(),b=scene.spawn(390,844,{source:'scene',species:def,band:2,point:{x:106,y:230}});
+ const other=scene.spawn(390,844,{source:'scene',species:species.get('roach'),band:1,point:{x:340,y:700}});
+ b.team=other.team='noncombat';other.rest=100;b.decision=0;
+ decide(scene.bugs,c,.02,1,crawlCapacity,()=>assert.fail(),()=>0);
+ assert.equal(b.escape?.state,'seeking');
+ const id=b.id;
+ for(let i=0;i<1200&&b.escape?.state!=='hidden';i++)scene.advance(.025,390,844,c);
+ assert.equal(b.escape?.state,'hidden');
+ assert.equal(scene.field('laser',b.x,b.y,1,4),0);
+ for(let i=0;i<550&&b.escape;i++)scene.advance(.025,390,844,c);
+ assert.equal(b.id,id);assert.ok(b.emergence);assert.equal(scene.created,2);
 });

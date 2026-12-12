@@ -3,6 +3,10 @@ import {bakeArt} from './engine-native/models.ts';
 // Small, immutable parts. Scale, orientation, clipping and limb movement
 // remain on the same native batches as the original articulated bodies.
 const pigments:Record<string,string[]>={
+ beetle:['#041014','#094538','#3da57b','#cbeb6a'],
+ silverfish:['#344655','#667f9a','#aec7dc','#f7ffff'],
+ maggot:['#81512f','#d89e60','#ffe2aa','#fff8e6'],
+ scorpion:['#210f0c','#773d17','#cc7924','#ffcf63'],
  spider:['#180f18','#473238','#91634a','#ffd58d'],
  centipede:['#321714','#702919','#c8421f','#ffa949'],
  ant:['#200b08','#6d2415','#bb4b26','#ffbd7a'],
@@ -24,6 +28,15 @@ export function chitin(id:string,part:string,variant:number){
   g.addColorStop(0,glint);g.addColorStop(.22,light);g.addColorStop(.56,base);g.addColorStop(1,edge);
   oval(0,0,11.8,9.7,edge);oval(0,0,11,9,g);
   if(variant%2)oval(0,0,11,9,'#16060839');
+  if(part==='head'&&id==='maggot'){
+   oval(5,0,5,5,'#6a351e');return;
+  }
+  if(part==='abdomen'&&id==='beetle'){
+   c.strokeStyle='#061921';c.lineWidth=1.2;
+   c.beginPath();c.moveTo(-11,0);c.lineTo(11,0);c.stroke();
+   for(const side of [-1,1])for(let i=0;i<6;i++)oval(i*3-7,side*4,.57,.67,'#103629');
+   return;
+  }
   if(part==='head'){
    for(const side of [-1,1]){
     if(id==='fly'){oval(2,side*4,7,4.6,'#790c15');oval(3,side*4,5,3.7,'#d13622');}

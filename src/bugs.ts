@@ -49,7 +49,7 @@ export function spawnBug(w:number,h:number,band=Math.floor(rand(0,bands.length))
  const [lo,hi]=bands[band],size=rand(lo,hi)*species.length,m=size*.65;
  const x=point?clamp(point.x,0,w):rand(Math.min(m,w/2),Math.max(w/2,w-m));
  const y=point?clamp(point.y,0,h):rand(Math.min(m,h/2),Math.max(h/2,h-m));
- return {species,x,y,angle:rand(-Math.PI,Math.PI),turn:rand(-1,1),speed:rand(36,79)*(1.15-size/150)*species.speed,size,phase:rand(0,TAU),flee:0,palette,pause:0,untilPause:rand(.8,4),shape:rand(.85,1.12),antenna:rand(.85,1.2)};
+ return {species,x,y,angle:rand(-Math.PI,Math.PI),turn:rand(-1,1),speed:rand(36,79)*(1.15-size/150)*species.speed,size,phase:rand(0,TAU),flee:0,palette,pause:0,untilPause:rand(.8,4),shape:rand(.85,1.12),antenna:species.antenna?rand(.85,1.2):species.id==='scorpion'?.78:.53};
 }
 function shuffleFive(){
  const order=[0,1,2,3,4];for(let i=order.length-1;i>0;i--){const j=Math.floor(rand(0,i+1));[order[i],order[j]]=[order[j],order[i]];}
@@ -424,6 +424,16 @@ class BugDraw {
     this.stroke(path,id==='spider'?2.35:1.35,ink(id==='centipede'?0xc56020:0x24141a));
     this.stroke([path[0],path[1]],.62,ink(0xffbe72,.69));
    }
+   if(id==='silverfish'){
+    const f=Math.sin(phase*.44)*2;
+    this.stroke([[-13,0],[-21,side*4+f],[-29,side*9+f]],.82,ink(0x78828a));
+    if(side===1)this.stroke([[-13,0],[-31,f]],.8,ink(0x465563));
+   }
+   if(id==='scorpion'&&!headless&&!missing(keys[0])){
+    const open=2+Math.sin(phase*.48);
+    this.stroke([[8,side*3],[12,side*12],[20,side*11]],3,ink(0x502612));
+    for(const d of [-1,1])this.stroke([[18,side*11],[23,side*11+d*open],[27,side*10+d]],1.8,ink(0xb36a24));
+   }
    if(!headless&&def.antenna){
     const f=Math.sin(phase*.36+side);
     this.stroke([[14,side*2],[22,side*(4+f*2)],[32,side*(11+f*4)]],1,ink(0x45241a));
@@ -437,7 +447,24 @@ class BugDraw {
    this.stamp(id+':'+part+variant,()=>chitin(id,part,variant),x,y,w,h);
    this.items[this.items.length-1].angle+=angle;
   };
-  if(id==='centipede'){
+  if(id==='scorpion'){
+   const sway=Math.sin(phase*.26)*2;
+   for(let j=0;j<=7;j++){
+    const angle=j*.47;
+    stamp('tail',-12-9*Math.sin(angle),-7+7*Math.cos(angle)+sway*j/7,6.7,4.5,angle);
+   }
+   stamp('sting',-7,-12+sway,6,2.8,.7);
+   for(const side of [-1,1])if(!headless&&!damage[(side<0?def.left:def.right)[0]])
+    stamp('pincer',19,side*11,8,6);
+  }
+  if(id==='silverfish'||id==='maggot'){
+   const soft=id==='maggot';
+   for(let j=0;j<10;j++){
+    const a=phase*.52-j*.68;
+    const radius=soft?8.5+2*Math.sin(j*.37)+Math.cos(a):3+j*.93;
+    stamp('ring',-16+3.1*j+(soft?Math.sin(a):0),Math.sin(a)*(soft?2:1),5,radius,Math.cos(a)*.23);
+   }
+  }else if(id==='centipede'){
    for(let j=0;j<12;j++){
     const a=phase*.5+j*.76;
     stamp('ring',-16+j*2.65,Math.sin(a)*1.15,4.8,6.3-.07*j,Math.cos(a)*.23);

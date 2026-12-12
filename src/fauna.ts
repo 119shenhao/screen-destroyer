@@ -17,3 +17,15 @@ registerSpecies(defineSpecies('ant',[[13,0,5,5],[3,0,6,3],[-10,0,8,5]],legs(3,8,
 registerSpecies(defineSpecies('fly',[[13,0,5,6],[5,0,6,6],[-7,0,10,5]],legs(3,7,8),{
  antenna:false,width:.7,flex:.78,length:.64,weight:.55,speed:1.95,motion:'fly',escape:1.45,
  passage:.78,shock:.75,shell:.7,instinct:behaviour('prey',[],0,1)}));
+registerSpecies(defineSpecies('beetle',[[14,0,4,5],[7,0,7,8],[-6,0,12,9]],legs(3,9,11),{
+ width:1.36,flex:1,length:1.05,weight:.37,early:.48,speed:.68,passage:1.22,escape:.6,shell:1.6,heat:1.18,acid:.84,
+ instinct:behaviour('guard',[],.55,.92)}));
+registerSpecies(defineSpecies('silverfish',[[14,0,4,4],[6,0,7,5],[-7,0,11,3]],legs(3,6,6),{
+ width:.65,flex:.68,length:.88,weight:.56,early:1.3,speed:1.55,passage:.73,escape:1.56,shell:.76,
+ instinct:behaviour('prey',[],0,1)}));
+registerSpecies(defineSpecies('maggot',[[14,0,4,3],[6,0,7,5],[-7,0,11,5]],[],{
+ antenna:false,motion:'wriggle',length:.65,width:.57,flex:.61,weight:.54,speed:.48,escape:1.05,shell:.6,heat:.82,acid:1.2,
+ instinct:behaviour('prey',[],0,1)}));
+registerSpecies(defineSpecies('scorpion',[[12,0,5,4],[4,0,7,6],[-7,0,10,6]],legs(4,10,10),{
+ antenna:false,width:1.14,flex:.94,length:1.14,weight:.19,early:.18,speed:.89,passage:1.1,shell:1.33,escape:.48,shock:.78,
+ instinct:behaviour('pursue',['spider','roach','centipede','ant','beetle'],.36,1.18,.34,88)}));
