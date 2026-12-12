@@ -1,5 +1,6 @@
+import {MaterialDose} from './material-dose.ts';
 import {paintEnergyTool,paintShotgun,TOOL_ART_REV} from './engine-native/tool-art.ts';
-import {LAYER,layerAt,layerFloor} from './material-layers.ts';
+import {LAYER,layerAt} from './material-layers.ts';
 import {LaserFeedback,laserContactLayer,laserContactDose,type LaserContactLayer} from './laser-feedback.ts';
 import {weaponFX,muzzle} from './engine-native/weapon-fx.ts';
 import {smgTracerAlpha,smgTracerProfile} from './smg.ts';
@@ -62,6 +63,7 @@ type Hit=(kind:ExtraMode,x:number,y:number,radius:number,amount:number,glass?:bo
 const TAU=Math.PI*2,clamp=(v:number,a:number,b:number)=>Math.max(a,Math.min(b,v));
 export const GRID=10,MAX_CELLS=1800,DAMAGE_TILE=64,MAX_FIRE_SOURCES=8,MAX_ACID_POOLS=26,ACID_INTERVAL=.10;
 export class ExtraState{
+ doseField=new MaterialDose();
  materialAt:(x:number,y:number)=>number=()=>0;
  puncture?:(hole:BulletHole)=>void;
  pelletImpact?:(x:number,y:number)=>{glass:boolean;after:number};
@@ -91,13 +93,10 @@ export class ExtraState{
  dose(kind:FieldMode,x:number,y:number,amount:number,t:number,weight=1){
   const material=this.materialAt(Math.round(x/GRID)*GRID,Math.round(y/GRID)*GRID);if(material>=LAYER.VOID&&kind!=='freeze')return;
   const c=this.cell(x,y);if(!c)return;const before=this.visual(c);
-  if(kind==='laser')c.laserDepth=Math.max(c.laserDepth,material>=LAYER.LCD?layerFloor('laser',material):0);
-  if(kind==='flamethrower')c.thermalDepth=Math.max(c.thermalDepth,layerFloor('thermal',material));
-  if(kind==='acid')c.acid=Math.max(c.acid,layerFloor('acid',material));
-  if(kind==='freeze'){c.heat=Math.max(0,c.heat-amount);c.fireUntil=Math.min(c.fireUntil,t);c.ice=Math.max(c.ice,Math.min(weight,c.ice+amount*weight));c.wet=0;c.shattered=false;if(material<LAYER.VOID&&c.ice>=.68&&weight>=.55)c.coldDepth=Math.min(4.6,Math.max(c.coldDepth,layerFloor('freeze',material))+amount*weight*.85);}
-  else if(kind==='acid'){c.acid=clamp(c.acid+amount*(1+c.heat*.4),0,1);}
-  else if(kind==='laser'){c.laserDepth=Math.min(LASER_MAX_DEPTH,c.laserDepth+amount);c.ice=0;c.wet=0;c.shattered=false;c.heat=clamp(c.heat+amount,0,1);}
-  else {const melt=Math.min(c.ice,amount*1.4);c.ice-=melt;c.wet=clamp(c.wet+melt,0,1);c.heat=clamp(c.heat+amount,0,1);c.burn=clamp(c.burn+amount*.32,0,1);c.thermalDepth=Math.min(3.2,c.thermalDepth+amount*weight);if(c.heat>.55){if(c.fireUntil<=t){c.spread=2;c.spreadAt=t+.45;}c.fireUntil=Math.max(c.fireUntil,t+2.8);}}
+  if(kind==='freeze'){c.heat=Math.max(0,c.heat-amount);c.fireUntil=Math.min(c.fireUntil,t);c.ice=Math.max(c.ice,Math.min(weight,c.ice+amount*weight));c.wet=0;c.shattered=false;if(material<LAYER.VOID&&c.ice>=.68&&weight>=.55)c.coldDepth=this.doseField.apply(c.x,c.y,'freeze',material,amount*weight*.85,4.6);}
+  else if(kind==='acid'){c.acid=this.doseField.apply(c.x,c.y,'acid',material,amount*(1+c.heat*.4),1);}
+  else if(kind==='laser'){c.laserDepth=this.doseField.apply(c.x,c.y,'laser',material,amount,LASER_MAX_DEPTH);c.ice=0;c.wet=0;c.shattered=false;c.heat=clamp(c.heat+amount,0,1);}
+  else {const melt=Math.min(c.ice,amount*1.4);c.ice-=melt;c.wet=clamp(c.wet+melt,0,1);c.heat=clamp(c.heat+amount,0,1);c.burn=clamp(c.burn+amount*.32,0,1);c.thermalDepth=this.doseField.apply(c.x,c.y,'thermal',material,amount*weight,3.2);if(c.heat>.55){if(c.fireUntil<=t){c.spread=2;c.spreadAt=t+.45;}c.fireUntil=Math.max(c.fireUntil,t+2.8);}}
   this.stage=Math.max(this.stage,freezeStressStage(c.coldDepth),acidStage(c.acid),thermalStage(c.thermalDepth),Math.min(4,layerAt('laser',c.laserDepth)),c.hole>.8?4:c.hole>.18||c.burn>.45||c.acid>.65?3:1);if(before!==this.visual(c))this.mark(c);else this.checkMaterial(c);this.track(c,t);
  }
  shatter(x:number,y:number,r=28){let n=0;for(const c of this.cells.values())if(c.ice>.45&&Math.hypot(c.x-x,c.y-y)<r){c.ice=0;const glass=this.materialAt(c.x,c.y)<LAYER.LCD;c.shattered=glass;if(glass)c.hole=Math.max(c.hole,.22);this.mark(c);n++;}if(n){this.stage=Math.max(this.stage,2);}return n;}
@@ -109,7 +108,7 @@ export class ExtraState{
  }
  move(x:number,y:number){this.aim={x,y};}
  stop(){this.held=false;}
- reset(){this.stop();this.shotgunVolley=undefined;this.clearShotgunMuzzleSmoke();this.cells.clear();this.pelletHoles.length=0;this.pelletId=0;this.pools=[];this.acidPending.clear();this.nextAcid=this.nextPool=0;this.dynamic.clear();this.dirty.clear();this.full=true;this.stage=0;this.hits=0;this.flash=-10;this.laserLayer=1;this.revision++;this.materialRevision++;}
+ reset(){this.doseField.resetLocal();this.stop();this.shotgunVolley=undefined;this.clearShotgunMuzzleSmoke();this.cells.clear();this.pelletHoles.length=0;this.pelletId=0;this.pools=[];this.acidPending.clear();this.nextAcid=this.nextPool=0;this.dynamic.clear();this.dirty.clear();this.full=true;this.stage=0;this.hits=0;this.flash=-10;this.laserLayer=1;this.revision++;this.materialRevision++;}
  step(t:number,dt:number,w:number,h:number,hit:Hit){
   dt=clamp(dt,0,.05);
   while(this.shotgunMuzzleSmoke.length&&t-this.shotgunMuzzleSmoke[0].born>=SHOTGUN_MUZZLE_SMOKE_LIFE)this.shotgunMuzzleSmoke.shift();
@@ -164,7 +163,7 @@ export class ExtraState{
   // A limited two-generation flame front; fresh fuel is created only at nearby cells.
   // Collect before applying to avoid recursive ignition in the same frame.
   const spread:{x:number;y:number;depth:number}[]=[];
-  for(const c of this.dynamic){const before=this.visual(c);if(c.heat>0)c.heat=Math.max(0,c.heat-dt*.48);if(c.wet>0)c.wet=Math.max(0,c.wet-dt*.13);if(c.fireUntil>t){c.burn=Math.min(1,c.burn+dt*.13);c.thermalDepth=Math.min(3.2,c.thermalDepth+dt*.10);this.stage=Math.max(this.stage,thermalStage(c.thermalDepth),c.burn>.45?3:1);
+  for(const c of this.dynamic){const before=this.visual(c);if(c.heat>0)c.heat=Math.max(0,c.heat-dt*.48);if(c.wet>0)c.wet=Math.max(0,c.wet-dt*.13);if(c.fireUntil>t){c.burn=Math.min(1,c.burn+dt*.13);c.thermalDepth=this.doseField.apply(c.x,c.y,'thermal',0,dt*.10,3.2);this.stage=Math.max(this.stage,thermalStage(c.thermalDepth),c.burn>.45?3:1);
     if(c.spread>0&&t>=c.spreadAt&&spread.length<4){const a=c.seed+c.spread*2.399963;const x=c.x+Math.round(Math.cos(a))*GRID,y=c.y+Math.round(Math.sin(a))*GRID;if(x>=0&&x<=w&&y>=0&&y<=h){spread.push({x,y,depth:c.spread-1});}c.spread=0;}
    }if(before!==this.visual(c))this.mark(c);this.track(c,t);}
   for(const p of spread){const c=this.cell(p.x,p.y);if(!c||this.materialAt(c.x,c.y)>=LAYER.VOID||c.ice>.15||c.fireUntil>t||c.burn>.7)continue;c.heat=Math.max(c.heat,.56);c.burn=Math.max(c.burn,.2);c.fireUntil=t+1.8;c.spread=p.depth;c.spreadAt=t+.55;this.mark(c);this.track(c,t);hit('flamethrower',c.x,c.y,14,.08);}

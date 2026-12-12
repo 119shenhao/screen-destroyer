@@ -1,3 +1,4 @@
+import {MaterialDose} from './material-dose.ts';
 import {layerAt,layerFloor,LAYER} from './material-layers.ts';
 import {FaultState} from './fault-state.ts';
 // All coordinates remain normalized for rotation/resizing. Physical hits
@@ -12,6 +13,7 @@ const TILE=32;
 export type ImpactRecord={id:number;x:number;y:number;hits:number;strength:number;seed:number;blast:boolean;doses:[number,number,number,number]};
 export type GlassSite={id:number;x:number;y:number;seed:number;levels:number;blast:boolean};
 export class Damage {
+ doseField=new MaterialDose();
  readonly faults=new FaultState();
  readonly records=new Map<number,ImpactRecord>();
  readonly glassSites:GlassSite[]=[];
@@ -53,7 +55,7 @@ export class Damage {
     p.hits=Math.max(p.hits+1,Math.min(next,floor+Math.max(1,Math.floor(energy+1e-8))));
    }
   }
-  p.strength=Math.min(8,p.hits);
+  p.strength=blast?Math.min(8,p.hits):this.doseField.apply(X,Y,'impact',material,0,8,p.hits);
   if(p.strength!==previous){this.materialDirty.add(p);this.lcdDirty.add(p);}
   // Only cosmetic glass fractures may share a broader center, and only while
   // real glass remains. The material location above is never redirected.
@@ -69,5 +71,5 @@ export class Damage {
   this.bursts.push({x,y,strength:this.strength,time:t,revision:this.revision,blast,glass});if(this.bursts.length>32)this.bursts.shift();
   return this.strength;
  }
- reset(){this.faults.clear();this.records.clear();this.glassSites.length=0;this.bins.clear();this.materialDirty.clear();this.lcdDirty.clear();this.glassDirty.clear();this.nextImpactId=this.nextGlassId=1;this.bursts.length=0;this.revision++;this.resetRevision=this.revision;this.swingTime=this.swingContactTime=-10;this.strength=1;this.hits=0;this.stage=0;this.time=-10;}
+ reset(){this.doseField.resetLocal();this.faults.clear();this.records.clear();this.glassSites.length=0;this.bins.clear();this.materialDirty.clear();this.lcdDirty.clear();this.glassDirty.clear();this.nextImpactId=this.nextGlassId=1;this.bursts.length=0;this.revision++;this.resetRevision=this.revision;this.swingTime=this.swingContactTime=-10;this.strength=1;this.hits=0;this.stage=0;this.time=-10;}
 }

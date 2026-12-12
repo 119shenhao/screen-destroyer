@@ -1,6 +1,7 @@
+import {MaterialDose} from './material-dose.ts';
 import {gameTime} from './game-clock.ts';
 import {paintSawGuide,paintSawMotor,paintSawLink,TOOL_ART_REV} from './engine-native/tool-art.ts';
-import {LAYER,layerAt,layerFloor,SAW_DAMAGE_RATE} from './material-layers.ts';
+import {LAYER,layerAt,SAW_DAMAGE_RATE} from './material-layers.ts';
 import {sawArt} from './engine-native/permanent-art.ts';
 import {bakeArt,type ModelPose} from './engine-native/models.ts';
 import type {EffectStamp} from './engine-native/effect-sprites.ts';
@@ -20,10 +21,11 @@ export function sawStage(depth:number){return depth>=1.8?4:depth>=1?3:depth>=.4?
 export type Cut={ix:number;iy:number;x:number;y:number;depth:number;stage:number;angle:number;seed:number};
 type Line={vertical:boolean;at:number;color:string;width:number};
 export class SawDamage{
+ doseField=new MaterialDose();
  cells=new Map<string,Cut>();lines:Line[]=[];stage=0;revision=0;H=844;
  private lastFault=-10;private dirty=new Set<string>();full=true;
  get count(){return this.cells.size;}
- reset(){this.cells.clear();this.lines=[];this.stage=0;this.lastFault=-10;this.revision++;this.dirty.clear();this.full=true;}
+ reset(){this.doseField.resetLocal();this.cells.clear();this.lines=[];this.stage=0;this.lastFault=-10;this.revision++;this.dirty.clear();this.full=true;}
  takeDirty(){const d=[...this.dirty];this.dirty.clear();return d;}
  private mark(c:Cut){for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++)this.dirty.add(Math.floor(c.x/64)+i+','+(Math.floor(c.y/64)+j));this.revision++;}
  contact(ax:number,ay:number,bx:number,by:number,w:number,h:number,dt:number,t:number,through=false,materialAt:(x:number,y:number)=>number=()=>0){
@@ -39,8 +41,8 @@ export class SawDamage{
    let c=this.cells.get(key);
    if(!c){if(this.count>=MAX_CELLS)continue;c={ix,iy,x:ix*CELL,y:iy*CELL,depth:0,stage:0,angle:angle??0,seed:Math.random()};this.cells.set(key,c);}
    const old=c.stage,oldLayer=layerAt('saw',c.depth);
-   c.depth=Math.max(c.depth,layerFloor('saw',material));
-   c.depth=through?Math.max(c.depth,2.2):Math.min(2.5,c.depth+SAW_DAMAGE_RATE*Math.max(Math.min(.008,dt),Math.min(.05,dt)*Math.min(1,CELL/Math.max(CELL,dist))));
+   const amount=SAW_DAMAGE_RATE*Math.max(Math.min(.008,dt),Math.min(.05,dt)*Math.min(1,CELL/Math.max(CELL,dist)));
+   c.depth=this.doseField.apply(c.x,c.y,'saw',material,through?0:amount,2.5,through?2.2:c.depth);
    c.stage=sawStage(c.depth);if(angle!==undefined&&old===0)c.angle=angle;
    this.stage=Math.max(this.stage,c.stage);if(old!==c.stage||oldLayer!==layerAt('saw',c.depth))this.mark(c);
    if(old<2&&c.stage>=2&&this.lines.length<22&&t-this.lastFault>.25){

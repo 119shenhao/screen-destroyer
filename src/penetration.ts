@@ -1,3 +1,4 @@
+import {MaterialDose} from './material-dose.ts';
 // Local arcade penetration energy, shared by both guns, explosions and electrical discharge.
 // Every weapon reads the same exposed material, including backlight.
 import {LAYER,THRESHOLDS,layerAt,type Layer} from './material-layers.ts';
@@ -10,6 +11,7 @@ const CELL=8,MAX_CELLS=8192;
 export type PenetrationCell={id:string;x:number;y:number;energy:number;stage:Layer;seed:number;cores:[number,number,number,number];blastCores:number};
 export function penetrationStage(value:number):Layer{return layerAt('penetration',value);}
 export class PenetrationState{
+ doseField=new MaterialDose();
  readonly cells=new Map<string,PenetrationCell>();
  revision=0;stage:Layer=0;
  private nearest(x:number,y:number){
@@ -33,9 +35,9 @@ export class PenetrationState{
    if(!c){if(this.cells.size>=MAX_CELLS)return {before,after:before,glass:before<2};
     c={id,x,y,energy:0,stage:0,seed:Math.random(),cores:[0,0,0,0],blastCores:0};this.cells.set(id,c);}
   }
-  const floor=PENETRATION_THRESHOLDS[foreign],old=c.stage;
+  const old=c.stage;
   const boardBlast=tool==='bomb'&&before===LAYER.BOARD;
-  c.energy=Math.min(PENETRATION_THRESHOLDS[LAYER.VOID],Math.max(c.energy,floor)+(boardBlast?3.2:DOSE[tool]));
+  c.energy=this.doseField.apply(c.x,c.y,'penetration',foreign,boardBlast?3.2:DOSE[tool],PENETRATION_THRESHOLDS[LAYER.VOID]);
   c.stage=penetrationStage(c.energy);this.stage=Math.max(this.stage,c.stage) as Layer;
   // Preserve the inherited surface. Create new, nested material cores only
   // when the current hit actually advances beyond the pre-hit material.
@@ -46,5 +48,5 @@ export class PenetrationState{
   if(old!==c.stage||boardBlast)this.revision++;
   return {before,after:c.stage,glass:before<2,site:{x:c.x,y:c.y}};
  }
- reset(){this.cells.clear();this.stage=0;this.revision++;}
+ reset(){this.doseField.resetLocal();this.cells.clear();this.stage=0;this.revision++;}
 }

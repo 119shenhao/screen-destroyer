@@ -1,3 +1,4 @@
+import {MaterialDose} from './material-dose.ts';
 import {SheetIndex,exposure,layersAt,ALL} from './physical-layers.ts';
 import {aperture,type BulletHole} from './bullet-hole.ts';
 // Shared irreversible material cores, independent of weapon draw order.
@@ -149,6 +150,7 @@ function edgeDistance(points:Point[],x:number,y:number){
  return distance;
 }
 export class MaterialField{
+ readonly dose=new MaterialDose();
  readonly sheets=new SheetIndex();
  private openings:BulletHole[]=[];
  private history=0;
@@ -164,6 +166,7 @@ export class MaterialField{
  resizeOpenings(H:number){for(const a of this.openings)this.indexOpening(a,H);}
  reset(){
   for(const [key,p] of this.patches)this.remove(key,p);
+  this.dose.reset();
   this.openings.length=this.history=0;
   this.clearGunMarks();
  }
@@ -239,7 +242,10 @@ export class MaterialField{
  }
  layers(x:number,y:number){
   const value=this.sample(x,y);
-  return layersAt(value&ALL,value>>4);
+  const remaining=this.dose.inspect(x,y)?.remaining;
+  let damaged=value>>4;
+  if(remaining)for(let i=0;i<4;i++)if(remaining[i]<1&&remaining[i]>0)damaged|=1<<i;
+  return layersAt(value&ALL,damaged);
  }
  at(x:number,y:number,exclude=''):MaterialDepth{
   return exposure(this.sample(x,y,exclude)&ALL);
@@ -259,6 +265,7 @@ export function applyBoardBlast(progress:PenetrationState,field:MaterialField,x:
 }
 export function createMaterialSurface(game:HTMLElement,d:Damage,drill:DrillDamage,saw:SawDamage,extra:ExtraState){
  const field=new MaterialField(),progress=new PenetrationState(),layer=document.createElement('canvas');
+ field.dose.bind([d,drill,saw,extra,progress]);
  layer.id='material-cores';layer.setAttribute('aria-hidden','true');Object.assign(layer.style,{pointerEvents:'none',zIndex:'0'});game.append(layer);
  let guarantee:{x:number;y:number;radius:number;seed:number}|undefined;
  let H=0,impactReset=-1,rev=[-1,-1,-1,-1,-1];layer.width=layer.height=1;layer.style.visibility='hidden';
@@ -267,7 +274,7 @@ export function createMaterialSurface(game:HTMLElement,d:Damage,drill:DrillDamag
   const list=[d.revision,drill.revision,saw.revision,extra.materialRevision,progress.revision],sources=['impact','drill','saw','extra','penetration'];
   const build=[()=>impactMaterials(d,H),()=>drillMaterials(drill,H),()=>sawMaterials(saw,H),()=>extraMaterials(extra),()=>penetrationMaterials(progress)];
   if(changed||impactReset!==d.resetRevision){
-   if(impactReset!==d.resetRevision){field.reset();rev.fill(-1);}
+   if(impactReset!==d.resetRevision){rev.fill(-1);}
    else field.resizeOpenings(H);
    field.replace('impact',impactMaterials(d,H));impactReset=d.resetRevision;
   }
@@ -289,7 +296,7 @@ export function createMaterialSurface(game:HTMLElement,d:Damage,drill:DrillDamag
  function draw(){sync();layer.dataset.penetrationStage=String(progress.stage);layer.dataset.materialStage=String(field.deepest);layer.dataset.cores=String(field.count);layer.dataset.gunMarks=String(field.gunMarkCount);layer.dataset.impactSites=String(d.records.size);layer.dataset.hammerVoids=String([...d.records.values()].filter(p=>!p.blast&&p.strength>=7).length);layer.dataset.renderer='native-scene-material';}
  return {sync,draw,progress,field,puncture:(a:BulletHole)=>field.puncture(a,H),
   guarantee(x:number,y:number,radius:number){guarantee={x,y,radius,seed:Math.floor(Math.random()*4294967296)};addGuarantee();},
-  resetGuarantee(){guarantee=undefined;field.replace('round',[]);},
+  resetGuarantee(){guarantee=undefined;field.reset();},
   blast:(x:number,y:number)=>applyBoardBlast(progress,field,x*390,y*H,H),hit:(x:number,y:number,tool:PenetrationTool)=>{
    const X=x*390,Y=y*H,depth=field.at(X,Y),gun=tool==='smg'||tool==='shotgun';
    const clear=depth===2&&field.layers(X,Y).lcd==='intact';
