@@ -11,7 +11,7 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-24.04
-    timeout-minutes: 12
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
@@ -80,8 +80,21 @@ jobs:
           fi
       - name: Verify the exact production game before deployment
         run: |
-          npm run preview -- --host 127.0.0.1 --port 4173 --strictPort > /tmp/native-engine-preview.log 2>&1 &
+          node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 4173 --strictPort > /tmp/native-engine-preview.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
           node scripts/native-game-regression.mjs
+      - name: Verify infestation, escape and 100/150/200 living insects
+        timeout-minutes: 7
+        run: |
+          set -euo pipefail
+          node node_modules/vite/bin/vite.js --host 127.0.0.1 --port 4174 --strictPort > /tmp/infestation-dev.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          curl -fsS --retry 12 --retry-connrefused --retry-delay 1 http://127.0.0.1:4174/ >/dev/null
+          kill -0 "$pid"
+          node scripts/infestation-browser.mjs
+          test -s native-game-results/infestation.json
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:

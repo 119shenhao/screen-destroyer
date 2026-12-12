@@ -1,0 +1,96 @@
+import { gameClock } from './game-clock.ts';
+import { Infestation, chooseBand, chooseSize } from './infestation.ts';
+import { infestationConfig } from './infestation-config.ts';
+import type { BroodChild } from './bug-brood.ts';
+import type { ThroughCoverage } from './through-coverage.ts';
+
+type Point = { x: number; y: number };
+type Brood = { children: readonly BroodChild[]; palette: number };
+type Ports = {
+  coverage: Pick<ThroughCoverage, 'fraction' | 'complete' | 'count' | 'outlet'>;
+  width: number; height: number;
+  population: {total: number; hidden: number};
+  open(x: number, y: number, radius: number): void;
+  emerge(x: number, y: number, angle: number, band: number, palette?: number): void;
+};
+export const ScreenDestructionRules = {
+  firstHole: (round: Infestation, holes: number, full: boolean) =>
+    round.state === 'initial' && !holes && !full ? infestationConfig.first.holeRadius : 0,
+  manual: (round: Infestation) => round.manualAllowed,
+  complete: (round: Infestation) => round.state === 'complete',
+  brood: true,
+};
+export type WorldEvent = {type: 'reset' | 'completed'; generation: number; kills: number};
+
+export class GameWorld {
+  readonly round: Infestation;
+  readonly clock: typeof gameClock;
+  readonly rules: typeof ScreenDestructionRules;
+  readonly random: () => number;
+  generation = 1;
+  kills = 0;
+  broodEvents = 0;
+  private first?: Point;
+  private fatalities = 0;
+  private broods: Brood[] = [];
+  private completed = false;
+
+  constructor(random = () => Math.random(), clock = gameClock, rules = ScreenDestructionRules) {
+    this.random = random;
+    this.clock = clock;
+    this.rules = rules;
+    this.round = new Infestation(random);
+  }
+
+  guard<T extends unknown[]>(run: (...args: T) => void) {
+    const generation = this.generation;
+    return (...args: T) => { if (this.generation === generation) run(...args); };
+  }
+
+  death = (x: number, y: number) => {
+    this.first ??= {x,y};
+    this.fatalities++;
+  };
+  brood = (children: readonly BroodChild[], palette: number) => {
+    if (this.rules.brood) this.broods.push({children,palette});
+  };
+  get manualAllowed() { return this.rules.manual(this.round); }
+
+  reset(): WorldEvent {
+    this.generation++;
+    this.round.reset();
+    this.first = undefined;
+    this.broods.length = this.fatalities = this.kills = this.broodEvents = 0;
+    this.completed = false;
+    return { type: 'reset', generation: this.generation, kills: 0 };
+  }
+
+  // Same-frame weapon geometry and landing events are final before settlement.
+  settle(t: number, ports: Ports): WorldEvent | undefined {
+    const {coverage, width, height, population} = ports;
+    if (this.clock.paused || !width || !height || this.completed) return;
+    const {round, random} = this;
+    this.kills += this.fatalities;
+    const radius = this.rules.firstHole(round, coverage.count, coverage.complete);
+    if (this.first && radius) ports.open(this.first.x/width, this.first.y/height, radius);
+    this.first = undefined;
+    this.fatalities = 0;
+    const fraction = coverage.fraction;
+    round.sync(t, fraction, coverage.count, coverage.complete);
+    for (const b of this.broods) if (round.brood(t,b.children,b.palette)) this.broodEvents++;
+    this.broods.length = 0;
+    round.advance(t, population.total, birth => {
+      const size = birth.kind === 'first' || birth.kind === 'rescue' || birth.band !== undefined
+        ? 0 : chooseSize(fraction,random);
+      const exit = coverage.outlet(t,size,random);
+      if (!exit) return false;
+      ports.emerge(exit.x*width/390, exit.y*width/390, exit.angle,
+        birth.band ?? chooseBand(exit.size,random), birth.palette);
+      return true;
+    }, population.total - population.hidden);
+    if (this.rules.complete(round)) {
+      this.completed = true;
+      return {type:'completed',generation:this.generation,kills:this.kills};
+    }
+  }
+}

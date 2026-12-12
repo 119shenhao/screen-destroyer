@@ -81,3 +81,10 @@ main 已采用单 WebGL2 场景上下文，源自已验收重构提交 83071c9ee
 ## 2026-12-12 — Screen Destroyer 2.0 规划入口
 
 未来多模式总体架构、现有模块复用与重构边界、公共契约、Phase 0～6 连续开发任务、分阶段技术验收与独立破屏灭虫首发候选门槛统一见 [ARCHITECTURE_V2.md](ARCHITECTURE_V2.md)。本文继续记录当前实际实现，2.0 规划不代表已实现。保留现有 WebGL2、画面、武器外观、界面、手感、音效与玩法；逐步迁移，不推倒重做。
+
+## 2.0 Phase 0 接线审计（基线 9e06c0d）
+
+- main.ts 仍接收触控、暂停原因、照片请求和菜单。锤击保留 45ms 定时、真实接触才振动及播放缓存声音，NEW 清定时器并由 GameWorld.guard 校验代次。横屏/后台共用 game-clock 毫秒，武器与预约用秒。左上原点、向右向下，触控归一化，虫体用 CSS px，材质等比宽 390，DPR 仅绘制。锯移动仍排除抖动。
+- tick 先处理炸弹、电击、额外工具、连射、钻锯及余火。damage、drill、saw、extra-weapons 和 penetration 仍写各自剂量，MaterialField 分块合成，ThroughCoverage 读脏块并集。Phase 1 应将这些写入改为四层缺失与损伤，优先验证玻璃移除露出完整 LCD、交集与边界，移除旧深度裁决。Phase 2 再区分 shotgun/smg、saw/drill 共享的虫体入口。
+- BugScene.advance 管理运动、接地、受伤、逃生和实际死亡。死亡坐标与落地幼虫分别送 GameWorld，settle 在武器几何同步之后消费，ScreenDestructionRules 决定首洞、手动放置和完成。开洞立即重算覆盖再交 Infestation.sync/advance，回调以当前洞边出场；完成事件每代一次。NEW 清队列、击杀和预约，UI 负责重置各表现对象。Phase 3 保留原 ID、空中与局部命中，Phase 4 扩展出口及出生，Phase 5 增加邻域查询。调度随机可注入，其他武器与虫体随机仍需随迁移分离。
+- 渲染仍由 NativeScene.present 提交，单 WebGL2、材质瓦片、前景批次不改。DEV timing 仅记录 tick 到结算及其后到提交的 CPU 时间，不含异步 GPU、帧外事件。压力报告按 rAF 采样，粒子为前景实例，上传为静态字节。沿用 native-game-regression 的截图、音画状态与桥接单测，真机触控、震动及听感另验。

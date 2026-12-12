@@ -10,7 +10,7 @@ const browser = await chromium.launch({
   args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--enable-precise-memory-info'],
 });
 const base = process.env.SCREEN_DESTROYER_DEV_URL ?? 'http://127.0.0.1:4174';
-const report = { chromium: browser.version(), renderer: '', acceptance: [], stress: [] };
+const report = { sha: process.env.GITHUB_SHA, viewport: [390,844,1], chromium: browser.version(), renderer: '', acceptance: [], stress: [] };
 const errors = [];
 const checks = (...names) => report.acceptance.push(...names);
 const inspect = page => page.evaluate(() => {
@@ -263,12 +263,17 @@ try {
         s.field('laser',b.x,b.y,1,3);
       }
       s.electricSmoke.step(0);
-      window.stressSamples = { times: [], start: performance.now(), beforeHeap: performance.memory?.usedJSHeapSize, simultaneous: 0, acidOverlap: 0, living: [], sampled: true };
+      window.stressSamples = { times: [], logic:0, draw:0, peakParticles:0, uploadBytes:0, start: performance.now(), beforeHeap: performance.memory?.usedJSHeapSize, simultaneous: 0, acidOverlap: 0, living: [], sampled: true };
       let last = performance.now();
       const sample = t => {
         const samples=window.stressSamples;
         if(!samples.sampled)return;
         samples.times.push(t-last);
+        const {logic,draw}=window.infestationTest.timing;
+        const screen=document.querySelector('#screen').dataset;
+        samples.logic+=logic; samples.draw+=draw;
+        samples.peakParticles=Math.max(samples.peakParticles,Number(screen.nativeParticleInstances||0));
+        samples.uploadBytes+=Number(screen.nativeStaticUpload||0);
         const f=document.querySelector('#extra-flames').dataset;
         const bomb=document.querySelector('#bomb-overlay').dataset;
         const active=s.bugs.reduce((sum,b)=>sum+Number(!b.dead),0);
@@ -298,7 +303,8 @@ try {
       const t=r.times.slice(1).sort((a,b)=>a-b),s=window.infestationTest.getScene();
       const pct=p=>t[Math.floor((t.length-1)*p)];
       const gl=document.querySelector('#screen').getContext('webgl2');
-      return { frames:t.length, fps:t.length*1000/t.reduce((a,b)=>a+b,0),p50:pct(.5),p95:pct(.95),p99:pct(.99),
+      return { logicMs:r.logic/r.times.length, drawSubmitMs:r.draw/r.times.length,
+        peakParticles:r.peakParticles, staticUploadBytes:r.uploadBytes, frames:t.length, fps:t.length*1000/t.reduce((a,b)=>a+b,0),p50:pct(.5),p95:pct(.95),p99:pct(.99),
         max:t.at(-1),over50ms:t.filter(n=>n>50).length, initial:r.living[0],peak:Math.max(...r.living),
         min:Math.min(...r.living), simultaneous:r.simultaneous, acidOverlap:r.acidOverlap, corpseMarks:s.marks.length,
         heapStart:r.beforeHeap, heapEnd:performance.memory?.usedJSHeapSize, glError:gl.getError(),

@@ -286,3 +286,6 @@
 
 - [x] 固定 CI 优先开发及额度节省规范：[DEVELOPMENT_VALIDATION.md](DEVELOPMENT_VALIDATION.md)。仅文档更新。
 - [ ] Phase 0：复用现有 infestation-browser（含 escape-browser）脚本补齐 GitHub Actions 专项回归及压力测试、报告和失败门禁；验证现有生产回归及发布流程保持有效。当前 pages.yml 尚未接入该独立专项入口。
+
+### Phase 0 候选检查点
+基线 main 9e06c0d767c7409e41c076253e2c4312ae52ad82，Actions 48957981828 成功。旧 infestation/escape 已合入，未合并的 crawling-bugs、图标及 test 分支不参与。见 ARCHITECTURE.md 接线审计。新增世界结算、代次保护、契约测试、npm 锁文件及 4174 专项门禁。按本提交 SHA 查 pages.yml，核实 release、build、4173、4174、production-game-results 和 verify-live 后再进入 Phase 1。失败时保留报告并修复，回滚使用 git revert 本阶段提交。移动端实测未做。
