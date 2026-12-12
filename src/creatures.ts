@@ -46,5 +46,5 @@ export function selectSpecies(source:BirthSource,progress:number,random:()=>numb
 
 export function passageWidth(b:{species?:Species;size:number;shape:number;curl?:number}){
  const d=traits(b);
- return b.size*b.shape*d.width*d.flex/d.length*(1+(b.curl??0)*(d.spiral?2.8:d.curlShell?.6:-.15));
+ return b.size*b.shape*d.width*d.flex/d.length*(1+(b.curl??0)*(d.spiral ? 2.8 : d.curlShell ? .6 : -.15));
 }

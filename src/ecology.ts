@@ -9,10 +9,11 @@ export type Instinct={
 };
 export type Mind={
  state:'wander'|'guard'|'gather'|'wait'|'pursue'|'retaliate'|'flee'|'attack';
- target?:Bug; threat?:Bug; threatTime:number; cooldown:number; hunger:number;
+ target?:Bug; threat?:Bug; relayed?:boolean; threatTime:number; cooldown:number; hunger:number;
 };
 export const vulnerable=(b:Bug)=>!b.dead&&!b.air&&!b.emergence&&!b.escape;
 export const allies=(a:Bug,b:Bug)=>a.team!==undefined&&a.team===b.team;
+const reachableCeiling=(b:Bug,q:Bug)=>(q.hover??0)<=(traits(b).ceiling??0)*wingHealth(b)+Math.max(7,b.size*.26);
 const colonies=new Set(['ant','termite','fire_ant']);
 export function rivals(a:Bug,b:Bug){
  const x=traits(a).id,y=traits(b).id;
@@ -33,7 +34,7 @@ export function mind(b:Bug):Mind{
  return b.mind??={state:'wander',threatTime:0,cooldown:0,hunger:.65};
 }
 export function retaliation(b:Bug,attacker:Bug){
- const m=mind(b);m.threat=attacker;m.threatTime=2.4;
+ const m=mind(b);m.threat=attacker;m.threatTime=2.4;m.relayed=false;
 }
 export function gripPower(b:Bug){
  const d=traits(b);
@@ -89,7 +90,7 @@ export class Ecology {
    const cx=Math.floor(b.x/cell),cy=Math.floor(b.y/cell);
    let best=Infinity,danger=Infinity,enemy:Bug|undefined,target:Bug|undefined;
    let supporters=0,opponents=0,worker:Bug|undefined,nearest=Infinity;
-   const threats:Bug[]=[];
+   const threats:Bug[]|undefined=def.role==='soldier'?[]:undefined;
    let released=false;
    for(let x=cx-1;x<=cx+1;x++)for(let y=cy-1;y<=cy+1;y++){
     const group=this.bins.get(key(x,y));if(!group)continue;
@@ -104,18 +105,19 @@ export class Ecology {
        (q.cold??0)<.92&&!q.electric?.stun&&!q.burn?.remaining){
       if(rule.tactic==='pack'&&!q.injury?.headless){
        supporters++;
-       if(def.id==='fire_ant'&&q.mind?.threat&&q.mind.threatTime>0&&
+       if(def.id==='fire_ant'&&!m.threat&&q.mind?.threat&&!q.mind.relayed&&q.mind.threatTime>0&&
          !allies(b,q.mind.threat)&&vulnerable(q.mind.threat)&&Math.hypot(q.mind.threat.x-b.x,q.mind.threat.y-b.y)<55){
-        m.threat=q.mind.threat;m.threatTime=Math.min(.6,q.mind.threatTime);
+        m.relayed=true;m.threat=q.mind.threat;m.threatTime=Math.min(.6,q.mind.threatTime);
        }
       }
-      if(def.id==='wasp'&&q.mind?.threat&&q.mind.threatTime>0&&vulnerable(q.mind.threat)&&
+      if(def.id==='wasp'&&q.mind?.threat&&!q.mind.relayed&&q.mind.threatTime>0&&vulnerable(q.mind.threat)&&
         !allies(b,q.mind.threat)&&Math.hypot(q.mind.threat.x-b.x,q.mind.threat.y-b.y)<rule.sense){
-       m.threat=q.mind.threat;m.threatTime=Math.min(.72,q.mind.threatTime);supporters=Math.min(2,supporters+1);
+       if(!m.threat){m.relayed=true;m.threat=q.mind.threat;m.threatTime=Math.min(.72,q.mind.threatTime);}
+       if(m.threat===q.mind.threat)supporters=Math.min(2,supporters+1);
       }
      }
      if(allies(b,q))continue;
-     if(!reachable(b,q)&&(!def.wings||wingHealth(b)<=.5))continue;
+     if(!reachable(b,q)&&(!def.wings||wingHealth(b)<=.5||!reachableCeiling(b,q)))continue;
      const rival=rivals(b,q),prey=hunts(b,q),counter=m.threat===q;
      if(b.repellent&&!b.scentWait&&hunts(q,b)&&reachable(b,q)&&
        (q.cold??0)<.92&&!q.electric?.stun&&d<((b.size+q.size)*scent.range)**2){
@@ -124,7 +126,7 @@ export class Ecology {
       mind(q).target=undefined;mind(q).state='flee';released=true;
      }
      if(rival)opponents++;
-     if(def.role==='soldier'&&(rival||hunts(q,b)))threats.push(q);
+     if(threats&&(rival||hunts(q,b)||traits(q).instinct.prey.includes('termite')))threats.push(q);
      if(prey&&def.grip&&((b.wounds??0)>.6||q.size>b.size*1.45)){
       if(d<danger){enemy=q;danger=d;}continue;
      }
@@ -136,14 +138,15 @@ export class Ecology {
    }
    if(released)b.scentWait=scent.cooldown;
    let guarding=false;
-   if(worker&&def.role==='soldier'){
+   if(worker&&threats){
     let closest=50;
     for(const q of threats){
+     if(!rivals(q,worker)&&!hunts(q,worker))continue;
      const distance=Math.hypot(worker.x-q.x,worker.y-q.y);
      if(distance<closest){target=q;closest=distance;guarding=true;}
     }
    }
-   if(target&&rivals(b,target)&&((b.wounds??0)>.68||opponents>supporters+3||capacity(b)<.38)){
+   if(target&&(rivals(b,target)||guarding)&&((b.wounds??0)>.68||opponents>supporters+3||capacity(b)<.38)){
     enemy=target;target=undefined;
    }
    if(enemy&&(!target||capacity(b)<.45)){
@@ -160,7 +163,7 @@ export class Ecology {
     }
     continue;
    }
-   const competition=guarding||rivals(b,target)||!hunts(b,target);
+   const competition=guarding||rivals(b,target)||!rule.prey.includes(traits(target).id);
    const counter=target===m.threat||competition;
    const dist=Math.hypot(target.x-b.x,target.y-b.y),reach=(b.size+target.size)*.43;
    if(!counter&&b.team===undefined&&(m.hunger<.24||rule.tactic==='guard'&&!rule.prey.includes(traits(target).id)&&dist>reach*1.3))continue;

@@ -6,15 +6,15 @@ export async function faunaChecks(page,reset,checks){
   const scene=window.infestationTest.getScene();
   scene.bugs=[];
   let i=0;
-  for(const def of species.values()){
-   const b=scene.spawn(390,844,{species:def,point:{x:65+i%3*130,y:85+680*Math.floor(i/3)/Math.ceil(species.size/3)},source:'scene',band:4,palette:i%5});
+  for(const def of [...species.values(),species.get('termite').soldier]){
+   const b=scene.spawn(390,844,{species:def,role:def.role,point:{x:65+i%3*130,y:85+680*Math.floor(i/3)/Math.ceil(species.size/3)},source:'scene',band:4,palette:i%5});
    b.angle=-.4;b.pause=4;b.team='gallery';i++;
   }
-  return [...species.keys()];
+  return [...species.keys(),'termite'];
  });
  await page.waitForFunction(ids=>{
   const a=JSON.parse(document.querySelector('#bug-overlay').dataset.variants);
-  return ids.every(id=>a.some(b=>b.species===id&&!b.dead));
+  return a.length===ids.length&&ids.every(id=>a.some(b=>b.species===id&&!b.dead));
  },ids);
  await page.screenshot({path:'native-game-results/fauna.png'});
  const preview=await page.screenshot({type:'jpeg',quality:86});
@@ -104,10 +104,12 @@ export async function abilityChecks(page,reset){
 }
 export async function mixedLoads(page,reset){
  const results=[];
- for(const target of [50,100,150,200,500,1000]){
+ for(const [target,scenario] of [...[50,100,150,200,500,1000].map(n=>[n,'mixed']),[180,'colonies'],[150,'millipedes']]){
   await reset(page);
-  const data=await page.evaluate(async target=>{
-   const defs=[...(await import('/src/creatures.ts')).species.values()];
+  const data=await page.evaluate(async ({target,scenario})=>{
+   const {species}=await import('/src/creatures.ts');
+   const defs=scenario==='colonies'?['ant','fire_ant','termite'].map(id=>species.get(id)):
+    scenario==='millipedes'?[species.get('millipede')]:[...species.values()];
    const f=window.infestationTest,s=f.getScene(),gl=document.querySelector('#screen').getContext('webgl2');
    s.bugs=[];
    const roster={},times=[];
@@ -115,12 +117,17 @@ export async function mixedLoads(page,reset){
    const fill=()=>{
     while(s.bugs.length<target){
      const species=defs[i%defs.length];
-     s.spawn(390,844,{species,source:'scene',band:i%5,point:{x:30+i*61%330,y:65+i*103%685}});
+     const point=scenario==='colonies'?{x:96+i*61%200,y:215+i*103%320}:{x:30+i*61%330,y:65+i*103%685};
+     const role=scenario==='colonies'&&species.id==='termite'?(i%4===2?'soldier':'worker'):undefined;
+     s.spawn(390,844,{species,role,source:'scene',band:i%5,point});
      i++;
     }
    };
    fill();
-   for(const b of s.bugs)roster[b.species.id]=(roster[b.species.id]??0)+1;
+   for(const b of s.bugs){
+    const key=b.species.role??b.species.id;
+    roster[key]=(roster[key]??0)+1;
+   }
    const heapStart=performance.memory?.usedJSHeapSize,initial=s.ecology.attacks,start=performance.now();
    let last=start;
    do{
@@ -133,10 +140,12 @@ export async function mixedLoads(page,reset){
    }while(last-start<3000||times.length<4);
    times.sort((a,b)=>a-b);
    const n=times.length,pct=p=>times[Math.ceil(n*p)-1];
-   return {target,roster,frames:n,fps:n*1000/(last-start),p50:pct(.5),p95:pct(.95),p99:pct(.99),
+   return {scenario,target,roster,frames:n,fps:n*1000/(last-start),p50:pct(.5),p95:pct(.95),p99:pct(.99),
     logic:logic/n,draw:draw/n,particles,attacks:s.ecology.attacks-initial,heapStart,
     heapEnd:performance.memory?.usedJSHeapSize,lost:gl.isContextLost(),error:gl.getError()};
-  },target);
+  },{target,scenario});
+  if(scenario==='colonies')assert.ok(data.attacks>0&&data.roster.worker&&data.roster.soldier);
+  if(scenario==='millipedes')assert.equal(data.roster.millipede,target);
   console.log('MIXED_LOAD',JSON.stringify(data));
   assert.equal(Object.values(data.roster).reduce((a,b)=>a+b,0),target);
   assert.ok(data.frames>=4&&Number.isFinite(data.draw+data.logic)&&!data.lost&&!data.error);

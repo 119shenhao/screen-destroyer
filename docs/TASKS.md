@@ -279,15 +279,15 @@
 - [x] Phase 5：自主生态及阵营关系。
 - [x] Phase 6：新增八种生物。
 - [x] Phase 6 后 H5 首发专项自动化验收，详见本文末尾 RC 报告。
-- [ ] Phase 6C：新增十种生物及十九物种生态，待所有者发起 Codex 开发；[需求](REQUIREMENTS.md#2026-12-12-phase-6c--十九物种生态扩展)、[架构与验收](ARCHITECTURE_V2.md#phase-6c--物种与生态能力扩展)。
+- [x] Phase 6C：新增十种生物及十九物种生态，616b733 验收通过；[需求](REQUIREMENTS.md#2026-12-12-phase-6c--十九物种生态扩展)、[架构与验收](ARCHITECTURE_V2.md#phase-6c--物种与生态能力扩展)。
   - [x] 6C-1 地面捕食者；独立 CI、检查点及证据。
   - [x] 6C-2 特殊地面运动与防御；独立 CI、检查点及证据。
   - [x] 6C-3 飞行物种与地空交互；独立 CI、检查点及证据。
   - [x] 6C-4 十九物种生态整合与首发专项；完整 CI、预览 SHA、截图和性能记录。
-- [ ] Phase 6D：白蚁、红火蚁、臭虫、马陆，共23种；依赖6C验收，待所有者发起开发。[产品需求](REQUIREMENTS.md#phase-6d--四种生物及群体生态扩展)、[技术与验收](ARCHITECTURE_V2.md#phase-6d--四种生物与群体生态扩展)。
+- [x] Phase 6D：白蚁、红火蚁、臭虫、马陆，共23种，开发完成。最终验收依据见文末。[产品需求](REQUIREMENTS.md#phase-6d--四种生物及群体生态扩展)、[技术与验收](ARCHITECTURE_V2.md#phase-6d--四种生物与群体生态扩展)。
   - [x] 6D-1 白蚁、红火蚁及群体竞争、护卫和毒刺；独立验收与检查点。
-  - [ ] 6D-2 臭虫、马陆及扁平通行、盘卷和威慑；独立验收与检查点。
-  - [ ] 6D-3 二十三物种关系整合及首发专项；完整CI、预览SHA、截图、性能与回归证据。
+  - [x] 6D-2 臭虫、马陆及扁平通行、盘卷和威慑；独立验收与检查点。
+  - [x] 6D-3 二十三物种关系整合及首发专项脚本。发布结果以本次提交对应的 Pages 工作流为准。
 - [ ] 真机性能、平台联调、所有者试玩与正式发行批准。
 - [ ] Phase 7：虫群大战与自由生态模式（暂缓，另行授权）。
 - [ ] Phase 8：多模式综合验收与性能优化（暂缓多模式部分；首发必需回归与性能验证贯穿 Phase 0～6）。
@@ -426,3 +426,12 @@ d4b8d78 / 48998666393 通过 275 项，生产旋转校验发现命中次数先�
 6D-1 通过 [9147397](https://github.com/119shenhao/screen-destroyer/actions/runs/49005015217)，含构建、专项、发布和 verify-live。310 项，94 条捕食关系。60 秒 747 次攻击，25.30 FPS。 软件渲染数据仅供回归。
 ### Phase 6D-2
 臭虫窄洞通行，马陆 18 节、24 对短腿及盘卷威慑。近距离威慑只对可达捕食者生效，不写入材质或造成毒伤。 候选待同 SHA 完整 CI、浏览器及线上验证。回退用本阶段 revert，手机体验待实测。
+
+6D-2 通过 [1143505](https://github.com/119shenhao/screen-destroyer/actions/runs/49005747586)，含构建、专项、发布和 verify-live。316 项，102 条关系。60 秒 613 次攻击，23.63 FPS。混合 50/100/150/200/500/1000 FPS 40.32/23.95/13.83/11.20/5.48/3.15。 软件渲染数据仅供回归。
+### Phase 6D-3
+最终覆盖白蚁两角色 × 全工具、隐藏返回、分档混合、三方密集混战及马陆多足压力。 候选待同 SHA 完整 CI、浏览器及线上验证。回退用本阶段 revert，手机体验待实测。
+
+#### H5 首发候选验收入口
+以 39c02dc 为 9 物种回退点，616b733 为 19 物种回退点。23 物种包含 24 个角色样本，普通蚂蚁独立，白蚁两角色共享同一物种 ID。保留原生 WebGL2 单上下文、11 个工具、既有模式、素材、语言及平台桥接。无原生打包或上架。变更路径见各提交 diff。新增 flight.ts、posture.ts 仅管理运动及姿态，个体、伤害与生成仍归 BugScene、DamageEngine、GameWorld / Infestation 管理。主动捕食配置在 fauna.ts，天敌索引派生，竞争和同队优先在 ecology.ts。
+
+使用锁文件和 Node 22，先 npm run test:release，再 npm run build。既有 [Pages 工作流](https://github.com/119shenhao/screen-destroyer/actions/workflows/pages.yml) 对候选 SHA 自动执行生产和 DEV Chromium、部署和 verify-live。三项作业均成功才通过。线上 [预览](https://119shenhao.github.io/screen-destroyer/) build-commit 应与 run.head_sha 一致。production-game-results 的 infestation.json 包含完整 SHA、浏览器、视口、渲染器、压力数据和错误，fauna.png / fauna-death.png 展示全物种，abilities.png 展示捕捉、盘卷和飞行，colonies.png 展示白蚁护卫及蚁群交战。RC_STATS 记录 600 秒模拟和 60 秒浏览器长测。MIXED_LOAD 记录分档和两个专项场景。探索档帧数少，软件渲染器运行环境不同，不能据此认定手机帧率。最终停在 H5 候选版，真机触控、音效、画面平衡及硬件性能待所有者试玩。

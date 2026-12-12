@@ -30,11 +30,12 @@ import {ThroughCoverage} from '../src/through-coverage.ts';
 import {MaterialField} from '../src/material-surface.ts';
 import {decide} from '../src/bug-escape.ts';
 import {crawlCapacity} from '../src/bugs.ts';
-for(const def of species.values())test(def.id+' seeks a real opening and returns with the same identity',()=>{
+const roster=[...species.values(),species.get('termite').soldier];
+for(const def of roster)test((def.role??def.id)+' seeks a real opening and returns with the same identity',()=>{
  const field=new MaterialField(),c=new ThroughCoverage(field);
  field.commit('fixture',[{id:'opening',signature:'opening',depth:5,points:[[140,150],[260,150],[260,320],[140,320]],bounds:[140,150,260,320]}]);
  c.sync(844);
- const scene=new BugScene(),b=scene.spawn(390,844,{source:'scene',species:def,band:2,point:{x:106,y:230}});
+ const scene=new BugScene(),b=scene.spawn(390,844,{source:'scene',species:def,role:def.role,band:2,point:{x:106,y:230}});
  const other=scene.spawn(390,844,{source:'scene',species:species.get('roach'),band:1,point:{x:340,y:700}});
  b.team=other.team='noncombat';other.rest=100;b.decision=0;
  decide(scene.bugs,c,.02,1,crawlCapacity,()=>assert.fail(),()=>0);
@@ -44,7 +45,7 @@ for(const def of species.values())test(def.id+' seeks a real opening and returns
  assert.equal(b.escape?.state,'hidden');
  assert.equal(scene.field('laser',b.x,b.y,1,4),0);
  for(let i=0;i<550&&b.escape;i++)scene.advance(.025,390,844,c);
- assert.equal(b.id,id);assert.ok(b.emergence);assert.equal(scene.created,2);
+ assert.equal(b.id,id);assert.equal(b.species,def);assert.ok(b.emergence);assert.equal(scene.created,2);
 });
 
 import {gripPower,updateHold} from '../src/ecology.ts';
@@ -140,12 +141,13 @@ test('the specification, reverse index and actual attack path agree on every act
    assert.ok(b.wounds>0,label);edges++;
   }
  }
+ assert.equal(edges,102);assert.equal(species.size,23);
  console.log('ACTIVE_EDGES',edges);
 });
 test('environmental heat and delayed venom settle once and never spawn mechanical offspring',()=>{
- for(const def of species.values())for(const source of ['fire','creature']){
+ for(const def of roster)for(const source of ['fire','creature']){
   const deaths=[],s=new BugScene(()=>0,{death:(x,y,e)=>deaths.push(e),brood:()=>assert.fail('brood')});
-  const b=s.spawn(390,844,{source:'scene',species:def,band:4,point:{x:150,y:200}});
+  const b=s.spawn(390,844,{source:'scene',species:def,role:def.role,band:4,point:{x:150,y:200}});
   const a=s.spawn(390,844,{source:'scene',species:species.get('scorpion'),band:3,point:{x:140,y:200}});
   b.wounds=.99;
   const r=s.damageEngine.resolve(source==='fire'?{source,sources:[{x:150,y:200,radius:2,strength:1}],amount:3}:
@@ -223,4 +225,61 @@ test('flat bed bug fits a real narrow opening where the same band beetle cannot'
   return f.refuge(b.x,b.y,passageWidth(b)*.39,[],()=>0,false,undefined,b.size*b.antenna);
  };
  assert.ok(fits('bed_bug'));assert.ok(!fits('beetle'));
+});
+
+test('all four additions share about fifteen percent of ordinary births, without affecting startup',()=>{
+ let newCount=0;
+ for(let i=0;i<10000;i++){
+  const rng=()=>(i+.5)/10000;
+  if(expected.slice(-4).includes(selectSpecies('ordinary',.7,rng).id))newCount++;
+  assert.equal(selectSpecies('initial',.7,rng).id,'roach');
+ }
+ assert.ok(newCount>1400&&newCount<1600);
+});
+test('only valid nearby defenders help and injured fire ants lose the sting',()=>{
+ const {add,tick}=colony(),a=add('fire_ant',100),b=add('termite',113,'worker');
+ a.damage=[];a.damage[9]=1;
+ add('fire_ant',60).air={z:40};
+ add('fire_ant',59).electric={stun:1};
+ add('fire_ant',58).escape={state:'entering'};
+ tick();assert.ok(!b.venom);assert.equal(b.wounds,.25/.55);
+});
+test('roles survive identity-preserving changes of faction, and a worker never retaliates',()=>{
+ const {add,tick}=colony(),a=add('termite',100,'soldier'),b=add('termite',115,'worker');
+ tick();assert.ok(!b.wounds);
+ a.team='red';b.team='blue';tick();
+ assert.ok(b.wounds>0&&!a.wounds);assert.equal(b.species.role,'worker');
+});
+test('delayed damage is credited to the dose that crosses the threshold',()=>{
+ const {s,add}=colony(),a=add('fire_ant',100),b=add('ant',111),c=add('scorpion',113);
+ b.wounds=.98;
+ const sting=(attacker,competition)=>s.damageEngine.resolve({source:'creature',attacker,target:b,reach:20,amount:.001,toxin:.1,competition});
+ const first=sting(a,true);sting(c,false);
+ for(let i=0;i<4;i++)advanceBug(b,.05,390,844);
+ assert.equal(b.fatalOrigin.id,first.id);assert.equal(b.deathCause,'competition');
+});
+test('restricted prey and healthy wasp defence are size and time dependent',()=>{
+ const {add,tick}=colony(),a=add('wasp',100),q=add('wasp',72),t=add('slug',114);
+ // A passive target isolates the alert from a fresh counterattack.
+ mind(q).threat=t;mind(q).threatTime=.55;
+ tick();tick();assert.ok(t.wounds>0);
+ for(let i=0;i<15;i++)tick();
+ assert.ok(!a.mind.threat&&!q.mind.threat);
+ const f=add('fire_ant',180),c=add('cricket',190);
+ assert.ok(!hunts(f,c));c.size=18;assert.ok(hunts(f,c));
+});
+
+test('a forwarded alert cannot chain to another colony member outside direct support range',()=>{
+ for(const id of ['wasp','fire_ant']){
+  const {add,tick}=colony(),a=add(id,100),middle=add(id,140),far=add(id,180),t=add('beetle',130);
+  if(id==='fire_ant')t.species=species.get('mantis');
+  mind(a).threat=t;mind(a).threatTime=.5;
+  tick();assert.equal(middle.mind.threat,t);assert.ok(!far.mind.threat);
+ }
+});
+test('panic or hidden states cannot produce indefinite restraint or duplicate hits',()=>{
+ const {add,tick}=colony(),a=add('mantis',115),b=add('roach',128);
+ tick();const wound=b.wounds;
+ assert.equal(b.held.by,a);tick();assert.equal(b.wounds,wound);
+ b.escape={state:'hidden'};updateHold(b,.02);assert.ok(!b.held);
 });

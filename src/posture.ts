@@ -5,6 +5,16 @@ export function shell(b:Bug){
  const d=traits(b);
  return d.shell+((d.curlShell??d.shell)-d.shell)*(b.curl??0);
 }
+// Follow moving appendages in the same local coordinate system as the atlas.
+export function hitPose(b:Bug,k:number,z:Zone):Zone{
+ const d=traits(b),[x,y,w,h]=z,stroke=(b.strike??0)/.18;
+ if(d.sting&&k===d.zones.length-1)return [x+30*stroke,y+9*stroke,w,h];
+ if(d.wings&&k>=9&&k<9+d.wings)return [x,y*(1+Math.sin(b.phase*3+k*.65)*.14),w,h];
+ if(d.grip==='arms'&&(k===d.left[0]||k===d.right[0]))return [x+4*stroke,y,w+2*stroke,h];
+ if(d.grip==='forceps'&&k>=9)return [x,y*(1-.7*stroke)+Math.sin(b.phase*.38)*1.6,w,h];
+ if(d.id==='house_centipede'&&k>=3)return [x*1.22,y,w+Math.abs(x)*.25,h];
+ return localPose(z,b);
+}
 export function localPose(z:Zone,b:Pick<Bug,'species'|'phase'|'curl'>):Zone{
  const d=traits(b);
  if(!d.segmented)return z;

@@ -1,5 +1,5 @@
 import {fly,height,reachable,wingHealth} from './flight.ts';
-import {localPose,posture,shell} from './posture.ts';
+import {hitPose,localPose,posture,shell} from './posture.ts';
 import {chitin} from './fauna-art.ts';
 import {updateHold,Ecology,allies,retaliation,type Mind} from './ecology.ts';
 import {traits,roach,selectSpecies,type BirthSource,type Species} from './creatures.ts';
@@ -52,7 +52,7 @@ export function spawnBug(w:number,h:number,band=Math.floor(rand(0,bands.length))
  const [lo,hi]=bands[band],size=rand(lo,hi)*species.length,m=size*.65;
  const x=point?clamp(point.x,0,w):rand(Math.min(m,w/2),Math.max(w/2,w-m));
  const y=point?clamp(point.y,0,h):rand(Math.min(m,h/2),Math.max(h/2,h-m));
- return {species,repellent:species.spiral&&Math.random()<.30,x,y,angle:rand(-Math.PI,Math.PI),turn:rand(-1,1),speed:rand(36,79)*(1.15-size/150)*species.speed,size,phase:rand(0,TAU),flee:0,palette,pause:0,untilPause:rand(.8,4),shape:rand(.85,1.12),antenna:species.id==='bed_bug'?.59:species.antenna?rand(.85,1.2):species.id==='scorpion'?.78:.53};
+ return {species,repellent:species.spiral&&Math.random()<.30,x,y,angle:rand(-Math.PI,Math.PI),turn:rand(-1,1),speed:rand(36,79)*(1.15-size/150)*species.speed,size,phase:rand(0,TAU),flee:0,palette,pause:0,untilPause:rand(.8,4),shape:rand(.85,1.12),antenna:species.id==='bed_bug' ? .59:species.antenna?rand(.85,1.2):species.id==='scorpion'?.78:.53};
 }
 function shuffleFive(){
  const order=[0,1,2,3,4];for(let i=order.length-1;i>0;i--){const j=Math.floor(rand(0,i+1));[order[i],order[j]]=[order[j],order[i]];}
@@ -74,7 +74,7 @@ export function crawlCapacity(b:Bug){
 export function crawlDrive(b:Bug){
  if(b.dead||((b.electric?.stun??0)>0))return 0;
  const recovery=electricMobility(b.electric),panic=recovery<1?0:panicLevel(b),stop=b.injury?clamp(b.injury.remaining/.85,0,1):1;
- return (traits(b).wings?.28+.72*wingHealth(b):1)*((b.rollSpeed??0)+b.speed*(traits(b).curlShell?1-.96*(b.curl??0):1))*(b.held?.09:1)*(1-.45*(b.wounds??0))*(1+2.1*panic)*crawlCapacity(b)*stop*coldMotion(b.cold??0)*acidMobility(b)*recovery;
+ return (traits(b).wings ? .28+.72*wingHealth(b):1)*((b.rollSpeed??0)+b.speed*(traits(b).curlShell?1-.96*(b.curl??0):1))*(b.held ? .09:1)*(1-.45*(b.wounds??0))*(1+2.1*panic)*crawlCapacity(b)*stop*coldMotion(b.cold??0)*acidMobility(b)*recovery;
 }
 export function frightenBug(b:Bug,x:number,y:number,radius=13,direct=false,random:()=>number=Math.random){
  if(b.dead)return false;
@@ -166,7 +166,7 @@ function emergencePosition(b:Bug,e:Emergence){
 export function impactCoverage(b:Bug,x:number,y:number,radius=13){
  const c=Math.cos(b.angle),s=Math.sin(b.angle),scale=b.size/36*liftScale(b);
  return traits(b).zones.map((z,k)=>{
-  const [cx,cy,rx,ry]=localPose(z,b);
+  const [cx,cy,rx,ry]=hitPose(b,k,z);
   if(lost(b,k)&&(k===0||k>=3))return 0;
   let all=0,covered=0;
   // Fixed deterministic grid integration; hammer radius is in screen CSS pixels.
@@ -267,7 +267,7 @@ export function blastBug(b:Bug,x:number,y:number,scale=1,random:()=>number=Math.
  const c=Math.cos(b.angle),s=Math.sin(b.angle),size=b.size/36;
  const mass=clamp(Math.pow(32/b.size,.48),.8,1.3);
  const coverage=traits(b).zones.map((z,k)=>{
-  const [px,py]=localPose(z,b);
+  const [px,py]=hitPose(b,k,z);
   if(lost(b,k)&&(k===0||k>=3))return 0;
   const dx=b.x+(px*c-py*b.shape*s)*size-x,dy=visualY(b)+(px*s+py*b.shape*c)*size-y;
   const d=Math.hypot(dx,dy)/scale;
@@ -456,7 +456,8 @@ class BugDraw {
      continue;
     }
     const root=id.endsWith('centipede')?x:x*.57;
-    const knee=x+step*2,tip=x*(id==='spider'?1.32:1.1)+step*3;
+    const fan=id==='house_centipede'?x*.48:0;
+    const knee=x+step*2+fan*.45,tip=x*(id==='spider'?1.32:1.1)+step*3+fan;
     const path:Point[]=[[root,side*2],[knee,y],[tip,y*1.44+step*1.5]];
     this.stroke(path,id==='spider'?2.35:id==='house_centipede'?.68:1.35,ink(id==='centipede'?0xc56020:0x24141a));
     this.stroke([path[0],path[1]],.62,ink(0xffbe72,.69));
@@ -477,8 +478,12 @@ class BugDraw {
    }
    if(def.role==='soldier'&&!headless)
     this.stroke([[15,side*3],[22,side*(4-strike*10)],[25,side*.5]],2.4,ink(0x652a10));
-   if(def.sting&&side===1&&!missing(def.zones.length-1))
-    this.stroke([[-14,0],[-22-strike*22,0]],1.45,ink(0x251109));
+   if(def.sting&&side===1&&!missing(def.zones.length-1)){
+    const jab=strike/.18;
+    this.stroke([[-14,0],[-18,5*jab],[-22+30*jab,9*jab]],1.45,ink(0x251109));
+   }
+   if(id==='dragonfly'&&strike>0&&!missing(keys[0]))
+    this.stroke([[6,side*3],[14,side*7],[20+strike*15,side*2]],1.25,ink(0x115262));
    if(id==='mosquito'&&side===1&&!headless)this.stroke([[15,0],[31,0]],.85,ink(0x1e1111));
    if(id==='bed_bug'&&!headless){
     this.stroke([[14,side*2],[19,side*4],[21,side*(6+Math.sin(phase*.4))]],1.2,ink(0x431914));

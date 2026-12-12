@@ -8,10 +8,10 @@ import {responses} from '../src/attack.ts';
 
 test('all eleven tools x registered species: real hits, finite state, no duplicate death',()=>{
  let n=0;
- for(const def of species.values())for(const source of Object.keys(responses)){
+ for(const def of [...species.values(),species.get('termite').soldier])for(const source of Object.keys(responses)){
   if(['creature','fire'].includes(source))continue;
   const deaths=[],scene=new BugScene(()=>.99,{death:(x,y,e)=>deaths.push(e),brood:()=>{}});
-  const b=scene.spawn(390,844,{source:'scene',band:2,species:def,point:{x:120,y:220}});
+  const b=scene.spawn(390,844,{source:'scene',band:2,species:def,role:def.role,point:{x:120,y:220}});
   b.angle=0;
   const attack={source,x:120,y:220,radius:18,amount:3};
   const r=scene.damageEngine.resolve(attack,1,()=>.5);
@@ -21,7 +21,7 @@ test('all eleven tools x registered species: real hits, finite state, no duplica
   assert.ok(Number.isFinite(b.x+b.y+b.phase));
   assert.equal(deaths.length,Number(!!b.dead));n++;
  }
- assert.equal(n,253);
+ assert.equal(n,264);
 });
 test('hit pruning agrees with exact anatomical sampling, including antennae',()=>{
  for(const def of species.values()){
