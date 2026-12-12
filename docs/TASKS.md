@@ -435,3 +435,5 @@ d4b8d78 / 48998666393 通过 275 项，生产旋转校验发现命中次数先�
 以 39c02dc 为 9 物种回退点，616b733 为 19 物种回退点。23 物种包含 24 个角色样本，普通蚂蚁独立，白蚁两角色共享同一物种 ID。保留原生 WebGL2 单上下文、11 个工具、既有模式、素材、语言及平台桥接。无原生打包或上架。变更路径见各提交 diff。新增 flight.ts、posture.ts 仅管理运动及姿态，个体、伤害与生成仍归 BugScene、DamageEngine、GameWorld / Infestation 管理。主动捕食配置在 fauna.ts，天敌索引派生，竞争和同队优先在 ecology.ts。
 
 使用锁文件和 Node 22，先 npm run test:release，再 npm run build。既有 [Pages 工作流](https://github.com/119shenhao/screen-destroyer/actions/workflows/pages.yml) 对候选 SHA 自动执行生产和 DEV Chromium、部署和 verify-live。三项作业均成功才通过。线上 [预览](https://119shenhao.github.io/screen-destroyer/) build-commit 应与 run.head_sha 一致。production-game-results 的 infestation.json 包含完整 SHA、浏览器、视口、渲染器、压力数据和错误，fauna.png / fauna-death.png 展示全物种，abilities.png 展示捕捉、盘卷和飞行，colonies.png 展示白蚁护卫及蚁群交战。RC_STATS 记录 600 秒模拟和 60 秒浏览器长测。MIXED_LOAD 记录分档和两个专项场景。探索档帧数少，软件渲染器运行环境不同，不能据此认定手机帧率。最终停在 H5 候选版，真机触控、音效、画面平衡及硬件性能待所有者试玩。
+
+6D-3 首次 1d563ed / 49006591671 通过 324 项，密集蚁群未触发攻击，未部署。复现首轮 180 只全部逃跑。原逻辑将整个感知圈的敌方（含工蚁）与 55 单位内的支援比较。双方改用相同半径，仅计可战斗个体；超过两倍本方人数再加一时才因数量退避，保留伤势撤退、工蚁逃生和 64% 增益上限。加入首轮混战与孤立撤退测试，保留完整浏览器验收。

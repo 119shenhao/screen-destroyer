@@ -283,3 +283,17 @@ test('panic or hidden states cannot produce indefinite restraint or duplicate hi
  assert.equal(b.held.by,a);tick();assert.equal(b.wounds,wound);
  b.escape={state:'hidden'};updateHold(b,.02);assert.ok(!b.held);
 });
+test('dense rivals fight at first contact while workers escape, isolated ants retreat',()=>{
+ const {s,add,tick}=colony();
+ for(let i=0;i<180;i++){
+  const id=['ant','fire_ant','termite'][i%3];
+  const b=add(id,96+i*61%200,i%4===2?'soldier':'worker');
+  b.y=215+i*103%320;
+ }
+ tick();
+ assert.ok(s.ecology.attacks>0);
+ assert.ok(s.bugs.filter(b=>b.species.role==='worker').every(b=>b.mind.state==='flee'));
+ const isolated=colony(),lone=isolated.add('ant',100);
+ for(let i=0;i<4;i++)isolated.add('fire_ant',112+i);
+ isolated.tick();assert.equal(lone.mind.state,'flee');
+});

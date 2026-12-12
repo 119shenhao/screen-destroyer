@@ -54,6 +54,7 @@ export function updateHold(b:Bug,dt:number){
    Math.abs((a.hover??0)-(b.hover??0))>10)b.held=undefined;
 }
 // Seconds, distance relative to body sizes. No surface or injury writes.
+const supportRadiusSquared=55**2;
 const scent={duration:1,cooldown:8,range:.74};
 const cell=112;
 const key=(x:number,y:number)=>x+y*65536;
@@ -101,7 +102,7 @@ export class Ecology {
      if(def.role&&traits(q).role==='worker'&&q.team===b.team&&d<nearest){
       worker=q;nearest=d;
      }
-     if(traits(q)===def&&q.team===b.team&&d<55**2&&reachable(b,q)&&
+     if(traits(q)===def&&q.team===b.team&&d<supportRadiusSquared&&reachable(b,q)&&
        (q.cold??0)<.92&&!q.electric?.stun&&!q.burn?.remaining){
       if(rule.tactic==='pack'&&!q.injury?.headless){
        supporters++;
@@ -125,7 +126,10 @@ export class Ecology {
       q.escapeAngle=Math.atan2(q.y-b.y,q.x-b.x);q.fear=Math.max(.75,q.fear??0);
       mind(q).target=undefined;mind(q).state='flee';released=true;
      }
-     if(rival)opponents++;
+     // Count combatants at the same radius as support. Workers and
+     // disabled insects cannot turn a nearby group into an attacking army.
+     if(rival&&d<supportRadiusSquared&&traits(q).instinct.power>0&&
+       (q.cold??0)<.92&&!q.electric?.stun&&!q.burn?.remaining&&!q.injury?.headless)opponents++;
      if(threats&&(rival||hunts(q,b)||traits(q).instinct.prey.includes('termite')))threats.push(q);
      if(prey&&def.grip&&((b.wounds??0)>.6||q.size>b.size*1.45)){
       if(d<danger){enemy=q;danger=d;}continue;
@@ -146,7 +150,7 @@ export class Ecology {
      if(distance<closest){target=q;closest=distance;guarding=true;}
     }
    }
-   if(target&&(rivals(b,target)||guarding)&&((b.wounds??0)>.68||opponents>supporters+3||capacity(b)<.38)){
+   if(target&&(rivals(b,target)||guarding)&&((b.wounds??0)>.68||opponents>2*(supporters+1)+1||capacity(b)<.38)){
     enemy=target;target=undefined;
    }
    if(enemy&&(!target||capacity(b)<.45)){

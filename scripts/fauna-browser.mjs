@@ -144,9 +144,9 @@ export async function mixedLoads(page,reset){
     logic:logic/n,draw:draw/n,particles,attacks:s.ecology.attacks-initial,heapStart,
     heapEnd:performance.memory?.usedJSHeapSize,lost:gl.isContextLost(),error:gl.getError()};
   },{target,scenario});
+  console.log('MIXED_LOAD',JSON.stringify(data));
   if(scenario==='colonies')assert.ok(data.attacks>0&&data.roster.worker&&data.roster.soldier);
   if(scenario==='millipedes')assert.equal(data.roster.millipede,target);
-  console.log('MIXED_LOAD',JSON.stringify(data));
   assert.equal(Object.values(data.roster).reduce((a,b)=>a+b,0),target);
   assert.ok(data.frames>=4&&Number.isFinite(data.draw+data.logic)&&!data.lost&&!data.error);
   results.push(data);
