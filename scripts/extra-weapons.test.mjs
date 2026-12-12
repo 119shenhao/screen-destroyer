@@ -241,3 +241,22 @@ test('SMG impact smoke is half as opaque as shotgun at every age; other particle
  }
  assert.equal(p.life,1.1);assert.equal(p.size,13);assert.equal(GUN_IMPACT_SMOKE_COUNT,9);
 });
+
+test('shotgun muzzle smoke is a separate cosmetic puff for each shot, using the SMG sprite',async()=>{
+ const {SHOTGUN_MUZZLE_SMOKE_LIFE,MAX_SHOTGUN_MUZZLE_SMOKE}=await import('../src/extra-weapons.ts');
+ const s=new ExtraState(),aim={x:150,y:250},h=844;
+ assert.equal(s.muzzleSmokeStamps(0,h).length,0);
+ s.start('shotgun',aim.x,aim.y,0,390,h,noop);
+ const p=shotgunMuzzlePose(aim,h,0),[stamp]=s.muzzleSmokeStamps(0,h);
+ assert.equal(stamp.kind,'smg-smoke');assert.equal(stamp.x,p.muzzleX);assert.equal(stamp.y,p.muzzleY);assert.equal(stamp.alpha,.22);assert.equal(stamp.w,24);assert.equal(stamp.h,24);assert.equal(stamp.growth,5);assert.equal(stamp.vx,Math.cos(p.angle)*25);assert.equal(stamp.vy,-35);assert.equal(stamp.accel,0);
+ assert.equal(s.muzzleSmokeStamps(-.01,h).length,0);assert.equal(s.muzzleSmokeStamps(SHOTGUN_MUZZLE_SMOKE_LIFE,h).length,0);
+ const [half]=s.muzzleSmokeStamps(.22,h*2);assert.equal(half.alpha,.11);assert.equal(half.y,p.muzzleY*2);assert.equal(half.age,.22);
+ s.move(350,200);assert.deepEqual(s.muzzleSmokeStamps(0,h),[stamp]);
+ s.start('shotgun',350,200,.1,390,h,noop);assert.equal(s.muzzleSmokeStamps(.1,h).length,2);assert(s.animating);
+ s.step(.45,.05,390,h,noop);assert.equal(s.shotgunMuzzleSmoke.length,1);assert.equal(s.muzzleSmokeStamps(.45,h).length,1);
+ s.step(.6,.05,390,h,noop);assert.equal(s.shotgunMuzzleSmoke.length,0);assert.equal(s.animating,false);
+ for(let i=0;i<MAX_SHOTGUN_MUZZLE_SMOKE+2;i++)s.start('shotgun',150,250,1+i*.001,390,h,noop);
+ assert.equal(s.shotgunMuzzleSmoke.length,MAX_SHOTGUN_MUZZLE_SMOKE);s.clearShotgunMuzzleSmoke();assert.equal(s.muzzleSmokeStamps(1.05,h).length,0);
+ s.start('shotgun',150,250,2,390,h,noop);s.start('laser',100,100,2.1,390,h,noop);assert.equal(s.shotgunMuzzleSmoke.length,0);
+ s.start('shotgun',150,250,3,390,h,noop);s.reset();assert.equal(s.shotgunMuzzleSmoke.length,0);assert.equal(s.muzzleSmokeStamps(3,h).length,0);
+});

@@ -99,8 +99,9 @@ try{
   await page.waitForFunction(()=>{const e=document.querySelector('#extra-overlay').dataset,s=document.querySelector('#smg-overlay').dataset,f=document.querySelector('#extra-flames').dataset;return Number(e.gunImpactSmokeCount)>=9&&e.gunImpactSmokeOrigin===s.impact&&e.gunImpactSmokeOpacity==='0.5'&&Number(f.nativeEffectInstances)>=9;},undefined,{timeout:10000});
   await choose('repair');await page.waitForFunction(()=>document.querySelector('#extra-overlay').dataset.gunImpactSmokeCount==='0');
   await choose('shotgun');await page.touchscreen.tap(190,320);
-  await page.waitForFunction(()=>Number(document.querySelector('#extra-overlay').dataset.gunImpactSmokeCount)===9&&document.querySelector('#extra-overlay').dataset.gunImpactSmokeOpacity==='1'&&Number(document.querySelector('#extra-flames').dataset.nativeEffectInstances)>=9,undefined,{timeout:10000});
-  await choose('repair');await page.waitForFunction(()=>document.querySelector('#extra-overlay').dataset.gunImpactSmokeCount==='0');
+  await page.waitForFunction(()=>Number(document.querySelector('#extra-overlay').dataset.gunImpactSmokeCount)===9&&document.querySelector('#extra-overlay').dataset.gunImpactSmokeOpacity==='1'&&Number(document.querySelector('#extra-flames').dataset.nativeEffectInstances)>=9&&Number(document.querySelector('#extra-overlay').dataset.shotgunMuzzleSmoke)===1,undefined,{timeout:10000});
+  await page.waitForFunction(()=>document.querySelector('#extra-overlay').dataset.shotgunMuzzleSmoke==='0',undefined,{timeout:5000});
+  await choose('repair');await page.waitForFunction(()=>{const e=document.querySelector('#extra-overlay').dataset;return e.gunImpactSmokeCount==='0'&&e.shotgunMuzzleSmoke==='0';});
   console.log('NATIVE_SHARED_GUN_IMPACT_SMOKE_OK');
   await choose('smg');
   await page.touchscreen.tap(190,320);
