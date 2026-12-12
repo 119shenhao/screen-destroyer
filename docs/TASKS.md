@@ -277,7 +277,7 @@
 - [x] Phase 3：多物种生物实体，先迁移现有蟑螂。
 - [x] Phase 4：虫群生成与出入洞调度。
 - [x] Phase 5：自主生态及阵营关系。
-- [ ] Phase 6：新增八种生物。
+- [x] Phase 6：新增八种生物。
 - [ ] Phase 6 后首发专项验收：完整破屏灭虫候选版、九种生物、全武器及混合生态、性能与真机验证；汇报并等待所有者最终试玩及发行批准。
 - [ ] Phase 7：虫群大战与自由生态模式（暂缓，另行授权）。
 - [ ] Phase 8：多模式综合验收与性能优化（暂缓多模式部分；首发必需回归与性能验证贯穿 Phase 0～6）。
@@ -305,3 +305,6 @@ Phase 3 验收 ee82371bb151713ef7450a64f4da83a5a69464a8 https://github.com/119sh
 Phase 4 验收 b773a7428ade866eb999970cbbaa9ddc3af31d63 https://github.com/119shenhao/screen-destroyer/actions/runs/48984220310 全门禁及线上 SHA 通过。100/150/200 活虫 FPS 16.82/7.66/7.31，P95(ms) 133.3/250.0/216.7。Phase 5 运行生态与阵营夹具，实战仍仅蟑螂，后续分批注册。
 Phase 5 验收 a202b3862256188c0110bf6feb79079fe677ce37 https://github.com/119shenhao/screen-destroyer/actions/runs/48984765889 全门禁及线上 SHA 通过。100/150/200 活虫 FPS 13.86/6.12/5.06，P95(ms) 183.3/233.3/416.6。Phase 6A 候选为蜘蛛、蜈蚣、蚂蚁、苍蝇，验收后再加入剩余四种。
 Phase 6A 35e5a4024b856f6718c054eca8c55a89736a18fc https://github.com/119shenhao/screen-destroyer/actions/runs/48985411430 全门禁及线上 SHA 通过。100/150/200 活虫 FPS 16.97/8.27/6.80，P95(ms) 133.3/250.0/216.7。Phase 6B 增加甲虫、衣鱼、蛆虫、蝎子。逐物种验收隐藏、回归和死亡后再做首发专项。
+Phase 6B f930b69676dfcb39d56fdae0f8ab4a8d24fd3ddc https://github.com/119shenhao/screen-destroyer/actions/runs/48985946176 全门禁及线上 SHA 通过。100/150/200 活虫 FPS 10.32/4.37/4.06，P95(ms) 233.3/333.3/383.2。264/264。八种新增物种已在主线注册。
+
+首发 RC 验收入口为当前提交 Pages 任务。核对精确 SHA、release、4173、4174、verify-live 后从 native-game-results/infestation.json 及 RC_STATS 获取压力和长测结果。新增 99 组引擎命中、600 秒模拟、60 秒九物种浏览器运行与重开、双平台桥接模拟。仅真机可确认的帧耗时、温升、声音震动、广告和支付仍待机测。若中断，先核实本提交 Actions 及线上 SHA，失败则修复对应门禁；停在首发候选，不进入 Phase 7。

@@ -1,4 +1,4 @@
-import {faunaChecks} from './fauna-browser.mjs';
+import {faunaChecks,mixedSoak} from './fauna-browser.mjs';
 import { escapeChecks } from './escape-browser.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
@@ -299,7 +299,7 @@ try {
         s.field('laser',b.x,b.y,1,3);
       }
       s.electricSmoke.step(0);
-      window.stressSamples = { times: [], logic:0, draw:0, peakParticles:0, uploadBytes:0, start: performance.now(), beforeHeap: performance.memory?.usedJSHeapSize, simultaneous: 0, acidOverlap: 0, living: [], sampled: true };
+      window.stressSamples = { times: [], logic:0, draw:0, peakParticles:0, peakEffects:0, uploadBytes:0, start: performance.now(), beforeHeap: performance.memory?.usedJSHeapSize, simultaneous: 0, acidOverlap: 0, living: [], sampled: true };
       let last = performance.now();
       const sample = t => {
         const samples=window.stressSamples;
@@ -311,6 +311,7 @@ try {
         samples.peakParticles=Math.max(samples.peakParticles,Number(screen.nativeParticleInstances||0));
         samples.uploadBytes+=Number(screen.nativeStaticUpload||0);
         const f=document.querySelector('#extra-flames').dataset;
+        samples.peakEffects=Math.max(samples.peakEffects,Number(f.nativeEffectInstances||0));
         const bomb=document.querySelector('#bomb-overlay').dataset;
         const active=s.bugs.reduce((sum,b)=>sum+Number(!b.dead),0);
         samples.living.push(active);
@@ -340,7 +341,7 @@ try {
       const pct=p=>t[Math.floor((t.length-1)*p)];
       const gl=document.querySelector('#screen').getContext('webgl2');
       return { logicMs:r.logic/r.times.length, drawSubmitMs:r.draw/r.times.length,
-        peakParticles:r.peakParticles, staticUploadBytes:r.uploadBytes, frames:t.length, fps:t.length*1000/t.reduce((a,b)=>a+b,0),p50:pct(.5),p95:pct(.95),p99:pct(.99),
+        peakParticles:r.peakParticles, peakEffects:r.peakEffects, staticUploadBytes:r.uploadBytes, frames:t.length, fps:t.length*1000/t.reduce((a,b)=>a+b,0),p50:pct(.5),p95:pct(.95),p99:pct(.99),
         max:t.at(-1),over50ms:t.filter(n=>n>50).length, initial:r.living[0],peak:Math.max(...r.living),
         min:Math.min(...r.living), simultaneous:r.simultaneous, acidOverlap:r.acidOverlap, corpseMarks:s.marks.length,
         heapStart:r.beforeHeap, heapEnd:performance.memory?.usedJSHeapSize, glError:gl.getError(),
@@ -352,6 +353,8 @@ try {
     assert.equal(stats.glError,0);
     assert(!stats.lost);
   }
+  report.mixed=await mixedSoak(page,reset);
+  checks('60s mixed ecology and restart');
   assert.deepEqual(errors, []);
 } finally {
   report.errors=errors;

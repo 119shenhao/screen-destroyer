@@ -183,7 +183,12 @@ export function impactCoverage(b:Bug,x:number,y:number,radius=13){
   return covered/all;
  });
 }
-export function hitBug(b:Bug,x:number,y:number,radius=13){return impactCoverage(b,x,y,radius).some(n=>n>0);}
+export function hitBug(b:Bug,x:number,y:number,radius=13){
+ // Conservative bound includes antenna tips, lifted bodies and distal legs.
+ const bound=radius+b.size*liftScale(b)*Math.max(1.6,b.antenna+Math.abs(b.shape));
+ if(hidden(b)||Math.abs(b.x-x)>bound||Math.abs(visualY(b)-y)>bound)return false;
+ return impactCoverage(b,x,y,radius).some(n=>n>0);
+}
 export function applyLocalImpact(b:Bug,x:number,y:number,radius=13,random:()=>number=Math.random){
  const coverage=impactCoverage(b,x,y,radius);
  const result=applyCoverage(b,x,y,radius,coverage,random);
@@ -363,6 +368,7 @@ function ellipse(c:CanvasRenderingContext2D,x:number,y:number,rx:number,ry:numbe
 type Skin=ReturnType<typeof frozenPalette>;
 const rgb=(color:string,alpha=1):Ink=>ink(parseInt(color.slice(1),16),alpha);
 const curve=(a:Point,b:Point,c:Point,d:Point):Point[]=>{const pts:Point[]=[];for(let i=0;i<=12;i++){const t=i/12,u=1-t;pts.push([u*u*u*a[0]+3*u*u*t*b[0]+3*u*t*t*c[0]+t*t*t*d[0],u*u*u*a[1]+3*u*u*t*b[1]+3*u*t*t*c[1]+t*t*t*d[1]]);}return pts;};
+const ovalUnit=Array.from({length:32},(_,i)=>[Math.cos(i*TAU/32),Math.sin(i*TAU/32)]);
 class BugDraw {
  private host:ReturnType<typeof nativeScene>;private lines:NativeLines;private shapes:NativeShapes;
  private W=390;private H=844;private s=1;private items:ModelPose[]=[];
@@ -406,7 +412,7 @@ class BugDraw {
   let x=0,y=0;
   for(const q of p){x+=q[0];y+=q[1];}
   this.shapes.polygon(x/p.length,y/p.length,p,[color[0],color[1],color[2],color[3]*this.alpha]);}
- private oval(x:number,y:number,rx:number,ry:number,color:Ink){const p:Point[]=[];for(let i=0;i<32;i++){const t=i*TAU/32;p.push([x+Math.cos(t)*rx,y+Math.sin(t)*ry]);}this.fill(p,color);}
+ private oval(x:number,y:number,rx:number,ry:number,color:Ink){this.fill(ovalUnit.map(([u,v])=>[x+u*rx,y+v*ry]),color);}
  private flushShapes(){this.shapes.draw(this.W,this.H,this.host.emptyBoard);}
  private flushLines(){this.lines.draw(this.W,this.H,390/this.host.canvas.width);}
  private flushArt(){this.host.modelAtlas.draw(this.items,this.W,this.H);this.items.length=0;}
@@ -586,7 +592,7 @@ class BugDraw {
    this.flushLines();
    for(const b of batch){const cold=this.livePose(b);this.paintShell(b,frozenPalette(b.palette,cold),cold);}
    this.flushArt();
-   for(const b of batch){const cold=this.livePose(b);this.paintShellDetail(b,frozenPalette(b.palette,cold));}
+   for(const b of batch)if(traits(b)===roach||b.wounds||b.injury){const cold=this.livePose(b);this.paintShellDetail(b,frozenPalette(b.palette,cold));}
    this.flushShapes();this.flushLines();
    for(const b of batch)if((b.acidCoat??0)>.025){this.livePose(b);this.paintAcid(b);}
    this.flushShapes();this.flushLines();
@@ -750,7 +756,7 @@ export class BugScene{
    const b=this.bugs[i];
    if(hidden(b))continue;
    if(weapon==='hammer'&&!hammerContact(b,radius))continue;
-   const distance=Math.hypot(b.x-x,visualY(b)-y);
+   const dx=b.x-x,dy=visualY(b)-y,distance=dx*dx+dy*dy;
    if(distance<best&&hitBug(b,x,y,radius)){hit=i;best=distance;}
   }
   const direct=hit>=0?this.bugs[hit]:undefined;
@@ -837,11 +843,32 @@ export class BugScene{
   // Snapshot donors before igniting recipients so chains advance in simulation
   // time, not array order. Smoke-only bodies and dead bodies are not donors.
   const donors=this.bugs.filter(b=>!b.dead&&!hidden(b)&&bodyFirePower(b.burn)>0),next=new WeakMap<Bug,WeakSet<Bug>>();
+  // Store each potential recipient in one bucket. Check a 3x3 neighborhood
+  // with a cell side at least as large as the greatest possible contact.
+  const spatial=donors.length>=4&&this.bugs.length>=32;
+  const cells=new Map<number,Bug[]>(),near:Bug[]=[];
+  let size=1;
+  if(spatial){
+   for(const b of this.bugs)size=Math.max(size,b.size*.76);
+   for(const b of this.bugs)if(!b.dead&&!hidden(b)){
+    const key=Math.floor(b.x/size)+65536*Math.floor(b.y/size);
+    let group=cells.get(key);if(!group)cells.set(key,group=[]);
+    group.push(b);
+   }
+  }
   for(const a of donors){const contacts=new WeakSet<Bug>();next.set(a,contacts);
-   for(const b of this.bugs){if(a===b||b.dead||hidden(b))continue;
+   if(spatial){
+    near.length=0;
+    const center=Math.floor(a.x/size)+65536*Math.floor(a.y/size);
+    for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++){
+     const bucket=cells.get(center+i+j*65536);if(bucket)for(const b of bucket)near.push(b);
+    }
+   }
+   for(const b of spatial?near:this.bugs){if(a===b||b.dead||hidden(b))continue;
     const radius=(a.size+b.size)*.38;
     const dz=(a.air?.z??0)-(b.air?.z??0);
-    if(Math.hypot(a.x-b.x,a.y-b.y,dz)>radius)continue;
+    const dx=a.x-b.x,dy=a.y-b.y;
+    if(dx*dx+dy*dy+dz*dz>radius*radius)continue;
     if((a.emergence&&!hitBug(a,b.x,b.y,b.size*.38))||(b.emergence&&!hitBug(b,a.x,a.y,a.size*.38)))continue;
     contacts.add(b);
     if(this.fireContacts.get(a)?.has(b)||bodyFirePower(b.burn)>0||(b.cold??0)>=.55)continue;
