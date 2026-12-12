@@ -1,3 +1,4 @@
+import {Ecology,allies,retaliation,type Mind} from './ecology.ts';
 import {traits,roach,selectSpecies,type BirthSource,type Species} from './creatures.ts';
 import {DamageEngine,type Attack,type Origin,type Result,type Fatality} from './attack.ts';
 import {cooldown,decide,enter,panic,population,seek,type Escape} from './bug-escape.ts';
@@ -29,7 +30,7 @@ export type BugEvents={
  brood:(children:readonly BroodChild[],palette:number)=>void;
 };
 type Flight={z:number;vz:number;vx:number;vy:number;spin:number;roll:number;bounces:number;blast?:boolean;limbTime?:number;limbSeed?:number};
-export type Bug={birth?:BirthSource;species?:Species;team?:string;fatalOrigin?:Origin;fireOrigin?:Origin;acidOrigin?:Origin;wounds?:number;id?:number;escape?:Escape;alarm?:boolean;rest?:number;decision?:number;x:number;y:number;angle:number;turn:number;speed:number;size:number;phase:number;flee:number;fear?:number;escapeAngle?:number;palette:number;pause:number;untilPause:number;shape:number;antenna:number;dead?:boolean;deathAt?:{x:number;y:number};emergence?:Emergence;deathCause?:DeathCause;cold?:number;thermal?:number;laserSmokeHeat?:number;burn?:BodyBurn;acidCoat?:number;acidTime?:number;acidDamage?:number;electric?:ElectricState;electricalDeath?:boolean;thermalDeath?:boolean;air?:Flight;damage?:number[];injury?:{remaining:number;total:number;headless:boolean;steer:number;nextTurn:number}};
+export type Bug={mind?:Mind;venom?:number;toxinOrigin?:Origin;birth?:BirthSource;species?:Species;team?:string;fatalOrigin?:Origin;fireOrigin?:Origin;acidOrigin?:Origin;wounds?:number;id?:number;escape?:Escape;alarm?:boolean;rest?:number;decision?:number;x:number;y:number;angle:number;turn:number;speed:number;size:number;phase:number;flee:number;fear?:number;escapeAngle?:number;palette:number;pause:number;untilPause:number;shape:number;antenna:number;dead?:boolean;deathAt?:{x:number;y:number};emergence?:Emergence;deathCause?:DeathCause;cold?:number;thermal?:number;laserSmokeHeat?:number;burn?:BodyBurn;acidCoat?:number;acidTime?:number;acidDamage?:number;electric?:ElectricState;electricalDeath?:boolean;thermalDeath?:boolean;air?:Flight;damage?:number[];injury?:{remaining:number;total:number;headless:boolean;steer:number;nextTurn:number}};
 type Spray={angle:number;distance:number;radius:number;stretch:number;duration:number;spin:number;rotation:number;kind:'drop'|'shell'|'leg';tone:number;ballistic?:boolean;startHeight?:number};
 type Mark={species?:Species;x:number;y:number;angle:number;size:number;age:number;palette:number;pattern:number;spray:Spray[];rim:number[];flatten:number;shift:number;body:'full'|'head'|'stain'|'collapse';headless:boolean;lostLegs:number[];electricalSmoke?:boolean;thermalSmoke?:boolean;burn?:BodyBurn;death?:DeathAnimation;cold?:number};
 const TAU=Math.PI*2;
@@ -68,7 +69,7 @@ export function crawlCapacity(b:Bug){
 export function crawlDrive(b:Bug){
  if(b.dead||((b.electric?.stun??0)>0))return 0;
  const recovery=electricMobility(b.electric),panic=recovery<1?0:panicLevel(b),stop=b.injury?clamp(b.injury.remaining/.85,0,1):1;
- return b.speed*(1+2.1*panic)*crawlCapacity(b)*stop*coldMotion(b.cold??0)*acidMobility(b)*recovery;
+ return b.speed*(1-.45*(b.wounds??0))*(1+2.1*panic)*crawlCapacity(b)*stop*coldMotion(b.cold??0)*acidMobility(b)*recovery;
 }
 export function frightenBug(b:Bug,x:number,y:number,radius=13,direct=false,random:()=>number=Math.random){
  if(b.dead)return false;
@@ -293,6 +294,10 @@ export function electrocuteBug(b:Bug,x:number,y:number,scale=1,random:()=>number
 }
 export function advanceBug(b:Bug,dt:number,w:number,h:number){
  dt=clamp(dt,0,.05);
+ if(!b.dead&&b.venom){
+  const dose=Math.min(dt*.15,b.venom);b.venom-=dose;b.wounds=(b.wounds??0)+dose;
+  if(b.wounds>=1){b.deathCause='predation';b.fatalOrigin=b.toxinOrigin;killBug(b);}
+ }
  const burnHeat=advanceBodyBurn(b.burn,dt);
  if(!b.dead&&burnHeat>0){b.thermal=(b.thermal??0)+burnHeat/traits(b).heat;if(b.thermal>=1.4){b.deathCause='fire';b.thermalDeath=true;killBug(b);}}
  if(b.dead){if(b.air)advanceFlight(b,dt,w,h);return;}
@@ -560,6 +565,7 @@ export function fragmentPose(f:Spray,age:number,s:number){
 // All real flames share one grouped contact per insect per tick. Smoke alone is harmless.
 export type BurnContact={x:number;y:number;radius:number;strength:number};
 export class BugScene{
+ readonly ecology=new Ecology();
  resolving?:Result;
  readonly damageEngine=new DamageEngine(this,()=>this.events?.generation??1);
  private origin(){
@@ -568,9 +574,11 @@ export class BugScene{
  }
  bite(a:Extract<Attack,{source:'creature'}>){
   const {attacker:b,target:t,reach,amount}=a;
-  if(t===b||b.dead||t.dead||hidden(b)||hidden(t)||b.air||t.air||b.emergence||t.emergence||
+  if(allies(b,t)||t===b||b.dead||t.dead||hidden(b)||hidden(t)||b.air||t.air||b.emergence||t.emergence||
      Math.hypot(b.x-t.x,b.y-t.y)>reach||!(amount>0))return 0;
-  t.wounds=(t.wounds??0)+amount;
+  t.wounds=(t.wounds??0)+amount/traits(t).shell;
+  if(a.toxin>0){t.venom=Math.min(1,(t.venom??0)+a.toxin);t.toxinOrigin=this.origin();}
+  retaliation(t,b);
   frightenBug(t,b.x,b.y,reach,true);
   if(t.wounds>=1){
    t.deathCause='predation';t.fatalOrigin=this.origin();
@@ -753,6 +761,7 @@ export class BugScene{
   this.fireContacts=next;
  }
  advance(dt:number,w:number,h:number,coverage?:ThroughCoverage){
+  if(dt>0)this.ecology.step(this.bugs,dt,this.damageEngine,crawlCapacity);
   if(coverage)decide(this.bugs,coverage,dt,w/390,crawlCapacity,(...args)=>this.exit(...args));
   if(dt>0)this.transferBodyFire();
   this.electricSmoke.step(dt);
@@ -783,7 +792,7 @@ export class BugScene{
   // Avoid a one-frame overstay at the exact five-second boundary (100 × .05).
   this.marks=this.marks.filter(m=>m.age<5-1e-8);
  }
- reset(){this.created=0;this.bugs=[];this.marks=[];this.electricSmoke.reset();this.squashed=0;this.strikes=0;this.shocks=0;this.lastImpact=1;this.sizes=[];this.colors=[];this.fireContacts=new WeakMap();this.fireTransfers=0;this.started=false;this.deaths=new WeakSet();}
+ reset(){this.ecology.reset();this.created=0;this.bugs=[];this.marks=[];this.electricSmoke.reset();this.squashed=0;this.strikes=0;this.shocks=0;this.lastImpact=1;this.sizes=[];this.colors=[];this.fireContacts=new WeakMap();this.fireTransfers=0;this.started=false;this.deaths=new WeakSet();}
 }
 export function createBugMode(game:HTMLElement,nav:HTMLElement,events:BugEvents){
  const overlay=document.createElement('canvas');overlay.id='bug-overlay';overlay.hidden=true;overlay.style.display='none';overlay.setAttribute('aria-hidden','true');

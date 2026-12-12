@@ -1,0 +1,99 @@
+import {traits,roach} from './creatures.ts';
+import type {Bug} from './bugs.ts';
+import type {DamageEngine} from './attack.ts';
+
+export type Instinct={
+ tactic:'prey'|'ambush'|'pursue'|'pack'|'guard';
+ prey:readonly string[]; power:number; venom:number; interval:number; sense:number;
+};
+export type Mind={
+ state:'wander'|'wait'|'pursue'|'retaliate'|'flee'|'attack';
+ target?:Bug; threat?:Bug; threatTime:number; cooldown:number; hunger:number;
+};
+export const vulnerable=(b:Bug)=>!b.dead&&!b.air&&!b.emergence&&!b.escape;
+export const allies=(a:Bug,b:Bug)=>a.team!==undefined&&a.team===b.team;
+export function hunts(a:Bug,b:Bug){
+ if(a===b||allies(a,b))return false;
+ if(a.team!==undefined&&b.team!==undefined)return true;
+ return traits(a).instinct.prey.includes(traits(b).id);
+}
+export function mind(b:Bug):Mind{
+ return b.mind??={state:'wander',threatTime:0,cooldown:0,hunger:.65};
+}
+export function retaliation(b:Bug,attacker:Bug){
+ const m=mind(b);m.threat=attacker;m.threatTime=2.4;
+}
+const cell=112;
+const key=(x:number,y:number)=>x+y*65536;
+export class Ecology {
+ private elapsed=0;
+ private bins=new Map<number,Bug[]>();
+ attacks=0;
+ reset(){this.elapsed=this.attacks=0;this.bins.clear();}
+ step(bugs:Bug[],dt:number,engine:DamageEngine,capacity:(b:Bug)=>number,random:()=>number=Math.random){
+  this.elapsed+=dt;
+  if(this.elapsed<.12)return;
+  const step=this.elapsed;this.elapsed=0;
+  if(!bugs.some(b=>traits(b)!==roach||b.team!==undefined||b.mind))return;
+  this.bins.clear();
+  for(const b of bugs)if(vulnerable(b)){
+   const k=key(Math.floor(b.x/cell),Math.floor(b.y/cell));
+   let group=this.bins.get(k);
+   if(!group)this.bins.set(k,group=[]);
+   group.push(b);
+  }
+  for(const b of bugs){
+   if(b.dead)continue;
+   const m=mind(b),def=traits(b),rule=def.instinct;
+   m.cooldown=Math.max(0,m.cooldown-step);
+   m.hunger=Math.min(1,m.hunger+step*.06);
+   m.threatTime-=step;
+   if(m.threatTime<=0||!m.threat||!vulnerable(m.threat)||allies(b,m.threat))m.threat=undefined;
+   m.target=undefined;m.state='wander';
+   if(!vulnerable(b)||(b.cold??0)>=.92||b.electric?.stun||b.burn?.remaining)continue;
+   const cx=Math.floor(b.x/cell),cy=Math.floor(b.y/cell);
+   let best=Infinity,danger=Infinity,enemy:Bug|undefined,target:Bug|undefined;
+   let supporters=0;
+   for(let x=cx-1;x<=cx+1;x++)for(let y=cy-1;y<=cy+1;y++){
+    const group=this.bins.get(key(x,y));if(!group)continue;
+    for(const q of group){
+     if(q===b||!vulnerable(q))continue;
+     const d=(b.x-q.x)**2+(b.y-q.y)**2;
+     if(d>rule.sense**2)continue;
+     if(rule.tactic==='pack'&&traits(q)===def&&q.team===b.team&&d<55**2)supporters++;
+     if(allies(b,q))continue;
+     const prey=hunts(b,q),counter=m.threat===q;
+     if((prey||counter)&&rule.power>0){
+      const score=counter?-1:d*(1+(q.wounds??0)*-.4);
+      if(score<best){best=score;target=q;}
+     }else if(hunts(q,b)&&d<danger){enemy=q;danger=d;}
+    }
+   }
+   if(enemy&&(!target||capacity(b)<.45)){
+    m.state='flee';m.target=enemy;
+    b.escapeAngle=Math.atan2(b.y-enemy.y,b.x-enemy.x);
+    if(b.flee<=0)b.alarm=true;
+    b.flee=Math.max(.9,b.flee);b.fear=Math.max(.7,b.fear??0);
+    continue;
+   }
+   if(!target)continue;
+   const counter=target===m.threat;
+   const dist=Math.hypot(target.x-b.x,target.y-b.y),reach=(b.size+target.size)*.43;
+   if(!counter&&b.team===undefined&&(m.hunger<.24||rule.tactic==='guard'&&dist>reach*1.3))continue;
+   m.target=target;
+   if(!counter&&rule.tactic==='ambush'&&dist>reach*2.1){m.state='wait';b.pause=.17;continue;}
+   m.state=counter?'retaliate':'pursue';
+   const dir=Math.atan2(target.y-b.y,target.x-b.x),delta=dir-b.angle;
+   b.angle+=Math.max(-step*10,Math.min(step*10,Math.atan2(Math.sin(delta),Math.cos(delta))));
+   b.pause=0;b.untilPause=.35;
+   if(dist>reach||m.cooldown>0||Math.cos(dir-b.angle)<.45)continue;
+   const strength=rule.power*(.85+.3*random())*capacity(b)*Math.min(1.7,b.size/target.size)
+    *(1+.16*Math.min(4,supporters))*(1-.55*(b.wounds??0));
+   const r=engine.resolve({source:'creature',attacker:b,target,reach,amount:strength,toxin:rule.venom});
+   if(r.affected){
+    this.attacks++;m.cooldown=rule.interval;m.state='attack';b.pause=.12;
+    if(target.dead){m.hunger=0;m.target=undefined;}
+   }
+  }
+ }
+}

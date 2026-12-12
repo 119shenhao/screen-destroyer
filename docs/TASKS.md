@@ -275,7 +275,7 @@
 - [x] Phase 1：四层实体材质、真实贯穿与洞口（旧单独任务纳入此阶段）。
 - [x] Phase 2：统一武器与实体伤害。
 - [x] Phase 3：多物种生物实体，先迁移现有蟑螂。
-- [ ] Phase 4：虫群生成与出入洞调度。
+- [x] Phase 4：虫群生成与出入洞调度。
 - [ ] Phase 5：自主生态及阵营关系。
 - [ ] Phase 6：新增八种生物。
 - [ ] Phase 6 后首发专项验收：完整破屏灭虫候选版、九种生物、全武器及混合生态、性能与真机验证；汇报并等待所有者最终试玩及发行批准。
@@ -302,3 +302,4 @@ Phase 2 候选基于 beff726。核实 attack.test、混合死因、首洞、落�
 dcefb4d3eb73f11a91936e08733201ab717b9eaa / 48968970983：逃生锤击震飞夹具可能直接命中随机姿态的肢体。固定 64 CSS px 并预检未直接命中，仍需震飞且取消寻洞。
 Phase 2 验收 e0ac8989198dc2db4385f6131bdac558fe0b24ed https://github.com/119shenhao/screen-destroyer/actions/runs/48969383348 全门禁及线上 SHA 通过。100/150/200 活虫 FPS 19.23/10.14/9.08，P95(ms) 83.4/166.6/166.7。Phase 3 在该基线迁移物种和可变肢体，下一步验证非六足与原生实战回归。
 Phase 3 验收 ee82371bb151713ef7450a64f4da83a5a69464a8 https://github.com/119shenhao/screen-destroyer/actions/runs/48983629996 全门禁及线上 SHA 通过。100/150/200 活虫 FPS 11.16/6.40/4.57，P95(ms) 233.2/233.4/416.6。Phase 4 将现场生成与洞口预约接入物种参数。核实 4174 逃生、清场、100/150/200 后进入生态。
+Phase 4 验收 b773a7428ade866eb999970cbbaa9ddc3af31d63 https://github.com/119shenhao/screen-destroyer/actions/runs/48984220310 全门禁及线上 SHA 通过。100/150/200 活虫 FPS 16.82/7.66/7.31，P95(ms) 133.3/250.0/216.7。Phase 5 运行生态与阵营夹具，实战仍仅蟑螂，后续分批注册。

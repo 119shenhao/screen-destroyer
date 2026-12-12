@@ -46,3 +46,37 @@ test('blocked ordinary reservations expire, first delivery is retried without du
  round.advance(3,2,()=>false);assert.equal(round.pending,1);
  round.advance(7,20,()=>false);assert.equal(round.pending,0);
 });
+
+import {hunts} from '../src/ecology.ts';
+const predator=fixture(4,{instinct:{tactic:'pack',prey:['roach'],power:.3,interval:.4,sense:100,venom:.05}});
+function encounter(){
+ const s=new BugScene(),add=(def,x,team)=>s.spawn(390,844,{source:'zone',species:def,band:3,team,point:{x,y:100}});
+ const a=add(predator,100),b=add(roach,110);
+ a.angle=0;b.angle=Math.PI;
+ return {s,a,b,add,tick:()=>s.ecology.step(s.bugs,.13,s.damageEngine,crawlCapacity,()=>.5)};
+}
+test('teams override predation and a changed or hidden target is discarded',()=>{
+ const {s,a,b,add,tick}=encounter();assert.ok(hunts(a,b));
+ a.team=b.team='one';assert.ok(!hunts(a,b));tick();assert.equal(s.ecology.attacks,0);
+ const c=add(predator,115,'two');c.angle=Math.PI;assert.ok(hunts(a,c));tick();
+ assert.ok(c.wounds>0&&a.wounds>0);
+ c.escape={state:'hidden'};tick();assert.equal(a.mind.target,undefined);
+ c.escape=undefined;c.team='one';b.team='three';tick();assert.equal(a.mind.target,b);
+ b.dead=true;tick();assert.equal(a.mind.target,undefined);
+});
+test('pack support, cooldown, flight intent and delayed toxin death',()=>{
+ const one=encounter();one.tick();const base=one.b.wounds;assert.equal(one.b.mind.state,'flee');
+ one.tick();assert.equal(base,one.b.wounds);
+ const {s,b,add,tick}=encounter();add(predator,72).angle=Math.PI;tick();
+ assert.ok(b.wounds>base);
+ b.wounds=.999;advanceBug(b,.05,390,844);assert.equal(b.deathCause,'predation');
+ s.reset();assert.equal(s.ecology.attacks,0);
+});
+test('guard counterattacks a species outside its diet',()=>{
+ const {b,add,tick}=encounter();
+ b.dead=true;
+ const guard=add(fixture(3,{instinct:{tactic:'guard',prey:[],power:.4,interval:.5,sense:80,venom:0}}),110);
+ guard.angle=Math.PI;guard.mind={state:'wander',threatTime:1,cooldown:0,hunger:1};
+ const target=add(roach,105);guard.mind.threat=target;tick();
+ assert.ok(target.wounds>0);
+});
