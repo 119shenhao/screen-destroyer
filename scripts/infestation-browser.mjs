@@ -1,3 +1,4 @@
+import { escapeChecks } from './escape-browser.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import { createRequire } from 'node:module';
@@ -72,6 +73,7 @@ try {
     return info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER);
   });
   assert.equal(alive(await inspect(page)), 2);
+  await escapeChecks(page,reset,setFixture,waitData,checks);
   await reset(page); await reset(page);
   checks('Startup and consecutive Reset');
   await tool(page, 'freeze');

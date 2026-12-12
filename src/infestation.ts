@@ -95,7 +95,7 @@ export class Infestation {
     }
   }
 
-  advance(now: number, living: number, spawn: (birth: Birth) => boolean) {
+  advance(now: number, living: number, spawn: (birth: Birth) => boolean, exposed = living) {
     if (this.state === 'cleanup' && living === 0) this.state = 'complete';
     if (!this.active || !this.stage) return;
     const stage = this.stage;
@@ -115,7 +115,7 @@ export class Infestation {
       this.reserve(now, 'wave', this.count(stage.wave.count), duration);
       this.waveCount++;
     }
-    if (living === 0) {
+    if (exposed === 0) {
       if (this.lastRescue === Infinity) this.lastRescue = now + this.sample(config.rescue.delay);
       if (!this.queue.some(b => b.due <= now + config.rescue.delay[1])) {
         this.reserve(Math.max(now, this.lastRescue), 'rescue', this.count(config.rescue.count));
