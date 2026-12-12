@@ -1,0 +1,309 @@
+name: Refine iPad SMG crater with approved insect scale
+on:
+  push:
+    branches: ['test/store-ipad-zh-cn-smg-scale-refined-20261212']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  capture:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        theme: [smg]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Verify unchanged production baseline
+        run: |
+          if [ -f package-lock.json ]; then npm ci --no-audit --no-fund; else echo '::warning::No committed lockfile; approved bootstrap'; npm install --no-audit --no-fund; fi
+          npm run check:precommit
+      - name: Build isolated approved screenshot size trial
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          p=Path('src/bugs.ts')
+          s=p.read_text()
+          old='size=rand(lo,hi),m=size*.65'
+          assert s.count(old)==1
+          p.write_text(s.replace(old,'size=rand(lo,hi)*(w>=800?1.8:1),m=size*.65'))
+          PY
+          npm run build
+      - name: Install capture browser and Chinese fonts
+        run: |
+          npm install --prefix "$RUNNER_TEMP/capture" --no-save --no-package-lock --no-audit --no-fund playwright@1.58.2
+          "$RUNNER_TEMP/capture/node_modules/.bin/playwright" install --with-deps chromium
+          if ! fc-list :lang=zh family | grep -q .; then sudo apt-get update && sudo apt-get install -y fonts-noto-core fonts-noto-cjk; fi
+      - name: Capture localized gameplay
+        env:
+          LOCALE: zh-CN
+          EXPECTED_LOCALE: zh-Hans
+          THEME: ${{ matrix.theme }}
+        run: |
+          npm run preview -- --host 127.0.0.1 --port 4173 --strictPort >/tmp/game-preview.log 2>&1 &
+          mkdir -p screenshot-output
+          case "$THEME" in
+          hammer)
+          cat > "$RUNNER_TEMP/capture/store.cjs" <<'JS'
+          const {chromium}=require('playwright');
+          const fs=require('node:fs/promises');
+          const assert=require('node:assert/strict');
+          const {createHash}=require('node:crypto');
+          const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+          (async()=>{
+            let ready=false;for(let i=0;i<60;i++){try{if((await fetch('http://127.0.0.1:4173/')).ok){ready=true;break;}}catch{}await sleep(500);}assert(ready);
+            const browser=await chromium.launch({args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+            let best=null;
+            try{
+              for(const take of [3,0,1,2]){
+                const ctx=await browser.newContext({viewport:{width:1032,height:1376},deviceScaleFactor:2,isMobile:true,hasTouch:true,locale:process.env.LOCALE});
+                try{
+                  const p=await ctx.newPage(),errors=[];
+                  p.on('pageerror',e=>errors.push(e.message));
+                  await p.clock.install();
+                  await p.goto('http://127.0.0.1:4173/',{waitUntil:'load'});
+                  await p.waitForSelector('#game[data-ready="true"]');
+                  assert.equal(await p.locator('#game').getAttribute('data-locale'),process.env.EXPECTED_LOCALE);
+                  assert.equal(await p.locator('#game').getAttribute('data-mode'),'hammer');
+                  if(await p.locator('#tool-menu').isVisible())await p.locator('#tools').click();
+                  await p.clock.pauseAt(new Date(await p.evaluate(()=>Date.now()+100)));
+                  const state=()=>p.evaluate(()=>{const g=document.querySelector('#game'),m=document.querySelector('#material-cores'),h=document.querySelector('#impact-overlay'),b=document.querySelector('#bug-overlay'),s=document.querySelector('#screen');return {locale:g.dataset.locale,mode:g.dataset.mode,hits:Number(g.dataset.hits),stage:Number(m.dataset.materialStage),phase:h.dataset.phase,voids:Number(m.dataset.hammerVoids||0),bugs:JSON.parse(b.dataset.variants||'[]').filter(x=>!x.dead),w:innerWidth,h:innerHeight,dpr:devicePixelRatio,gl:s.getContext('webgl2').getError()};});
+                  const centers=[[235,405],[238,427],[240,396],[225,420]];
+                  const [ox,oy]=centers[take]; const x=Math.round(ox*1032/402),y=Math.round(oy*1376/874);
+                  for(let i=0;i<7;i++){
+                    await p.touchscreen.tap(x,y);
+                    await p.clock.runFor(300);
+                  }
+                  await p.touchscreen.tap(x-55,y+57);await p.clock.runFor(300);
+                  await p.touchscreen.tap(x+34,y-65);await p.clock.runFor(300);
+                  await p.touchscreen.tap(x+18,y+22);
+                  for(let k=0;k<9;k++){
+                    await p.clock.runFor(k===0?48:16);
+                    const s=await state();
+                    if(!['contact','rebound'].includes(s.phase)||s.stage<4||s.bugs.length!==2||!s.bugs.some(b=>b.size/1.8>=43)||!s.bugs.some(b=>b.size/1.8<=23)||s.gl!==0||errors.length)continue;
+                    const visible=s.bugs.every(b=>b.ground&&b.ground[0]>b.size*.72&&b.ground[0]<1032-b.size*.72&&b.ground[1]>b.size*.72&&b.ground[1]<1376-b.size*.72);
+                    if(!visible)continue;
+                    const png=await p.screenshot({type:'png',scale:'device',timeout:60000});
+                    assert.equal(png.readUInt32BE(16),2064);assert.equal(png.readUInt32BE(20),2752);
+                    const score=(s.phase==='contact'?20:10)+s.stage*10+Math.min(...s.bugs.map(b=>Math.hypot(b.ground[0]-x,b.ground[1]-y)))/100;
+                    if(!best||score>best.score)best={png,score,state:s,take};
+                  }
+                  console.log('HAMMER_TAKE',take,JSON.stringify(await state()),errors); if(best)break;
+                }finally{await ctx.close();}
+              }
+              assert(best,'No eligible actual gameplay frame with hammer and two visible living bugs');
+              await fs.writeFile('screenshot-output/01-hammer-ipad-'+process.env.LOCALE+'-2064x2752.png',best.png);
+              const report={sourceCommit:process.env.GITHUB_SHA,sourceProductionCommit:'8553fe991bea5b38c525a36a7979c562b0ba16f7',take:best.take,bugScale:1.8,state:best.state,width:2064,height:2752,sha256:createHash('sha256').update(best.png).digest('hex')};
+              await fs.writeFile('screenshot-output/report.json',JSON.stringify(report,null,2));
+              console.log('HAMMER_CAPTURE_OK',JSON.stringify(report));
+            }finally{await browser.close();}
+          })().catch(e=>{console.error(e);process.exitCode=1});
+          JS
+          ;;
+          flamethrower)
+          cat > "$RUNNER_TEMP/capture/store.cjs" <<'JS'
+          const {chromium}=require('playwright');
+          const fs=require('node:fs/promises');
+          const assert=require('node:assert/strict');
+          const {createHash}=require('node:crypto');
+          const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+          const file='05-flamethrower-ipad-'+process.env.LOCALE+'-2064x2752.png';
+          (async()=>{
+            let ready=false;for(let i=0;i<60;i++){try{if((await fetch('http://127.0.0.1:4173/')).ok){ready=true;break;}}catch{}await sleep(500);}assert(ready);
+            const browser=await chromium.launch({args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+            let best=null;
+            try{
+              for(let take=0;take<2;take++){
+                const ctx=await browser.newContext({viewport:{width:1032,height:1376},deviceScaleFactor:2,isMobile:true,hasTouch:true,locale:process.env.LOCALE});
+                try{
+                  const p=await ctx.newPage(),errors=[];
+                  p.on('pageerror',e=>errors.push(e.message));
+                  await p.clock.install();
+                  await p.goto('http://127.0.0.1:4173/',{waitUntil:'load'});
+                  await p.waitForSelector('#game[data-ready="true"]');
+                  assert.equal(await p.locator('#game').getAttribute('data-locale'),process.env.EXPECTED_LOCALE);
+                  const choose=async id=>{if(!(await p.locator('#tool-menu').isVisible()))await p.locator('#tools').click();await p.locator('#'+id).click();};
+                  const tick=ms=>p.clock.runFor(ms);
+                  const state=()=>p.evaluate(()=>{const d=id=>document.getElementById(id)?.dataset??{},g=d('game'),m=d('material-cores'),b=d('bug-overlay'),s=d('screen'),e=d('extra-overlay'),f=d('extra-flames'),x=d('extra-damage');return{locale:g.locale,mode:g.mode,hits:Number(g.hits),stage:Number(m.materialStage),bugs:JSON.parse(b.variants||'[]'),burning:Number(b.burning||0),models:s.nativeModelGroups||'',extra:{...e},jet:f.nativeJet||'',thermalBoard:Number(x.thermalBoard||0),thermalHoles:Number(x.thermalHoles||0),menu:!document.querySelector('#tool-menu').hidden,w:innerWidth,h:innerHeight,dpr:devicePixelRatio,gl:document.querySelector('#screen').getContext('webgl2').getError()};});
+                  const point=(x,y)=>[Math.round(x*1032),Math.round(y*1376)];
+                  const hold=async(x,y,ms)=>{await p.mouse.move(...point(x,y));await p.mouse.down();await tick(ms);await p.mouse.up();await tick(60);};
+                  await choose('repair');await choose('flamethrower');
+                  if(await p.locator('#tool-menu').isVisible())await p.locator('#tools').click();
+                  await p.clock.pauseAt(new Date(await p.evaluate(()=>Date.now()+100)));
+                  // Three separated damage islands: large upper-left void, smaller upper-right crater, central active burn.
+                  await hold(.285,.23,3500+take*250);
+                  await hold(.916,.115,1500);
+                  await hold(.58,.36,2400+take*300);
+                  console.log('PREBURN',take,JSON.stringify(await state()));
+                  await choose('bugs');
+                  if(await p.locator('#tool-menu').isVisible())await p.locator('#tools').click();
+                  const points=[[.035,.035],[.26,.028],[.67,.05],[.94,.03],[.97,.083],[.025,.17],[.34,.21],[.75,.15],[.74,.20],[.98,.21],[.05,.28],[.04,.39],[.94,.41],[.97,.48],[.05,.56],[.93,.57],[.05,.66],[.95,.69],[.05,.78],[.75,.79],[.06,.93],[.32,.96],[.64,.96],[.74,.94],[.94,.95],[.97,.86],[.88,.30],[.47,.32],[.49,.49],[.14,.86]];
+                  for(const [x,y] of points)await p.touchscreen.tap(...point(x,y));
+                  await choose('flamethrower');
+                  if(await p.locator('#tool-menu').isVisible())await p.locator('#tools').click();
+                  // Ignite live insects near either edge, then hold a diagonal jet from the left-hand weapon to the center.
+                  for(const [x,y] of [[.04,.39],[.05,.66],[.95,.69],[.05,.78]])await hold(x,y,120);
+                  await p.mouse.move(...point(.56,.34));await p.mouse.down();
+                  for(let k=0;k<5;k++){
+                    await tick(160);
+                    const s=await state();
+                    const live=s.bugs.filter(b=>!b.dead&&b.ground&&b.ground[0]>0&&b.ground[0]<1032&&b.ground[1]>0&&b.ground[1]<1376);
+                    const score=s.burning*10+live.length*2+Math.min(s.thermalHoles,30)*1.5+Math.min(s.thermalBoard,40);
+                    console.log('CANDIDATE',take,k,JSON.stringify({burning:s.burning,live:live.length,thermalHoles:s.thermalHoles,thermalBoard:s.thermalBoard,stage:s.stage,hits:s.hits,jet:s.jet,gl:s.gl,errors}));
+                    if(s.locale!==process.env.EXPECTED_LOCALE||s.mode!=='flamethrower'||s.menu||s.gl!==0||errors.length||s.jet!=='flamethrower'||s.extra.held!=='true'||s.thermalHoles<1||s.burning<3||live.length<20||live.filter(b=>b.size/1.8>=43).length<3||s.w!==1032||s.h!==1376||s.dpr!==2)continue;
+                    if(!best||score>best.score){
+                      const png=await p.screenshot({type:'png',scale:'device',timeout:60000});
+                      assert.equal(png.readUInt32BE(16),2064);assert.equal(png.readUInt32BE(20),2752);assert.equal(png[25],2);
+                      best={png,score,state:s,take,k};
+                    }
+                  }
+                  await p.mouse.up();
+                }finally{await ctx.close();}
+              }
+              assert(best,'No live gameplay frame passed the required checks');
+              await fs.writeFile('screenshot-output/'+file,best.png);
+              await fs.writeFile('screenshot-output/report.json',JSON.stringify({sourceCommit:'8553fe991bea5b38c525a36a7979c562b0ba16f7',captureCommit:process.env.GITHUB_SHA,width:2064,height:2752,bugScale:1.8,take:best.take,frame:best.k,state:best.state,sha256:createHash('sha256').update(best.png).digest('hex')},null,2));
+              console.log('STORE_CAPTURE_OK',best.take,best.k,best.score,JSON.stringify(best.state));
+            }finally{await browser.close();}
+          })().catch(e=>{console.error(e);process.exitCode=1});
+          JS
+          ;;
+          *)
+          cat > "$RUNNER_TEMP/capture/store.cjs" <<'JS'
+          const {chromium}=require('playwright');
+          const fs=require('node:fs/promises');
+          const assert=require('node:assert/strict');
+          const {createHash}=require('node:crypto');
+          const theme=process.env.THEME;
+          const names={smg:'02',saw:'03',tesla:'04',shotgun:'06',bomb:'07',acid:'08'};
+          const file=names[theme]+'-'+theme+'-ipad-'+process.env.LOCALE+'-2064x2752.png';
+          const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+          (async()=>{
+            let ready=false;for(let i=0;i<60;i++){try{if((await fetch('http://127.0.0.1:4173/')).ok){ready=true;break;}}catch{}await sleep(500);}assert(ready);
+            const browser=await chromium.launch({args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+            let best=null;
+            try{
+              const ctx=await browser.newContext({viewport:{width:1032,height:1376},deviceScaleFactor:2,isMobile:true,hasTouch:true,locale:process.env.LOCALE});
+              try{
+                const p=await ctx.newPage(),errors=[];
+                p.on('pageerror',e=>errors.push(e.message));
+                await p.clock.install();
+                await p.goto('http://127.0.0.1:4173/',{waitUntil:'load'});
+                await p.waitForSelector('#game[data-ready="true"]');
+                assert.equal(await p.locator('#game').getAttribute('data-locale'),process.env.EXPECTED_LOCALE);
+                const choose=async id=>{if(!(await p.locator('#tool-menu').isVisible()))await p.locator('#tools').click();await p.locator('#'+id).click();if(await p.locator('#tool-menu').isVisible())await p.locator('#tools').click();};
+                const tick=ms=>p.clock.runFor(ms);
+                const point=(x,y)=>[Math.max(2,Math.min(1029,Math.round(x*1032))),Math.max(2,Math.min(1373,Math.round(y*1376)))];
+                const tap=async(x,y,ms=0)=>{await p.touchscreen.tap(...point(x,y));if(ms)await tick(ms);};
+                const hold=async(x,y,ms)=>{await p.mouse.move(...point(x,y));await p.mouse.down();await tick(ms);await p.mouse.up();await tick(40);};
+                const move=async(x,y,ms)=>{await p.mouse.move(...point(x,y));await tick(ms);};
+                const line=async(x0,y0,x1,y1,n,ms)=>{for(let i=1;i<=n;i++)await move(x0+(x1-x0)*i/n,y0+(y1-y0)*i/n,ms);};
+                const drag=async(x0,y0,x1,y1,n,ms,initial=0)=>{await p.mouse.move(...point(x0,y0));await p.mouse.down();if(initial)await tick(initial);await line(x0,y0,x1,y1,n,ms);await p.mouse.up();await tick(40);};
+                const state=()=>p.evaluate(()=>{const d=id=>document.getElementById(id)?.dataset??{},g=d('game'),m=d('material-cores'),b=d('bug-overlay'),s=d('screen'),e=d('extra-overlay'),f=d('extra-flames'),x=d('extra-damage'),gun=d('smg-overlay'),sd=d('shot-damage'),sa=d('saw-overlay'),sc=d('saw-damage'),bo=d('bomb-overlay'),te=d('tesla-overlay'),td=d('tesla-damage'),pe=d('shotgun-damage');return{locale:g.locale,mode:g.mode,hits:Number(g.hits),stage:Number(m.materialStage),cores:Number(m.cores),bugs:JSON.parse(b.variants||'[]'),bursts:JSON.parse(b.bursts||'[]').length,burning:Number(b.burning||0),charged:Number(b.charged||0),models:s.nativeModelGroups||'',extra:{...e},jet:f.nativeJet||'',acidHoles:Number(x.acidHoles||0),cells:Number(x.cells||0),gun:{...gun},bulletHoles:Number(sd.holes||0),pelletHoles:Number(pe.holes||0),saw:{...sa},sawThrough:Number(sc.throughCells||0),bomb:{...bo},tesla:{...te},scars:Number(td.scars||0),menu:!document.querySelector('#tool-menu').hidden,w:innerWidth,h:innerHeight,dpr:devicePixelRatio,gl:document.querySelector('#screen').getContext('webgl2').getError()};});
+                const capture=async(label)=>{
+                  const s=await state(),live=s.bugs.filter(b=>!b.dead).length;
+                  console.log('CANDIDATE',theme,label,JSON.stringify({...s,bugs:live}),errors);
+                  if(s.locale!==process.env.EXPECTED_LOCALE||s.gl!==0||errors.length||s.w!==1032||s.h!==1376||s.dpr!==2||s.menu||s.mode!==theme||s.hits<1)return;
+                  const living=s.bugs.filter(b=>!b.dead),large=living.filter(b=>b.size/1.8>=43).length;
+                  const levels=[[17,23],[24,30],[31,36],[37,42],[43,49]].map(([lo,hi])=>living.filter(b=>b.size/1.8>=lo&&b.size/1.8<=hi).length);
+                  let score=0;
+                  if(theme==='acid'){if(s.jet!=='acid'||s.extra.held!=='true'||s.acidHoles<1||live<8||large<1)return;score=s.acidHoles+s.cells*.25+live;}
+                  if(theme==='bomb'){if(Number(s.bomb.pending)!==3||Number(s.bomb.explosions)<5||Number(s.bomb.blasts)<1||s.stage<4||live<5||large<1)return;score=Number(s.bomb.blasts)*20+s.cores+Number(s.bomb.pending)*8;}
+                  if(theme==='shotgun'){if(s.pelletHoles<50||live<25||levels.some(n=>n<3)||!s.models.includes('extra:'))return;score=s.pelletHoles+live*2+s.bursts*5+(s.extra.muzzleFlash==='false'?10:0);}
+                  if(theme==='tesla'){if(Number(s.tesla.arcs)<1||s.tesla.held!=='true'||live<18)return;score=live*2+s.charged*5+s.scars;}
+                  if(theme==='saw'){if(live!==0||s.sawThrough<20||s.saw.running!=='true'||Number(s.saw.flames)<2)return;score=s.sawThrough+Number(s.saw.flames)*5+Number(s.saw.fireParticles)*.04;}
+                  if(theme==='smg'){if(s.gun.crosshair!=='true'||!s.models.includes('smg:')||s.stage<5||s.hits<25||s.cores<40||s.bulletHoles<40||live<3||large<1)return;score=s.bulletHoles+Number(s.gun.crosshairFlash)*12+Number(s.gun.firing==='true')*10;}
+                  if(!best||score>best.score){
+                    const png=await p.screenshot({type:'png',scale:'device',timeout:60000});
+                    assert.equal(png.readUInt32BE(16),2064);assert.equal(png.readUInt32BE(20),2752);assert.equal(png[25],2);
+                    best={png,score,state:s,label};
+                  }
+                };
+                const spawn=async(points)=>{await choose('bugs');for(const [x,y] of points)await tap(x,y);};
+                const edges=[[.035,.035],[.26,.028],[.67,.05],[.94,.03],[.97,.083],[.025,.17],[.34,.21],[.75,.15],[.74,.20],[.98,.21],[.05,.28],[.04,.39],[.94,.41],[.97,.48],[.05,.56],[.93,.57],[.05,.66],[.95,.69],[.05,.78],[.75,.79],[.06,.93],[.32,.96],[.64,.96],[.74,.94],[.94,.95],[.97,.86],[.88,.30],[.47,.32],[.49,.49],[.14,.86]];
+                await choose('repair');await choose(theme);
+                await p.clock.pauseAt(new Date(await p.evaluate(()=>Date.now()+100)));
+                if(theme==='acid'){
+                  // Two intersecting, uneven corrosion tracks, exposing black void and board.
+                  await drag(.28,.13,.64,.47,15,330,800);
+                  await drag(.19,.63,.86,.29,22,330,500);
+                  await drag(.32,.51,.72,.21,17,290,500);
+                  await spawn([[.17,.07],[.93,.19],[.15,.32],[.65,.29],[.51,.63],[.12,.77],[.72,.76],[.83,.77],[.95,.88],[.73,.96],[.27,.54]]);
+                  await choose('acid');
+                  await p.mouse.move(...point(.41,.29));await p.mouse.down();
+                  for(let k=0;k<3;k++){await tick(200);await capture('acid-jet-'+k);}await p.mouse.up();
+                }else if(theme==='bomb'){
+                  // Multiple overlapping bomb strikes create dense web fractures and colored fault stripes, then three lit charges.
+                  for(let i=0;i<5;i++){await tap(.44,.43);await tick(1280);}
+                  for(const [x,y] of [[.24,.36],[.65,.30],[.76,.30],[.12,.37],[.53,.34],[.37,.50],[.19,.52],[.68,.45],[.85,.39],[.45,.43],[.40,.42],[.48,.44]])await tap(x,y);
+                  await tick(1260);
+                  await spawn([[.02,.03],[.25,.08],[.92,.93],[.10,.92],[.55,.82],[.96,.60],[.18,.15]]);
+                  await choose('bomb');
+                  await tap(.17,.51);await tick(1040);
+                  await tap(.18,.56);await tap(.33,.60);await tap(.51,.58);
+                  await tick(345);
+                  for(let k=0;k<3;k++){await tick(65);await capture('post-flash-bombs-'+k);}
+                }else if(theme==='shotgun'){
+                  // Dense diagonal path: every tap is a genuine eight-pellet shot, not a mouse drag.
+                  for(let i=0;i<27;i++){const u=i/26;const x=.06+.86*u,y=.72-.69*u;await tap(x+.028*Math.sin(i*2.4),y+.022*Math.cos(i*1.9),50);}
+                  for(let i=0;i<10;i++){await tap(.29+(i%3)*.031,.48+Math.floor(i/3)*.022,50);}
+                  await spawn(edges.concat([[.38,.86],[.62,.76],[.83,.72],[.9,.51],[.83,.84],[.55,.80]]));
+                  await choose('shotgun');
+                  // Add actual insect impacts near the already damaged center.
+                  for(let i=0;i<4;i++)await tap(.32,.50+i*.015,60);
+                  await tap(.43,.76);await tick(140);await capture('diagonal-pellets');
+                  await tap(.47,.76);await tick(100);await capture('shotgun-model');
+                }else if(theme==='tesla'){
+                  for(const [x,y] of [[.35,.16],[.25,.21],[.84,.09],[.16,.46],[.66,.22],[.12,.33]])await hold(x,y,500);
+                  await drag(.13,.43,.71,.15,15,105,0);
+                  await spawn(edges.concat([[.13,.80],[.22,.78],[.32,.73],[.45,.79],[.63,.75],[.81,.78],[.90,.70],[.96,.68],[.15,.95],[.67,.89]]));
+                  await choose('tesla');await p.mouse.move(...point(.91,.08));await p.mouse.down();
+                  for(let k=0;k<4;k++){await tick(100);await capture('electric-arc-'+k);}await p.mouse.up();
+                }else if(theme==='saw'){
+                  // The original long diagonal is cut after the tool reaches carry-through mode.
+                  await p.mouse.move(...point(.028,.73));await p.mouse.down();await tick(7100);
+                  await line(.028,.73,.88,.47,26,100);
+                  for(let k=0;k<3;k++){await tick(80);await capture('burning-cut-'+k);}await p.mouse.up();
+                }else if(theme==='smg'){
+                  // Real hammer strikes create the reference's central black crater and clustered LCD stripes.
+                  await choose('bomb');
+                  for(let i=0;i<5;i++){await tap(.60,.36);await tick(1260);}
+                  for(const [x,y] of [[.57,.35],[.63,.36],[.60,.38],[.64,.45]]){await tap(x,y);await tick(1250);}
+                  await choose('hammer');
+                  for(let i=0;i<9;i++)await tap(.60,.33,245);
+                  for(let i=0;i<8;i++)await tap(.64,.45,245);
+                  await choose('smg');
+                  const cluster=[[.35,.34],[.45,.24],[.52,.24],[.68,.25],[.76,.33],[.87,.36],[.93,.42],[.76,.48],[.48,.51],[.25,.43],[.30,.51],[.15,.56]];
+                  for(const [x,y] of cluster)await tap(x,y,110);
+                  await drag(.15,.77,.38,.43,18,110,0);
+                  await drag(.30,.62,.80,.38,16,130,0);await drag(.36,.51,.75,.30,12,90,0);
+                  await spawn([[.77,.05],[.12,.85],[.89,.70]]);
+                  await choose('smg');await p.mouse.move(...point(.40,.39));await p.mouse.down();
+                  for(let k=0;k<4;k++){await tick(60);await capture('smg-crosshair-'+k);}await p.mouse.up();
+                }
+                console.log('LAST_STATE',theme,JSON.stringify(await state()),errors);
+              }finally{await ctx.close();}
+              assert(best,'No live gameplay frame passed quality checks: '+theme);
+              await fs.writeFile('screenshot-output/'+file,best.png);
+              await fs.writeFile('screenshot-output/report.json',JSON.stringify({sourceCommit:'8553fe991bea5b38c525a36a7979c562b0ba16f7',captureCommit:process.env.GITHUB_SHA,theme,bugScale:1.8,width:2064,height:2752,label:best.label,state:best.state,sha256:createHash('sha256').update(best.png).digest('hex')},null,2));
+              console.log('STORE_CAPTURE_OK',theme,best.label,best.score,JSON.stringify(best.state));
+            }finally{await browser.close();}
+          })().catch(e=>{console.error(e);process.exitCode=1});
+          JS
+          ;;
+          esac
+          success=0
+          for attempt in 1 2 3 4; do
+            if node "$RUNNER_TEMP/capture/store.cjs"; then success=1; break; fi
+          done
+          test "$success" -eq 1
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: ipad-zh-CN-${{ matrix.theme }}-scale-1.8
+          path: screenshot-output/
+          retention-days: 7
+          if-no-files-found: error
