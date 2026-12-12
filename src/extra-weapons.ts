@@ -41,8 +41,10 @@ export function shotgunTracerSegments(origin:Point,impact:Point,seed:number){
 }
 export function freezeStressStage(v:number){return v>=4.6?4:v>=2.9?3:v>=1.3?2:v>=.4?1:0;}
 type Cell=Point&{coldDepth:number;heat:number;thermalDepth:number;laserDepth:number;ice:number;acid:number;burn:number;wet:number;seed:number;fireUntil:number;hole:number;shattered:boolean;spread:number;spreadAt:number};
-type Particle=Point&{vx:number;vy:number;age:number;life:number;size:number;kind:'spark'|'ice'|'acid'|'glass'|'smoke'|'steam'};
+type Particle=Point&{vx:number;vy:number;age:number;life:number;size:number;opacity?:number;kind:'spark'|'ice'|'acid'|'glass'|'smoke'|'steam'};
 export const GUN_IMPACT_SMOKE_COUNT=9;
+export function gunImpactSmokeOpacity(weapon:'smg'|'shotgun'){return weapon==='smg'?.5:1;}
+export function extraParticleAlpha(p:Pick<Particle,'age'|'life'|'opacity'>){return clamp(1-p.age/p.life,0,1)*(p.opacity??1);}
 export function makeExtraParticle(x:number,y:number,kind:Particle['kind'],random:()=>number=Math.random):Particle{
  const a=random()*TAU,s=35+random()*125,soft=kind==='smoke'||kind==='steam';
  return {x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s-20,age:0,life:soft?1.1:.25+random()*.5,size:soft?9+random()*8:1+random()*3,kind};
@@ -185,9 +187,13 @@ export function createExtras(game:HTMLElement,nav:HTMLElement){
  const scale=()=>Math.max(.01,game.clientWidth/390),H=()=>game.clientHeight/scale();
  function emit(x:number,y:number,kind:Particle['kind'],n:number){for(let i=0;i<n&&particles.length<240;i++)particles.push(makeExtraParticle(x,y,kind));}
  // Both arcade guns share the existing shotgun impact smoke, not the SMG muzzle smoke.
- function gunImpactSmoke(x:number,y:number){emit(x*390,y*H(),'smoke',GUN_IMPACT_SMOKE_COUNT);effect.dataset.gunImpactSmokeOrigin=JSON.stringify([x,y]);}
+ function gunImpactSmoke(x:number,y:number,weapon:'smg'|'shotgun'){
+  const opacity=gunImpactSmokeOpacity(weapon);
+  for(let i=0;i<GUN_IMPACT_SMOKE_COUNT&&particles.length<240;i++)particles.push({...makeExtraParticle(x*390,y*H(),'smoke'),opacity});
+  effect.dataset.gunImpactSmokeOrigin=JSON.stringify([x,y]);effect.dataset.gunImpactSmokeOpacity=String(opacity);
+ }
  function hitWrap(hit:Hit):Hit{return (kind,x,y,r,n,glass)=>{hit(kind,x*scale(),y*scale(),r*scale(),n);if(kind==='shotgun'&&(glass??(state.materialAt(x,y)<2)))emit(x,y,'glass',4);};}
- function start(x:number,y:number,t:number,hit:Hit){if(!active)return;state.start(active,x*390,y*H(),t,390,H(),hitWrap(hit));if(active==='shotgun'){shotgunFlashSeed=Math.random();gunImpactSmoke(x,y);}}
+ function start(x:number,y:number,t:number,hit:Hit){if(!active)return;state.start(active,x*390,y*H(),t,390,H(),hitWrap(hit));if(active==='shotgun'){shotgunFlashSeed=Math.random();gunImpactSmoke(x,y,'shotgun');}}
  function step(t:number,hit:Hit){const dt=last?clamp(t-last,0,.05):0;last=t;const before=state.hits;state.step(t,dt,390,H(),hitWrap(hit));if(state.held&&state.mode&&state.hits!==before){const a=state.aim;if(state.mode==='laser')laserFeedback.contact(a.x,a.y,state.laserLayer,t);if(state.mode==='flamethrower'){emit(a.x,a.y,'smoke',2);for(const c of state.dynamic)if(c.wet>.05&&Math.hypot(c.x-a.x,c.y-a.y)<18){emit(a.x,a.y,'steam',2);break;}}}
  laserFeedback.step(t);
  if(t>=nextVapor&&state.pools.length){nextVapor=t+.24;const p=state.pools[Math.floor(Math.random()*state.pools.length)];emit(p.x,p.y,'steam',1);}
@@ -225,7 +231,7 @@ export function createExtras(game:HTMLElement,nav:HTMLElement){
    if(splash)splashCount++;if(runoff)liquidCells.add(key);if(splash||runoff)contacts.push({x:p.x,y:p.y,ox:p.ox??p.x,oy:p.oy??p.y,age,fade:acidRunoffFade(p.life),seed,splash,runoff});
   }
   if(contacts.length){liquidStamps(contacts,gpuStamps);host.setLiquid((_gl,pw,ph)=>drawNativeLiquid(host,contacts,t,pw,ph/pw*390));}else host.setLiquid(undefined);
-  for(const p of particles){const alpha=clamp(1-p.age/p.life,0,1);if(p.kind==='glass'||p.kind==='ice'){const size=p.size*60/24;stampGPU('glass',p.x,p.y,size,size,alpha,p.kind==='glass'?p.age*5:p.age*4+p.vx*.02);}else if(p.kind==='smoke'||p.kind==='steam'){const rad=p.size*(1+p.age);stampGPU(p.kind,p.x,p.y,rad*2,rad*2,alpha);}else if(p.kind==='spark'){const dx=p.vx*.03,dy=p.vy*.03;stampGPU('spark',p.x-dx*.5,p.y-dy*.5,Math.hypot(dx,dy),1.1,alpha,Math.atan2(dy,dx));}else stampGPU('drop',p.x,p.y,p.size*1.3,p.size*2,alpha,Math.atan2(p.vy,p.vx)-Math.PI/2);}
+  for(const p of particles){const alpha=extraParticleAlpha(p);if(p.kind==='glass'||p.kind==='ice'){const size=p.size*60/24;stampGPU('glass',p.x,p.y,size,size,alpha,p.kind==='glass'?p.age*5:p.age*4+p.vx*.02);}else if(p.kind==='smoke'||p.kind==='steam'){const rad=p.size*(1+p.age);stampGPU(p.kind,p.x,p.y,rad*2,rad*2,alpha);}else if(p.kind==='spark'){const dx=p.vx*.03,dy=p.vy*.03;stampGPU('spark',p.x-dx*.5,p.y-dy*.5,Math.hypot(dx,dy),1.1,alpha,Math.atan2(dy,dx));}else stampGPU('drop',p.x,p.y,p.size*1.3,p.size*2,alpha,Math.atan2(p.vy,p.vx)-Math.PI/2);}
   const sources=state.fireSources(t,scale());
   // The expensive scalar field runs at 24Hz on its own retained layer.
   // Input, spray, smoke and all other effects keep the regular animation cadence.
@@ -246,5 +252,5 @@ export function createExtras(game:HTMLElement,nav:HTMLElement){
   const steps=Math.min(48,Math.max(1,Math.ceil(d/12))),half=clamp(13+d*.085,16,38);
   return Array.from({length:steps},(_,i)=>{const u=(i+.5)/steps;return {x:(tip.x+(a.x-tip.x)*u)*s,y:(tip.y+(a.y-tip.y)*u)*s,radius:Math.max(5,half*(.12+.62*Math.pow(u,.64)))*s,strength:.65};});
  }
- return {state,buttons,jetBurnSources,gunImpactSmoke,get active(){return active;},get animating(){return state.animating||laserFeedback.animating||state.dirty.size>0||particles.length>0||fire.particles.length>0||fireVisible||last-state.flash<.15;},setActive(mode?:ExtraMode){if(mode!=='shotgun')state.shotgunVolley=undefined;active=mode;for(const b of buttons)b.setAttribute('aria-pressed',String(b.id===mode));},start,step,draw,aim(x:number,y:number){state.move(x*390,y*H());},stop(){state.stop();},shatter(x:number,y:number){const n=state.shatter(x*390,y*H());if(n)emit(x*390,y*H(),'ice',Math.min(34,n*4));return n;},reset(){state.reset();laserFeedback.reset();particles=[];delete effect.dataset.gunImpactSmokeOrigin;effect.dataset.gunImpactSmokeCount='0';fire.reset();collectFire(game,'extra',fire.particles);fireVisible=false;last=lastTime=nextVapor=0;lastPaint=-Infinity;seen=-1;}};
+ return {state,buttons,jetBurnSources,gunImpactSmoke,get active(){return active;},get animating(){return state.animating||laserFeedback.animating||state.dirty.size>0||particles.length>0||fire.particles.length>0||fireVisible||last-state.flash<.15;},setActive(mode?:ExtraMode){if(mode!=='shotgun')state.shotgunVolley=undefined;active=mode;for(const b of buttons)b.setAttribute('aria-pressed',String(b.id===mode));},start,step,draw,aim(x:number,y:number){state.move(x*390,y*H());},stop(){state.stop();},shatter(x:number,y:number){const n=state.shatter(x*390,y*H());if(n)emit(x*390,y*H(),'ice',Math.min(34,n*4));return n;},reset(){state.reset();laserFeedback.reset();particles=[];delete effect.dataset.gunImpactSmokeOrigin;delete effect.dataset.gunImpactSmokeOpacity;effect.dataset.gunImpactSmokeCount='0';fire.reset();collectFire(game,'extra',fire.particles);fireVisible=false;last=lastTime=nextVapor=0;lastPaint=-Infinity;seen=-1;}};
 }
