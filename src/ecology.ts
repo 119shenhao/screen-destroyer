@@ -100,7 +100,7 @@ export class Ecology {
    if(!target)continue;
    const counter=target===m.threat;
    const dist=Math.hypot(target.x-b.x,target.y-b.y),reach=(b.size+target.size)*.43;
-   if(!counter&&b.team===undefined&&(m.hunger<.24||rule.tactic==='guard'&&dist>reach*1.3))continue;
+   if(!counter&&b.team===undefined&&(m.hunger<.24||rule.tactic==='guard'&&!rule.prey.includes(traits(target).id)&&dist>reach*1.3))continue;
    m.target=target;
    if(!counter&&rule.tactic==='ambush'&&dist>reach*2.1){m.state='wait';b.pause=.17;continue;}
    m.state=counter?'retaliate':'pursue';

@@ -3,6 +3,7 @@ import type {Instinct} from './ecology.ts';
 // are sensory, motor and abdominal tissue. Appendages can be absent.
 export type Zone=readonly [number,number,number,number];
 export type Species={
+ jump?:boolean; segmented?:boolean; curlShell?:number;
  grip?:'arms'|'forceps'; organs?:readonly Zone[];
  instinct:Instinct; id:string; zones:readonly Zone[]; left:number[]; right:number[]; limbs:number[];
  motion:'crawl'|'fly'|'wriggle'; antenna:boolean; brood:boolean;
@@ -39,4 +40,9 @@ export function selectSpecies(source:BirthSource,progress:number,random:()=>numb
  let pick=random()*total;
  for(const s of species.values())if((pick-=weights(s))<0)return s;
  return roach;
+}
+
+export function passageWidth(b:{species?:Species;size:number;shape:number;curl?:number}){
+ const d=traits(b);
+ return b.size*b.shape*d.width*d.flex/d.length*(1+(b.curl??0)*(d.curlShell?.6:-.15));
 }

@@ -4,7 +4,7 @@ import '../src/fauna.ts';
 import {species,selectSpecies} from '../src/creatures.ts';
 import {BugScene,impactCoverage,advanceBug} from '../src/bugs.ts';
 import {DamageEngine} from '../src/attack.ts';
-const expected=['roach','spider','centipede','ant','fly','beetle','silverfish','maggot','scorpion','mantis','house_centipede','earwig'];
+const expected=['roach','spider','centipede','ant','fly','beetle','silverfish','maggot','scorpion','mantis','house_centipede','earwig','cricket','pillbug','caterpillar','slug'];
 test('every registered species is reachable in the real birth lottery',()=>{
  const seen=new Set(Array.from({length:1000},(_,i)=>selectSpecies('ordinary',.7,()=>i/1000).id));
  assert.deepEqual([...seen],expected);
@@ -66,4 +66,32 @@ test('articulated predators constrain movement until injury, escape, expiry or r
   assert.equal(gripPower(a),.5);updateHold(b,.01);assert.ok(!b.held);
   grip();s.reset();assert.ok(!b.held);
  }
+});
+
+import {shell,localPose} from '../src/posture.ts';
+import {passageWidth} from '../src/creatures.ts';
+test('jump depends on hind legs, lands and cannot be spammed',()=>{
+ const b=new BugScene().spawn(390,844,{source:'scene',species:species.get('cricket'),band:2});
+ b.flee=1;advanceBug(b,.05,390,844);assert.ok(b.air?.jump&&b.air.z>0);
+ for(let i=0;i<23;i++)advanceBug(b,.05,390,844);
+ assert.ok(!b.air);b.flee=1;b.jumpWait=0;b.damage=[];b.damage[5]=b.damage[8]=1;
+ advanceBug(b,.05,390,844);assert.ok(!b.air);
+});
+test('defensive posture changes actual cross-section, shell and head then relaxes',()=>{
+ const b=new BugScene().spawn(390,844,{source:'scene',species:species.get('pillbug'),band:2});
+ const width=passageWidth(b);b.flee=1;
+ for(let i=0;i<8;i++)advanceBug(b,.05,390,844);
+ assert.equal(shell(b),2.2);assert.ok(passageWidth(b)>width);
+ assert.ok(localPose(b.species.zones[0],b)[0]<10);
+ b.flee=0;for(let i=0;i<15;i++)advanceBug(b,.05,390,844);
+ assert.equal(shell(b),1.4);
+});
+test('beetle actively pursues slug, mucus bounded and independent of material',()=>{
+ const s=new BugScene();
+ const add=(id,x)=>s.spawn(390,844,{source:'scene',species:species.get(id),band:2,point:{x,y:250}});
+ const a=add('beetle',100),b=add('slug',185);
+ s.ecology.step(s.bugs,.13,s.damageEngine,crawlCapacity);
+ assert.equal(a.mind.target,b);
+ for(let i=0;i<120;i++){b.x=60+i*2;advanceBug(b,.05,390,844);}
+ assert.ok(b.trail.length>1&&b.trail.length<=18);
 });

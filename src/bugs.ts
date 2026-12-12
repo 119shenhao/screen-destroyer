@@ -1,3 +1,4 @@
+import {localPose,posture,shell} from './posture.ts';
 import {chitin} from './fauna-art.ts';
 import {updateHold,Ecology,allies,retaliation,type Mind} from './ecology.ts';
 import {traits,roach,selectSpecies,type BirthSource,type Species} from './creatures.ts';
@@ -30,8 +31,8 @@ export type BugEvents={
  death:(x:number,y:number,event?:Fatality)=>void;
  brood:(children:readonly BroodChild[],palette:number)=>void;
 };
-type Flight={z:number;vz:number;vx:number;vy:number;spin:number;roll:number;bounces:number;blast?:boolean;limbTime?:number;limbSeed?:number};
-export type Bug={held?:{by:Bug;left:number};strike?:number;poisoner?:Bug;hover?:number;mind?:Mind;venom?:number;toxinOrigin?:Origin;birth?:BirthSource;species?:Species;team?:string;fatalOrigin?:Origin;fireOrigin?:Origin;acidOrigin?:Origin;wounds?:number;id?:number;escape?:Escape;alarm?:boolean;rest?:number;decision?:number;x:number;y:number;angle:number;turn:number;speed:number;size:number;phase:number;flee:number;fear?:number;escapeAngle?:number;palette:number;pause:number;untilPause:number;shape:number;antenna:number;dead?:boolean;deathAt?:{x:number;y:number};emergence?:Emergence;deathCause?:DeathCause;cold?:number;thermal?:number;laserSmokeHeat?:number;burn?:BodyBurn;acidCoat?:number;acidTime?:number;acidDamage?:number;electric?:ElectricState;electricalDeath?:boolean;thermalDeath?:boolean;air?:Flight;damage?:number[];injury?:{remaining:number;total:number;headless:boolean;steer:number;nextTurn:number}};
+type Flight={jump?:boolean;z:number;vz:number;vx:number;vy:number;spin:number;roll:number;bounces:number;blast?:boolean;limbTime?:number;limbSeed?:number};
+export type Bug={curl?:number;jumpWait?:number;rollSpeed?:number;trail?:{x:number;y:number;life:number}[];held?:{by:Bug;left:number};strike?:number;poisoner?:Bug;hover?:number;mind?:Mind;venom?:number;toxinOrigin?:Origin;birth?:BirthSource;species?:Species;team?:string;fatalOrigin?:Origin;fireOrigin?:Origin;acidOrigin?:Origin;wounds?:number;id?:number;escape?:Escape;alarm?:boolean;rest?:number;decision?:number;x:number;y:number;angle:number;turn:number;speed:number;size:number;phase:number;flee:number;fear?:number;escapeAngle?:number;palette:number;pause:number;untilPause:number;shape:number;antenna:number;dead?:boolean;deathAt?:{x:number;y:number};emergence?:Emergence;deathCause?:DeathCause;cold?:number;thermal?:number;laserSmokeHeat?:number;burn?:BodyBurn;acidCoat?:number;acidTime?:number;acidDamage?:number;electric?:ElectricState;electricalDeath?:boolean;thermalDeath?:boolean;air?:Flight;damage?:number[];injury?:{remaining:number;total:number;headless:boolean;steer:number;nextTurn:number}};
 type Spray={angle:number;distance:number;radius:number;stretch:number;duration:number;spin:number;rotation:number;kind:'drop'|'shell'|'leg';tone:number;ballistic?:boolean;startHeight?:number};
 type Mark={species?:Species;x:number;y:number;angle:number;size:number;age:number;palette:number;pattern:number;spray:Spray[];rim:number[];flatten:number;shift:number;body:'full'|'head'|'stain'|'collapse';headless:boolean;lostLegs:number[];electricalSmoke?:boolean;thermalSmoke?:boolean;burn?:BodyBurn;death?:DeathAnimation;cold?:number};
 const TAU=Math.PI*2;
@@ -65,12 +66,13 @@ export function crawlCapacity(b:Bug){
  const rig=traits(b);
  const legs=rig.limbs.reduce((n,k)=>n+(lost(b,k)?1:damageOf(b,k)*.8),0)/Math.max(1,rig.limbs.length);
  const left=rig.left.filter(k=>lost(b,k)).length,right=rig.right.filter(k=>lost(b,k)).length;
- return clamp((1-legs*.82)*(1-damageOf(b,1)*.70)*(1-damageOf(b,2)*.42)*(1-Math.abs(left-right)*.10),.035,1);
+ const tissue=rig.segmented&&b.damage?1-.55*Math.max(0,...b.damage.slice(3+rig.limbs.length)):1;
+ return clamp(tissue*(1-legs*.82)*(1-damageOf(b,1)*.70)*(1-damageOf(b,2)*.42)*(1-Math.abs(left-right)*.10),.035,1);
 }
 export function crawlDrive(b:Bug){
  if(b.dead||((b.electric?.stun??0)>0))return 0;
  const recovery=electricMobility(b.electric),panic=recovery<1?0:panicLevel(b),stop=b.injury?clamp(b.injury.remaining/.85,0,1):1;
- return b.speed*(b.held?.09:1)*(1-.45*(b.wounds??0))*(1+2.1*panic)*crawlCapacity(b)*stop*coldMotion(b.cold??0)*acidMobility(b)*recovery;
+ return ((b.rollSpeed??0)+b.speed*(traits(b).curlShell?1-.96*(b.curl??0):1))*(b.held?.09:1)*(1-.45*(b.wounds??0))*(1+2.1*panic)*crawlCapacity(b)*stop*coldMotion(b.cold??0)*acidMobility(b)*recovery;
 }
 export function frightenBug(b:Bug,x:number,y:number,radius=13,direct=false,random:()=>number=Math.random){
  if(b.dead)return false;
@@ -161,7 +163,8 @@ function emergencePosition(b:Bug,e:Emergence){
 }
 export function impactCoverage(b:Bug,x:number,y:number,radius=13){
  const c=Math.cos(b.angle),s=Math.sin(b.angle),scale=b.size/36*liftScale(b);
- return traits(b).zones.map(([cx,cy,rx,ry],k)=>{
+ return traits(b).zones.map((z,k)=>{
+  const [cx,cy,rx,ry]=localPose(z,b);
   if(lost(b,k)&&(k===0||k>=3))return 0;
   let all=0,covered=0;
   // Fixed deterministic grid integration; hammer radius is in screen CSS pixels.
@@ -198,7 +201,8 @@ export function applyLocalImpact(b:Bug,x:number,y:number,radius=13,random:()=>nu
 function applyCoverage(b:Bug,x:number,y:number,radius:number,coverage:number[],random:()=>number){
  const rig=traits(b);
  const before=b.damage??Array(rig.zones.length).fill(0) as number[];
- const force=(1.12+random()*.19)/rig.shell;
+ const force=(1.12+random()*.19)/shell(b);
+ if(rig.curlShell&&(b.curl??0)>.55&&coverage.some(v=>v>0))b.rollSpeed=84;
  const after=before.map((n,k)=>clamp(n+coverage[k]*force,0,1));
  const delta=after.map((n,k)=>n-before[k]);b.damage=after;
  const detachedHead=before[0]<.82&&after[0]>=.82;
@@ -260,7 +264,8 @@ export function blastBug(b:Bug,x:number,y:number,scale=1,random:()=>number=Math.
  if(b.dead)return {airborne};
  const c=Math.cos(b.angle),s=Math.sin(b.angle),size=b.size/36;
  const mass=clamp(Math.pow(32/b.size,.48),.8,1.3);
- const coverage=traits(b).zones.map(([px,py],k)=>{
+ const coverage=traits(b).zones.map((z,k)=>{
+  const [px,py]=localPose(z,b);
   if(lost(b,k)&&(k===0||k>=3))return 0;
   const dx=b.x+(px*c-py*b.shape*s)*size-x,dy=visualY(b)+(px*s+py*b.shape*c)*size-y;
   const d=Math.hypot(dx,dy)/scale;
@@ -305,6 +310,7 @@ export function advanceBug(b:Bug,dt:number,w:number,h:number){
   const dose=Math.min(dt*.15,b.venom);b.venom-=dose;b.wounds=(b.wounds??0)+dose;
   if(b.wounds>=1){b.deathCause='predation';b.fatalOrigin=b.toxinOrigin;if(killBug(b)&&b.poisoner?.mind)b.poisoner.mind.hunger=0;}
  }
+ if(traits(b).segmented||traits(b).jump)posture(b,dt,crawlCapacity(b));
  if(traits(b).motion==='fly'){
   const fly=!b.dead&&!b.air&&!b.emergence&&!b.escape&&!b.electric?.stun&&(b.cold??0)<.6&&!b.injury;
   b.hover=fly?Math.min((b.hover??0)+dt*28,5+2*Math.sin(b.phase*.3)):0;
@@ -418,13 +424,14 @@ class BugDraw {
  private flushLines(){this.lines.draw(this.W,this.H,390/this.host.canvas.width);}
  private flushArt(){this.host.modelAtlas.draw(this.items,this.W,this.H);this.items.length=0;}
  private stamp(key:string,make:()=>HTMLCanvasElement,x:number,y:number,w:number,h:number,opacity=1){const p=this.point(x,y),asset=this.host.modelAtlas.asset(key,make);this.items.push({asset,x:p[0],y:p[1],left:-w/2,top:-h/2,w,h,angle:this.a,sx:this.sx,sy:this.sy,alpha:opacity*this.alpha,clip:this.clip});}
- private faunaLimbs(def:Species,phase:number,missing:(i:number)=>boolean,headless:boolean,strike=0){
+ private faunaLimbs(def:Species,phase:number,missing:(i:number)=>boolean,headless:boolean,strike=0,curl=0){
   const id=def.id;
   for(const side of [-1,1]){
    const keys=side<0?def.left:def.right;
    for(let i=0;i<keys.length;i++){
     const k=keys[i];if(missing(k))continue;
-    const [x,y]=def.zones[k],step=Math.sin(phase+i*(id.endsWith('centipede')?1.1:2.9)+side*1.57);
+    const [x,y]=localPose(def.zones[k],{species:def,phase,curl}),step=Math.sin(phase+i*(id.endsWith('centipede')?1.1:2.9)+side*1.57);
+    if(def.jump&&i===2)this.stroke([[2,side*2],[x-3,y+step*3],[x+5,y*1.6]],3.6,ink(0x59311a));
     if(def.grip==='arms'&&i===0){
      const reach=14+strike*50+step;
      this.stroke([[7,side*2],[12,side*11],[reach,side*6],[reach-4,side*4]],2.6,ink(0x485f1b));
@@ -451,13 +458,17 @@ class BugDraw {
     this.stroke([[8,side*3],[12,side*12],[20,side*11]],3,ink(0x502612));
     for(const d of [-1,1])this.stroke([[18,side*11],[23,side*11+d*open],[27,side*10+d]],1.8,ink(0xb36a24));
    }
-   if(!headless&&def.antenna){
+   if(id==='slug'&&!headless){
+    const tip=22+Math.sin(phase*.31)*3-curl*6;
+    this.stroke([[12,side*1],[tip,side*6]],1.4,ink(0x624732));
+    this.stroke([[tip,side*6],[tip+1,side*6]],2,ink(0x261a11));
+   }else if(!headless&&def.antenna){
     const f=Math.sin(phase*.36+side);
     this.stroke([[14,side*2],[22,side*(4+f*2)],[32,side*(11+f*4)]],1,ink(0x45241a));
    }
   }
  }
- private faunaBody(def:Species,phase:number,palette:number,headless:boolean,damage:number[]=[],dead=false){
+ private faunaBody(def:Species,phase:number,palette:number,headless:boolean,damage:number[]=[],dead=false,curl=0){
   const id=def.id;
   const stamp=(part:string,x:number,y:number,w:number,h:number,angle=0)=>{
    const variant=palette%(id==='mantis'?3:2);
@@ -474,7 +485,12 @@ class BugDraw {
    for(const side of [-1,1])if(!headless&&!damage[(side<0?def.left:def.right)[0]])
     stamp('pincer',19,side*11,8,6);
   }
-  if(id==='silverfish'||id==='maggot'){
+  if(def.segmented){
+   for(let k=def.zones.length-1;k>=3+def.limbs.length;k--){
+    const [x,y,w,h]=localPose(def.zones[k],{species:def,phase,curl});
+    stamp('ring',x,y,w*2.45,h*2*(1-.44*(damage[k]??0)),curl*(k-3)*.6);
+   }
+  }else if(id==='silverfish'||id==='maggot'){
    const soft=id==='maggot';
    for(let j=0;j<10;j++){
     const a=phase*.52-j*.68;
@@ -493,15 +509,16 @@ class BugDraw {
    }
   }
   if(!headless){
-   const [x,y,rx,ry]=def.zones[0];stamp('head',x,y,rx*2.15,ry*2.15);
+   const [x,y,rx,ry]=localPose(def.zones[0],{species:def,phase,curl});stamp('head',x,y,rx*2.15,ry*2.15);
   }
+  if(def.jump)stamp('wing',-5,0,19,7);
   if(id==='fly')for(const sign of [-1,1]){
    const f=dead?.18:.52+.42*Math.sin(phase*3.3);
    stamp('wing',-4,sign*(4+5*f),23,6+6*f,-sign*(.27+f*.6));
   }
  }
  private paintShell(b:Bug,p:Skin,cold:number){
-  if(traits(b)!==roach)return this.faunaBody(traits(b),b.phase,b.palette,!!b.injury?.headless,b.damage,!!b.dead);
+  if(traits(b)!==roach)return this.faunaBody(traits(b),b.phase,b.palette,!!b.injury?.headless,b.damage,!!b.dead,b.curl);
   const k=b.palette+':'+Math.round(clamp(cold,0,1)*16),rx=13*(1-damageOf(b,2)*.35),ry=7.2*(1-damageOf(b,2)*.45),hr=(b.injury?.headless?5.2:7)*(1-damageOf(b,1)*.18),hy=6.7*(1-damageOf(b,1)*.42);
   this.stamp('abdomen:'+k,()=>bakeArt(28,16,14,8,c=>{const g=c.createLinearGradient(0,-8,0,8);g.addColorStop(0,p.edge);g.addColorStop(.20,p.light);g.addColorStop(.4,p.mid);g.addColorStop(.75,p.dark);g.addColorStop(1,p.edge);ellipse(c,0,0,13,7.2,g);}),-4,0,28*rx/13,16*ry/7.2);
   this.stamp('shield:'+k,()=>bakeArt(16,16,8,8,c=>{const g=c.createRadialGradient(0,-2,1,0,0,8);g.addColorStop(0,p.shield);g.addColorStop(.55,p.mid);g.addColorStop(1,p.edge);ellipse(c,0,0,7,6.7,g);}),8,0,16*hr/7,16*hy/6.7);
@@ -556,7 +573,7 @@ class BugDraw {
   return cold;
  }
  private paintLimbs(b:Bug,p:Skin,cold:number,ms:number){
-  if(traits(b)!==roach)return this.faunaLimbs(traits(b),b.phase,k=>lost(b,k),!!b.injury?.headless,b.strike);
+  if(traits(b)!==roach)return this.faunaLimbs(traits(b),b.phase,k=>lost(b,k),!!b.injury?.headless,b.strike,b.curl);
   for(const side of [-1,1]){for(let i=0;i<3;i++){const k=(side===-1?3:6)+i;if(lost(b,k))continue;const pose=b.air?.blast?airborneLimbPose(b,k):undefined,x=8-i*8,step=pose?.swing??(b.dead?-.34:Math.sin(b.phase+i*Math.PI+(side===1?0:Math.PI))*(1-damageOf(b,k)*.75)*limbMotion(b)),flex=pose?.flex??0,knee=x+(i===0?5:i===2?-6:0)+step*3,toe=knee+(i===0?5:-5)+step*2.7+flex*2,pts:Point[]=[[x,side*3],[knee,side*(9+flex*1.4)],[toe,side*(14+step*1.8+flex*3)]];
     this.stroke(pts,1.6+.35*cold,rgb(p.dark));this.stroke(pts.slice(0,2),.65,rgb(p.leg));}
    if(!b.injury?.headless){const pose=b.air?.blast?airborneLimbPose(b,side===-1?9:10):undefined,wave=b.dead?0:b.phase*.36+ms*.004,A=pose?pose.swing:Math.sin(wave)*limbMotion(b),m=pose?pose.flex:Math.sin(wave+.8)*limbMotion(b),tip=pose?pose.swing*.55+pose.flex*.45:Math.sin(wave+1.2)*limbMotion(b);
@@ -596,6 +613,13 @@ class BugDraw {
   return batches;
  }
  private live(bugs:readonly Bug[],ms:number){
+  for(const b of bugs)if(b.trail&&!b.escape&&!b.emergence){
+   for(const p of b.trail){
+    this.pose(p.x*this.s,p.y*this.s,0,this.s,this.s);
+    this.oval(0,0,b.size*.09,b.size*.08,ink(0xcff9e3,.10*p.life));
+   }
+  }
+  this.flushShapes();
   for(const batch of this.liveBatches(bugs)){
    for(const b of batch)this.paintShadow(b);
    this.flushArt();
@@ -683,7 +707,7 @@ export class BugScene{
   const {attacker:b,target:t,reach,amount}=a;
   if(allies(b,t)||t===b||b.dead||t.dead||hidden(b)||hidden(t)||b.air||t.air||b.emergence||t.emergence||
      Math.hypot(b.x-t.x,b.y-t.y)>reach||!(amount>0))return 0;
-  t.wounds=(t.wounds??0)+amount/traits(t).shell;
+  t.wounds=(t.wounds??0)+amount/shell(t);
   if(a.toxin>0){t.venom=Math.min(1,(t.venom??0)+a.toxin);t.toxinOrigin=this.origin();t.poisoner=b;}
   retaliation(t,b);
   frightenBug(t,b.x,b.y,reach,true);

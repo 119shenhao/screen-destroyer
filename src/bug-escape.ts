@@ -1,4 +1,4 @@
-import {traits} from './creatures.ts';
+import {passageWidth,traits} from './creatures.ts';
 import type { Bug } from './bugs.ts';
 import type { Outlet, ThroughCoverage } from './through-coverage.ts';
 import { infestationConfig } from './infestation-config.ts';
@@ -109,7 +109,7 @@ export function decide(bugs: Bug[], coverage: ThroughCoverage, dt: number, scale
   for (const b of bugs) {
     if (b.dead) continue;
     const task=b.escape;
-    const width=b.size*b.shape*c.bodyWidth/scale*traits(b).width*traits(b).flex/traits(b).length;
+    const width=passageWidth(b)*c.bodyWidth/scale;
     if (task?.state==='hidden') {
       if (coverage.complete && !task.forced) {
         task.forced=true;

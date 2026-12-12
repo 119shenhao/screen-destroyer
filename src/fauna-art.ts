@@ -3,6 +3,10 @@ import {bakeArt} from './engine-native/models.ts';
 // Small, immutable parts. Scale, orientation, clipping and limb movement
 // remain on the same native batches as the original articulated bodies.
 const pigments:Record<string,string[]>={
+ cricket:['#130d09','#38221a','#84582e','#e9bc72'],
+ pillbug:['#161b23','#41444d','#858c96','#cfcbc3'],
+ caterpillar:['#21380b','#688b0d','#c7df34','#fff3bd'],
+ slug:['#523c30','#97714a','#cfa571','#fff0cd'],
  mantis:['#172811','#528624','#a6d450','#fff6ad'],
  house_centipede:['#391f12','#96642f','#e7c480','#fff2be'],
  earwig:['#110d14','#41201b','#92432a','#eab986'],
