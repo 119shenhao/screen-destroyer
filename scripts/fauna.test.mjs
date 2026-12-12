@@ -4,7 +4,7 @@ import '../src/fauna.ts';
 import {species,selectSpecies} from '../src/creatures.ts';
 import {BugScene,impactCoverage,advanceBug} from '../src/bugs.ts';
 import {DamageEngine} from '../src/attack.ts';
-const expected=['roach','spider','centipede','ant','fly','beetle','silverfish','maggot','scorpion','mantis','house_centipede','earwig','cricket','pillbug','caterpillar','slug','wasp','mosquito','dragonfly'];
+const expected=['roach','spider','centipede','ant','fly','beetle','silverfish','maggot','scorpion','mantis','house_centipede','earwig','cricket','pillbug','caterpillar','slug','wasp','mosquito','dragonfly','termite','fire_ant'];
 test('every registered species is reachable in the real birth lottery',()=>{
  const seen=new Set(Array.from({length:1000},(_,i)=>selectSpecies('ordinary',.7,()=>i/1000).id));
  assert.deepEqual([...seen],expected);
@@ -24,7 +24,7 @@ for(const id of expected)test(id+' enters, moves, freezes and dies once',()=>{
  engine.resolve({source:'laser',x:b.x,y:b.y-(b.hover??0)-(b.air?.z??0)*.78,radius:5,amount:4});
  const settle=b.air?30:3;for(let i=0;i<settle;i++)s.advance(.05,390,844);
  assert.equal(events.length,1);assert.equal(events[0].cause,'laser');
- assert.equal(s.marks.at(-1).species,def);
+ assert.equal(s.marks.at(-1).species,b.species);assert.equal(b.species.id,def.id);
 });
 import {ThroughCoverage} from '../src/through-coverage.ts';
 import {MaterialField} from '../src/material-surface.ts';
@@ -157,4 +157,40 @@ test('environmental heat and delayed venom settle once and never spawn mechanica
   assert.equal(events[0].origin.id,r.id);
   assert.equal(events[0].cause,source==='fire'?'fire':'predation');
  }
+});
+
+import {rivals,mind} from '../src/ecology.ts';
+function colony(){
+ const s=new BugScene();
+ const add=(id,x,role)=>Object.assign(s.spawn(390,844,{species:species.get(id),role,source:'scene',band:2,point:{x,y:200}}),{size:30,angle:0});
+ return {s,add,tick:()=>s.ecology.step(s.bugs,.13,s.damageEngine,crawlCapacity,()=>.5)};
+}
+test('three rival pairs are mutual, independent of diet, hunger and subordinate to teams',()=>{
+ for(const id of ['ant','termite','fire_ant'])for(const q of ['ant','termite','fire_ant']){
+  const {add,tick}=colony(),a=add(id,100,'soldier'),b=add(q,114,'worker');
+  assert.equal(rivals(a,b),id!==q);assert.ok(!hunts(a,b));
+  mind(a).hunger=0;tick();assert.equal(!!b.wounds,id!==q);
+  a.team=b.team='one';assert.ok(!rivals(a,b));
+ }
+});
+test('soldier intercepts predator near worker, worker flees and never attacks',()=>{
+ const {add,tick}=colony(),a=add('termite',100,'soldier'),b=add('termite',95,'worker'),c=add('spider',115);
+ tick();assert.equal(a.mind.target,c);assert.equal(b.mind.state,'flee');assert.equal(c.wounds,.26);
+});
+test('fire ant support is local, capped, species specific and excludes inactive allies',()=>{
+ const power=n=>{
+  const {add,tick}=colony();add('fire_ant',100);const t=add('termite',114,'worker');
+  for(let i=0;i<n;i++)add('fire_ant',60);
+  add('fire_ant',60).cold=1;add('fire_ant',60).dead=true;add('fire_ant',60).escape={state:'hidden'};
+  return tick(),t.wounds;
+ };
+ assert.ok(Math.abs(power(6)/power(0)-1.64)<1e-6);
+});
+test('delayed sting competition preserves attribution, hunger and brood exclusion',()=>{
+ const {s,add,tick}=colony(),a=add('fire_ant',100),b=add('ant',114);
+ b.wounds=.64;mind(a).hunger=.5;tick();
+ assert.ok(!b.dead&&b.venom>0);advanceBug(b,.05,390,844);
+ for(let i=0;i<9;i++)advanceBug(b,.05,390,844);
+ assert.equal(b.deathCause,'competition');assert.ok(a.mind.hunger>.5);
+ assert.equal(b.fatalOrigin.source,'creature');
 });

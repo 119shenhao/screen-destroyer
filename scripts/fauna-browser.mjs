@@ -72,7 +72,7 @@ export async function mixedSoak(page,reset){
    created:s.created,heapStart,heapEnd:heap(),lost:gl.isContextLost(),glError:gl.getError()};
  });
  console.log('RC_STATS',JSON.stringify(result));
- assert.equal(result.count,19);
+ assert.equal(result.count,21);
  assert.ok(result.frames>1&&result.attacks>0&&!result.lost);
  assert.equal(result.glError,0);
  await reset(page);
@@ -143,4 +143,28 @@ export async function mixedLoads(page,reset){
  }
  await reset(page);
  return results;
+}
+export async function colonyChecks(page,reset){
+ await reset(page);
+ const result=await page.evaluate(async()=>{
+  const {species}=await import('/src/creatures.ts');
+  const {crawlCapacity}=await import('/src/bugs.ts');
+  const s=window.infestationTest.getScene();
+  s.bugs=[];
+  const add=(id,x,y,role)=>Object.assign(s.spawn(390,844,{species:species.get(id),role,
+   point:{x,y},source:'scene',band:4,palette:0}),{angle:0,speed:0});
+  const guard=add('termite',175,230,'soldier'),worker=add('termite',148,235,'worker');
+  const intruder=add('fire_ant',196,230);
+  for(let i=0;i<5;i++){
+   add('ant',152,430+i*31);
+   add('fire_ant',171,430+i*31).angle=Math.PI;
+  }
+  s.ecology.step(s.bugs,.13,s.damageEngine,crawlCapacity,()=>.5);
+  return [guard.mind.target===intruder,worker.mind.state==='flee',intruder.wounds>0,s.ecology.attacks>1];
+ });
+ assert.deepEqual(result,[true,true,true,true]);
+ await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r()))));
+ await page.screenshot({path:'native-game-results/colonies.png'});
+ await reset(page);
+ return result;
 }

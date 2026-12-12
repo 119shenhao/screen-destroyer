@@ -14,7 +14,7 @@ export type Attack =
  | (Point & {source:'hammer'|'smg'|'shotgun'|'drill'|'saw'|'tesla'|'bomb'})
  | (Point & {source:'laser'|'flamethrower'|'freeze'|'acid';radius:number;amount:number})
  | {source:'fire';sources:readonly BurnContact[];amount:number}
- | {source:'creature';attacker:Bug;target:Bug;amount:number;reach:number;toxin:number};
+ | {source:'creature';attacker:Bug;target:Bug;amount:number;reach:number;toxin:number;competition?:boolean};
 export type Origin={generation:number;id:number;time:number;source:Source};
 export type Fatality={target?:number;cause:DeathCause;origin?:Origin};
 export type Result=Origin & {affected:number;blocked:boolean;deaths:Fatality[];components:readonly string[]};

@@ -1,4 +1,4 @@
-import {faunaChecks,mixedSoak,abilityChecks,mixedLoads} from './fauna-browser.mjs';
+import {faunaChecks,mixedSoak,abilityChecks,mixedLoads,colonyChecks} from './fauna-browser.mjs';
 import { escapeChecks } from './escape-browser.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
@@ -413,6 +413,7 @@ try {
     assert(!stats.lost);
   }
   report.abilities=await abilityChecks(page,reset);
+  report.colonies=await colonyChecks(page,reset);
   report.loads=await mixedLoads(page,reset);
   report.mixed=await mixedSoak(page,reset);
   checks('60s mixed ecology and restart');
