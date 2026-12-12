@@ -1,3 +1,10 @@
+import type {DamageEngine,Source} from './attack.ts';
+const sources:Record<DepthTool,Source>={impact:'hammer',penetration:'smg',thermal:'flamethrower',
+  acid:'acid',freeze:'freeze',laser:'laser',drill:'drill',saw:'saw'};
+export type MaterialRequest={
+  material:MaterialDose;source:Source;x:number;y:number;tool:DepthTool;surface:number;
+  amount:number;limit:number;minimum:number;
+};
 import {THRESHOLDS,layerFloor,type DepthTool} from './material-layers.ts';
 
 type Wear = {
@@ -10,6 +17,7 @@ type Wear = {
 // carry). The thresholds are cumulative, so a sheet's resistance is the
 // difference between consecutive boundaries, not the absolute depth.
 export class MaterialDose {
+  engine?:DamageEngine;
   private shared=false;
   bind(models:{doseField:MaterialDose}[]){
     this.shared=true;
@@ -21,7 +29,11 @@ export class MaterialDose {
   reset(){this.sites.clear();}
   inspect(x:number,y:number){return this.sites.get(this.key(x,y));}
 
-  apply(x:number,y:number,tool:DepthTool,surface:number,amount:number,limit:number,minimum=0){
+  apply(x:number,y:number,tool:DepthTool,surface:number,amount:number,limit:number,minimum=0,source=sources[tool]){
+    if(!this.engine)return this.absorb(x,y,tool,surface,amount,limit,minimum);
+    return this.engine.resolve({material:this,source,x,y,tool,surface,amount,limit,minimum}).applied;
+  }
+  absorb(x:number,y:number,tool:DepthTool,surface:number,amount:number,limit:number,minimum:number){
     const key=this.key(x,y);
     let site=this.sites.get(key);
     if(!site){

@@ -37,7 +37,7 @@ export class PenetrationState{
   }
   const old=c.stage;
   const boardBlast=tool==='bomb'&&before===LAYER.BOARD;
-  c.energy=this.doseField.apply(c.x,c.y,'penetration',foreign,boardBlast?3.2:DOSE[tool],PENETRATION_THRESHOLDS[LAYER.VOID]);
+  c.energy=this.doseField.apply(c.x,c.y,'penetration',foreign,boardBlast?3.2:DOSE[tool],PENETRATION_THRESHOLDS[LAYER.VOID],0,tool);
   c.stage=penetrationStage(c.energy);this.stage=Math.max(this.stage,c.stage) as Layer;
   // Preserve the inherited surface. Create new, nested material cores only
   // when the current hit actually advances beyond the pre-hit material.

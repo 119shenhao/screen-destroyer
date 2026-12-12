@@ -1,9 +1,9 @@
 // Ground-only terminal presentation. Death is counted by BugScene, never by animation.
 export const DEATH_KINDS=['flip','side','crawl','spin','curl','drop'] as const;
 export type DeathKind=typeof DEATH_KINDS[number];
-export type DeathCause='fire'|'laser'|'electric'|'acid'|'gun'|'blast'|'mechanical'|'hammer'|'unknown';
+export type DeathCause='fire'|'laser'|'electric'|'acid'|'gun'|'blast'|'mechanical'|'hammer'|'unknown'|'predation';
 const WEIGHTS:Record<DeathCause,readonly number[]>={
- fire:[4,1,4,1,4,1],laser:[1,4,1,1,1,5],electric:[5,5,0,1,2,1],acid:[2,1,5,1,5,1],gun:[1,4,0,1,1,5],blast:[5,4,0,2,1,3],mechanical:[2,4,1,1,2,4],hammer:[2,3,1,1,2,4],unknown:[3,3,3,3,3,3]
+ predation:[1,4,1,2,2,3],fire:[4,1,4,1,4,1],laser:[1,4,1,1,1,5],electric:[5,5,0,1,2,1],acid:[2,1,5,1,5,1],gun:[1,4,0,1,1,5],blast:[5,4,0,2,1,3],mechanical:[2,4,1,1,2,4],hammer:[2,3,1,1,2,4],unknown:[3,3,3,3,3,3]
 };
 const DURATIONS:Record<DeathKind,readonly [number,number]>={flip:[1.5,3],side:[1,2],crawl:[1,3],spin:[1,2],curl:[.8,2],drop:[.3,1]};
 const clamp=(n:number)=>Math.max(0,Math.min(1,n));

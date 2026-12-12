@@ -272,7 +272,7 @@
 
 - [x] 建立总体规划及 Phase 0～6 连续开发任务：[ARCHITECTURE_V2.md](ARCHITECTURE_V2.md)。仅文档，未实施重构。
 - [x] Phase 0：源码审计、基线、公共契约、最小 GameWorld / GameModeRules 与必要基础设施；技术验收通过后自动进入 Phase 1。
-- [ ] Phase 1：四层实体材质、真实贯穿与洞口（旧单独任务纳入此阶段）。
+- [x] Phase 1：四层实体材质、真实贯穿与洞口（旧单独任务纳入此阶段）。
 - [ ] Phase 2：统一武器与实体伤害。
 - [ ] Phase 3：多物种生物实体，先迁移现有蟑螂。
 - [ ] Phase 4：虫群生成与出入洞调度。
@@ -294,3 +294,6 @@ Phase 0 已验收 [60e91eb2faa3587028e57bd162804d19ea7320f0](https://github.com/
 Phase 1 候选基于 60e91eb。检查物理层测试、clear-lcd.png、实际四次爆炸像素及全套门禁；回滚 revert 本阶段提交。
 
 50e656550544ed0500875f0b79d0c2503ffdf669 / 48967227170：生产回归、玻璃孔 LCD 像素通过，逃生首个双洞等待失败，未部署。后续提交同步 NEW 清空，防止下一帧误删新写入，同时接入共享剂量与各层耐久。恢复时先核查后续提交完整 CI。
+
+Phase 1 已验收 [beff726a98fbf3d09b15da1b1105969e6859106a](https://github.com/119shenhao/screen-destroyer/actions/runs/48967609454)，226/226，4173、4174、部署、线上 SHA 通过。爆炸四阶段中心 RGB 为 69/50/100、92/98/105、32/38/41、0/0/0。压力 FPS 11.82/7.11/5.40，P95 183/217/267ms，200 只时 CPU 逻辑 9.22ms、提交 18.43ms。不同 Runner 明显波动，首发须复测。整阶段回退按新到旧 revert beff726、50e6565。
+Phase 2 候选基于 beff726。核实 attack.test、混合死因、首洞、落地繁殖和完整 Pages 后进入物种迁移。
