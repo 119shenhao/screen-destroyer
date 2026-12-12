@@ -84,8 +84,9 @@ jobs:
                   if(theme==='tesla'){
                     const visible=s.bugs.filter(b=>!b.dead&&b.ground&&b.ground[0]>b.size*.72&&b.ground[0]<s.w-b.size*.72&&b.ground[1]>b.size*.72&&b.ground[1]<s.h-b.size*.72);
                     const levels=[[17,23],[24,30],[31,36],[37,42],[43,49]].map(([lo,hi])=>visible.filter(b=>b.size/1.8>=lo&&b.size/1.8<=hi).length);
-                    if(Number(s.tesla.arcs)<1||s.tesla.held!=='true'||live<30||visible.length<28||levels.some(n=>n<4))return;
-                    score=visible.length*2+s.charged*5+s.scars;
+                    const visiblyCharged=visible.filter(b=>b.electricPower>=.35).length;
+                    if(Number(s.tesla.arcs)<1||s.tesla.held!=='true'||live<36||visible.length<28||levels.some(n=>n<4)||visiblyCharged<8)return;
+                    score=visible.length*2+visiblyCharged*15+s.charged*4+s.scars;
                   }
                   if(theme==='saw'){if(s.sawThrough<20||s.saw.running!=='true'||Number(s.saw.flames)<2)return;score=s.sawThrough+Number(s.saw.flames)*5+Number(s.saw.fireParticles)*.04;}
                   if(theme==='smg'){if(s.gun.crosshair!=='true'||!s.models.includes('smg:')||s.stage<5||s.hits<25)return;score=s.bulletHoles+Number(s.gun.crosshairFlash)*12+Number(s.gun.firing==='true')*10;}
@@ -134,7 +135,19 @@ jobs:
                   await drag(.13,.43,.71,.15,15,105,0);
                   await spawn(edges.concat([[.13,.80],[.22,.78],[.32,.73],[.45,.79],[.63,.75],[.81,.78],[.90,.70],[.96,.68],[.15,.95],[.67,.89]]));
                   await choose('tesla');await p.mouse.move(...point(.91,.08));await p.mouse.down();
-                  for(let k=0;k<12;k++){await tick(100);await capture('electric-arc-'+k);}await p.mouse.up();
+                  // Sweep genuine live game input toward uncharged insects, then return the main arc to the reference corner.
+                  for(let round=0;round<3;round++){
+                    for(let j=0;j<7;j++){
+                      const s=await state(),free=s.bugs.filter(b=>!b.dead&&b.electricPower<.35&&b.ground);
+                      if(!free.length)break;
+                      const candidates=free.map(b=>b.ground).concat(free.flatMap((b,i)=>free.slice(i+1).filter(c=>Math.hypot(b.ground[0]-c.ground[0],b.ground[1]-c.ground[1])<240).map(c=>[(b.ground[0]+c.ground[0])/2,(b.ground[1]+c.ground[1])/2])));
+                      const count=([x,y])=>free.filter(b=>Math.hypot(b.ground[0]-x,b.ground[1]-y)<121).length;
+                      candidates.sort((a,b)=>count(b)-count(a));
+                      const [x,y]=candidates[0];await p.mouse.move(Math.max(2,Math.min(1029,x)),Math.max(2,Math.min(1373,y)));await tick(100);
+                    }
+                    await p.mouse.move(...point(.91,.08));
+                    for(let k=0;k<3;k++){await tick(95);await capture('electric-sweep-'+round+'-'+k);}
+                  }await p.mouse.up();
                 }else if(theme==='saw'){
                   // The original long diagonal is cut after the tool reaches carry-through mode.
                   await p.mouse.move(...point(.028,.73));await p.mouse.down();await tick(7100);
@@ -166,7 +179,7 @@ jobs:
           node "$RUNNER_TEMP/capture/store.cjs" || node "$RUNNER_TEMP/capture/store.cjs"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: ipad-zh-CN-tesla-scale-1.8
+          name: ipad-zh-CN-tesla-scale-1.8-more-electric
           path: screenshot-output/
           retention-days: 7
           if-no-files-found: error
