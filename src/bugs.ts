@@ -2,7 +2,7 @@ import {chitin} from './fauna-art.ts';
 import {Ecology,allies,retaliation,type Mind} from './ecology.ts';
 import {traits,roach,selectSpecies,type BirthSource,type Species} from './creatures.ts';
 import {DamageEngine,type Attack,type Origin,type Result,type Fatality} from './attack.ts';
-import {cooldown,decide,enter,panic,population,seek,type Escape} from './bug-escape.ts';
+import {cooldown,decide,enter,panic,population,seek,trailingReach,type Escape} from './bug-escape.ts';
 import type {ThroughCoverage} from './through-coverage.ts';
 import {ElectricSmokeField,livingSmokeStrength,thermalSmokeStrength,corpseSmokeStrength} from './bug-electric-smoke.ts';
 import {chargeElectric,advanceElectric,releaseElectric,electricMobility,electricPower,bodyArcPaths,type ElectricState} from './bug-electric.ts';
@@ -148,12 +148,12 @@ function leaveOutlet(b:Bug){
 }
 function enterBackwards(b:Bug,e:Emergence,dt:number){
  e.age=Math.max(0,e.age-dt);
- const d=(b.antenna-(b.antenna+infestationConfig.escape.tail)*e.age/e.duration)*b.size;
+ const d=(b.antenna-(b.antenna+trailingReach(b))*e.age/e.duration)*b.size;
  b.x=e.x+e.nx*d;b.y=e.y+e.ny*d;
  if(!e.age)leaveOutlet(b);
 }
 function emergencePosition(b:Bug,e:Emergence){
- const {tail}=infestationConfig.emergence;
+ const tail=trailingReach(b);
  const progress=clamp(e.age/e.duration,0,1);
  const nose=b.antenna;
  const travel=(progress*(nose+tail)-nose)*b.size;
@@ -715,14 +715,14 @@ export class BugScene{
   b.birth=request.source;b.team=request.team;
   return this.register(b);
  }
- emerge(w:number,h:number,x:number,y:number,angle:number,band:number,palette?:number,species=roach,source:BirthSource='ordinary'){
+ emerge(w:number,h:number,x:number,y:number,angle:number,band:number,palette?:number,species=roach,source:BirthSource='ordinary',heading=angle){
   const b=this.spawn(w,h,{source,band,palette,point:{x,y},species});
-  this.exit(b,x,y,angle);
+  this.exit(b,x,y,angle,heading);
   return b;
  }
- private exit(b:Bug,x:number,y:number,angle:number){
+ private exit(b:Bug,x:number,y:number,angle:number,heading=angle){
   const {duration}=infestationConfig.emergence;
-  b.angle=angle;panic(b,angle);
+  b.angle=angle;panic(b,heading);
   const e={x,y,nx:Math.cos(angle),ny:Math.sin(angle),age:0,duration:rand(duration[0],duration[1])*traits(b).passage};
   b.emergence=e;
   emergencePosition(b,e);
@@ -954,7 +954,7 @@ export function createBugMode(game:HTMLElement,nav:HTMLElement,events:BugEvents)
  resize();scene.start(w,h);if(scene.bugs.length)wake();
  report();return {button,hammer,engine:scene.damageEngine,testScene:import.meta.env.DEV?scene:undefined,
   get population(){return scene.population;},get created(){return scene.created;},
-  emerge(x:number,y:number,angle:number,band:number,palette?:number,species?:Species,source?:BirthSource){resize();scene.emerge(w,h,x,y,angle,band,palette,species,source);wake();},
+  emerge(x:number,y:number,angle:number,band:number,palette?:number,species?:Species,source?:BirthSource,heading?:number){resize();scene.emerge(w,h,x,y,angle,band,palette,species,source,heading);wake();},
   // Publish poses and counters together after this frame’s queued births.
   broodReport(events:number,born:number,pending:number){report();overlay.dataset.broodEvents=String(events);overlay.dataset.broodBorn=String(born);overlay.dataset.broodPending=String(pending);},
   setWake(fn:()=>void){wakeMain=fn;},advance(ms:number,coverage:ThroughCoverage){if(frame)tick(ms,coverage);},get animating(){return !!frame;},setActive,place,placeRandom,attack,releaseElectric(){scene.releaseElectric();},reset,get active(){return selected;},get impactStrength(){return scene.lastImpact;}};

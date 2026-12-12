@@ -52,12 +52,15 @@ export function panic(b: Bug, angle: number) {
   b.pause=0;
 }
 
-// Seek a staging point one antenna-length outside the lip. Keep the existing
+// Include the longest animated toe and silverfish tail filaments.
+export const trailingReach=(b:Bug)=>traits(b).id==='silverfish'?.90:c.tail;
+
+// Stage on the open side, facing the underside of the board. Keep the existing
 // injured/healthy gait and speed, modifying only heading and travel distance.
 export function seek(b: Bug, dt: number, speed: number, scale: number, height: number) {
   const task=b.escape!;
   const p=task.outlet, nx=Math.cos(p.angle), ny=Math.sin(p.angle);
-  const x=p.x*scale, y=p.y*scale;
+  const x=(p.lipX??p.x)*scale, y=(p.lipY??p.y)*scale;
   const dx=x+nx*b.antenna*b.size-b.x, dy=y+ny*b.antenna*b.size-b.y;
   const distance=Math.hypot(dx,dy);
   const aim=distance>c.reach ? Math.atan2(dy,dx) : p.angle+Math.PI;
@@ -81,7 +84,7 @@ export function seek(b: Bug, dt: number, speed: number, scale: number, height: n
 export function enter(b: Bug, dt: number, random=Math.random) {
   const e=b.emergence!;
   e.age+=dt;
-  const distance=(b.antenna-(b.antenna+c.tail)*Math.min(1,e.age/e.duration))*b.size;
+  const distance=(b.antenna-(b.antenna+trailingReach(b))*Math.min(1,e.age/e.duration))*b.size;
   b.x=e.x+e.nx*distance;
   b.y=e.y+e.ny*distance;
   if (e.age>=e.duration) {
@@ -94,7 +97,7 @@ export function enter(b: Bug, dt: number, random=Math.random) {
 // Reservations live on the same insect as its health, so death and Reset
 // cannot strand a separate timer or create a duplicate in the birth queue.
 export function decide(bugs: Bug[], coverage: ThroughCoverage, dt: number, scale: number,
-  capacity: (b:Bug)=>number, emerge: (b:Bug,x:number,y:number,angle:number)=>void, random=Math.random) {
+  capacity: (b:Bug)=>number, emerge: (b:Bug,x:number,y:number,angle:number,heading?:number)=>void, random=Math.random) {
   if (!coverage.count && !coverage.complete && !bugs.some(b=>b.escape)) return;
   const counts=population(bugs);
   const limit=Math.min(counts.total-c.minSurface,Math.max(1,Math.floor(counts.total*c.share)));
@@ -119,7 +122,8 @@ export function decide(bugs: Bug[], coverage: ThroughCoverage, dt: number, scale
           random()<c.originalChance?task.outlet:undefined);
       if (!exit) { task.remaining=c.retry; continue; }
       b.escape=undefined;
-      emerge(b,exit.x*scale,exit.y*scale,exit.angle+(random()-.5)*(task.forced?c.fan:infestationConfig.outlet.aimSpread));
+      const heading=(exit.heading??exit.angle)+(random()-.5)*(task.forced?c.fan:infestationConfig.outlet.aimSpread);
+      emerge(b,(exit.lipX??exit.x)*scale,(exit.lipY??exit.y)*scale,exit.angle,heading);
       occupied.push(exit);
       deficit=Math.max(0,deficit-1);
       slots++;

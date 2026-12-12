@@ -12,7 +12,7 @@ type Ports = {
   width: number; height: number;
   population: {total: number; hidden: number};
   open(x: number, y: number, radius: number): void;
-  emerge(x: number, y: number, angle: number, band: number, palette?: number, species?:Species,source?:BirthSource): void;
+  emerge(x: number, y: number, angle: number, band: number, palette?: number, species?:Species,source?:BirthSource, heading?:number): void;
 };
 export const ScreenDestructionRules = {
   firstHole: (round: Infestation, holes: number, full: boolean) =>
@@ -90,8 +90,8 @@ export class GameWorld {
         exit=coverage.outlet(t,size,random,1);
       }
       if (!exit) return false;
-      ports.emerge(exit.x*width/390, exit.y*width/390, exit.angle,
-        birth.band ?? chooseBand(exit.size,random), birth.palette,def,birth.kind);
+      ports.emerge((exit.lipX??exit.x)*width/390, (exit.lipY??exit.y)*width/390, exit.angle,
+        birth.band ?? chooseBand(exit.size,random), birth.palette,def,birth.kind,exit.heading);
       return true;
     }, population.total - population.hidden);
     if (this.rules.complete(round)) {

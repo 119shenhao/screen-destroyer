@@ -7,7 +7,10 @@ import { infestationConfig as config } from './infestation-config.ts';
 const TILE = MATERIAL_TILE;
 const W = 390;
 type Tile = { covered: MultiPolygon; solidArea: number; complete: boolean; patches: Set<MaterialPatch> };
-export type Outlet = { x: number; y: number; angle: number; length: number };
+// x/y are probes just inside the hole. The visible plane stays on the
+// actual edge and always faces the void, including the final board islands.
+export type Outlet = { x: number; y: number; angle: number; length: number;
+  lipX?: number; lipY?: number; heading?: number };
 type Seam = { from: number; to: number; component: number };
 type CachedOutlet = Outlet & { until: number };
 const geometry = new WeakMap<MaterialPatch, Polygon>();
@@ -178,7 +181,7 @@ export class ThroughCoverage {
         const hx = x - dy * probe, hy = y + dx * probe;
         const sx = x + dy * probe, sy = y - dx * probe;
         if (this.isVoid(hx, hy) && this.inside(sx, sy) && !this.isVoid(sx, sy)) {
-          this.outlets.push({ x: hx, y: hy, angle: Math.atan2(dx, -dy), length: length / pieces });
+          this.outlets.push({ x: hx, y: hy, lipX:x, lipY:y, angle: Math.atan2(dx, -dy), length: length / pieces });
           break;
         }
       }
@@ -223,7 +226,7 @@ export class ThroughCoverage {
       const d = Math.hypot(x-p.x,y-p.y);
       if (!returning && !nest && d > c.radius) continue;
       if (approach) {
-        const angle = p.angle+(nest?0:Math.PI);
+        const angle = p.angle;
         if (!this.inside(p.x+Math.cos(angle)*approach,p.y+Math.sin(angle)*approach)) continue;
       }
       if (!this.fits(p,width)) continue;
@@ -239,7 +242,7 @@ export class ThroughCoverage {
 
   validRefuge(target: Outlet, width: number) {
     return this.outlets.some(p => Math.hypot(target.x-p.x,target.y-p.y)<1 &&
-      Math.cos(target.angle-p.angle)*(this.fraction>=config.nestFrom?1:-1)>0 && this.fits(p,width));
+      Math.cos(target.angle-p.angle)>.9999 && this.fits(p,width));
   }
 
   lastRefuge(random: () => number) {
@@ -284,7 +287,7 @@ export class ThroughCoverage {
   private fitOutlet(p: Outlet, nest: boolean, desiredSize: number, random: () => number) {
     let size = desiredSize;
     if (!nest) {
-      // Start on the inside edge and emerge towards the surrounding screen.
+      // Measure from the board into the opening, just like the reveal plane.
       // The space behind the lip determines how large the aperture looks.
       const width = config.minimumWidths[size];
       let aperture = 0;
@@ -294,11 +297,11 @@ export class ThroughCoverage {
       }
       while (size > 0 && config.minimumWidths[size] > aperture) size--;
     }
-    const angle = p.angle + (nest ? 0 : Math.PI) + (random() - .5) * config.outlet.aimSpread;
+    const angle = p.angle + (random() - .5) * config.outlet.aimSpread;
     // Near the physical screen edge, run tangentially/inward instead of
     // sending a new insect out of reach. The mouth itself stays in the hole.
     const X = Math.min(W - 1, Math.max(1, p.x + Math.cos(angle) * config.outlet.aimDistance));
     const Y = Math.min(this.height - 1, Math.max(1, p.y + Math.sin(angle) * config.outlet.aimDistance));
-    return { ...p, angle: Math.atan2(Y - p.y, X - p.x), size };
+    return { ...p, heading: Math.atan2(Y - p.y, X - p.x), size };
   }
 }

@@ -283,3 +283,52 @@ test('The last hidden survivor comes out before rescue and never consumes a birt
   assert.equal(s.population.emerging,1);
   assert.equal(s.created,1);
 });
+
+test('Every lip faces the void across ordinary holes, oblique cuts, corners and late islands',()=>{
+ const {field,coverage,update}=fixture();
+ const diamond={...rect('slant',90,160,230,300),points:[[160,160],[230,230],[160,300],[90,230]]};
+ for(const patches of [[rect('middle',100,240,215,368)],[diamond],[rect('corner',-4,-4,18,18)],
+    [rect('a',0,0,160,844),rect('b',200,0,390,844),rect('c',160,0,200,400),rect('d',160,440,200,844)]]){
+  update(...patches);
+  for(let i=0;i<64;i++){
+   const random=()=>(i+.5)/64;
+   const p=coverage.outlet(i,0,random);
+   assert.ok(p);
+   const nx=Math.cos(p.angle),ny=Math.sin(p.angle);
+   assert.equal(field.at(p.lipX+nx*.2,p.lipY+ny*.2),5);
+   assert.notEqual(field.at(p.lipX-nx*.2,p.lipY-ny*.2),5);
+   assert(coverage.validRefuge(p,1));
+   assert(!coverage.validRefuge({...p,angle:p.angle+Math.PI},1));
+  }
+ }
+});
+
+test('Head crosses before abdomen in both directions and scatter never rotates the hit plane',()=>{
+ const {coverage,update}=fixture();
+ update(rect('passage',150,220,280,360));
+ const p=coverage.refuge(150,280,15,[],()=>.5);
+ const nx=Math.cos(p.angle),ny=Math.sin(p.angle);
+ const scene=new BugScene();
+ const b=scene.emerge(390,844,p.lipX,p.lipY,p.angle,4,0,undefined,'ordinary',p.angle+1.1);
+ const advanceToCenter=()=>{
+  const e=b.emergence,phase=b.phase;
+  const remaining=e.duration*b.antenna/(b.antenna+.76);
+  for(let i=0;i<20;i++)scene.advance(remaining/20,390,844);
+  assert.notEqual(b.phase,phase);
+  assert(Math.hypot(b.x-e.x,b.y-e.y)<.001);
+  assert(hitBug(b,e.x+nx*9,e.y+ny*9,4));
+  assert(!hitBug(b,e.x-nx*9,e.y-ny*9,4));
+ };
+ advanceToCenter();
+ assert.equal(b.angle,p.angle);
+ while(b.emergence)scene.advance(.025,390,844);
+ Object.assign(b,{x:p.lipX+nx*b.size*b.antenna,y:p.lipY+ny*b.size*b.antenna,angle:p.angle+Math.PI,
+  escape:{state:'seeking',outlet:p,revision:coverage.revision,remaining:0}});
+ scene.advance(.01,390,844);
+ assert.equal(b.escape.state,'entering');
+ advanceToCenter();
+ assert(Math.cos(b.angle-p.angle)<-.99);
+ while(b.emergence)scene.advance(.025,390,844);
+ assert.equal(b.escape.state,'hidden');
+ assert(!hitBug(b,b.x,b.y,100));
+});

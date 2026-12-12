@@ -141,4 +141,88 @@ export async function escapeChecks(page, reset, setFixture, waitData, checks) {
     window.escapeVerify(s.created===2&&!s.population.hidden&&!s.population.forced&&s.bugs.every(b=>!b.escape&&!b.emergence),'clean reset');
   });
   checks('100 insects reserve real board edges, staggered forced return without births or early win, NEW');
+  await lipFrames(page,reset,waitData,checks);
+}
+
+// Observe a real WebGL body against a vertical PCB lip. Advance only between
+// captures, so CI frame rate cannot skip the antenna or tail frames.
+async function lipFrames(page,reset,waitData,checks){
+ await reset(page);
+ await page.evaluate(()=>{
+  const f=window.infestationTest;
+  f.setMaterial([{...window.rect('pcb',80,180,330,420),depth:4},window.rect('opening',170,200,310,400)]);
+ });
+ await waitData(page,'outlets',1);
+ const clip=await page.evaluate(()=>{
+  const f=window.infestationTest,s=f.getScene(),c=f.coverage();
+  let p;
+  for(let i=0;i<512;i++){
+   const candidate=c.outlet(0,0,()=>i/512);
+   if(candidate?.lipX===170&&Math.abs(candidate.lipY-300)<26){p=candidate;break;}
+  }
+  window.escapeVerify(p&&Math.cos(p.angle)>.999,'opening must face right');
+  s.bugs=[];
+  const b=s.emerge(390,844,p.lipX,p.lipY,p.angle,4,0);
+  const advance=s.advance.bind(s);
+  s.advance=()=>{s.bugs=[b];};
+  window.stepLip=(direction,fraction)=>{
+   if(direction==='in'&& !b.escape){
+    while(b.emergence)advance(.025,390,844);
+    b.x=p.lipX+b.antenna*b.size;b.y=p.lipY;b.angle=Math.PI;
+    b.escape={state:'seeking',outlet:p,revision:c.revision,remaining:0};
+    advance(.01,390,844);
+    window.escapeVerify(b.escape.state==='entering','must enter at lip');
+   }
+   const e=b.emergence;
+   const dt=(e.duration*fraction-e.age)/30;
+   for(let i=0;i<30;i++)advance(dt,390,844);
+  };
+  return {x:110,y:Math.round(p.lipY)-44,width:140,height:88};
+ });
+ try{
+  const frames=[];
+  for(const direction of ['out','in']){
+   for(const fraction of [0,.46,.68,.95]){
+    await page.evaluate(async args=>{
+     window.stepLip(...args);
+     await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+    },[direction,fraction]);
+    const png=await page.screenshot({clip,path:'native-game-results/lip-'+direction+'-'+Math.round(100*fraction)+'.png'});
+    frames.push(png.toString('base64'));
+   }
+  }
+  const result=await page.evaluate(async frames=>{
+   const canvas=document.createElement('canvas');canvas.width=140;canvas.height=88;
+   const ctx=canvas.getContext('2d',{willReadFrequently:true});
+   let base;
+   const stats=[];
+   for(const frame of frames){
+    const img=new Image();img.src='data:image/png;base64,'+frame;await img.decode();
+    ctx.drawImage(img,0,0);
+    const data=ctx.getImageData(0,0,140,88).data;
+    base??=data;
+    let board=0,hole=0;
+    for(let i=0;i<data.length;i+=4){
+     const x=(i/4)%140;
+     if(Math.abs(data[i]-base[i])+Math.abs(data[i+1]-base[i+1])+Math.abs(data[i+2]-base[i+2])<32)continue;
+     if(x<57)board++;
+     if(x>=60)hole++;
+    }
+    stats.push({board,hole});
+   }
+   return stats;
+  },frames);
+  console.log('LIP_PIXELS',JSON.stringify(result));
+  if(process.env.GITHUB_ACTIONS)for(const [i,frame] of frames.entries()){
+   for(const chunk of frame.match(/.{1,2400}/g))console.log('LIP_FRAME',i,chunk);
+  }
+  const visible=result.map(r=>r.hole);
+  if(result.some(r=>r.board>0)||!(visible[1]>0&&visible[3]>visible[1]&&visible[4]>visible[6]&&visible[6]>visible[7])){
+   throw Error('PCB lip reveal or conceal failed '+JSON.stringify(result));
+  }
+  checks('WebGL lip frames: head first both ways, no board-side pixels');
+ }finally{
+  await page.evaluate(()=>{delete window.infestationTest.getScene().advance;delete window.stepLip;});
+  await reset(page);
+ }
 }

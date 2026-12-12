@@ -32,5 +32,5 @@ export const infestationConfig = {
     duration: [.4, .9], tail: .76, speedReference: 115, sizeReference: 50,
     forcedSpread: 2.5, forcedSpacing: .12, fan: 2.4,
   },
-  emergence: { duration: [.4, .9], tail: .55, panic: 3.6 },
+  emergence: { duration: [.4, .9], panic: 3.6 },
 } as const;
