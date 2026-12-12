@@ -30,7 +30,10 @@ type Point={x:number;y:number};
 type ShotgunVolley={origin:Point;impacts:Point[];height:number};
 export function shotgunMuzzlePose(aim:Point,h:number,age:number){
  const tip={x:aim.x>195?135:255,y:Math.max(50,h-146)},angle=Math.atan2(aim.y-tip.y,aim.x-tip.x),recoil=Math.max(0,1-age/.16)*8;
- return {x:tip.x-Math.cos(angle)*recoil,y:tip.y-Math.sin(angle)*recoil,angle,mirror:Math.cos(angle)<0?-1:1};
+ const x=tip.x-Math.cos(angle)*recoil,y=tip.y-Math.sin(angle)*recoil,mirror=Math.cos(angle)<0?-1:1;
+ // The baked barrel occupies local y=-9..0 and ends at x=0. Transform its center exactly like the model.
+ const barrelY=-4.5*mirror;
+ return {x,y,angle,mirror,muzzleX:x-Math.sin(angle)*barrelY,muzzleY:y+Math.cos(angle)*barrelY};
 }
 export function shotgunTracerSegments(origin:Point,impact:Point,seed:number){
  const p=smgTracerProfile(seed),dx=impact.x-origin.x,dy=impact.y-origin.y;
@@ -83,7 +86,7 @@ export class ExtraState{
  start(mode:ExtraMode,x:number,y:number,t:number,w:number,h:number,hit:Hit){
   this.mode=mode;this.aim={x,y};this.last={x,y};this.held=true;this.next=t;if(mode==='acid')this.nextPool=t;
   this.shotgunVolley=undefined;
-  if(mode==='shotgun'){this.flash=t;this.hits++;const origin=shotgunMuzzlePose(this.aim,h,0);const volley:ShotgunVolley={origin:{x:origin.x,y:origin.y},impacts:[],height:h};this.shotgunVolley=volley;for(let i=0;i<8;i++){const a=i*2.399963+Math.random()*.8,r=i===0?0:10+Math.sqrt(i)*10,px=clamp(x+Math.cos(a)*r,0,w),py=clamp(y+Math.sin(a)*r,0,h);volley.impacts.push({x:px,y:py});const contact=this.pelletImpact?.(px,py);if(contact)this.stage=Math.max(this.stage,contact.after);const glass=contact?.glass??(this.materialAt(px,py)<2);if(glass){this.pelletHoles.push({id:this.pelletId++,x:px/Math.max(1,w),y:py/Math.max(1,h),seed:Math.random()});this.revision++;}hit(mode,px,py,5,1,glass);}this.stage=Math.max(this.stage,this.pelletImpact?1:3);this.held=false;}
+  if(mode==='shotgun'){this.flash=t;this.hits++;const origin=shotgunMuzzlePose(this.aim,h,0);const volley:ShotgunVolley={origin:{x:origin.muzzleX,y:origin.muzzleY},impacts:[],height:h};this.shotgunVolley=volley;for(let i=0;i<8;i++){const a=i*2.399963+Math.random()*.8,r=i===0?0:10+Math.sqrt(i)*10,px=clamp(x+Math.cos(a)*r,0,w),py=clamp(y+Math.sin(a)*r,0,h);volley.impacts.push({x:px,y:py});const contact=this.pelletImpact?.(px,py);if(contact)this.stage=Math.max(this.stage,contact.after);const glass=contact?.glass??(this.materialAt(px,py)<2);if(glass){this.pelletHoles.push({id:this.pelletId++,x:px/Math.max(1,w),y:py/Math.max(1,h),seed:Math.random()});this.revision++;}hit(mode,px,py,5,1,glass);}this.stage=Math.max(this.stage,this.pelletImpact?1:3);this.held=false;}
  }
  move(x:number,y:number){this.aim={x,y};}
  stop(){this.held=false;}
@@ -200,7 +203,7 @@ export function createExtras(game:HTMLElement,nav:HTMLElement){
   const a=state.aim,tip=active==='shotgun'?{x:a.x>195?135:255,y:Math.max(50,hh-146)}:{x:a.x>195?66:324,y:Math.max(45,hh-87)};
   const angle=Math.atan2(a.y-tip.y,a.x-tip.x);
   host.clearModels('extra');
-  if(active==='shotgun'){const age=t-state.flash,pose=shotgunMuzzlePose(a,hh,age),asset=host.modelAtlas.asset('shotgun-'+TOOL_ART_REV,()=>bakeArt(182,48,177,18,shotgunArt));host.setModels('extra',[{asset,x:pose.x,y:pose.y,left:-177,top:-18,w:182,h:48,angle:pose.angle,sx:1,sy:pose.mirror}]);host.setOverlay('extra',()=>{const f=weaponFX(host),volley=state.shotgunVolley,alpha=smgTracerAlpha(age);if(volley&&alpha>0){const ratio=hh/Math.max(1,volley.height),origin={x:volley.origin.x,y:volley.origin.y*ratio};for(const [i,hit] of volley.impacts.entries()){const impact={x:hit.x,y:hit.y*ratio},seed=(shotgunFlashSeed+i*.61803398875)%1;for(const q of shotgunTracerSegments(origin,impact,seed)){const path=[q.start,q.end];f.lines.path(path,2.3*q.width,ink(0xffb34a,alpha*q.alpha*.12));f.lines.path(path,1.15*q.width,ink(0xffd580,alpha*q.alpha*.45));f.lines.path(path,.65*q.width,ink(0xfffbe7,alpha*q.alpha*.72));}}f.flush();}muzzle(f,pose.x,pose.y,pose.angle,1,pose.mirror,age,shotgunFlashSeed,true);});}
+  if(active==='shotgun'){const age=t-state.flash,pose=shotgunMuzzlePose(a,hh,age),asset=host.modelAtlas.asset('shotgun-'+TOOL_ART_REV,()=>bakeArt(182,48,177,18,shotgunArt));host.setModels('extra',[{asset,x:pose.x,y:pose.y,left:-177,top:-18,w:182,h:48,angle:pose.angle,sx:1,sy:pose.mirror}]);effect.dataset.shotgunMuzzle=JSON.stringify([pose.muzzleX,pose.muzzleY]);host.setOverlay('extra',()=>{const f=weaponFX(host),volley=state.shotgunVolley,alpha=smgTracerAlpha(age);if(volley&&alpha>0){const ratio=hh/Math.max(1,volley.height),origin={x:pose.muzzleX,y:pose.muzzleY};for(const [i,hit] of volley.impacts.entries()){const impact={x:hit.x,y:hit.y*ratio},seed=(shotgunFlashSeed+i*.61803398875)%1;for(const q of shotgunTracerSegments(origin,impact,seed)){const path=[q.start,q.end];f.lines.path(path,2.3*q.width,ink(0xffb34a,alpha*q.alpha*.12));f.lines.path(path,1.15*q.width,ink(0xffd580,alpha*q.alpha*.45));f.lines.path(path,.65*q.width,ink(0xfffbe7,alpha*q.alpha*.72));}}f.flush();}muzzle(f,pose.muzzleX,pose.muzzleY,pose.angle,1,pose.mirror,age,shotgunFlashSeed,true);});}
   else if(active){const mode=active,asset=host.modelAtlas.asset('extra-'+TOOL_ART_REV+'-'+mode,()=>modelSprite(mode));const sy=Math.cos(angle)<0?-1:1;effect.dataset.modelPose=JSON.stringify({x:tip.x,y:tip.y,angle,sy});host.setModels('extra',[{asset,x:tip.x,y:tip.y,left:-102,top:-31,w:108,h:72,angle,sx:1,sy}]);}
   if(state.held&&active==='laser')host.setOverlay('extra',()=>{const f=weaponFX(host);for(const [width,color,alpha] of [[9,0xff1f0e,.25],[2.4,0xff7056,1],[.85,0xfff5db,1]])f.lines.path([[tip.x,tip.y],[a.x,a.y]],width,ink(color,alpha));f.shapes.radial(a.x,a.y,15,[[0,ink(0xfff0a7)],[1,ink(0xfff0a7,0)]]);f.flush();});
   effect.dataset.shotgunTracers=String(active==='shotgun'&&smgTracerAlpha(t-state.flash)>0?state.shotgunVolley?.impacts.length??0:0);

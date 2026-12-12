@@ -16,9 +16,19 @@ const cache=new WeakMap<NativeScene,WeaponFX>();
 export function weaponFX(host:NativeScene){let f=cache.get(host);if(!f){f=new WeaponFX(host);cache.set(host,f);}return f;}
 export function muzzle(f:WeaponFX,x:number,y:number,a:number,s:number,mirror:number,age:number,seed:number,shotgun=false){
  const alpha=muzzleFlashAlpha(age,shotgun?SHOTGUN_FLASH_DURATION:.065);if(!alpha)return;const C=Math.cos(a),S=Math.sin(a),point=(X:number,Y:number):Point=>[x+C*X*s-S*Y*s*mirror,y+S*X*s+C*Y*s*mirror];
- if(shotgun){const L=.78+.22*Math.min(1,age/.018);
-  for(const ray of shotgunFlashRays(seed)){const X=Math.cos(ray.angle)*ray.length*L,Y=Math.sin(ray.angle)*ray.length*L,p:Point[]=[point(0,0)];for(let i=1;i<=8;i++){const t=i/8,u=1-t;p.push(point(2*u*t*X*.38+t*t*X,2*u*t*(Y*.44-ray.width)+t*t*Y));}for(let i=1;i<=8;i++){const t=i/8,u=1-t;p.push(point(u*u*X+2*u*t*X*.44,u*u*Y+2*u*t*(Y*.55+ray.width)));}const center=point(X*.35,Y*.35);f.shapes.gradientPolygon(center[0],center[1],p,(px,py)=>{const t=clamp(((px-x)*C+(py-y)*S)/(Math.max(1,X*s)));return t<.23?ink(0xffe5a1,alpha):t<.62?ink(0xffab40,alpha*(1-.2*t)):ink(0xff4808,alpha*(1-t));});}
-  const p=point(13,0);f.ellipse(p[0],p[1],13*s,3.2*s,a,ink(0xfff8d0,alpha*.93));
+ if(shotgun){
+  // Broad, short-lived arcade gas burst with a dense core and irregular soft lobes.
+  const rays=shotgunFlashRays(seed),expand=.82+.18*Math.min(1,age/.025),hot=alpha;
+  const haloCenter=point(13,0),halo=Array.from({length:32},(_,i)=>{const t=i*TAU/32;return point(17+29*Math.cos(t),25*Math.sin(t));});
+  f.shapes.radialPolygon(haloCenter[0],haloCenter[1],halo,[[0,ink(0xffc45a,hot*.46)],[.4,ink(0xff9b2d,hot*.28)],[.76,ink(0xff6719,hot*.10)],[1,ink(0xff6719,0)]]);
+  for(const [i,ray] of rays.entries()){
+   const L=ray.length*1.12*expand,theta=ray.angle*1.23,Y=Math.sin(theta)*L,X=Math.cos(theta)*L,W=(ray.width+4)*1.2;
+   const c=point(X*.37,Y*.36),pts:Point[]=[point(0,0),point(X*.16,Y*.14-W*.65),point(X*.34,Y*.34-W),point(X*.66,Y*.76-W*.76),point(X,Y),point(X*.73,Y*.86+W*.44),point(X*.38,Y*.38+W),point(X*.12,Y*.10+W*.45)];
+   f.shapes.radialPolygon(c[0],c[1],pts,[[0,ink(0xffffd8,hot*.86)],[.36,ink(0xffcf67,hot*.78)],[.72,ink(0xff7923,hot*.43)],[1,ink(0xff4808,0)]]);
+   if(i%2===0){const q=point(X*.92,Y*.92),z=point(X+4,Y+Math.sin(theta)*4);f.lines.path([q,z],.75*s,ink(0xffdb8a,hot*.7));}
+  }
+  const core=point(9,0),corePts=Array.from({length:28},(_,i)=>{const t=i*TAU/28;return point(13+19*Math.cos(t),8*Math.sin(t));});
+  f.shapes.radialPolygon(core[0],core[1],corePts,[[0,ink(0xffffff,hot)],[.38,ink(0xffffe9,hot)],[.68,ink(0xffcf68,hot*.9)],[1,ink(0xff9a2a,0)]]);
  }else{
 let n=(seed*4294967295)>>>0;const r=()=>{n=(Math.imul(n,1664525)+1013904223)>>>0;return n/4294967296;};
 const hot=alpha,center=point(12,0);

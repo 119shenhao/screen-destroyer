@@ -42,5 +42,10 @@ test('approved native SMG flash uses bounded, seeded forward plumes, fading edge
  assert.equal(a.at(-1)[0],'flush');assert.deepEqual(trace(-.01),[]);assert.deepEqual(trace(.065),[]);
  assert(trace(.04).filter(o=>o[0]==='radialPolygon')[0][4][0][1][3]<plumes[0][4][0][1][3]);
  const b=trace(0,Math.PI,-1).filter(o=>o[0]==='path');assert(b.every(o=>o[1].every(p=>p[0]<100)));
- const shotgun=trace(0,0,1,.42,true);assert.equal(shotgun.filter(o=>o[0]==='gradientPolygon').length,9);assert.equal(shotgun.filter(o=>o[0]==='ellipse').length,1);assert.equal(shotgun.filter(o=>o[0]==='radialPolygon').length,0);
+ const shotgun=trace(0,0,1,.42,true),fan=shotgun.filter(o=>o[0]==='radialPolygon');
+ assert.equal(fan.length,11);assert.equal(shotgun.filter(o=>o[0]==='path').length,5);
+ assert(fan.every(o=>o[4].at(-1)[1][3]===0));
+ assert(fan.slice(1,10).every(o=>o[3].every(p=>p[0]>=100)));
+ assert(Math.max(...fan[0][3].map(p=>Math.abs(p[1]-200)))>Math.max(...plumes[0][3].map(p=>Math.abs(p[1]-200))));
+ assert.deepEqual(trace(.085,0,1,.42,true),[]);assert.notDeepEqual(shotgun,a);
 });

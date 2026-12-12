@@ -201,15 +201,25 @@ test('shotgun volley records exactly the eight screen impact coordinates, even o
  assert.equal(s.pelletHoles.length,0);assert.equal(hits.length,8);
  assert.deepEqual(s.shotgunVolley.impacts,hits);assert.deepEqual(material,hits);
  const p=shotgunMuzzlePose({x:195,y:250},844,0);
- assert.deepEqual(s.shotgunVolley.origin,{x:p.x,y:p.y});
+ assert.deepEqual(s.shotgunVolley.origin,{x:p.muzzleX,y:p.muzzleY});
  const saved=JSON.stringify(s.shotgunVolley);s.move(50,50);assert.equal(JSON.stringify(s.shotgunVolley),saved);
  for(const [i,hit] of hits.entries()){
   const segments=shotgunTracerSegments(s.shotgunVolley.origin,hit,(i*.61803398875)%1);
   assert(segments.length>=2&&segments.length<=3);
-  assert.deepEqual(segments[0].start,[p.x,p.y]);
+  assert.deepEqual(segments[0].start,[p.muzzleX,p.muzzleY]);
   assert(Math.hypot(segments.at(-1).end[0]-hit.x,segments.at(-1).end[1]-hit.y)<1e-9);
   for(let j=1;j<segments.length;j++)assert(Math.hypot(segments[j].start[0]-segments[j-1].end[0],segments[j].start[1]-segments[j-1].end[1])>0);
  }
  s.reset();assert.equal(s.shotgunVolley,undefined);
  s.start('shotgun',5,5,2,390,844,noop);assert.equal(s.shotgunVolley.impacts.length,8);s.start('laser',5,5,3,390,844,noop);assert.equal(s.shotgunVolley,undefined);
+});
+
+test('shotgun visual muzzle follows mirrored barrel center throughout recoil',()=>{
+ for(const aim of [{x:80,y:240},{x:310,y:240},{x:190,y:800}])for(const age of [0,.016,.033,.065,.085,.16]){
+  const p=shotgunMuzzlePose(aim,844,age),dx=p.muzzleX-p.x,dy=p.muzzleY-p.y;
+  assert(Math.abs(dx*Math.cos(p.angle)+dy*Math.sin(p.angle))<1e-9);
+  assert(Math.abs(-dx*Math.sin(p.angle)+dy*Math.cos(p.angle)+4.5*p.mirror)<1e-9);
+  const parts=shotgunTracerSegments({x:p.muzzleX,y:p.muzzleY},aim,.42);
+  assert.deepEqual(parts[0].start,[p.muzzleX,p.muzzleY]);
+ }
 });
