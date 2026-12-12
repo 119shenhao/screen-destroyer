@@ -771,7 +771,7 @@ export function createBugMode(game:HTMLElement,nav:HTMLElement,events:BugEvents)
  function tick(ms:number,coverage:ThroughCoverage){
   resize();const dt=last?Math.max(0,Math.min(.05,(ms-last)/1000)):0;last=ms;
   scene.advance(dt,w,h,coverage);
-  visibility(false);overlay.dataset.renderer='native-skeleton';host.setBugs(()=>{nativeDraw??=new BugDraw(host);nativeDraw.draw(scene,w,ms);});report();
+  visibility(false);overlay.dataset.renderer='native-skeleton';host.setBugs(()=>{nativeDraw??=new BugDraw(host);nativeDraw.draw(scene,w,ms);});
   if(scene.bugs.length||scene.marks.length||scene.electricSmoke.puffs.length)frame=1;else{frame=0;visibility(false);host.setBugs(undefined);}
  }
  function setActive(on:boolean){
@@ -790,6 +790,7 @@ export function createBugMode(game:HTMLElement,nav:HTMLElement,events:BugEvents)
  report();return {button,hammer,testScene:import.meta.env.DEV?scene:undefined,
   get population(){return scene.population;},get created(){return scene.created;},
   emerge(x:number,y:number,angle:number,band:number,palette?:number){resize();scene.emerge(w,h,x,y,angle,band,palette);wake();},
-  broodReport(events:number,born:number,pending:number){overlay.dataset.broodEvents=String(events);overlay.dataset.broodBorn=String(born);overlay.dataset.broodPending=String(pending);},
+  // Publish poses and counters together after this frame’s queued births.
+  broodReport(events:number,born:number,pending:number){report();overlay.dataset.broodEvents=String(events);overlay.dataset.broodBorn=String(born);overlay.dataset.broodPending=String(pending);},
   setWake(fn:()=>void){wakeMain=fn;},advance(ms:number,coverage:ThroughCoverage){if(frame)tick(ms,coverage);},get animating(){return !!frame;},setActive,place,placeRandom,strike,blast,burnSources,electrocute,releaseElectric(){scene.releaseElectric();},field,reset,get active(){return selected;},get impactStrength(){return scene.lastImpact;}};
 }
