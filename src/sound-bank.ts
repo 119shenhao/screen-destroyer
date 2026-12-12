@@ -3,7 +3,7 @@ import type {MenuCue} from './menu-audio';
 import type {DrillSound} from './drill-audio';
 import type {SawSound} from './saw-audio';
 import type {LaserSound} from './laser-audio';
-export type SoundKind='shot'|'shot-glass'|'squash'|'hammer'|'hammer-glass'|'bomb-blast'|'tesla-arc'|MenuCue|DrillSound|SawSound|LaserSound;
+export type SoundKind='shot'|'shot-glass'|'shotgun-blast'|'shotgun-glass'|'squash'|'hammer'|'hammer-glass'|'bomb-blast'|'tesla-arc'|MenuCue|DrillSound|SawSound|LaserSound;
 export type Samples=Record<SoundKind,Float32Array[]>;
 type Voice={source:AudioBufferSourceNode;gain:GainNode};
 export class SoundBank{

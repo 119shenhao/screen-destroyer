@@ -116,3 +116,13 @@ test('SMG screen impacts stay within the scaled reticle and vary around the aim 
   }
  }
 });
+
+test('shotgun has its own audible cached discharge for both glass and exposed material',async()=>{
+ const {shotgunCue,shotgunSamples}=await import('../src/shotgun-audio.ts');
+ const make=()=>{let n=123;return()=>{n=(Math.imul(n,1664525)+1013904223)>>>0;return n/4294967296;};};
+ const rate=24000,plain=shotgunSamples(rate,make(),false),mixed=shotgunSamples(rate,make(),true);
+ const rms=a=>Math.sqrt(a.reduce((n,v)=>n+v*v,0)/a.length);
+ assert.equal(shotgunCue(false),'shotgun-blast');assert.equal(shotgunCue(true),'shotgun-glass');
+ for(const s of [plain,mixed]){assert.equal(s.length,8640);assert(s.every(v=>Number.isFinite(v)&&Math.abs(v)<=1));assert(Math.abs(s[0])===0&&Math.abs(s.at(-1))===0);assert(rms(s.slice(0,960))>.15);assert(rms(s.slice(6000))<rms(s.slice(0,960))*.2);}
+ assert.notDeepEqual(plain,shotSamples(rate,make(),false));assert.notDeepEqual(mixed,plain);
+});

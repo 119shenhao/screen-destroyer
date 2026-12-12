@@ -19,15 +19,15 @@ export function muzzle(f:WeaponFX,x:number,y:number,a:number,s:number,mirror:num
  if(shotgun){
   // Broad, short-lived arcade gas burst with a dense core and irregular soft lobes.
   const rays=shotgunFlashRays(seed),expand=.82+.18*Math.min(1,age/.025),hot=alpha;
-  const haloCenter=point(13,0),halo=Array.from({length:32},(_,i)=>{const t=i*TAU/32;return point(17+29*Math.cos(t),25*Math.sin(t));});
+  const haloCenter=point(13*1.5,0),halo=Array.from({length:32},(_,i)=>{const t=i*TAU/32;return point((17+29*Math.cos(t))*1.5,25*Math.sin(t)*1.25);});
   f.shapes.radialPolygon(haloCenter[0],haloCenter[1],halo,[[0,ink(0xffc45a,hot*.46)],[.4,ink(0xff9b2d,hot*.28)],[.76,ink(0xff6719,hot*.10)],[1,ink(0xff6719,0)]]);
   for(const [i,ray] of rays.entries()){
-   const L=ray.length*1.12*expand,theta=ray.angle*1.23,Y=Math.sin(theta)*L,X=Math.cos(theta)*L,W=(ray.width+4)*1.2;
+   const L=ray.length*1.12*expand,theta=ray.angle*1.23,Y=Math.sin(theta)*L*1.25,X=Math.cos(theta)*L*1.5,W=(ray.width+4)*1.2*1.25;
    const c=point(X*.37,Y*.36),pts:Point[]=[point(0,0),point(X*.16,Y*.14-W*.65),point(X*.34,Y*.34-W),point(X*.66,Y*.76-W*.76),point(X,Y),point(X*.73,Y*.86+W*.44),point(X*.38,Y*.38+W),point(X*.12,Y*.10+W*.45)];
    f.shapes.radialPolygon(c[0],c[1],pts,[[0,ink(0xffffd8,hot*.86)],[.36,ink(0xffcf67,hot*.78)],[.72,ink(0xff7923,hot*.43)],[1,ink(0xff4808,0)]]);
-   if(i%2===0){const q=point(X*.92,Y*.92),z=point(X+4,Y+Math.sin(theta)*4);f.lines.path([q,z],.75*s,ink(0xffdb8a,hot*.7));}
+   if(i%2===0){const q=point(X*.92,Y*.92),z=point(X+6,Y+Math.sin(theta)*5);f.lines.path([q,z],.75*s,ink(0xffdb8a,hot*.7));}
   }
-  const core=point(9,0),corePts=Array.from({length:28},(_,i)=>{const t=i*TAU/28;return point(13+19*Math.cos(t),8*Math.sin(t));});
+  const core=point(9*1.5,0),corePts=Array.from({length:28},(_,i)=>{const t=i*TAU/28;return point((13+19*Math.cos(t))*1.5,8*Math.sin(t)*1.25);});
   f.shapes.radialPolygon(core[0],core[1],corePts,[[0,ink(0xffffff,hot)],[.38,ink(0xffffe9,hot)],[.68,ink(0xffcf68,hot*.9)],[1,ink(0xff9a2a,0)]]);
  }else{
 let n=(seed*4294967295)>>>0;const r=()=>{n=(Math.imul(n,1664525)+1013904223)>>>0;return n/4294967296;};

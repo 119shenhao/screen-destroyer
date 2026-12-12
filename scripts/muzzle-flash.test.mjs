@@ -48,4 +48,6 @@ test('approved native SMG flash uses bounded, seeded forward plumes, fading edge
  assert(fan.slice(1,10).every(o=>o[3].every(p=>p[0]>=100)));
  assert(Math.max(...fan[0][3].map(p=>Math.abs(p[1]-200)))>Math.max(...plumes[0][3].map(p=>Math.abs(p[1]-200))));
  assert.deepEqual(trace(.085,0,1,.42,true),[]);assert.notDeepEqual(shotgun,a);
+ const halo=fan[0][3];assert(Math.max(...halo.map(p=>p[0]-100))>=68);assert(Math.max(...halo.map(p=>Math.abs(p[1]-200)))>=31);
+ const core=fan.at(-1)[3];assert(Math.max(...core.map(p=>p[0]-100))>=47);
 });

@@ -16,6 +16,7 @@ import {createBugMode} from './bugs';
 import {squashSamples} from './squash-audio';
 import {createSMG,shotSamples,SHOT_INTERVAL,smgImpactPoint} from './smg';
 import {SoundBank} from './sound-bank';
+import {shotgunCue,shotgunSamples} from './shotgun-audio.ts';
 import {laserSamples,LASER_CONTACT_SOUNDS} from './laser-audio';
 import {LASER_PROFILES} from './laser-feedback';
 import {menuCue,menuSamples} from './menu-audio';
@@ -61,6 +62,8 @@ const variants=(count:number,make:()=>Float32Array)=>Array.from({length:count},m
 const audio=new SoundBank({
  'shot':variants(4,()=>shotSamples(PCM_RATE,Math.random,false)),
  'shot-glass':variants(4,()=>shotSamples(PCM_RATE,Math.random,true)),
+ 'shotgun-blast':variants(4,()=>shotgunSamples(PCM_RATE,Math.random,false)),
+ 'shotgun-glass':variants(4,()=>shotgunSamples(PCM_RATE,Math.random,true)),
  'squash':variants(4,()=>squashSamples(PCM_RATE)),
  'hammer':variants(3,()=>hammerSamples(PCM_RATE,1)),
  'hammer-glass':variants(3,()=>hammerSamples(PCM_RATE,2)),
@@ -242,7 +245,7 @@ try{
   const [x,y]=coords(e);surface.sync();
   if(bugs.active){bugs.place(x*canvas.clientWidth,y*canvas.clientHeight);playMenuCue('bugs');return;}
   if(!nav.hidden){menu(false);return;}
-  if(extra.active){if(held!==undefined)return;resumeAudio();held=e.pointerId;canvas.setPointerCapture(e.pointerId);const previousPellets=extra.state.pelletHoles.length;extra.start(x,y,gameTime(),extraHit);if(extra.active==='shotgun'){audio.play(extra.state.pelletHoles.length>previousPellets?'shot-glass':'shot',.9);shotTime=gameTime();vibrate(36);}extraStatus();render();return;}
+  if(extra.active){if(held!==undefined)return;resumeAudio();held=e.pointerId;canvas.setPointerCapture(e.pointerId);const previousPellets=extra.state.pelletHoles.length;extra.start(x,y,gameTime(),extraHit);if(extra.active==='shotgun'){const cue=shotgunCue(extra.state.pelletHoles.length>previousPellets);audio.play(cue,.85);game.dataset.shotgunCue=cue;shotTime=gameTime();vibrate(36);}extraStatus();render();return;}
   if(bomb.active){resumeAudio();if(bomb.place(x,y,gameTime())){playMenuCue('bomb');render();}return;}
   if(tesla.active){if(held!==undefined)return;resumeAudio();held=e.pointerId;canvas.setPointerCapture(e.pointerId);tesla.start(x,y,gameTime());render();return;}
   if(saw.active){if(held!==undefined)return;resumeAudio();held=e.pointerId;canvas.setPointerCapture(e.pointerId);nextSawBug=0;nextSawVibration=0;sawOnBug=false;saw.start(x,y,gameTime());render();return;}
