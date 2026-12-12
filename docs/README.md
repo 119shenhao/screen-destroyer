@@ -10,3 +10,5 @@
 后续按实际需要补充 GAME_DESIGN.md、TESTING.md、CHANGELOG.md 等文件。
 
 - [DOCK_ICON_STANDARD.md](DOCK_ICON_STANDARD.md)：底部弹出菜单图标的长期强制开发规范（每个按钮一张独立透明 WebP）。
+
+- [Screen Destroyer 2.0 总体架构与分阶段重构总纲](ARCHITECTURE_V2.md)：未来多模式、现有模块复用、体验保护、Phase 0 任务及后续验收。
