@@ -98,3 +98,6 @@ MaterialDose 绑定到 MaterialField，统一保存接触点各层剩余比例�
 ## 2.0 Phase 2 统一伤害
 
 BugScene 持有 DamageEngine，生产入口由 main.ts 调用 attack。生物请求使用 CSS 像素，材质请求用 390 宽逻辑坐标。每次响应分配局内序号、世界代次、模拟秒与真实来源。工具负责原定时和轨迹，接触后通过 MaterialDose 进入同一个 resolve，材质吸收与生物响应各执行一次。霰弹仍为范围散射，SMG/锤/钻/锯命中阻挡。strike/field 等仅保留为内部响应器和已有测试入口。死亡报告区分最终原因和原攻击，连续火源分组，落地仍走 groundDeath。捕猎独立死因不触发机械幼虫。
+
+### Phase 3 生物实体
+creatures.ts 定义物种抗性、体长、运动及身体布局，BugScene 保留实际个体、编号、死亡与躲藏。前三个区域为感觉、运动和腹部功能区，左右附肢按物种生成。原蟑螂保持原模型和参数。

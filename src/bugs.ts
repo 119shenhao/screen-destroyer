@@ -1,3 +1,4 @@
+import {traits,roach,type Species} from './creatures.ts';
 import {DamageEngine,type Attack,type Origin,type Result,type Fatality} from './attack.ts';
 import {cooldown,decide,enter,panic,population,seek,type Escape} from './bug-escape.ts';
 import type {ThroughCoverage} from './through-coverage.ts';
@@ -28,9 +29,9 @@ export type BugEvents={
  brood:(children:readonly BroodChild[],palette:number)=>void;
 };
 type Flight={z:number;vz:number;vx:number;vy:number;spin:number;roll:number;bounces:number;blast?:boolean;limbTime?:number;limbSeed?:number};
-export type Bug={fatalOrigin?:Origin;fireOrigin?:Origin;acidOrigin?:Origin;wounds?:number;id?:number;escape?:Escape;alarm?:boolean;rest?:number;decision?:number;x:number;y:number;angle:number;turn:number;speed:number;size:number;phase:number;flee:number;fear?:number;escapeAngle?:number;palette:number;pause:number;untilPause:number;shape:number;antenna:number;dead?:boolean;deathAt?:{x:number;y:number};emergence?:Emergence;deathCause?:DeathCause;cold?:number;thermal?:number;laserSmokeHeat?:number;burn?:BodyBurn;acidCoat?:number;acidTime?:number;acidDamage?:number;electric?:ElectricState;electricalDeath?:boolean;thermalDeath?:boolean;air?:Flight;damage?:number[];injury?:{remaining:number;total:number;headless:boolean;steer:number;nextTurn:number}};
+export type Bug={species?:Species;team?:string;fatalOrigin?:Origin;fireOrigin?:Origin;acidOrigin?:Origin;wounds?:number;id?:number;escape?:Escape;alarm?:boolean;rest?:number;decision?:number;x:number;y:number;angle:number;turn:number;speed:number;size:number;phase:number;flee:number;fear?:number;escapeAngle?:number;palette:number;pause:number;untilPause:number;shape:number;antenna:number;dead?:boolean;deathAt?:{x:number;y:number};emergence?:Emergence;deathCause?:DeathCause;cold?:number;thermal?:number;laserSmokeHeat?:number;burn?:BodyBurn;acidCoat?:number;acidTime?:number;acidDamage?:number;electric?:ElectricState;electricalDeath?:boolean;thermalDeath?:boolean;air?:Flight;damage?:number[];injury?:{remaining:number;total:number;headless:boolean;steer:number;nextTurn:number}};
 type Spray={angle:number;distance:number;radius:number;stretch:number;duration:number;spin:number;rotation:number;kind:'drop'|'shell'|'leg';tone:number;ballistic?:boolean;startHeight?:number};
-type Mark={x:number;y:number;angle:number;size:number;age:number;palette:number;pattern:number;spray:Spray[];rim:number[];flatten:number;shift:number;body:'full'|'head'|'stain'|'collapse';headless:boolean;lostLegs:number[];electricalSmoke?:boolean;thermalSmoke?:boolean;burn?:BodyBurn;death?:DeathAnimation;cold?:number};
+type Mark={species?:Species;x:number;y:number;angle:number;size:number;age:number;palette:number;pattern:number;spray:Spray[];rim:number[];flatten:number;shift:number;body:'full'|'head'|'stain'|'collapse';headless:boolean;lostLegs:number[];electricalSmoke?:boolean;thermalSmoke?:boolean;burn?:BodyBurn;death?:DeathAnimation;cold?:number};
 const TAU=Math.PI*2;
 const rand=(a:number,b:number)=>a+Math.random()*(b-a);
 const clamp=(n:number,a:number,b:number)=>Math.max(a,Math.min(b,n));
@@ -42,11 +43,11 @@ export const BUG_ACID_DURATION=2.8,BUG_ACID_FATAL=1.4;
 export function acidMobility(b:Bug){return clamp(1-(b.acidDamage??0)*.42-(b.acidCoat??0)*.20,.24,1);}
 export function coldMotion(cold:number){return cold>=.92?0:Math.pow(Math.max(0,1-cold/.92),1.2);}
 const bands=[[17,23],[24,30],[31,36],[37,42],[43,49]] as const;
-export function spawnBug(w:number,h:number,band=Math.floor(rand(0,bands.length)),palette=Math.floor(rand(0,palettes.length)),point?:{x:number;y:number}):Bug{
- const [lo,hi]=bands[band],size=rand(lo,hi),m=size*.65;
+export function spawnBug(w:number,h:number,band=Math.floor(rand(0,bands.length)),palette=Math.floor(rand(0,palettes.length)),point?:{x:number;y:number},species:Species=roach):Bug{
+ const [lo,hi]=bands[band],size=rand(lo,hi)*species.length,m=size*.65;
  const x=point?clamp(point.x,0,w):rand(Math.min(m,w/2),Math.max(w/2,w-m));
  const y=point?clamp(point.y,0,h):rand(Math.min(m,h/2),Math.max(h/2,h-m));
- return {x,y,angle:rand(-Math.PI,Math.PI),turn:rand(-1,1),speed:rand(36,79)*(1.15-size/150),size,phase:rand(0,TAU),flee:0,palette,pause:0,untilPause:rand(.8,4),shape:rand(.85,1.12),antenna:rand(.85,1.2)};
+ return {species,x,y,angle:rand(-Math.PI,Math.PI),turn:rand(-1,1),speed:rand(36,79)*(1.15-size/150)*species.speed,size,phase:rand(0,TAU),flee:0,palette,pause:0,untilPause:rand(.8,4),shape:rand(.85,1.12),antenna:rand(.85,1.2)};
 }
 function shuffleFive(){
  const order=[0,1,2,3,4];for(let i=order.length-1;i>0;i--){const j=Math.floor(rand(0,i+1));[order[i],order[j]]=[order[j],order[i]];}
@@ -54,14 +55,14 @@ function shuffleFive(){
 }
 // Anatomy is measured in the same local coordinates as the drawn insect.
 export const PARTS=['head','thorax','abdomen','leftFront','leftMiddle','leftRear','rightFront','rightMiddle','rightRear'] as const;
-const anatomy=[[14,0,4.4,3.8],[7,0,7,6.5],[-6,0,12,7],[11,-9,6,5],[0,-10,6,5],[-11,-10,7,5],[11,9,6,5],[0,10,6,5],[-11,10,7,5]] as const;
 const damageOf=(b:Bug,k:number)=>b.damage?.[k]??0;
 const lost=(b:Bug,k:number)=>damageOf(b,k)>=.82;
 // Fear determines desired speed; anatomical capacity independently limits actual speed.
 export function panicLevel(b:Bug){if(b.dead)return 0;return clamp((b.fear??1)*Math.min(1,b.flee/1.6),0,1);}
 export function crawlCapacity(b:Bug){
- const legs=[3,4,5,6,7,8].reduce((n,k)=>n+(lost(b,k)?1:damageOf(b,k)*.8),0)/6;
- const left=[3,4,5].filter(k=>lost(b,k)).length,right=[6,7,8].filter(k=>lost(b,k)).length;
+ const rig=traits(b);
+ const legs=rig.limbs.reduce((n,k)=>n+(lost(b,k)?1:damageOf(b,k)*.8),0)/Math.max(1,rig.limbs.length);
+ const left=rig.left.filter(k=>lost(b,k)).length,right=rig.right.filter(k=>lost(b,k)).length;
  return clamp((1-legs*.82)*(1-damageOf(b,1)*.70)*(1-damageOf(b,2)*.42)*(1-Math.abs(left-right)*.10),.035,1);
 }
 export function crawlDrive(b:Bug){
@@ -158,7 +159,7 @@ function emergencePosition(b:Bug,e:Emergence){
 }
 export function impactCoverage(b:Bug,x:number,y:number,radius=13){
  const c=Math.cos(b.angle),s=Math.sin(b.angle),scale=b.size/36*liftScale(b);
- return anatomy.map(([cx,cy,rx,ry],k)=>{
+ return traits(b).zones.map(([cx,cy,rx,ry],k)=>{
   if(lost(b,k)&&(k===0||k>=3))return 0;
   let all=0,covered=0;
   // Fixed deterministic grid integration; hammer radius is in screen CSS pixels.
@@ -169,7 +170,7 @@ export function impactCoverage(b:Bug,x:number,y:number,radius=13){
    const X=b.x+px*c-py*s,Y=visualY(b)+px*s+py*c;
    if(visibleAt(b,X,Y)&&Math.hypot(X-x,Y-y)<=radius)covered++;
   }
-  if(b.emergence&&k===0&&!covered){
+  if(b.emergence&&k===0&&!covered&&traits(b).antenna){
    // The antennae are the first visible, damageable part of the insect.
    for(const side of [-1,1]){
     const px=36*b.antenna*scale,py=side*12*scale*b.shape;
@@ -188,15 +189,16 @@ export function applyLocalImpact(b:Bug,x:number,y:number,radius=13,random:()=>nu
  return result;
 }
 function applyCoverage(b:Bug,x:number,y:number,radius:number,coverage:number[],random:()=>number){
- const before=b.damage??Array(9).fill(0) as number[];
- const force=1.12+random()*.19;
+ const rig=traits(b);
+ const before=b.damage??Array(rig.zones.length).fill(0) as number[];
+ const force=(1.12+random()*.19)/rig.shell;
  const after=before.map((n,k)=>clamp(n+coverage[k]*force,0,1));
  const delta=after.map((n,k)=>n-before[k]);b.damage=after;
  const detachedHead=before[0]<.82&&after[0]>=.82;
  const detachedLegs=after.map((n,k)=>k>=3&&n>=.82&&before[k]<.82?k:-1).filter(k=>k>=3);
  const lostLegs=after.slice(3).filter(n=>n>=.82).length;
- const weighted=.12*after[0]+.43*after[1]+.30*after[2]+.15*after.slice(3).reduce((a,n)=>a+n,0)/6;
- const dead=after[1]>=.96||weighted>=.69||(after[1]>=.66&&after[2]>=.76)||lostLegs===6;
+ const weighted=.12*after[0]+.43*after[1]+.30*after[2]+.15*after.slice(3).reduce((a,n)=>a+n,0)/Math.max(1,rig.limbs.length);
+ const dead=after[1]>=.96||weighted>=.69||(after[1]>=.66&&after[2]>=.76)||(lostLegs>0&&lostLegs===rig.limbs.length);
  // Only major body damage makes the struggle terminal; peripheral injury can persist.
  const fatalRate=Math.max(after[0]>=.82?.8:0,after[1]>.60?(after[1]-.60)*2.8:0,after[2]>.74?(after[2]-.74)*2.8:0,weighted>.48?(weighted-.48)*3:0);
  const total=fatalRate>0?clamp((3.6+random()*2.1)/fatalRate,1.1,8):Infinity;
@@ -251,7 +253,7 @@ export function blastBug(b:Bug,x:number,y:number,scale=1,random:()=>number=Math.
  if(b.dead)return {airborne};
  const c=Math.cos(b.angle),s=Math.sin(b.angle),size=b.size/36;
  const mass=clamp(Math.pow(32/b.size,.48),.8,1.3);
- const coverage=anatomy.map(([px,py],k)=>{
+ const coverage=traits(b).zones.map(([px,py],k)=>{
   if(lost(b,k)&&(k===0||k>=3))return 0;
   const dx=b.x+(px*c-py*b.shape*s)*size-x,dy=visualY(b)+(px*s+py*b.shape*c)*size-y;
   const d=Math.hypot(dx,dy)/scale;
@@ -284,7 +286,7 @@ export function electrocuteBug(b:Bug,x:number,y:number,scale=1,random:()=>number
  if(b.dead)return false;
  const distance=Math.hypot(b.x-x,visualY(b)-y)/Math.max(.1,scale);
  if(distance>=52)return false;
- const strength=1-distance/52,e=chargeElectric(b.electric,strength,clamp(34/b.size,.65,1.5),random);b.electric=e;
+ const strength=1-distance/52,e=chargeElectric(b.electric,strength,clamp(34/b.size,.65,1.5)/traits(b).shock,random);b.electric=e;
  frightenBug(b,x,y,13*scale,true);
  if(e.dose>=1){b.deathCause='electric';b.electricalDeath=true;killBug(b);}
  return true;
@@ -292,10 +294,10 @@ export function electrocuteBug(b:Bug,x:number,y:number,scale=1,random:()=>number
 export function advanceBug(b:Bug,dt:number,w:number,h:number){
  dt=clamp(dt,0,.05);
  const burnHeat=advanceBodyBurn(b.burn,dt);
- if(!b.dead&&burnHeat>0){b.thermal=(b.thermal??0)+burnHeat;if(b.thermal>=1.4){b.deathCause='fire';b.thermalDeath=true;killBug(b);}}
+ if(!b.dead&&burnHeat>0){b.thermal=(b.thermal??0)+burnHeat/traits(b).heat;if(b.thermal>=1.4){b.deathCause='fire';b.thermalDeath=true;killBug(b);}}
  if(b.dead){if(b.air)advanceFlight(b,dt,w,h);return;}
  // Residual liquid travels with the insect and damages it even outside the spray.
- if((b.acidTime??0)>0){const active=Math.min(dt,b.acidTime??0),coat=b.acidCoat??0;b.acidDamage=(b.acidDamage??0)+active*.58*coat;b.acidTime=Math.max(0,(b.acidTime??0)-active);b.acidCoat=b.acidTime>0?Math.max(0,coat*(b.acidTime/(b.acidTime+active))):0;if((b.acidDamage??0)>=BUG_ACID_FATAL){b.deathCause='acid';killBug(b);if(b.air)advanceFlight(b,dt,w,h);return;}}
+ if((b.acidTime??0)>0){const active=Math.min(dt,b.acidTime??0),coat=b.acidCoat??0;b.acidDamage=(b.acidDamage??0)+active*.58*coat/traits(b).acid;b.acidTime=Math.max(0,(b.acidTime??0)-active);b.acidCoat=b.acidTime>0?Math.max(0,coat*(b.acidTime/(b.acidTime+active))):0;if((b.acidDamage??0)>=BUG_ACID_FATAL){b.deathCause='acid';killBug(b);if(b.air)advanceFlight(b,dt,w,h);return;}}
  if(b.electric)advanceElectric(b.electric,dt);
  if(b.cold){b.cold=Math.max(0,b.cold-dt*.055);if(b.cold>=.92&&!b.air)return;}
  if(b.thermal)b.thermal=Math.max(0,b.thermal-dt*.025);
@@ -313,7 +315,8 @@ export function advanceBug(b:Bug,dt:number,w:number,h:number){
   j.nextTurn-=dt;
   if(j.nextTurn<=0){j.steer=rand(-5,5);j.nextTurn=rand(.12,.42);}
   const energy=Number.isFinite(j.total)?clamp(j.remaining/Math.max(.001,j.total),0,1):1,stop=clamp(j.remaining/.65,0,1);
-  const left=[3,4,5].reduce((n,k)=>n+damageOf(b,k),0)/3,right=[6,7,8].reduce((n,k)=>n+damageOf(b,k),0)/3;
+  const rig=traits(b),side=(keys:number[])=>keys.reduce((n,k)=>n+damageOf(b,k),0)/Math.max(1,keys.length);
+  const left=side(rig.left),right=side(rig.right);
   const mobility=crawlCapacity(b),panic=panicLevel(b);
   const erratic=j.headless?1.8:damageOf(b,1)*.8+.28;
   if(!b.escape)b.angle+=(j.steer*erratic+Math.sin(b.phase*.74)*erratic+(right-left)*4.8)*dt;
@@ -337,7 +340,9 @@ export function advanceBug(b:Bug,dt:number,w:number,h:number){
   b.angle+=b.turn*dt;
   if(panicLevel(b)>.1&&b.escapeAngle!==undefined){const diff=Math.atan2(Math.sin(b.escapeAngle-b.angle),Math.cos(b.escapeAngle-b.angle));b.angle+=clamp(diff,-4*dt,4*dt)*panicLevel(b);}
  }
- const speed=crawlDrive(b)*(.83+.17*Math.sin(b.phase*.31));
+ const motion=traits(b).motion;
+ const gait=motion==='wriggle'?.68+.32*Math.sin(b.phase):motion==='fly'?1+.16*Math.sin(b.phase*.57):.83+.17*Math.sin(b.phase*.31);
+ const speed=crawlDrive(b)*gait;
  b.x=clamp(b.x+Math.cos(b.angle)*speed*dt,Math.min(m,cx),Math.max(w-m,cx));b.y=clamp(b.y+Math.sin(b.angle)*speed*dt,Math.min(m,cy),Math.max(h-m,cy));b.phase+=dt*(19+27*panicLevel(b))*coldMotion(b.cold??0)*electricMobility(b.electric);
 }
 function ellipse(c:CanvasRenderingContext2D,x:number,y:number,rx:number,ry:number,fill:string|CanvasGradient){
@@ -543,7 +548,7 @@ export function makeSquash(b:Bug,body:Mark['body']='full',intensity=1,point?:{x:
  }
  for(let n=0;n<legFragments;n++)spray.push({angle:rand(0,TAU),distance:rand(16,46)*scale,radius:rand(2,3.7)*scale,stretch:2.3,duration:rand(.2,.4),spin:rand(-8,8),rotation:rand(0,TAU),kind:'leg',tone:0});
  const head=body==='head',offset=head?b.size*14/36:0;
- return {x:point?.x??b.x+Math.cos(b.angle)*offset,y:point?.y??b.y+Math.sin(b.angle)*offset,angle:b.angle,size:b.size,age:0,palette:b.palette,pattern,spray:body==='collapse'?[]:spray,rim:Array.from({length:16},()=>rand(.65,1.38)),flatten:rand(.42,.67),shift:rand(-3,3),body,death:body==='collapse'?chooseDeath(b.deathCause??'unknown',Math.random,(b.cold??0)>=.92,crawlCapacity(b)):undefined,cold:b.cold,electricalSmoke:body==='collapse'&&!!b.electricalDeath,thermalSmoke:body==='collapse'&&!!b.thermalDeath,burn:body==='collapse'||body==='full'?b.burn:undefined,headless:!!b.injury?.headless,lostLegs:[3,4,5,6,7,8].filter(k=>lost(b,k))};
+ return {species:b.species,x:point?.x??b.x+Math.cos(b.angle)*offset,y:point?.y??b.y+Math.sin(b.angle)*offset,angle:b.angle,size:b.size,age:0,palette:b.palette,pattern,spray:body==='collapse'?[]:spray,rim:Array.from({length:16},()=>rand(.65,1.38)),flatten:rand(.42,.67),shift:rand(-3,3),body,death:body==='collapse'?chooseDeath(b.deathCause??'unknown',Math.random,(b.cold??0)>=.92,crawlCapacity(b)):undefined,cold:b.cold,electricalSmoke:body==='collapse'&&!!b.electricalDeath,thermalSmoke:body==='collapse'&&!!b.thermalDeath,burn:body==='collapse'||body==='full'?b.burn:undefined,headless:!!b.injury?.headless,lostLegs:traits(b).limbs.filter(k=>lost(b,k))};
 }
 // Each detached fragment follows its own gravity arc and freezes at its landing pose.
 export function fragmentPose(f:Spray,age:number,s:number){
@@ -597,6 +602,7 @@ export class BugScene{
  private groundDeath(b:Bug,mark:Mark){
   this.recordDeath(b);
   if(!hidden(b))this.marks.push(mark);
+  if(!traits(b).brood)return;
   const children=broodPlan(b.size,b.deathCause,this.broodRandom);
   if(children.length)this.events?.brood(children,b.palette);
  }
@@ -680,13 +686,13 @@ export class BugScene{
   let affected=0;
   for(const b of this.bugs){if(b.dead||hidden(b)||(b.emergence&&!hitBug(b,x,y,radius)))continue;const d=Math.hypot(b.x-x,visualY(b)-y);if(d>radius+b.size*.3)continue;affected++;const dose=amount*Math.max(.18,1-d/(radius+b.size*.3));
    if(kind==='freeze'){extinguishBody(b.burn);b.cold=clamp((b.cold??0)+dose*1.6,0,1);b.thermal=Math.max(0,(b.thermal??0)-dose*.5);}
-   else if(kind==='acid'){b.acidOrigin=this.origin();frightenBug(b,x,y,radius,true);b.acidCoat=clamp((b.acidCoat??0)+dose*1.8,0,1);b.acidTime=BUG_ACID_DURATION;b.acidDamage=(b.acidDamage??0)+dose*1.05;if(b.acidDamage>=BUG_ACID_FATAL){b.deathCause='acid';if(killBug(b)){this.recordDeath(b);this.squashed++;}}}
+   else if(kind==='acid'){b.acidOrigin=this.origin();frightenBug(b,x,y,radius,true);b.acidCoat=clamp((b.acidCoat??0)+dose*1.8,0,1);b.acidTime=BUG_ACID_DURATION;b.acidDamage=(b.acidDamage??0)+dose*1.05/traits(b).acid;if(b.acidDamage>=BUG_ACID_FATAL){b.deathCause='acid';if(killBug(b)){this.recordDeath(b);this.squashed++;}}}
    else {if(kind==='flamethrower'){if(!bodyFirePower(b.burn))b.fireOrigin=this.origin();b.burn=igniteBody(b.burn);}else b.laserSmokeHeat=(b.laserSmokeHeat??0)+dose*2;this.applyHeat(b,x,y,radius,dose*(kind==='laser'?2:1.25),dose,kind==='laser'?'laser':'fire');}
   }return affected;
  }
  private applyHeat(b:Bug,x:number,y:number,radius:number,heat:number,dose:number,cause:DeathCause='fire'){
   if(b.dead)return;
-  frightenBug(b,x,y,radius,true);b.cold=Math.max(0,(b.cold??0)-dose*2);b.thermal=(b.thermal??0)+heat;
+  frightenBug(b,x,y,radius,true);b.cold=Math.max(0,(b.cold??0)-dose*2);b.thermal=(b.thermal??0)+heat/traits(b).heat;
   if(b.thermal>=1.4){b.deathCause=cause;b.thermalDeath=true;if(killBug(b)){this.recordDeath(b);this.squashed++;}}
  }
  burnSources(sources:readonly BurnContact[],amount:number){
