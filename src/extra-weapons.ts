@@ -42,6 +42,11 @@ export function shotgunTracerSegments(origin:Point,impact:Point,seed:number){
 export function freezeStressStage(v:number){return v>=4.6?4:v>=2.9?3:v>=1.3?2:v>=.4?1:0;}
 type Cell=Point&{coldDepth:number;heat:number;thermalDepth:number;laserDepth:number;ice:number;acid:number;burn:number;wet:number;seed:number;fireUntil:number;hole:number;shattered:boolean;spread:number;spreadAt:number};
 type Particle=Point&{vx:number;vy:number;age:number;life:number;size:number;kind:'spark'|'ice'|'acid'|'glass'|'smoke'|'steam'};
+export const GUN_IMPACT_SMOKE_COUNT=9;
+export function makeExtraParticle(x:number,y:number,kind:Particle['kind'],random:()=>number=Math.random):Particle{
+ const a=random()*TAU,s=35+random()*125,soft=kind==='smoke'||kind==='steam';
+ return {x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s-20,age:0,life:soft?1.1:.25+random()*.5,size:soft?9+random()*8:1+random()*3,kind};
+}
 type Pool=Point&{vx:number;vy:number;life:number;expires:number;born?:number;ox?:number;oy?:number;seed?:number};
 type AcidDose=Point&{amount:number};
 type Hit=(kind:ExtraMode,x:number,y:number,radius:number,amount:number,glass?:boolean)=>void;
@@ -178,9 +183,11 @@ export function createExtras(game:HTMLElement,nav:HTMLElement){
  const modelSprites=new Map<ExtraMode,HTMLCanvasElement>();
  function modelSprite(mode:ExtraMode){let cv=modelSprites.get(mode);if(!cv){cv=document.createElement('canvas');cv.width=324;cv.height=216;const ctx=cv.getContext('2d')!;ctx.scale(3,3);metal(ctx,102,31,0,mode);modelSprites.set(mode,cv);}return cv;}
  const scale=()=>Math.max(.01,game.clientWidth/390),H=()=>game.clientHeight/scale();
- function emit(x:number,y:number,kind:Particle['kind'],n:number){for(let i=0;i<n&&particles.length<240;i++){const a=Math.random()*TAU,s=35+Math.random()*125;particles.push({x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s-20,age:0,life:kind==='smoke'||kind==='steam'?1.1:.25+Math.random()*.5,size:kind==='smoke'||kind==='steam'?9+Math.random()*8:1+Math.random()*3,kind});}}
+ function emit(x:number,y:number,kind:Particle['kind'],n:number){for(let i=0;i<n&&particles.length<240;i++)particles.push(makeExtraParticle(x,y,kind));}
+ // Both arcade guns share the existing shotgun impact smoke, not the SMG muzzle smoke.
+ function gunImpactSmoke(x:number,y:number){emit(x*390,y*H(),'smoke',GUN_IMPACT_SMOKE_COUNT);effect.dataset.gunImpactSmokeOrigin=JSON.stringify([x,y]);}
  function hitWrap(hit:Hit):Hit{return (kind,x,y,r,n,glass)=>{hit(kind,x*scale(),y*scale(),r*scale(),n);if(kind==='shotgun'&&(glass??(state.materialAt(x,y)<2)))emit(x,y,'glass',4);};}
- function start(x:number,y:number,t:number,hit:Hit){if(!active)return;state.start(active,x*390,y*H(),t,390,H(),hitWrap(hit));if(active==='shotgun'){shotgunFlashSeed=Math.random();emit(x*390,y*H(),'smoke',9);}}
+ function start(x:number,y:number,t:number,hit:Hit){if(!active)return;state.start(active,x*390,y*H(),t,390,H(),hitWrap(hit));if(active==='shotgun'){shotgunFlashSeed=Math.random();gunImpactSmoke(x,y);}}
  function step(t:number,hit:Hit){const dt=last?clamp(t-last,0,.05):0;last=t;const before=state.hits;state.step(t,dt,390,H(),hitWrap(hit));if(state.held&&state.mode&&state.hits!==before){const a=state.aim;if(state.mode==='laser')laserFeedback.contact(a.x,a.y,state.laserLayer,t);if(state.mode==='flamethrower'){emit(a.x,a.y,'smoke',2);for(const c of state.dynamic)if(c.wet>.05&&Math.hypot(c.x-a.x,c.y-a.y)<18){emit(a.x,a.y,'steam',2);break;}}}
  laserFeedback.step(t);
  if(t>=nextVapor&&state.pools.length){nextVapor=t+.24;const p=state.pools[Math.floor(Math.random()*state.pools.length)];emit(p.x,p.y,'steam',1);}
@@ -229,7 +236,7 @@ export function createExtras(game:HTMLElement,nav:HTMLElement){
    }
   }else lastTime=0;
   collectFire(game,'extra',fire.particles);renderSharedFire(game,flames,t,w,h,state.held&&(active==='flamethrower'||active==='freeze'||active==='acid')?{kind:active,x:tip.x,y:tip.y,X:a.x,Y:a.y,t}:undefined,gpuStamps,host);
-  damage.dataset.cells=String(state.cells.size);damage.dataset.stage=String(state.stage);effect.dataset.held=String(state.held);effect.dataset.mode=active??'';effect.dataset.art=active?TOOL_ART_REV+'-'+active:'';effect.dataset.particles=String(particles.length+fire.particles.length);effect.dataset.laserLayer=String(state.laserLayer);effect.dataset.laserStages=laserFeedback.stages.join(',');effect.dataset.laserSmoke=String(laserFeedback.smokeCount);effect.dataset.laserHot=String(laserFeedback.hotCount);effect.dataset.fires=String(sources.length);effect.dataset.acidPools=String(state.pools.length);effect.dataset.acidDraws=String(liquidCells.size);
+  damage.dataset.cells=String(state.cells.size);damage.dataset.stage=String(state.stage);effect.dataset.held=String(state.held);effect.dataset.mode=active??'';effect.dataset.art=active?TOOL_ART_REV+'-'+active:'';effect.dataset.particles=String(particles.length+fire.particles.length);effect.dataset.gunImpactSmokeCount=String(particles.filter(p=>p.kind==='smoke').length);effect.dataset.laserLayer=String(state.laserLayer);effect.dataset.laserStages=laserFeedback.stages.join(',');effect.dataset.laserSmoke=String(laserFeedback.smokeCount);effect.dataset.laserHot=String(laserFeedback.hotCount);effect.dataset.fires=String(sources.length);effect.dataset.acidPools=String(state.pools.length);effect.dataset.acidDraws=String(liquidCells.size);
  }
  // Sample the visibly burning jet, not its smoke, in the same coordinates as its renderer.
  function jetBurnSources(){
@@ -239,5 +246,5 @@ export function createExtras(game:HTMLElement,nav:HTMLElement){
   const steps=Math.min(48,Math.max(1,Math.ceil(d/12))),half=clamp(13+d*.085,16,38);
   return Array.from({length:steps},(_,i)=>{const u=(i+.5)/steps;return {x:(tip.x+(a.x-tip.x)*u)*s,y:(tip.y+(a.y-tip.y)*u)*s,radius:Math.max(5,half*(.12+.62*Math.pow(u,.64)))*s,strength:.65};});
  }
- return {state,buttons,jetBurnSources,get active(){return active;},get animating(){return state.animating||laserFeedback.animating||state.dirty.size>0||particles.length>0||fire.particles.length>0||fireVisible||last-state.flash<.15;},setActive(mode?:ExtraMode){if(mode!=='shotgun')state.shotgunVolley=undefined;active=mode;for(const b of buttons)b.setAttribute('aria-pressed',String(b.id===mode));},start,step,draw,aim(x:number,y:number){state.move(x*390,y*H());},stop(){state.stop();},shatter(x:number,y:number){const n=state.shatter(x*390,y*H());if(n)emit(x*390,y*H(),'ice',Math.min(34,n*4));return n;},reset(){state.reset();laserFeedback.reset();particles=[];fire.reset();collectFire(game,'extra',fire.particles);fireVisible=false;last=lastTime=nextVapor=0;lastPaint=-Infinity;seen=-1;}};
+ return {state,buttons,jetBurnSources,gunImpactSmoke,get active(){return active;},get animating(){return state.animating||laserFeedback.animating||state.dirty.size>0||particles.length>0||fire.particles.length>0||fireVisible||last-state.flash<.15;},setActive(mode?:ExtraMode){if(mode!=='shotgun')state.shotgunVolley=undefined;active=mode;for(const b of buttons)b.setAttribute('aria-pressed',String(b.id===mode));},start,step,draw,aim(x:number,y:number){state.move(x*390,y*H());},stop(){state.stop();},shatter(x:number,y:number){const n=state.shatter(x*390,y*H());if(n)emit(x*390,y*H(),'ice',Math.min(34,n*4));return n;},reset(){state.reset();laserFeedback.reset();particles=[];delete effect.dataset.gunImpactSmokeOrigin;effect.dataset.gunImpactSmokeCount='0';fire.reset();collectFire(game,'extra',fire.particles);fireVisible=false;last=lastTime=nextVapor=0;lastPaint=-Infinity;seen=-1;}};
 }

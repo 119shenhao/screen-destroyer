@@ -93,7 +93,16 @@ try{
  report.bombIconLayouts=[];
  try{
   report.bombIconLayouts.push(await measureBomb(false));
+  // Actual SMG impact, not the reticle or muzzle, must feed the same smoke renderer as SHOTGUN.
   await choose('repair');await choose('smg');
+  await page.touchscreen.tap(190,320);
+  await page.waitForFunction(()=>{const e=document.querySelector('#extra-overlay').dataset,s=document.querySelector('#smg-overlay').dataset,f=document.querySelector('#extra-flames').dataset;return Number(e.gunImpactSmokeCount)>=9&&e.gunImpactSmokeOrigin===s.impact&&Number(f.nativeEffectInstances)>=9;},undefined,{timeout:10000});
+  await choose('repair');await page.waitForFunction(()=>document.querySelector('#extra-overlay').dataset.gunImpactSmokeCount==='0');
+  await choose('shotgun');await page.touchscreen.tap(190,320);
+  await page.waitForFunction(()=>Number(document.querySelector('#extra-overlay').dataset.gunImpactSmokeCount)===9&&Number(document.querySelector('#extra-flames').dataset.nativeEffectInstances)>=9,undefined,{timeout:10000});
+  await choose('repair');await page.waitForFunction(()=>document.querySelector('#extra-overlay').dataset.gunImpactSmokeCount==='0');
+  console.log('NATIVE_SHARED_GUN_IMPACT_SMOKE_OK');
+  await choose('smg');
   await page.touchscreen.tap(190,320);
   await page.waitForFunction(()=>Number(document.querySelector('#game').dataset.hits)>0);
   const snapshot=()=>page.evaluate(()=>{const g=document.querySelector('#game'),s=document.querySelector('#screen');return {hits:g.dataset.hits,stage:g.dataset.stage,w:g.clientWidth,h:g.clientHeight,textureW:s.dataset.textureWidth,textureH:s.dataset.textureHeight};});

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {ExtraState,EXTRA_MODES,MAX_CELLS,MAX_FIRE_SOURCES,MAX_ACID_POOLS,shotgunMuzzlePose,shotgunTracerSegments} from '../src/extra-weapons.ts';
+import {ExtraState,EXTRA_MODES,MAX_CELLS,MAX_FIRE_SOURCES,MAX_ACID_POOLS,shotgunMuzzlePose,shotgunTracerSegments,makeExtraParticle,GUN_IMPACT_SMOKE_COUNT} from '../src/extra-weapons.ts';
 const noop=()=>{};
 test('five tools, cumulative thermal damage and cooling',()=>{const s=new ExtraState();assert.equal(EXTRA_MODES.length,5);for(let i=0;i<9;i++)s.dose('laser',100,100,.25,i*.05);assert.equal(s.stage,4);s.step(1,.05,390,844,noop);assert.ok(s.cells.get('10:10').heat<1);});
 test('freeze shatters and heat melts ice',()=>{const s=new ExtraState();s.dose('freeze',100,100,1,0);s.dose('flamethrower',100,100,.3,0);assert.ok(s.cells.get('10:10').ice<1);assert.ok(s.shatter(100,100)>0);assert.equal(s.cells.get('10:10').ice,0);});
@@ -222,4 +222,12 @@ test('shotgun visual muzzle follows mirrored barrel center throughout recoil',()
   const parts=shotgunTracerSegments({x:p.muzzleX,y:p.muzzleY},aim,.42);
   assert.deepEqual(parts[0].start,[p.muzzleX,p.muzzleY]);
  }
+});
+
+test('shared gun impact smoke retains the original shotgun emission profile',()=>{
+ assert.equal(GUN_IMPACT_SMOKE_COUNT,9);
+ const make=values=>{let i=0;return makeExtraParticle(123,456,'smoke',()=>values[i++]);};
+ const a=make([0,0,0]),b=make([.25,.999,.999]);
+ assert.deepEqual(a,{x:123,y:456,vx:35,vy:-20,age:0,life:1.1,size:9,kind:'smoke'});
+ assert(Math.abs(b.vx)<1e-9);assert(b.vy>139&&b.vy<140);assert(b.size>16.9&&b.size<17);assert.equal(b.life,1.1);
 });

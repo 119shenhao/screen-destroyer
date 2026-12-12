@@ -163,7 +163,7 @@ try{
   const [x,y]=smgImpactPoint(aimX,aimY,w,h);
   const hit=bugs.strike(x*w,y*h,'smg');shotTime=t;
   surface.sync();let glass=false;
-  if(!hit){const contact=surface.hit(x,y,'smg');glass=contact.glass;materialContact(x,y,'smg',t,contact.before);gun.state.impact(x,y,w,h,glass,contact.after);shotStage=gun.state.stage;shotHits=gun.state.shots;update();}
+  if(!hit){const contact=surface.hit(x,y,'smg');glass=contact.glass;if(contact.before!==LAYER.VOID)extra.gunImpactSmoke(x,y);materialContact(x,y,'smg',t,contact.before);gun.state.impact(x,y,w,h,glass,contact.after);shotStage=gun.state.stage;shotHits=gun.state.shots;update();}
   gun.fire(x,y,w,h,t,glass);
   audio.play(glass?'shot-glass':'shot',.42);if(hit)audio.play('squash',.40+.43*bugs.impactStrength*.65);game.dataset.audioPlayed=String(audio.played);game.dataset.audioCached=String(audio.cached);
   vibrate(7);
