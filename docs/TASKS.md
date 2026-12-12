@@ -258,3 +258,9 @@
 - [ ] 2026-12-12 SMG 命中烟雾浓度调低：仅每粒渲染透明度乘0.5，不缩小尺寸或扩散范围；保留颜色、9粒数量、运动和1.1秒寿命。SHOTGUN及其他粒子不变，按发射时的武器固定透明度，切换不改变已有烟雾。新增各年龄透明度比例及真实双枪参数回归，待CI与手机观感验收。
 
 - [ ] 2026-12-12 SHOTGUN 独立枪口烟气：复用 SMG 的现有 WebGL2 前景粒子批次及圆形浅灰贴图，单发一团、0.44秒渐隐、直径1.5倍，独立于原命中烟雾。添加位置、寿命、透明度、重复发射、切换及 NEW 单测和真实游戏烟气生成/消散回归，遵守 WEAPON_DAMAGE_RULES.md；待 CI、上线与手机观感验收。
+
+## 2026-12-12 破屏灭虫 V1.0
+
+- 正式玩法见 [REQUIREMENTS.md](REQUIREMENTS.md#2026-12-12-破屏灭虫-v10)，试玩数值在 `src/infestation-config.ts`。
+- 提交前用 Node 22 执行 `npm run check:precommit`。构建后用端口 4173 预览运行 `scripts/native-game-regression.mjs`。端口 4174 启动 `npm run dev` 后运行 `scripts/infestation-browser.mjs`，覆盖极小残片、虫潮中清场、钻出时的受击、恢复及 100/150/200 只活虫的多特效场景。两套脚本支持通过 `SCREEN_DESTROYER_PLAYWRIGHT` 指定 Playwright 模块。测试用精确形状和负载注入仅在 DEV 可用。
+- 移动设备实机触控、WebView 音频及 GPU 帧率待实机验收。Chromium 软件 WebGL2 的运行记录用于浏览器正确性和开发性能对照。

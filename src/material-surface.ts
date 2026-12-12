@@ -18,7 +18,9 @@ import type {ExtraState} from './extra-weapons';
 type Point=[number,number];
 export type {MaterialDepth} from './material-layers.ts';
 export type MaterialPatch={id:string;depth:CoreLayer;points:Point[];signature:string;color?:string;style?:'blast';bounds:[number,number,number,number]};
-const TAU=Math.PI*2,TILE=64;
+const TAU=Math.PI*2;
+export const MATERIAL_TILE=64;
+const TILE=MATERIAL_TILE;
 function rng(seed:number){let n=seed>>>0;return()=>{n=(Math.imul(n,1664525)+1013904223)>>>0;return n/4294967296;};}
 function radial(x:number,y:number,n:number,r:(a:number)=>number,stretch=1,shift=0):Point[]{
  return Array.from({length:n},(_,i)=>{const a=i*TAU/n+shift,d=r(a);return [x+Math.cos(a)*d,y+Math.sin(a)*d*stretch];});
@@ -134,11 +136,11 @@ export function thermalRimWidth(depth:CoreLayer){return depth===5?2.6:depth===4?
 export class MaterialField{
  private patches=new Map<string,MaterialPatch>();
  private tiles=new Map<string,Set<MaterialPatch>>();
- readonly dirty=new Set<string>();revision=0;private depthCounts=[0,0,0,0,0,0];
+ readonly dirty=new Set<string>();readonly throughDirty=new Set<string>();revision=0;private depthCounts=[0,0,0,0,0,0];
  get deepest():MaterialDepth{for(let i=5;i>=2;i--)if(this.depthCounts[i])return i as CoreLayer;return 0;}
  all(){return this.patches.values();}
- private remove(key:string,old:MaterialPatch){for(const tile of tileKeys(old)){const set=this.tiles.get(tile);set?.delete(old);if(!set?.size)this.tiles.delete(tile);this.dirty.add(tile);}this.patches.delete(key);this.depthCounts[old.depth]--;this.revision++;}
- private insert(key:string,p:MaterialPatch){this.patches.set(key,p);this.depthCounts[p.depth]++;this.revision++;for(const tile of tileKeys(p)){let set=this.tiles.get(tile);if(!set){set=new Set();this.tiles.set(tile,set);}set.add(p);this.dirty.add(tile);}}
+ private remove(key:string,old:MaterialPatch){for(const tile of tileKeys(old)){const set=this.tiles.get(tile);set?.delete(old);if(!set?.size)this.tiles.delete(tile);this.dirty.add(tile);if(old.depth===LAYER.VOID)this.throughDirty.add(tile);} this.patches.delete(key);this.depthCounts[old.depth]--;this.revision++;}
+ private insert(key:string,p:MaterialPatch){this.patches.set(key,p);this.depthCounts[p.depth]++;this.revision++;for(const tile of tileKeys(p)){let set=this.tiles.get(tile);if(!set){set=new Set();this.tiles.set(tile,set);}set.add(p);this.dirty.add(tile);if(p.depth===LAYER.VOID)this.throughDirty.add(tile);}}
  // Update a single stable site without enumerating every historical impact.
  upsert(source:string,p:MaterialPatch){const key=source+'/'+p.id,old=this.patches.get(key);if(old?.signature===p.signature)return;if(old)this.remove(key,old);this.insert(key,p);}
  replace(source:string,next:MaterialPatch[]){
@@ -159,12 +161,13 @@ export function applyBoardBlast(progress:PenetrationState,field:MaterialField,x:
  if(centerDepth===LAYER.BOARD)contacts.push({x,y});
  // A charge can also break the exposed PCB beside its center, even if the center is already a void.
  const rim:{x:number;y:number}[]=[];for(const radius of [19,36])for(let i=0;i<8;i++){const a=i*Math.PI/4+(radius===36?Math.PI/8:0),X=x+Math.cos(a)*radius,Y=y+Math.sin(a)*radius;if(X>=0&&X<=390&&Y>=0&&Y<=H&&field.at(X,Y)===LAYER.BOARD)rim.push({x:X,y:Y});}
- const result=progress.hit(x,y,'bomb',centerDepth);let n=0;for(const q of rim){if(n>=4)break;if(contacts.some(c=>Math.hypot(c.x-q.x,c.y-q.y)<16))continue;const r=progress.hit(q.x,q.y,'bomb',LAYER.BOARD);if(r.before===LAYER.BOARD){contacts.push(q);n++;}}
+ const result=progress.hit(x,y,'bomb',centerDepth,true);let n=0;for(const q of rim){if(n>=4)break;if(contacts.some(c=>Math.hypot(c.x-q.x,c.y-q.y)<16))continue;const r=progress.hit(q.x,q.y,'bomb',LAYER.BOARD,true);if(r.before===LAYER.BOARD){contacts.push(q);n++;}}
  return {...result,boardContacts:contacts};
 }
 export function createMaterialSurface(game:HTMLElement,d:Damage,drill:DrillDamage,saw:SawDamage,extra:ExtraState){
  const field=new MaterialField(),progress=new PenetrationState(),layer=document.createElement('canvas');
  layer.id='material-cores';layer.setAttribute('aria-hidden','true');Object.assign(layer.style,{pointerEvents:'none',zIndex:'0'});game.append(layer);
+ let guarantee:{x:number;y:number;radius:number;seed:number}|undefined;
  let H=0,impactReset=-1,rev=[-1,-1,-1,-1,-1];layer.width=layer.height=1;layer.style.visibility='hidden';
  function sync(){
   const nextH=game.clientHeight/Math.max(1,game.clientWidth)*390,changed=H!==nextH;H=nextH;
@@ -173,8 +176,21 @@ export function createMaterialSurface(game:HTMLElement,d:Damage,drill:DrillDamag
   if(changed||impactReset!==d.resetRevision){field.replace('impact',impactMaterials(d,H));impactReset=d.resetRevision;}
   else for(const p of d.materialDirty)for(const core of impactMaterial(p,H))field.upsert('impact',core);
   d.materialDirty.clear();rev[0]=list[0];
+  if(changed&&guarantee)addGuarantee();
+
   for(let i=1;i<list.length;i++)if(changed||rev[i]!==list[i]){field.replace(sources[i],build[i]());rev[i]=list[i];}
  }
+ function addGuarantee(){
+  if(!guarantee)return;
+  const {x,y,radius,seed}=guarantee;
+  const centerX=Math.max(0,Math.min(390,x*390)),centerY=Math.max(0,Math.min(H,y*H));
+  const outline=(scale:number)=>{const random=rng(seed);return radial(centerX,centerY,28,()=>radius*scale*(.88+random()*.24),.93);};
+  field.upsert('round',patch('guarantee-board',LAYER.BOARD,outline(1.28)));
+  field.upsert('round',patch('guarantee-void',LAYER.VOID,outline(1)));
+ }
  function draw(){sync();layer.dataset.penetrationStage=String(progress.stage);layer.dataset.materialStage=String(field.deepest);layer.dataset.cores=String(field.count);layer.dataset.impactSites=String(d.records.size);layer.dataset.hammerVoids=String([...d.records.values()].filter(p=>!p.blast&&p.strength>=7).length);layer.dataset.renderer='native-scene-material';}
- return {sync,draw,progress,field,blast:(x:number,y:number)=>applyBoardBlast(progress,field,x*390,y*H,H),hit:(x:number,y:number,tool:PenetrationTool)=>progress.hit(x*390,y*H,tool,field.at(x*390,y*H)),at:(x:number,y:number,exclude='')=>field.at(x*390,y*H,exclude),atLogical:(x:number,y:number)=>field.at(x,y)};
+ return {sync,draw,progress,field,
+  guarantee(x:number,y:number,radius:number){guarantee={x,y,radius,seed:Math.floor(Math.random()*4294967296)};addGuarantee();},
+  resetGuarantee(){guarantee=undefined;field.replace('round',[]);},
+  blast:(x:number,y:number)=>applyBoardBlast(progress,field,x*390,y*H,H),hit:(x:number,y:number,tool:PenetrationTool)=>progress.hit(x*390,y*H,tool,field.at(x*390,y*H),true),at:(x:number,y:number,exclude='')=>field.at(x*390,y*H,exclude),atLogical:(x:number,y:number)=>field.at(x,y)};
 }
