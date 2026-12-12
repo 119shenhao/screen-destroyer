@@ -207,7 +207,7 @@ try{
  const gunStages=new Set();for(let i=0;i<18;i++){
   await page.touchscreen.tap(195,85);await page.waitForTimeout(230);
   const row=await page.evaluate(()=>({stage:Number(document.querySelector('#material-cores').dataset.penetrationStage),marks:Number(document.querySelector('#material-cores').dataset.gunMarks),gl:document.querySelector('#screen').getContext('webgl2').getError()}));
-  assert.equal(row.gl,0);if(row.stage>=2&&row.stage<5){assert(row.marks>0);if(!gunStages.has(row.stage))await page.screenshot({path:'native-game-results/gun-material-'+row.stage+'.png',timeout:60000});}
+  assert.equal(row.stage,i+2,'fixed SMG contact '+(i+1));assert.equal(row.gl,0);if(row.stage>=2&&row.stage<5){assert(row.marks>0);if(!gunStages.has(row.stage))await page.screenshot({path:'native-game-results/gun-material-'+row.stage+'.png',timeout:60000});}
   gunStages.add(row.stage);if(row.stage===5)break;
  }
  assert(gunStages.has(3)&&gunStages.has(4)&&gunStages.has(5));await page.screenshot({path:'native-game-results/gun-material-5.png',timeout:60000});

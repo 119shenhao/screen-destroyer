@@ -75,6 +75,22 @@ export class NativeScene{
    // a bright bevel through another same-depth solid or black opening.
    const expand=(p:MaterialPatch,x:number,y:number,r:number)=>p.points.map(q=>{const dx=q[0]-x,dy=q[1]-y,k=1+r/Math.max(.001,Math.hypot(dx,dy));return [x+dx*k,y+dy*k] as [number,number];});
    const rim=(p:MaterialPatch,w:number,tint:number,mode=0)=>{const [x,y]=center(p);shape.polygon(x,y,expand(p,x,y,w),ink(tint),mode);};
+   // Put the fracture lip on the surviving glass OUTSIDE the cut. The union
+   // of all openings below clips the inward half, including adjacent holes.
+   // No per-shot texture, second context or full-screen mask is needed.
+   for(const p of patches){
+    if(p.depth!==2||isThermalPatch(p)||isBlastPatch(p))continue;
+    const [x,y]=center(p);
+    const outer=expand(p,x,y,2.6);
+    shape.bevel(x,y,outer,2.6,ink(0xb1dbff,.35),ink(0x101b32,.58));
+    shape.bevel(x,y,expand(p,x,y,1.05),1.05,ink(0xeefaff,.92),ink(0xb6d5ee,.72));
+    // Uneven facets reflect the top-left light on the broken face.
+    for(let i=0;i<p.points.length;i++){
+     const a=p.points[i],b=p.points[(i+1)%p.points.length],tip=outer[i];
+     const facing=(b[0]-a[0])-(b[1]-a[1]);
+     shape.polygon(a[0],a[1],[b,tip,a],facing>0?ink(0xf3fcff,.66):ink(0x627b99,.42));
+    }
+   }
    for(const p of patches)if(p.clearLCD){
     const [x,y]=center(p);
     shape.polygon(x,y,p.points,ink(0xffffff),8);

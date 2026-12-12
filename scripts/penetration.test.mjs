@@ -11,7 +11,7 @@ for(const tool of ['smg','shotgun','tesla'])test(tool+' progresses locally throu
   assert.ok(result.after>=prev);if(result.before>=2)assert.equal(result.glass,false);
   prev=result.after;
  }
- assert.deepEqual([...visited],[0,1,2,3,4,5]);
+ assert.deepEqual([...visited],tool==='tesla'?[0,1,2,3,4,5]:[0,2,3,4,5]);
  f.replace('penetration',penetrationMaterials(p));assert.equal(f.at(120,200),5);assert.equal(f.at(300,400),0);
  p.reset();f.replace('penetration',penetrationMaterials(p));assert.equal(f.at(120,200),0);assert.equal(p.stage,0);
 });
@@ -22,13 +22,13 @@ test('repeated blasts deepen quickly and firearms inherit each other and externa
  for(let i=0;i<4;i++)p.hit(250,100,'shotgun',4);
  assert.equal(p.cells.get('31:13').stage,5);
  const mixed=new PenetrationState();for(let i=0;i<3;i++)mixed.hit(190,200,'smg');
- assert.equal(mixed.hit(190,200,'shotgun').after,2);
+ assert.equal(mixed.hit(190,200,'shotgun').after,5);
  assert.equal(mixed.hit(190,200,'smg').glass,false);
 });
 test('gun counters distinguish real shots from remaining glass marks and reset',()=>{
  const p=new PenetrationState(),d=new ShotDamage();
  for(let i=0;i<14;i++){const r=p.hit(195,200,'smg');d.impact(.5,.25,390,800,r.glass,r.after);}
- assert.equal(d.shots,14);assert.equal(d.holes.length,4);assert.equal(d.stage,5);
+ assert.equal(d.shots,14);assert.equal(d.holes.length,1);assert.equal(d.stage,5);
  d.reset();assert.equal(d.holes.length,0);assert.equal(d.shots,0);
 });
 test('shotgun center pellet shares the same local penetration progression',()=>{
@@ -52,8 +52,8 @@ test('Real material at the edge of a spent cell can still be hit',()=>{
  const penetration=new PenetrationState();
  assert.equal(penetration.hit(48,48,'bomb',4,true).after,5);
  assert.equal(penetration.hit(54,48,'shotgun',5,true).after,5);
- assert.equal(penetration.hit(54,48,'shotgun',4,true).after,4);
- assert.equal(penetration.hit(54,48,'bomb',4,true).after,5);
+ assert.equal(penetration.hit(54,48,'shotgun',4,true).after,5);
+ assert.equal(penetration.hit(54,48,'bomb',5,true).after,5);
  assert.equal(penetration.cells.size,2);
 });
 
@@ -67,7 +67,7 @@ test('gun pits on exposed LCD, film and board do not manufacture physical depth 
    const r=fire(tool);visited.add(r.after);assert.equal(f.at(100,200),r.after<2?0:r.after);
    if(r.after>=2&&r.after<5){const m=[...f.gunMarksInTile('1:3')].find(m=>m.depth===r.after);assert(m);assert(f.gunMarkRadius(m)>=.65);}
   }
-  assert.deepEqual([...visited],[1,2,3,4,5]);assert(f.gunMarkCount>=3);assert.equal(f.at(100,200),5);assert.equal(f.markGunContact(100,200),false);
+  assert.deepEqual([...visited],[2,3,4,5]);assert(f.gunMarkCount>=3);assert.equal(f.at(100,200),5);assert.equal(f.markGunContact(100,200),false);
   for(const m of f.gunMarksInTile('1:3'))assert.equal(f.gunMarkRadius(m),0);
   assert.equal(f.at(300,400),0);p.reset();f.replace('penetration',[]);f.clearGunMarks();assert.equal(f.gunMarkCount,0);assert.equal(f.count,0);
  }
@@ -81,4 +81,28 @@ test('gun pits stay within foreign material geometry and never modify coverage, 
  assert.equal(f.markGunContact(59.2,63),false); // too close to the true material edge
  f.replace('later',[rect('hole',5,60,60,67,67)]);assert.equal(f.at(63,63),5);assert.equal(f.gunMarkRadius(m),0);assert.equal(f.markGunContact(63,63),false);
  f.clearGunMarks();assert.equal(f.gunMarkCount,0);assert.equal(f.at(63,63),5);
+});
+
+for(const first of ['smg','shotgun'])test(first+' first shot breaks LCD, four direct contacts open a real outlet',()=>{
+ const p=new PenetrationState(),f=new MaterialField();
+ f.dose.bind([p]);
+ const hit=(tool,x=64)=>{
+  const r=p.hit(x,128,tool,f.at(x,128),true);
+  f.replace('penetration',penetrationMaterials(p));
+  return r;
+ };
+ const other=first==='smg'?'shotgun':'smg';
+ const stages=[];
+ for(const tool of [first,other,first,other]){
+  const result=hit(tool),state=f.layers(64,128);
+  stages.push(result.after);
+  assert.equal(result.glass,stages.length===1);
+  assert.equal(state.exposed,stages.length+1);
+  assert.equal(state.lcd,stages.length===1?'damaged':'absent');
+  assert.equal(state.through,stages.length===4);
+ }
+ assert.deepEqual(stages,[2,3,4,5]);
+ assert.equal(hit(first).after,5);
+ assert.equal(hit(first,100).after,2);
+ assert.equal(f.layers(100,128).through,false);
 });

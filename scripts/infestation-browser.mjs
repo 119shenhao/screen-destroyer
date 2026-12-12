@@ -85,6 +85,13 @@ try {
   await fs.mkdir('native-game-results',{recursive:true});
   await page.evaluate(()=>window.infestationTest.getScene().bugs.forEach((b,i)=>Object.assign(b,{x:300,y:420+100*i,rest:10})));
   const desktop=await page.screenshot();
+  // Keep non-ballistic glass-only sampling covered even though bullets now damage LCD.
+  await page.evaluate(()=>window.infestationTest.setMaterial([{id:'transparent',depth:2,clearLCD:true,
+    signature:'transparent',bounds:[68,88,84,104],points:[[68,88],[84,88],[84,104],[68,104]]}]));
+  const transparent=await pixel(await page.screenshot({path:'native-game-results/clear-lcd.png'}),76,96);
+  const pristine=await pixel(desktop,76,96);
+  assert(pristine.every((v,i)=>Math.abs(v-transparent[i])<=2));
+  await page.evaluate(()=>window.infestationTest.setMaterial([]));
   await tap(page,112,96);
   await page.waitForTimeout(1250);
   const [x,y]=await page.evaluate(()=>{
@@ -92,11 +99,19 @@ try {
     return [u*390,v*844];
   });
   const layers=await page.evaluate(([x,y])=>window.infestationTest.layers(x,y),[x,y]);
-  assert.equal(layers.glass,'absent');assert.equal(layers.lcd,'intact');
+  assert.equal(layers.glass,'absent');assert.equal(layers.lcd,'damaged');assert.equal(layers.backlight,'intact');assert(!layers.through);
   const before=await pixel(desktop,x,y);
-  const after=await pixel(await page.screenshot({path:'native-game-results/clear-lcd.png'}),x,y);
-  assert(before.every((v,i)=>Math.abs(v-after[i])<=2),JSON.stringify({before,after,x,y}));
-  checks('Single glass aperture shows original LCD pixel');
+  const after=await pixel(await page.screenshot({path:'native-game-results/first-lcd.png'}),x,y);
+  assert(before.some((v,i)=>Math.abs(v-after[i])>15)&&after[2]>after[1],JSON.stringify({before,after,x,y}));
+  assert.equal((await inspect(page)).holes,0);
+  await tool(page,'shotgun');
+  await tap(page,210,145);
+  await page.waitForTimeout(1250);
+  const pellet=await page.evaluate(()=>window.infestationTest.layers(210,145));
+  assert.equal(pellet.lcd,'damaged');assert(!pellet.through);
+  const crop=await page.screenshot({path:'native-game-results/glass-rim.png',clip:{x:32,y:32,width:280,height:208}});
+  if(process.env.GITHUB_ACTIONS)for(const chunk of crop.toString('base64').match(/.{1,2400}/g))console.log('GLASS_EDGE',chunk);
+  checks('Glass-only cut samples desktop; SMG and shotgun break LCD on first contact');
   await faunaChecks(page,reset,checks);
   await escapeChecks(page,reset,setFixture,waitData,checks);
   await reset(page); await reset(page);

@@ -5,7 +5,7 @@ import {LAYER,THRESHOLDS,layerAt,type Layer} from './material-layers.ts';
 export type {Layer} from './material-layers.ts';
 export type PenetrationTool='smg'|'shotgun'|'bomb'|'tesla';
 export const PENETRATION_THRESHOLDS=THRESHOLDS.penetration;
-const DOSE:Record<PenetrationTool,number>={smg:.65,shotgun:.9,bomb:2.2,tesla:.34};
+const DOSE={bomb:2.2,tesla:.34};
 const RADII:Record<PenetrationTool,[number,number,number,number]>={smg:[11,9,7,4.3],shotgun:[13,10.5,8.5,5.2],bomb:[22,18,14,8],tesla:[13,10,8,4.7]};
 const CELL=8,MAX_CELLS=8192;
 export type PenetrationCell={id:string;x:number;y:number;energy:number;stage:Layer;seed:number;cores:[number,number,number,number];blastCores:number};
@@ -24,7 +24,8 @@ export class PenetrationState{
   // A spent local cell may only have opened part of its neighborhood. The
   // authoritative polygon query can still find real material at its rim.
   // Keep the normal damage and falloff, but give that contact its own site.
-  const rim=surfaceVerified&&foreign<LAYER.VOID&&c?.stage===LAYER.VOID&&Math.hypot(c.x-x,c.y-y)>.0001;
+  const bullet=tool==='smg'||tool==='shotgun';
+  const rim=surfaceVerified&&c&&foreign<c.stage&&(bullet||c.stage===LAYER.VOID)&&Math.hypot(c.x-x,c.y-y)>.0001;
   const rimId=rim?'rim:'+x.toFixed(4)+':'+y.toFixed(4):undefined;
   if(rimId)c=this.cells.get(rimId);
   const before=Math.max(c?.stage??0,foreign) as Layer;
@@ -37,7 +38,11 @@ export class PenetrationState{
   }
   const old=c.stage;
   const boardBlast=tool==='bomb'&&before===LAYER.BOARD;
-  c.energy=this.doseField.apply(c.x,c.y,'penetration',foreign,boardBlast?3.2:DOSE[tool],PENETRATION_THRESHOLDS[LAYER.VOID],0,tool);
+  // One pellet crosses exactly one boundary after the initial glass + LCD hit.
+  // Use a floor so prior heat, blast or electrical wear is never counted twice.
+  const floor=bullet?PENETRATION_THRESHOLDS[Math.max(LAYER.LCD,before+1)]:0;
+  const amount=bullet?0:boardBlast?3.2:DOSE[tool];
+  c.energy=this.doseField.apply(c.x,c.y,'penetration',foreign,amount,PENETRATION_THRESHOLDS[LAYER.VOID],floor,tool);
   c.stage=penetrationStage(c.energy);this.stage=Math.max(this.stage,c.stage) as Layer;
   // Preserve the inherited surface. Create new, nested material cores only
   // when the current hit actually advances beyond the pre-hit material.
