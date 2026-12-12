@@ -65,10 +65,14 @@ test('teams override predation and a changed or hidden target is discarded',()=>
  b.dead=true;tick();assert.equal(a.mind.target,undefined);
 });
 test('pack support, cooldown, flight intent and delayed toxin death',()=>{
- const one=encounter();one.tick();const base=one.b.wounds;assert.equal(one.b.mind.state,'flee');
+ // Isolate the pack multiplier from the random size ratio within a band.
+ const one=encounter();one.a.size=one.b.size=36;one.tick();const base=one.b.wounds;assert.equal(one.b.mind.state,'flee');
  one.tick();assert.equal(base,one.b.wounds);
- const {s,b,add,tick}=encounter();add(predator,72).angle=Math.PI;tick();
+ const {s,a,b,add,tick}=encounter();a.size=b.size=36;
+ const supporter=add(predator,72);supporter.size=36;supporter.angle=Math.PI;tick();
+ assert.equal(s.ecology.attacks,1);
  assert.ok(b.wounds>base);
+ assert.ok(Math.abs(b.wounds-base*1.16)<1e-9);
  b.wounds=.999;advanceBug(b,.05,390,844);assert.equal(b.deathCause,'predation');
  s.reset();assert.equal(s.ecology.attacks,0);
 });
