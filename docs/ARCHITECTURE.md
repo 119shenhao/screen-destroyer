@@ -13,7 +13,7 @@ main 已采用单 WebGL2 场景上下文，源自已验收重构提交 83071c9ee
 - dist/：自动生成的成品目录。main 不提交该目录。
 - .github/workflows/pages.yml：main 推送后在标准 Ubuntu Runner 执行测试、构建及发布，通过检查才上传 dist/ 到 GitHub Pages。无需 preview-publish 分支或 Cloudflare。
 
-本地及 CI 执行 npm run test:release、npm run build（类型检查、Vite 构建、成品检查）。使用 Node.js 22，提交 package-lock.json 后使用 npm ci。正式移动端发布由用户电脑独立构建。保留相对资源路径、关闭 sourcemap；仍需验证原生壳离线兼容性。
+执行分工及验证规范以 [DEVELOPMENT_VALIDATION.md](DEVELOPMENT_VALIDATION.md) 为准：代理环境先做必要快速检查，完整 npm run test:release、npm run build（类型检查、Vite 构建、成品检查）及浏览器回归优先交由现有 GitHub Actions。使用 Node.js 22，提交 package-lock.json 后使用 npm ci。正式移动端发布由用户电脑独立构建。保留相对资源路径、关闭 sourcemap；仍需验证原生壳离线兼容性。
 
 预览地址：https://119shenhao.github.io/screen-destroyer/（首次发布后验收）。
 

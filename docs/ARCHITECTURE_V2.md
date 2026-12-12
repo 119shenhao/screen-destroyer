@@ -226,7 +226,7 @@ Phase 7 使用共享引擎逐步实现虫群大战与自由生态。虫群大战
 
 ## 15. 每阶段验收标准与交付报告
 
-- 遵循 Node.js 22、erasableSyntaxOnly、现有锁文件及 AGENTS.md。运行 npm run check:precommit（包含 release 测试、typecheck、build）和实际生产浏览器回归 scripts/native-game-regression.mjs；按 TASKS.md 执行 infestation-browser、escape-browser 及新增测试。使用现有 GitHub Actions 门禁，不跳过或削弱测试；仅 DEV 测试注入，不暴露生产调试能力。
+- 遵循 Node.js 22、erasableSyntaxOnly、现有锁文件及 AGENTS.md。遵循 [DEVELOPMENT_VALIDATION.md](DEVELOPMENT_VALIDATION.md) 的 CI 优先验证规范。代理环境先做必要快速检查；完整 check:precommit 等价门禁（release 测试、typecheck、build）及实际生产浏览器回归 scripts/native-game-regression.mjs 优先由 GitHub Actions 执行；按 TASKS.md 执行 infestation-browser（含 escape 检查）及新增专项测试。Phase 0 补齐现有工作流的专项测试入口与证据；不跳过或削弱测试；仅 DEV 测试注入，不暴露生产调试能力。
 - 覆盖所有现有武器、交叉材质、输入、模型/动画/音效/震动时机、粒子、虫体物理/死亡、繁殖、首洞/虫潮/出入洞/隐藏/清场/完成、NEW、后台/横屏、30语言、手机和平板、现有商业化及平台桥接。涉及后续模块时追加相应契约与集成回归。
 - 以基线相同场景比较画面、手感、时序及性能。逻辑测试通过不代表真机体验通过；真实截图对比、音效/触控主观验收及设备性能分别记录。故意修正真实材质错误要在 Phase 1 单独说明并验收。
 - 交付报告：基线与提交 SHA、源码审计结果、文件清单、实际接口与数据所有者、保留/迁移/删除模块、临时适配及删除条件、未完成事项及阻碍、测试命令和结果、截图/性能对照、CI及发布状态（若适用）、真机未验证项、风险及回滚方法、是否满足下一阶段条件。未经实际运行不得称测试通过。

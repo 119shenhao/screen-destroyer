@@ -262,7 +262,7 @@
 ## 2026-12-12 破屏灭虫 V1.0
 
 - 正式玩法见 [REQUIREMENTS.md](REQUIREMENTS.md#2026-12-12-破屏灭虫-v10)，试玩数值在 `src/infestation-config.ts`。
-- 提交前用 Node 22 执行 `npm run check:precommit`。构建后用端口 4173 预览运行 `scripts/native-game-regression.mjs`。端口 4174 启动 `npm run dev` 后运行 `scripts/infestation-browser.mjs`，覆盖极小残片、虫潮中清场、钻出时的受击、恢复及 100/150/200 只活虫的多特效场景。两套脚本支持通过 `SCREEN_DESTROYER_PLAYWRIGHT` 指定 Playwright 模块。测试用精确形状和负载注入仅在 DEV 可用。
+- 提交前按 [DEVELOPMENT_VALIDATION.md](DEVELOPMENT_VALIDATION.md) 做可用的 Node 22 快速检查，完整 check:precommit 等价门禁优先由 CI 执行。构建后用端口 4173 预览运行 `scripts/native-game-regression.mjs`。端口 4174 启动 `npm run dev` 后运行 `scripts/infestation-browser.mjs`，覆盖极小残片、虫潮中清场、钻出时的受击、恢复及 100/150/200 只活虫的多特效场景。两套脚本支持通过 `SCREEN_DESTROYER_PLAYWRIGHT` 指定 Playwright 模块。测试用精确形状和负载注入仅在 DEV 可用。
 - 移动设备实机触控、WebView 音频及 GPU 帧率待实机验收。Chromium 软件 WebGL2 的运行记录用于浏览器正确性和开发性能对照。
 - 逃生回归已接入上述浏览器脚本，覆盖转向找洞、合并重选、按体型进出、伤残保持、隐藏持续伤害、击飞与冻结、最后主板强制逃出和重置。调参入口为 `infestationConfig.escape`，正式规则见 [蟑螂逃生与钻洞躲藏](REQUIREMENTS.md#蟑螂逃生与钻洞躲藏)。
 
@@ -283,3 +283,6 @@
 - [ ] Phase 8：多模式综合验收与性能优化（暂缓多模式部分；首发必需回归与性能验证贯穿 Phase 0～6）。
 
 各阶段详细范围及验收门槛以总纲为准，当前画面、手感、UI、数值和已有发布流程保持不变。Phase 0～6 逐阶段技术验收并提交检查点，达标自动推进；出现未解决的阻断或需改变已确认体验时停止报告。首发候选验收后停止，未经批准不进入 Phase 7 或商店发行。
+
+- [x] 固定 CI 优先开发及额度节省规范：[DEVELOPMENT_VALIDATION.md](DEVELOPMENT_VALIDATION.md)。仅文档更新。
+- [ ] Phase 0：复用现有 infestation-browser（含 escape-browser）脚本补齐 GitHub Actions 专项回归及压力测试、报告和失败门禁；验证现有生产回归及发布流程保持有效。当前 pages.yml 尚未接入该独立专项入口。

@@ -12,3 +12,5 @@
 - [DOCK_ICON_STANDARD.md](DOCK_ICON_STANDARD.md)：底部弹出菜单图标的长期强制开发规范（每个按钮一张独立透明 WebP）。
 
 - [Screen Destroyer 2.0 总体架构与分阶段重构总纲](ARCHITECTURE_V2.md)：未来多模式、现有模块复用、体验保护、Phase 0～6 连续开发任务与首发候选验收。
+
+- [DEVELOPMENT_VALIDATION.md](DEVELOPMENT_VALIDATION.md)：长期 CI 优先开发、自动化验证、AI 额度节省及断点恢复规范。
