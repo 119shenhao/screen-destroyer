@@ -33,16 +33,21 @@ export class ShotDamage{
  reset(){this.holes=[];this.shots=0;this.stage=0;this.revision++;this.id=1000000;}
 }
 function seeded(seed:number){let n=(seed*4294967295)>>>0;return ()=>{n=(Math.imul(n,1664525)+1013904223)>>>0;return n/4294967296;};}
- // Stable for a single shot: natural optical variation, never a moving electric arc.
+ // Stable per shot: irregular visible streaks separated by real transparent gaps.
  export function smgTracerProfile(seed:number){
-  const r=seeded(seed),count=8+Math.floor(r()*4),width=.87+r()*.26,brightness=.91+r()*.09;
-  const knots=[0],offsets=[0];
-  for(let i=1;i<count;i++){knots.push((i+(r()-.5)*.46)/count);offsets.push((r()-.5)*.68);}
-  knots.push(1);offsets.push(0);
-  const segments=Array.from({length:count},(_,i)=>({
-   start:knots[i],end:knots[i+1],offsetStart:offsets[i],offsetEnd:offsets[i+1],
-   width:.84+r()*.32,brightness:.84+r()*.16,soft:i>0&&i<count-1&&r()<.22
-  }));
+  const r=seeded(seed),count=4+Math.floor(r()*3),width=.87+r()*.26,brightness=.91+r()*.09;
+  const blank=.19+r()*.10;
+  const streakWeights=Array.from({length:count},()=>.55+r()*1.45);
+  const gapWeights=Array.from({length:count-1},()=>.65+r()*.9);
+  const total=(v:number[])=>v.reduce((a,b)=>a+b,0);
+  const streakTotal=total(streakWeights),gapTotal=total(gapWeights);
+  let cursor=0;
+  const segments=streakWeights.map((weight,i)=>{
+   const start=cursor,end=i===count-1?1:start+(1-blank)*weight/streakTotal;
+   cursor=end+(i<count-1?blank*gapWeights[i]/gapTotal:0);
+   return {start,end,offsetStart:i===0?0:(r()-.5)*.68,offsetEnd:i===count-1?0:(r()-.5)*.68,
+    width:.84+r()*.32,brightness:.84+r()*.16,soft:i>0&&i<count-1&&r()<.22};
+  });
   return {width,brightness,segments};
  }
 
@@ -153,15 +158,21 @@ export function createSMG(game:HTMLElement,nav:HTMLElement){
   const dx=end[0]-start[0],dy=end[1]-start[1],length=Math.hypot(dx,dy);if(length<.01)return;
   const profile=smgTracerProfile(flashSeed),a=alpha*profile.brightness,thickness=profile.width*s;
   const point=(p:number,offset:number):Point=>[start[0]+dx*p-dy/length*offset*s,start[1]+dy*p+dx/length*offset*s];
-  // Continuous gold halo preserves the complete path; subtle segment variation breaks the ruler-straight appearance.
-  f.lines.path([start,end],4*thickness,ink(0xffb34a,a*.17));
+  // No continuous underlay: all three optical passes honor identical gaps.
+  // Keep rounded GPU line caps from filling the gaps on very short paths.
+  const minGap=Math.min(...profile.segments.slice(1).map((q,i)=>q.start-profile.segments[i].end))*length;
+  const visibleThickness=Math.min(thickness,minGap/7);
   for(const q of profile.segments){
    const path:Point[]=[point(q.start,q.offsetStart),point(q.end,q.offsetEnd)];
-   f.lines.path(path,2*thickness*q.width,ink(0xffd580,a*.72*q.brightness));
+   f.lines.path(path,4*visibleThickness*q.width,ink(0xffb34a,a*.17));
   }
   for(const q of profile.segments){
    const path:Point[]=[point(q.start,q.offsetStart),point(q.end,q.offsetEnd)];
-   f.lines.path(path,.9*thickness*q.width,ink(0xfffbe7,a*q.brightness*(q.soft?.54:1)));
+   f.lines.path(path,2*visibleThickness*q.width,ink(0xffd580,a*.72*q.brightness));
+  }
+  for(const q of profile.segments){
+   const path:Point[]=[point(q.start,q.offsetStart),point(q.end,q.offsetEnd)];
+   f.lines.path(path,.9*visibleThickness*q.width,ink(0xfffbe7,a*q.brightness*(q.soft?.54:1)));
   }
   f.flush();
  }

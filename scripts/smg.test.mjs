@@ -78,13 +78,21 @@ test('SMG tracer optical variation is stable per shot, bounded, and keeps exact 
  assert.deepEqual(first,smgTracerProfile(.21));assert.notDeepEqual(first,smgTracerProfile(.81));
  for(let i=0;i<100;i++){
   const p=smgTracerProfile(i/100),q=p.segments;
-  assert(q.length>=8&&q.length<=11);assert(p.width>=.87&&p.width<=1.13);
+  assert(q.length>=4&&q.length<=6);assert(p.width>=.87&&p.width<=1.13);
   assert(p.brightness>=.91&&p.brightness<=1);
   assert.equal(q[0].start,0);assert.equal(q[0].offsetStart,0);assert.equal(q.at(-1).end,1);assert.equal(q.at(-1).offsetEnd,0);
+  const blank=q.slice(1).reduce((sum,v,j)=>sum+v.start-q[j].end,0);
+  assert(blank>=.19-1e-9&&blank<=.29+1e-9);
   q.forEach((v,j)=>{
    assert(v.end>v.start);assert(Math.abs(v.offsetStart)<=.34&&Math.abs(v.offsetEnd)<=.34);
    assert(v.width>=.84&&v.width<=1.16);assert(v.brightness>=.84&&v.brightness<=1);
-   if(j){assert.equal(v.start,q[j-1].end);assert.equal(v.offsetStart,q[j-1].offsetEnd);}
+   if(j){assert(v.start>q[j-1].end,'every adjacent streak has a real gap');}
   });
  }
+});
+
+test('SMG tracer has unequal visible lengths and unequal transparent gaps',()=>{
+ const q=smgTracerProfile(.21).segments;
+ assert(new Set(q.map(v=>(v.end-v.start).toFixed(4))).size>1);
+ assert(new Set(q.slice(1).map((v,i)=>(v.start-q[i].end).toFixed(4))).size>1);
 });
