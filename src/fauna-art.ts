@@ -6,6 +6,8 @@ const pigments:Record<string,string[]>={
  wasp:['#221300','#d48700','#ffe44b','#fffccf'],
  mosquito:['#190f12','#472c27','#967060','#fff2c9'],
  dragonfly:['#071b2f','#10517c','#28c6bf','#cefbff'],
+ bed_bug:['#300d08','#7b2015','#c46439','#ffb682'],
+ millipede:['#130c0d','#321614','#793022','#dc8454'],
  termite:['#704321','#c29b62','#ffe8b0','#fffef4'],
  fire_ant:['#380601','#9f1a04','#ed4d16','#ffbe4d'],
  cricket:['#130d09','#38221a','#84582e','#e9bc72'],

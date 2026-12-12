@@ -19,12 +19,13 @@ export function rivals(a:Bug,b:Bug){
  return !allies(a,b)&&x!==y&&colonies.has(x)&&colonies.has(y);
 }
 const smallPrey:Record<string,readonly string[]>={
- dragonfly:['wasp'],earwig:['ant','termite'],wasp:['termite'],fire_ant:['cricket'],
+ dragonfly:['wasp'],ant:['bed_bug'],earwig:['ant','termite','bed_bug'],wasp:['termite'],fire_ant:['cricket'],
  spider:['fire_ant'],centipede:['fire_ant'],house_centipede:['fire_ant']
 };
 export function hunts(a:Bug,b:Bug){
  if(a===b||allies(a,b))return false;
  if(a.team!==undefined&&b.team!==undefined)return true;
+ if((traits(b).spiral||traits(b).role&&traits(a).id==='scorpion')&&b.size>a.size*1.55)return false;
  if(smallPrey[traits(a).id]?.includes(traits(b).id)&&b.size>a.size*.8)return false;
  return traits(a).instinct.prey.includes(traits(b).id);
 }
@@ -51,6 +52,8 @@ export function updateHold(b:Bug,dt:number){
    gripPower(a)<.55||Math.hypot(a.x-b.x,a.y-b.y)>(a.size+b.size)*.56||
    Math.abs((a.hover??0)-(b.hover??0))>10)b.held=undefined;
 }
+// Seconds, distance relative to body sizes. No surface or injury writes.
+const scent={duration:1,cooldown:8,range:.74};
 const cell=112;
 const key=(x:number,y:number)=>x+y*65536;
 export class Ecology {
@@ -73,17 +76,21 @@ export class Ecology {
   for(const b of bugs){
    if(b.dead)continue;
    const m=mind(b),def=traits(b),rule=def.instinct;
+   b.scentWait=Math.max(0,(b.scentWait??0)-step);
+   b.repelled=Math.max(0,(b.repelled??0)-step);
    m.cooldown=Math.max(0,m.cooldown-step);
    m.hunger=Math.min(1,m.hunger+step*.06);
    m.threatTime-=step;
    if(m.threatTime<=0||!m.threat||!vulnerable(m.threat)||allies(b,m.threat))m.threat=undefined;
    m.target=undefined;m.state='wander';
    if(!vulnerable(b)||(b.cold??0)>=.92||b.electric?.stun||b.burn?.remaining)continue;
+   if(b.repelled){m.state='flee';continue;}
    if(def.id==='wasp'&&m.cooldown>.5)continue;
    const cx=Math.floor(b.x/cell),cy=Math.floor(b.y/cell);
    let best=Infinity,danger=Infinity,enemy:Bug|undefined,target:Bug|undefined;
    let supporters=0,opponents=0,worker:Bug|undefined,nearest=Infinity;
    const threats:Bug[]=[];
+   let released=false;
    for(let x=cx-1;x<=cx+1;x++)for(let y=cy-1;y<=cy+1;y++){
     const group=this.bins.get(key(x,y));if(!group)continue;
     for(const q of group){
@@ -110,6 +117,12 @@ export class Ecology {
      if(allies(b,q))continue;
      if(!reachable(b,q)&&(!def.wings||wingHealth(b)<=.5))continue;
      const rival=rivals(b,q),prey=hunts(b,q),counter=m.threat===q;
+     if(b.repellent&&!b.scentWait&&hunts(q,b)&&reachable(b,q)&&
+       (q.cold??0)<.92&&!q.electric?.stun&&d<((b.size+q.size)*scent.range)**2){
+      q.repelled=scent.duration;q.flee=Math.max(scent.duration,q.flee);
+      q.escapeAngle=Math.atan2(q.y-b.y,q.x-b.x);q.fear=Math.max(.75,q.fear??0);
+      mind(q).target=undefined;mind(q).state='flee';released=true;
+     }
      if(rival)opponents++;
      if(def.role==='soldier'&&(rival||hunts(q,b)))threats.push(q);
      if(prey&&def.grip&&((b.wounds??0)>.6||q.size>b.size*1.45)){
@@ -121,6 +134,7 @@ export class Ecology {
      }else if((rival||counter||hunts(q,b))&&d<danger){enemy=q;danger=d;}
     }
    }
+   if(released)b.scentWait=scent.cooldown;
    let guarding=false;
    if(worker&&def.role==='soldier'){
     let closest=50;

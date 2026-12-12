@@ -21,7 +21,7 @@ test('all eleven tools x registered species: real hits, finite state, no duplica
   assert.ok(Number.isFinite(b.x+b.y+b.phase));
   assert.equal(deaths.length,Number(!!b.dead));n++;
  }
- assert.equal(n,231);
+ assert.equal(n,253);
 });
 test('hit pruning agrees with exact anatomical sampling, including antennae',()=>{
  for(const def of species.values()){

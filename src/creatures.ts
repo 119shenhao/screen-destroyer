@@ -5,7 +5,7 @@ export type Zone=readonly [number,number,number,number];
 export type Species={
  role?:'worker'|'soldier'; soldier?:Species;
  wings?:number; sting?:boolean; ceiling?:number;
- jump?:boolean; segmented?:boolean; curlShell?:number;
+ spiral?:boolean; jump?:boolean; segmented?:boolean; curlShell?:number;
  grip?:'arms'|'forceps'; organs?:readonly Zone[];
  instinct:Instinct; id:string; zones:readonly Zone[]; left:number[]; right:number[]; limbs:number[];
  motion:'crawl'|'fly'|'wriggle'; antenna:boolean; brood:boolean;
@@ -46,5 +46,5 @@ export function selectSpecies(source:BirthSource,progress:number,random:()=>numb
 
 export function passageWidth(b:{species?:Species;size:number;shape:number;curl?:number}){
  const d=traits(b);
- return b.size*b.shape*d.width*d.flex/d.length*(1+(b.curl??0)*(d.curlShell?.6:-.15));
+ return b.size*b.shape*d.width*d.flex/d.length*(1+(b.curl??0)*(d.spiral?2.8:d.curlShell?.6:-.15));
 }

@@ -33,7 +33,7 @@ export type BugEvents={
  brood:(children:readonly BroodChild[],palette:number)=>void;
 };
 type Flight={jump?:boolean;z:number;vz:number;vx:number;vy:number;spin:number;roll:number;bounces:number;blast?:boolean;limbTime?:number;limbSeed?:number};
-export type Bug={flightTime?:number;curl?:number;jumpWait?:number;rollSpeed?:number;trail?:{x:number;y:number;life:number}[];held?:{by:Bug;left:number};strike?:number;doses?:{amount:number;by:Bug;origin?:Origin;competition?:boolean}[];hover?:number;mind?:Mind;venom?:number;birth?:BirthSource;species?:Species;team?:string;fatalOrigin?:Origin;fireOrigin?:Origin;acidOrigin?:Origin;wounds?:number;id?:number;escape?:Escape;alarm?:boolean;rest?:number;decision?:number;x:number;y:number;angle:number;turn:number;speed:number;size:number;phase:number;flee:number;fear?:number;escapeAngle?:number;palette:number;pause:number;untilPause:number;shape:number;antenna:number;dead?:boolean;deathAt?:{x:number;y:number};emergence?:Emergence;deathCause?:DeathCause;cold?:number;thermal?:number;laserSmokeHeat?:number;burn?:BodyBurn;acidCoat?:number;acidTime?:number;acidDamage?:number;electric?:ElectricState;electricalDeath?:boolean;thermalDeath?:boolean;air?:Flight;damage?:number[];injury?:{remaining:number;total:number;headless:boolean;steer:number;nextTurn:number}};
+export type Bug={repellent?:boolean;scentWait?:number;repelled?:number;flightTime?:number;curl?:number;jumpWait?:number;rollSpeed?:number;trail?:{x:number;y:number;life:number}[];held?:{by:Bug;left:number};strike?:number;doses?:{amount:number;by:Bug;origin?:Origin;competition?:boolean}[];hover?:number;mind?:Mind;venom?:number;birth?:BirthSource;species?:Species;team?:string;fatalOrigin?:Origin;fireOrigin?:Origin;acidOrigin?:Origin;wounds?:number;id?:number;escape?:Escape;alarm?:boolean;rest?:number;decision?:number;x:number;y:number;angle:number;turn:number;speed:number;size:number;phase:number;flee:number;fear?:number;escapeAngle?:number;palette:number;pause:number;untilPause:number;shape:number;antenna:number;dead?:boolean;deathAt?:{x:number;y:number};emergence?:Emergence;deathCause?:DeathCause;cold?:number;thermal?:number;laserSmokeHeat?:number;burn?:BodyBurn;acidCoat?:number;acidTime?:number;acidDamage?:number;electric?:ElectricState;electricalDeath?:boolean;thermalDeath?:boolean;air?:Flight;damage?:number[];injury?:{remaining:number;total:number;headless:boolean;steer:number;nextTurn:number}};
 type Spray={angle:number;distance:number;radius:number;stretch:number;duration:number;spin:number;rotation:number;kind:'drop'|'shell'|'leg';tone:number;ballistic?:boolean;startHeight?:number};
 type Mark={species?:Species;x:number;y:number;angle:number;size:number;age:number;palette:number;pattern:number;spray:Spray[];rim:number[];flatten:number;shift:number;body:'full'|'head'|'stain'|'collapse';headless:boolean;lostLegs:number[];electricalSmoke?:boolean;thermalSmoke?:boolean;burn?:BodyBurn;death?:DeathAnimation;cold?:number};
 const TAU=Math.PI*2;
@@ -52,7 +52,7 @@ export function spawnBug(w:number,h:number,band=Math.floor(rand(0,bands.length))
  const [lo,hi]=bands[band],size=rand(lo,hi)*species.length,m=size*.65;
  const x=point?clamp(point.x,0,w):rand(Math.min(m,w/2),Math.max(w/2,w-m));
  const y=point?clamp(point.y,0,h):rand(Math.min(m,h/2),Math.max(h/2,h-m));
- return {species,x,y,angle:rand(-Math.PI,Math.PI),turn:rand(-1,1),speed:rand(36,79)*(1.15-size/150)*species.speed,size,phase:rand(0,TAU),flee:0,palette,pause:0,untilPause:rand(.8,4),shape:rand(.85,1.12),antenna:species.antenna?rand(.85,1.2):species.id==='scorpion'?.78:.53};
+ return {species,repellent:species.spiral&&Math.random()<.30,x,y,angle:rand(-Math.PI,Math.PI),turn:rand(-1,1),speed:rand(36,79)*(1.15-size/150)*species.speed,size,phase:rand(0,TAU),flee:0,palette,pause:0,untilPause:rand(.8,4),shape:rand(.85,1.12),antenna:species.id==='bed_bug'?.59:species.antenna?rand(.85,1.2):species.id==='scorpion'?.78:.53};
 }
 function shuffleFive(){
  const order=[0,1,2,3,4];for(let i=order.length-1;i>0;i--){const j=Math.floor(rand(0,i+1));[order[i],order[j]]=[order[j],order[i]];}
@@ -442,6 +442,12 @@ class BugDraw {
    for(let i=0;i<keys.length;i++){
     const k=keys[i];if(missing(k))continue;
     const [x,y]=localPose(def.zones[k],{species:def,phase,curl}),step=Math.sin(phase+i*(id.endsWith('centipede')?1.1:2.9)+side*1.57);
+    if(def.spiral){
+     const wave=Math.sin(phase*.86+i*.61+side*1.57);
+     const length=1-curl*.89;
+     this.stroke([[x,y*.45],[x+wave*length,y],[x+1.8*wave*length,y+side*1.7*length]],.73,ink(0xb96431));
+     continue;
+    }
     if(def.jump&&i===2)this.stroke([[2,side*2],[x-3,y+step*3],[x+5,y*1.6]],3.6,ink(0x59311a));
     if(def.grip==='arms'&&i===0){
      const reach=14+strike*50+step;
@@ -474,7 +480,12 @@ class BugDraw {
    if(def.sting&&side===1&&!missing(def.zones.length-1))
     this.stroke([[-14,0],[-22-strike*22,0]],1.45,ink(0x251109));
    if(id==='mosquito'&&side===1&&!headless)this.stroke([[15,0],[31,0]],.85,ink(0x1e1111));
-   if(id==='slug'&&!headless){
+   if(id==='bed_bug'&&!headless){
+    this.stroke([[14,side*2],[19,side*4],[21,side*(6+Math.sin(phase*.4))]],1.2,ink(0x431914));
+   }else if(def.spiral&&!headless){
+    const [x,y]=localPose(def.zones[0],{species:def,phase,curl});
+    this.stroke([[x,y],[x+6*(1-curl),y+side*4*(1-curl)]],.9,ink(0x672512));
+   }else if(id==='slug'&&!headless){
     const tip=22+Math.sin(phase*.31)*3-curl*6;
     this.stroke([[12,side*1],[tip,side*6]],1.4,ink(0x624732));
     this.stroke([[tip,side*6],[tip+1,side*6]],2,ink(0x261a11));
@@ -506,7 +517,7 @@ class BugDraw {
   if(def.segmented){
    for(let k=def.zones.length-1;k>=3+def.limbs.length;k--){
     const [x,y,w,h]=localPose(def.zones[k],{species:def,phase,curl});
-    stamp('ring',x,y,w*2.45,h*2*(1-.44*(damage[k]??0)),curl*(k-3)*.6);
+    stamp('ring',x,y,w*2.45,h*2*(1-.44*(damage[k]??0)),def.spiral?curl*((x===0?0:Math.atan2(y,x))+Math.PI/2):curl*(k-3)*.6);
    }
   }else if(id==='silverfish'||id==='maggot'){
    const soft=id==='maggot';

@@ -11,7 +11,7 @@ export function localPose(z:Zone,b:Pick<Bug,'species'|'phase'|'curl'>):Zone{
  const [x,y,w,h]=z,c=b.curl??0,t=(x+18)/36;
  const wave=Math.sin(b.phase*.45+t*5);
  if(d.curlShell){
-  const a=t*5.65-1.4,r=5.6;
+  const a=d.spiral?t*8.8-1.4:t*5.65-1.4,r=d.spiral?9.2-7.4*t:5.6;
   return [x*(1-c)+Math.cos(a)*r*c,y*(1-c)+Math.sin(a)*r*c,w*(1-.18*c),h*(1-.26*c)];
  }
  const soft=d.id==='slug';
@@ -19,6 +19,7 @@ export function localPose(z:Zone,b:Pick<Bug,'species'|'phase'|'curl'>):Zone{
 }
 export function posture(b:Bug,dt:number,capacity:number){
  const d=traits(b);
+ if(b.escape&&b.curl)b.curl=Math.max(0,b.curl-dt*3);
  if(b.dead||b.air||b.escape||b.emergence||b.electric?.stun||(b.cold??0)>.7)return;
  const danger=b.flee>0||b.mind?.state==='flee';
  if(d.jump){

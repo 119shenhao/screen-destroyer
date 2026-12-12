@@ -109,7 +109,7 @@ export async function escapeChecks(page, reset, setFixture, waitData, checks) {
       const i=s.bugs.length;
       s.spawn(390,844,{source:'scene',species:roster[i%roster.length],band:i%5});
     }
-    verify(new Set(s.bugs.map(b=>b.species.id)).size===21,'mixed evacuation roster');
+    verify(new Set(s.bugs.map(b=>b.species.id)).size===23,'mixed evacuation roster');
     for(const b of s.bugs)Object.assign(b,{x:145,y:415,decision:0,rest:0,team:"refuge"});
     decide(s.bugs,c,.01,1,crawlCapacity,()=>{},()=>.02);
     verify(s.population.seeking===25,'reservation limit');

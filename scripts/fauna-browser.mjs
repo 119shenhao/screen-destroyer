@@ -72,7 +72,7 @@ export async function mixedSoak(page,reset){
    created:s.created,heapStart,heapEnd:heap(),lost:gl.isContextLost(),glError:gl.getError()};
  });
  console.log('RC_STATS',JSON.stringify(result));
- assert.equal(result.count,21);
+ assert.equal(result.count,23);
  assert.ok(result.frames>1&&result.attacks>0&&!result.lost);
  assert.equal(result.glError,0);
  await reset(page);
@@ -90,10 +90,11 @@ export async function abilityChecks(page,reset){
   const a=add('mantis',140,175),b=add('roach',166,175);
   a.angle=0;a.size=60;b.size=44;a.speed=b.speed=0;
   const p=add('pillbug',200,400),d=add('dragonfly',190,610);
+  const m=add('millipede',90,400);m.flee=4;m.speed=0;
   p.flee=4;p.speed=0;d.pause=4;d.flightTime=.5;
   s.ecology.step(s.bugs,.13,s.damageEngine,crawlCapacity,()=>0);
-  for(let i=0;i<9;i++){advanceBug(p,.05,390,844);advanceBug(d,.05,390,844);}
-  return [b.held?.by===a,b.wounds>0,p.curl===1,d.hover>0];
+  for(let i=0;i<9;i++){advanceBug(m,.05,390,844);advanceBug(p,.05,390,844);advanceBug(d,.05,390,844);}
+  return [b.held?.by===a,b.wounds>0,p.curl===1&&m.curl===1,d.hover>0];
  });
  assert.deepEqual(proof,[true,true,true,true]);
  await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r()))));

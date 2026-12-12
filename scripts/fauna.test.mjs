@@ -4,7 +4,7 @@ import '../src/fauna.ts';
 import {species,selectSpecies} from '../src/creatures.ts';
 import {BugScene,impactCoverage,advanceBug} from '../src/bugs.ts';
 import {DamageEngine} from '../src/attack.ts';
-const expected=['roach','spider','centipede','ant','fly','beetle','silverfish','maggot','scorpion','mantis','house_centipede','earwig','cricket','pillbug','caterpillar','slug','wasp','mosquito','dragonfly','termite','fire_ant'];
+const expected=['roach','spider','centipede','ant','fly','beetle','silverfish','maggot','scorpion','mantis','house_centipede','earwig','cricket','pillbug','caterpillar','slug','wasp','mosquito','dragonfly','termite','fire_ant','bed_bug','millipede'];
 test('every registered species is reachable in the real birth lottery',()=>{
  const seen=new Set(Array.from({length:1000},(_,i)=>selectSpecies('ordinary',.7,()=>i/1000).id));
  assert.deepEqual([...seen],expected);
@@ -193,4 +193,34 @@ test('delayed sting competition preserves attribution, hunger and brood exclusio
  for(let i=0;i<9;i++)advanceBug(b,.05,390,844);
  assert.equal(b.deathCause,'competition');assert.ok(a.mind.hunger>.5);
  assert.equal(b.fatalOrigin.source,'creature');
+});
+
+import {applyLocalImpact} from '../src/bugs.ts';
+test('millipede spiral, contact roll, recovery, limited predator deterrence',()=>{
+ const {add,tick}=colony(),m=add('millipede',100),a=add('scorpion',122),p=add('roach',115);
+ m.repellent=true;a.angle=Math.PI;tick();
+ assert.equal(m.scentWait,8);assert.ok(a.repelled>0&&!p.repelled&&!a.venom&&!a.wounds);
+ a.repelled=0;tick();assert.equal(a.repelled,0);
+ a.dead=true;m.flee=2;
+ for(let i=0;i<9;i++)advanceBug(m,.05,390,844);
+ assert.equal(shell(m),1.9);
+ assert.equal(m.species.limbs.length,48);
+ const head=localPose(m.species.zones[0],m),tail=localPose(m.species.zones.at(-1),m);
+ assert.ok(Math.hypot(...head.slice(0,2))<Math.hypot(...tail.slice(0,2)));
+ applyLocalImpact(m,m.x,m.y,2,()=>0);assert.ok(m.rollSpeed>0);
+ m.flee=0;m.mind.state='wander';
+ for(let i=0;i<24;i++)advanceBug(m,.05,390,844);
+ assert.equal(shell(m),1.2);assert.equal(m.rollSpeed,0);
+});
+test('flat bed bug fits a real narrow opening where the same band beetle cannot',()=>{
+ const field=new MaterialField();
+ const f=new ThroughCoverage(field);
+ field.commit('fixture',[{id:'slot',signature:'slot',depth:5,points:[[140,150],[148,150],[148,320],[140,320]],bounds:[140,150,148,320]}]);
+ f.sync(844);
+ const {add}=colony();
+ const fits=id=>{
+  const b=add(id,113);b.size=36*b.species.length;b.shape=1;
+  return f.refuge(b.x,b.y,passageWidth(b)*.39,[],()=>0,false,undefined,b.size*b.antenna);
+ };
+ assert.ok(fits('bed_bug'));assert.ok(!fits('beetle'));
 });
