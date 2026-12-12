@@ -190,7 +190,9 @@ try {
   // a progress variable or injecting a fake completed state.
   await page.evaluate(() => {
     for (const b of window.infestationTest.getScene().bugs) {
-      b.x = 30; b.y = 65; b.emergence = undefined; b.cold = 1;
+      if (!b.dead && !b.escape && !b.emergence && !b.air) {
+        b.x = 30; b.y = 65; b.cold = 1;
+      }
     }
   });
   await tap(page, 195, 422);
@@ -204,11 +206,20 @@ try {
   assert.equal(await page.locator('#bugs').isDisabled(), true);
   checks('True late island outlets', 'Actual last board fragment breaks during a wave', 'Cleanup cancels queued births and preserves frozen survivors');
 
-  await page.evaluate(() => {
-    const { getScene } = window.infestationTest;
-    const scene = getScene();
-    for (const b of scene.bugs) scene.field('laser',b.x,b.y,1,3);
+  // Forced returns can be staggered by up to 2.5 simulation seconds.
+  // Do not clear emergence or shoot an invisible body at ground coordinates.
+  await page.waitForFunction(() => {
+    const {hidden,entering,emerging,forced}=window.infestationTest.getScene().population;
+    return hidden+entering+emerging+forced===0;
+  },undefined,{timeout:20000});
+  const remaining=await page.evaluate(() => {
+    const scene = window.infestationTest.getScene();
+    for (const b of scene.bugs) if(!b.dead)scene.damageEngine.resolve({
+      source:'laser',x:b.x,y:b.y-(b.air?.z??0)*.78,radius:1,amount:3
+    });
+    return scene.population;
   });
+  assert.equal(remaining.total,0,JSON.stringify(remaining));
   await waitData(page, 'round', 'complete');
   assert.equal(await page.locator('#round-title').textContent(), 'All Bugs Eliminated!');
   const complete = await inspect(page);
