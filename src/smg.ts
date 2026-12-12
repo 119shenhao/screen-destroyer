@@ -16,6 +16,12 @@ const clamp=(n:number,a:number,b:number)=>Math.max(a,Math.min(b,n));
 const rand=(a:number,b:number)=>a+Math.random()*(b-a);
 type Hole=BulletHole;
 export const SHOT_INTERVAL=.075;
+export const SMG_RETICLE_RADIUS=18;
+// Fictional screen coordinates: sample once per shot, center-biased within the visible ring.
+export function smgImpactPoint(x:number,y:number,w:number,h:number,random:()=>number=Math.random):Point{
+ const radius=(SMG_RETICLE_RADIUS-2)*Math.min(w/390,h/350),angle=random()*TAU,distance=radius*random();
+ return [clamp(x+Math.cos(angle)*distance/Math.max(1,w),0,1),clamp(y+Math.sin(angle)*distance/Math.max(1,h),0,1)];
+}
 export const SMG_TRACER_DURATION=.065;
 export function smgTracerAlpha(age:number){return age<0||age>=SMG_TRACER_DURATION?0:age<.016?1:((SMG_TRACER_DURATION-age)/(SMG_TRACER_DURATION-.016))**.75;}
 // A brief neutral-white flash on each shot, independent of the target material.
@@ -132,7 +138,8 @@ export function createSMG(game:HTMLElement,nav:HTMLElement){
   return smgPose(w,h,aimX,aimY,side,t-last,entry);
  }
  function fire(x:number,y:number,w:number,h:number,t:number,screenHit:boolean){
-  aim(x,y);last=t;flashSeed=Math.random();shotCount++;impactX=x;impactY=y;impactFlash=screenHit;
+  last=t;flashSeed=Math.random();shotCount++;impactX=x;impactY=y;impactFlash=screenHit;
+  weapon.dataset.impact=JSON.stringify([x,y]);
   const P=pose(w,h,t),s=P.s;
   tracerOrigin=[P.mx/w,P.my/h];
   if(screenHit){
@@ -148,8 +155,8 @@ export function createSMG(game:HTMLElement,nav:HTMLElement){
  function paintCrosshair(w:number,h:number,t:number){const age=t-last,show=active&&age>=0&&age<.16,flash=show?crosshairFlashAlpha(age):0;weapon.dataset.crosshair=String(show);weapon.dataset.crosshairFlash=flash.toFixed(3);if(!show)return;
   const f=weaponFX(host),s=Math.min(w/390,h/350)*390/w,x=aimX*390,y=aimY*h/w*390,alpha=age<.10?1:clamp((.16-age)/.06,0,1);
   if(impactFlash&&age<.042){const a=alpha*(1-age/.042),X=impactX*390,Y=impactY*h/w*390;f.shapes.radial(X,Y,16*s,[[0,ink(0xfffef2,a)],[.34,ink(0xfff4b4,a*.98)],[.65,ink(0xff9d2f,a*.55)],[1,ink(0xffa028,0)]]);const r=seeded(flashSeed);for(let i=0;i<7;i++){const a=r()*TAU,l=9+r()*8;f.lines.path([[X+Math.cos(a)*3*s,Y+Math.sin(a)*3*s],[X+Math.cos(a)*l*s,Y+Math.sin(a)*l*s]],s,ink(0xfff8cc,alpha*(1-age/.042)));}f.flush();}
-  if(flash>0){f.shapes.radial(x,y,15.5*s,[[0,ink(0xffffff,alpha*flash)],[.58,ink(0xffffff,alpha*flash*.98)],[.86,ink(0xffffff,alpha*flash*.74)],[1,ink(0xffffff,alpha*flash*.08)]]);f.flush();}
-  for(const [width,color] of [[5.8,0x24131b],[3.2,0xff513d]]){f.ring(x,y,18*s,width*s,ink(color,alpha));for(let i=0;i<4;i++){const a=i*TAU/4;f.lines.path([[x+Math.cos(a)*10.5*s,y+Math.sin(a)*10.5*s],[x+Math.cos(a)*26*s,y+Math.sin(a)*26*s]],width*s,ink(color,alpha));}}f.flush();f.shapes.circle(x,y,3.7*s,ink(0x25151b,alpha));f.shapes.circle(x,y,2.6*s,ink(0xff513d,alpha));f.flush();
+  if(flash>0){f.shapes.radial(impactX*390,impactY*h/w*390,15.5*s,[[0,ink(0xffffff,alpha*flash)],[.58,ink(0xffffff,alpha*flash*.98)],[.86,ink(0xffffff,alpha*flash*.74)],[1,ink(0xffffff,alpha*flash*.08)]]);f.flush();}
+  for(const [width,color] of [[5.8,0x24131b],[3.2,0xff513d]]){f.ring(x,y,SMG_RETICLE_RADIUS*s,width*s,ink(color,alpha));for(let i=0;i<4;i++){const a=i*TAU/4;f.lines.path([[x+Math.cos(a)*10.5*s,y+Math.sin(a)*10.5*s],[x+Math.cos(a)*26*s,y+Math.sin(a)*26*s]],width*s,ink(color,alpha));}}f.flush();f.shapes.circle(x,y,3.7*s,ink(0x25151b,alpha));f.shapes.circle(x,y,2.6*s,ink(0xff513d,alpha));f.flush();
  }
  function paintTracer(w:number,h:number,t:number){
   const alpha=smgTracerAlpha(t-last);if(!alpha)return;
@@ -192,7 +199,7 @@ export function createSMG(game:HTMLElement,nav:HTMLElement){
   weapon.dataset.tracerAlpha=String(active?smgTracerAlpha(t-last):0);
   weapon.dataset.farGlass=String(farGlass);weapon.dataset.active=String(active);weapon.dataset.particles=String(particles.length);weapon.dataset.firing=String(active&&t-last<.10);weapon.dataset.muzzleFlash=String(active?muzzleFlashAlpha(t-last,.065):0);
  }
- function reset(){state.reset();painted=0;particles=[];last=-10;shotCount=0;weapon.dataset.shots='0';}
+ function reset(){state.reset();painted=0;particles=[];last=-10;shotCount=0;weapon.dataset.shots='0';delete weapon.dataset.impact;}
  weapon.dataset.shots='0';
  return {button,state,setActive,aim,fire,draw,reset,get active(){return active;},get animating(){return particles.length>0||(active&&(gameTime()-sideChanged<.13||gameTime()-last<.16));},get last(){return last;}};
 }

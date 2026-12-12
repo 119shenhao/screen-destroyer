@@ -14,7 +14,7 @@ import {nativeScene} from './engine-native/scene.ts';
 import {renderer} from './render';
 import {createBugMode} from './bugs';
 import {squashSamples} from './squash-audio';
-import {createSMG,shotSamples,SHOT_INTERVAL} from './smg';
+import {createSMG,shotSamples,SHOT_INTERVAL,smgImpactPoint} from './smg';
 import {SoundBank} from './sound-bank';
 import {laserSamples,LASER_CONTACT_SOUNDS} from './laser-audio';
 import {LASER_PROFILES} from './laser-feedback';
@@ -157,10 +157,11 @@ try{
  function coords(e:PointerEvent){if(saw.active){return [Math.max(0,Math.min(1,(e.clientX-game.offsetLeft-canvas.offsetLeft)/Math.max(1,canvas.clientWidth))),Math.max(0,Math.min(1,(e.clientY-game.offsetTop-canvas.offsetTop)/Math.max(1,canvas.clientHeight)))] as const;}const r=canvas.getBoundingClientRect();return [Math.max(0,Math.min(1,(e.clientX-r.left)/r.width)),Math.max(0,Math.min(1,(e.clientY-r.top)/r.height))] as const;}
  function shoot(t:number){
   const w=canvas.clientWidth,h=canvas.clientHeight;
-  const hit=bugs.strike(aimX*w,aimY*h,'smg');shotTime=t;
+  const [x,y]=smgImpactPoint(aimX,aimY,w,h);
+  const hit=bugs.strike(x*w,y*h,'smg');shotTime=t;
   surface.sync();let glass=false;
-  if(!hit){const contact=surface.hit(aimX,aimY,'smg');glass=contact.glass;materialContact(aimX,aimY,'smg',t,contact.before);gun.state.impact(aimX,aimY,w,h,glass,contact.after);shotStage=gun.state.stage;shotHits=gun.state.shots;update();}
-  gun.fire(aimX,aimY,w,h,t,glass);
+  if(!hit){const contact=surface.hit(x,y,'smg');glass=contact.glass;materialContact(x,y,'smg',t,contact.before);gun.state.impact(x,y,w,h,glass,contact.after);shotStage=gun.state.stage;shotHits=gun.state.shots;update();}
+  gun.fire(x,y,w,h,t,glass);
   audio.play(glass?'shot-glass':'shot',.42);if(hit)audio.play('squash',.40+.43*bugs.impactStrength*.65);game.dataset.audioPlayed=String(audio.played);game.dataset.audioCached=String(audio.cached);
   vibrate(7);
  }

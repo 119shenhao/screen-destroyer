@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {ShotDamage,shotSamples,glassImpactSamples,smgPose,SHOT_INTERVAL,crosshairFlashAlpha,smgTracerAlpha,SMG_TRACER_DURATION,smgTracerProfile} from '../src/smg.ts';
+import {ShotDamage,shotSamples,glassImpactSamples,smgPose,SHOT_INTERVAL,crosshairFlashAlpha,smgTracerAlpha,SMG_TRACER_DURATION,smgTracerProfile,smgImpactPoint,SMG_RETICLE_RADIUS} from '../src/smg.ts';
 test('every screen shot keeps an independent mark, including repeated and overlapping positions',()=>{
  const d=new ShotDamage(),first=d.impact(.3,.4,390,844);
  assert.equal(d.holes.length,1);
@@ -95,4 +95,20 @@ test('SMG tracer has unequal visible lengths and unequal transparent gaps',()=>{
  const q=smgTracerProfile(.21).segments;
  assert(new Set(q.map(v=>(v.end-v.start).toFixed(4))).size>1);
  assert(new Set(q.slice(1).map((v,i)=>(v.start-q[i].end).toFixed(4))).size>1);
+});
+
+test('SMG screen impacts stay within the scaled reticle and vary around the aim center',()=>{
+ let seed=42;const random=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
+ for(const [w,h] of [[390,844],[768,1024],[320,568]]){
+  const s=Math.min(w/390,h/350),center=[.5,.4],radius=(SMG_RETICLE_RADIUS-2)*s;
+  const points=Array.from({length:500},()=>smgImpactPoint(...center,w,h,random));
+  const distances=points.map(([x,y])=>Math.hypot((x-center[0])*w,(y-center[1])*h));
+  assert(distances.every(v=>v<=radius+1e-9));
+  assert(distances.filter(v=>v<radius*.5).length>180);
+  assert(new Set(points.map(p=>p.join(','))).size===500);
+  assert(points.some(p=>p[0]<center[0])&&points.some(p=>p[0]>center[0])&&points.some(p=>p[1]<center[1])&&points.some(p=>p[1]>center[1]));
+  for(const [cx,cy] of [[0,0],[1,1],[0,.5],[.5,1]])for(let i=0;i<100;i++){
+   const [x,y]=smgImpactPoint(cx,cy,w,h,random);assert(x>=0&&x<=1&&y>=0&&y<=1);assert(Math.hypot((x-cx)*w,(y-cy)*h)<=radius+1e-9);
+  }
+ }
 });
