@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {ShotDamage,shotSamples,glassImpactSamples,smgPose,SHOT_INTERVAL,crosshairFlashAlpha} from '../src/smg.ts';
+import {ShotDamage,shotSamples,glassImpactSamples,smgPose,SHOT_INTERVAL,crosshairFlashAlpha,smgTracerAlpha,SMG_TRACER_DURATION} from '../src/smg.ts';
 test('every screen shot keeps an independent mark, including repeated and overlapping positions',()=>{
  const d=new ShotDamage(),first=d.impact(.3,.4,390,844);
  assert.equal(d.holes.length,1);
@@ -66,3 +66,9 @@ test('approved graphite SMG retains the muzzle anchor and uses neutral metal col
  assert.equal(Math.max(...points.map(p=>p[0])),154);
  assert(points.some(p=>p[0]===56&&p[1]===35),'complete trigger guard');
 });
+
+ test('SMG long tracer is bright on discharge and vanishes before the next round',()=>{
+  assert.equal(smgTracerAlpha(-.001),0);assert.equal(smgTracerAlpha(0),1);assert.equal(smgTracerAlpha(.016),1);
+  assert(smgTracerAlpha(.04)>smgTracerAlpha(.055));assert(smgTracerAlpha(.055)>0);
+  assert.equal(smgTracerAlpha(SMG_TRACER_DURATION),0);assert.equal(smgTracerAlpha(SHOT_INTERVAL),0);
+ });

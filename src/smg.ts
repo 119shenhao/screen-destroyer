@@ -16,6 +16,8 @@ const clamp=(n:number,a:number,b:number)=>Math.max(a,Math.min(b,n));
 const rand=(a:number,b:number)=>a+Math.random()*(b-a);
 type Hole=BulletHole;
 export const SHOT_INTERVAL=.075;
+export const SMG_TRACER_DURATION=.065;
+export function smgTracerAlpha(age:number){return age<0||age>=SMG_TRACER_DURATION?0:age<.016?1:((SMG_TRACER_DURATION-age)/(SMG_TRACER_DURATION-.016))**.75;}
 // A brief neutral-white flash on each shot, independent of the target material.
 export function crosshairFlashAlpha(age:number){return age<0||age>=.058?0:age<.023?1:1-(age-.023)/.035;}
 type Fleck={x:number;y:number;vx:number;vy:number;size:number;angle:number;spin:number;born:number;life:number;kind:'glass'|'case'|'smoke'};
@@ -100,6 +102,7 @@ export function createSMG(game:HTMLElement,nav:HTMLElement){
  const button=nav.querySelector<HTMLButtonElement>('#smg')!;
  let active=false,last=-10,aimX=.5,aimY=.35,flashSeed=.5,particles:Fleck[]=[],revision=-1,painted=0,shotCount=0,impactX=.5,impactY=.35,impactFlash=false;
  let side:'left'|'right'='right',sideChanged=-10;
+ let tracerOrigin:Point=[0,0];
  function setActive(on:boolean){if(on&&!active){aimX=.5;aimY=.35;side='right';sideChanged=-10;last=-10;}active=on;button.setAttribute('aria-pressed',String(on));if(!on){last=-10;particles=particles.filter(p=>p.kind==='glass');}}
  function aim(x:number,y:number){
   aimX=x;aimY=y;
@@ -113,6 +116,7 @@ export function createSMG(game:HTMLElement,nav:HTMLElement){
  function fire(x:number,y:number,w:number,h:number,t:number,screenHit:boolean){
   aim(x,y);last=t;flashSeed=Math.random();shotCount++;impactX=x;impactY=y;impactFlash=screenHit;
   const P=pose(w,h,t),s=P.s;
+  tracerOrigin=[P.mx/w,P.my/h];
   if(screenHit){
    const phase=rand(0,TAU);for(let n=0;n<8;n++)particles.push({x:x*w,y:y*h,born:t,kind:'glass',...glassFleck('smg',s,n,8,phase)});
   }
@@ -129,6 +133,15 @@ export function createSMG(game:HTMLElement,nav:HTMLElement){
   if(flash>0){f.shapes.radial(x,y,15.5*s,[[0,ink(0xffffff,alpha*flash)],[.58,ink(0xffffff,alpha*flash*.98)],[.86,ink(0xffffff,alpha*flash*.74)],[1,ink(0xffffff,alpha*flash*.08)]]);f.flush();}
   for(const [width,color] of [[5.8,0x24131b],[3.2,0xff513d]]){f.ring(x,y,18*s,width*s,ink(color,alpha));for(let i=0;i<4;i++){const a=i*TAU/4;f.lines.path([[x+Math.cos(a)*10.5*s,y+Math.sin(a)*10.5*s],[x+Math.cos(a)*26*s,y+Math.sin(a)*26*s]],width*s,ink(color,alpha));}}f.flush();f.shapes.circle(x,y,3.7*s,ink(0x25151b,alpha));f.shapes.circle(x,y,2.6*s,ink(0xff513d,alpha));f.flush();
  }
+ function paintTracer(w:number,h:number,t:number){
+  const alpha=smgTracerAlpha(t-last);if(!alpha)return;
+  const f=weaponFX(host),u=390/w,s=Math.min(w/390,h/350)*u;
+  const path:Point[]=[[tracerOrigin[0]*390,tracerOrigin[1]*h*u],[impactX*390,impactY*h*u]];
+  // Full shot path, frozen at discharge; a thin warm-white core with a soft gold edge.
+  f.lines.path(path,4*s,ink(0xffb34a,alpha*.17));
+  f.lines.path(path,2*s,ink(0xffd580,alpha*.72));
+  f.lines.path(path,.9*s,ink(0xfffbe7,alpha));f.flush();
+ }
  const host=nativeScene(game.querySelector<HTMLCanvasElement>('#screen')!);
  function paintGun(w:number,h:number,t:number){const P=pose(w,h,t),u=390/w,asset=host.modelAtlas.asset(SMG_ART_REV,()=>bakeArt(184,92,24,27,paintAlloySMG));host.setModels('smg',[{asset,x:P.x*u,y:P.y*u,left:-24,top:-27,w:184,h:92,angle:P.a,sx:P.s*u,sy:P.s*P.mirror*u}]);}
  function draw(t:number){
@@ -141,7 +154,8 @@ export function createSMG(game:HTMLElement,nav:HTMLElement){
   for(const p of particles){const age=Math.max(0,t-p.born);const alpha=(1-age/p.life)*(p.kind==='smoke'?.22:1),dx=p.vx*age,dy=p.vy*age+220*age*age;if(p.kind==='glass'&&glassAlpha(age,p.life)>.4&&Math.hypot(dx,dy)>45*Math.min(w/390,h/350)&&p.x+dx>=0&&p.x+dx<=w&&p.y+dy>=0&&p.y+dy<=h)farGlass++;gpu.push({kind:p.kind==='glass'?'glass':p.kind==='case'?'case':'smg-smoke',x:p.x*u,y:p.y*u,w:p.size*u*(p.kind==='glass'?2.5:2),h:p.size*u*(p.kind==='glass'?2.5:p.kind==='case'?.7:2),alpha:p.kind==='glass'?glassAlpha(age,p.life):alpha,angle:p.angle,vx:p.vx*u,vy:p.vy*u,age,accel:p.kind==='smoke'?0:220*u,growth:p.kind==='smoke'?5:0,spin:p.spin});}
 
   host.setForeground('smg',gpu);host.clearModels('smg');if(active){paintGun(w,h,t);const P=pose(w,h,t);weapon.dataset.art=SMG_ART_REV;weapon.dataset.side=P.side;weapon.dataset.pose=JSON.stringify({x:P.x,y:P.y,mx:P.mx,my:P.my,angle:P.a,mirror:P.mirror,target:[aimX*w,aimY*h]});}
-  if(active){const P=pose(w,h,t),u=390/w;host.setOverlay('smg',()=>{muzzle(weaponFX(host),P.mx*u,P.my*u,P.a,P.s*u,P.mirror,t-last,flashSeed);paintCrosshair(w,h,t);});}else{weapon.dataset.crosshair='false';weapon.dataset.crosshairFlash='0.000';}
+  if(active){const P=pose(w,h,t),u=390/w;host.setOverlay('smg',()=>{paintTracer(w,h,t);muzzle(weaponFX(host),P.mx*u,P.my*u,P.a,P.s*u,P.mirror,t-last,flashSeed);paintCrosshair(w,h,t);});}else{weapon.dataset.crosshair='false';weapon.dataset.crosshairFlash='0.000';}
+  weapon.dataset.tracerAlpha=String(active?smgTracerAlpha(t-last):0);
   weapon.dataset.farGlass=String(farGlass);weapon.dataset.active=String(active);weapon.dataset.particles=String(particles.length);weapon.dataset.firing=String(active&&t-last<.10);weapon.dataset.muzzleFlash=String(active?muzzleFlashAlpha(t-last,.065):0);
  }
  function reset(){state.reset();painted=0;particles=[];last=-10;shotCount=0;weapon.dataset.shots='0';}
