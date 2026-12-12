@@ -36,7 +36,9 @@ export async function escapeChecks(page, reset, setFixture, waitData, checks) {
     verify(b.flee>0&&!b.air,'near gunshot');
     b.escape=undefined;b.rest=0;
     roll(.18);verify(b.escape?.state==='seeking','panic decision');
-    s.strike(b.x+40,b.y,()=>.5,13,'hammer');
+    const shockX=b.x+64;
+    verify(!hitBug(b,shockX,b.y,13),'shock fixture must miss all body parts');
+    s.strike(shockX,b.y,()=>.5,13,'hammer');
     verify(b.air&&!b.escape,'launch cancels seeking');
     while(b.air){tick();verify(!b.emergence,'airborne entry');}
     b.x=120;b.y=235;b.rest=0;b.decision=0;
