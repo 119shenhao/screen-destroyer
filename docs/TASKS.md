@@ -282,7 +282,7 @@
 - [ ] Phase 6C：新增十种生物及十九物种生态，待所有者发起 Codex 开发；[需求](REQUIREMENTS.md#2026-12-12-phase-6c--十九物种生态扩展)、[架构与验收](ARCHITECTURE_V2.md#phase-6c--物种与生态能力扩展)。
   - [x] 6C-1 地面捕食者；独立 CI、检查点及证据。
   - [x] 6C-2 特殊地面运动与防御；独立 CI、检查点及证据。
-  - [ ] 6C-3 飞行物种与地空交互；独立 CI、检查点及证据。
+  - [x] 6C-3 飞行物种与地空交互；独立 CI、检查点及证据。
   - [ ] 6C-4 十九物种生态整合与首发专项；完整 CI、预览 SHA、截图和性能记录。
 - [ ] Phase 6D：白蚁、红火蚁、臭虫、马陆，共23种；依赖6C验收，待所有者发起开发。[产品需求](REQUIREMENTS.md#phase-6d--四种生物及群体生态扩展)、[技术与验收](ARCHITECTURE_V2.md#phase-6d--四种生物与群体生态扩展)。
   - [ ] 6D-1 白蚁、红火蚁及群体竞争、护卫和毒刺；独立验收与检查点。
@@ -414,3 +414,7 @@ d4b8d78 / 48998666393 通过 275 项，生产旋转校验发现命中次数先�
 6C-2 通过 [19a5f45](https://github.com/119shenhao/screen-destroyer/actions/runs/49002615043)，含构建、专项、发布和 verify-live。293 项，60 秒 628 次攻击，18.67 FPS。 软件渲染数据仅供回归。
 ### Phase 6C-3
 主动飞行高度、俯冲和断翅重力落地，与被动击飞区分。地空攻击和传火考虑高度。 候选待同 SHA 完整 CI、浏览器及线上验证。回退用本阶段 revert，手机体验待实测。
+
+6C-3 通过 [70c2341](https://github.com/119shenhao/screen-destroyer/actions/runs/49003424461)，含构建、专项、发布和 verify-live。300 项，60 秒 671 次攻击，18.44 FPS。 软件渲染数据仅供回归。
+### Phase 6C-4
+19 物种候选。测试直接解析 REQUIREMENTS 权威表，与正反索引、实际近距离攻击、同队和负例核对。fauna.png、abilities.png、mixed-rc.png、infestation.json 记录结果。保留原压力测试，附加混合分档，500/1000 仅探索。 候选待同 SHA 完整 CI、浏览器及线上验证。回退用本阶段 revert，手机体验待实测。

@@ -109,6 +109,7 @@ export class Ecology {
     continue;
    }
    if(!target)continue;
+   if(target.held?.by===b)b.pause=.18;
    const counter=target===m.threat;
    const dist=Math.hypot(target.x-b.x,target.y-b.y),reach=(b.size+target.size)*.43;
    if(!counter&&b.team===undefined&&(m.hunger<.24||rule.tactic==='guard'&&!rule.prey.includes(traits(target).id)&&dist>reach*1.3))continue;
@@ -118,7 +119,7 @@ export class Ecology {
    const dir=Math.atan2(target.y-b.y,target.x-b.x)+(def.grip==='forceps'&&dist<=reach?Math.PI:0),delta=dir-b.angle;
    const turn=step*10*(def.id==='house_centipede'?capacity(b):1);
    b.angle+=Math.max(-turn,Math.min(turn,Math.atan2(Math.sin(delta),Math.cos(delta))));
-   b.pause=0;b.untilPause=.35;
+   b.pause=target.held?.by===b?.18:0;b.untilPause=.35;
    if(!reachable(b,target)||dist>reach||m.cooldown>0||Math.cos(dir-b.angle)<.45)continue;
    const strength=rule.power*gripPower(b)*(.85+.3*random())*capacity(b)*Math.min(1.7,b.size/target.size)
     *(1+.16*Math.min(4,supporters))*(1-.55*(b.wounds??0));
@@ -126,7 +127,7 @@ export class Ecology {
    if(r.affected){
     b.strike=.18;
     if(def.id==='wasp'){b.escapeAngle=dir+Math.PI;b.flee=.36;b.fear=.6;b.angle=dir+Math.PI;}
-    if(def.grip&&!target.dead&&!target.held&&!b.held&&target.size<=b.size*1.12&&gripPower(b)>=.55){
+    if(def.grip&&!b.injury?.headless&&!target.dead&&!target.held&&!b.held&&target.size<=b.size*1.12&&gripPower(b)>=.55){
      target.held={by:b,left:1.6*gripPower(b)};
      b.pause=rule.interval;
     }

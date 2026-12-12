@@ -1,4 +1,4 @@
-import {defineSpecies,registerSpecies} from './creatures.ts';
+import {defineSpecies,registerSpecies,species} from './creatures.ts';
 import type {Instinct} from './ecology.ts';
 
 const legs=(pairs:number,length:number,spread:number)=>Array.from({length:pairs},(_,i)=>
@@ -68,3 +68,12 @@ registerSpecies(defineSpecies('dragonfly',[[15,0,4,6],[8,0,6,3.5],[-7,0,13,1.9]]
  motion:'fly',wings:4,ceiling:36,organs:[[9,-12,4,11],[9,12,4,11],[1,-12,5,11],[1,12,5,11]],
  antenna:false,length:1.17,width:.7,flex:.87,speed:2.6,shell:.75,weight:.16,early:.28,
  instinct:behaviour('pursue',['mosquito','fly','wasp'],.46,.65)}));
+
+// All active edges must be unique and resolve at the current checkpoint.
+export const predators=new Map<string,Set<string>>();
+for(const id of species.keys())predators.set(id,new Set());
+for(const {id,instinct} of species.values())for(const prey of instinct.prey){
+ const reverse=predators.get(prey);
+ if(!reverse||id===prey||reverse.has(id))throw Error('invalid prey '+id+' / '+prey);
+ reverse.add(id);
+}

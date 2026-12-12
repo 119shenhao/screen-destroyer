@@ -940,7 +940,7 @@ export class BugScene{
   for(let i=this.bugs.length-1;i>=0;i--){
    const b=this.bugs[i],wasDead=!!b.dead,e=b.emergence,angle=b.angle;
    advanceBug(b,dt,w,h);
-   if(b.dead){this.recordDeath(b);if(!wasDead)this.squashed++;}
+   if(b.dead){b.held=undefined;this.recordDeath(b);if(!wasDead)this.squashed++;}
    else if(e&&b.emergence&&!b.air&&!(b.electric?.stun)){
     if(b.escape?.state==='entering')enter(b,dt*coldMotion(b.cold??0));
     else if(e.reverse){

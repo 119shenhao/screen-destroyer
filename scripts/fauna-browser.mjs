@@ -78,3 +78,69 @@ export async function mixedSoak(page,reset){
  await reset(page);
  return result;
 }
+
+export async function abilityChecks(page,reset){
+ await reset(page);
+ const proof=await page.evaluate(async()=>{
+  const {species}=await import('/src/creatures.ts');
+  const {crawlCapacity,advanceBug}=await import('/src/bugs.ts');
+  const s=window.infestationTest.getScene();
+  s.bugs=[];
+  const add=(id,x,y)=>s.spawn(390,844,{species:species.get(id),point:{x,y},source:'scene',band:4,palette:0});
+  const a=add('mantis',140,175),b=add('roach',166,175);
+  a.angle=0;a.size=60;b.size=44;a.speed=b.speed=0;
+  const p=add('pillbug',200,400),d=add('dragonfly',190,610);
+  p.flee=4;p.speed=0;d.pause=4;d.flightTime=.5;
+  s.ecology.step(s.bugs,.13,s.damageEngine,crawlCapacity,()=>0);
+  for(let i=0;i<9;i++){advanceBug(p,.05,390,844);advanceBug(d,.05,390,844);}
+  return [b.held?.by===a,b.wounds>0,p.curl===1,d.hover>0];
+ });
+ assert.deepEqual(proof,[true,true,true,true]);
+ await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r()))));
+ await page.screenshot({path:'native-game-results/abilities.png'});
+ await reset(page);
+ return proof;
+}
+export async function mixedLoads(page,reset){
+ const results=[];
+ for(const target of [50,100,150,200,500,1000]){
+  await reset(page);
+  const data=await page.evaluate(async target=>{
+   const defs=[...(await import('/src/creatures.ts')).species.values()];
+   const f=window.infestationTest,s=f.getScene(),gl=document.querySelector('#screen').getContext('webgl2');
+   s.bugs=[];
+   const roster={},times=[];
+   let i=0,logic=0,draw=0,particles=0;
+   const fill=()=>{
+    while(s.bugs.length<target){
+     const species=defs[i%defs.length];
+     s.spawn(390,844,{species,source:'scene',band:i%5,point:{x:30+i*61%330,y:65+i*103%685}});
+     i++;
+    }
+   };
+   fill();
+   for(const b of s.bugs)roster[b.species.id]=(roster[b.species.id]??0)+1;
+   const heapStart=performance.memory?.usedJSHeapSize,initial=s.ecology.attacks,start=performance.now();
+   let last=start;
+   do{
+    await new Promise(resolve=>requestAnimationFrame(resolve));
+    const now=performance.now();
+    times.push(now-last);last=now;
+    logic+=f.timing.logic;draw+=f.timing.draw;
+    particles=Math.max(particles,Number(document.querySelector('#screen').dataset.nativeParticleInstances||0));
+    fill();
+   }while(last-start<3000||times.length<4);
+   times.sort((a,b)=>a-b);
+   const n=times.length,pct=p=>times[Math.ceil(n*p)-1];
+   return {target,roster,frames:n,fps:n*1000/(last-start),p50:pct(.5),p95:pct(.95),p99:pct(.99),
+    logic:logic/n,draw:draw/n,particles,attacks:s.ecology.attacks-initial,heapStart,
+    heapEnd:performance.memory?.usedJSHeapSize,lost:gl.isContextLost(),error:gl.getError()};
+  },target);
+  console.log('MIXED_LOAD',JSON.stringify(data));
+  assert.equal(Object.values(data.roster).reduce((a,b)=>a+b,0),target);
+  assert.ok(data.frames>=4&&Number.isFinite(data.draw+data.logic)&&!data.lost&&!data.error);
+  results.push(data);
+ }
+ await reset(page);
+ return results;
+}

@@ -112,3 +112,49 @@ test('vertical separation, dive, wing injury and gravity landing',()=>{
  assert.ok(!d.air&&!d.hover);
  const w=add('wasp',140);w.damage=[];w.damage[11]=1;assert.equal(stingHealth(w),0);
 });
+
+import {readFileSync} from 'node:fs';
+import {predators} from '../src/fauna.ts';
+import {hunts} from '../src/ecology.ts';
+const rows=readFileSync(new URL('../docs/REQUIREMENTS.md',import.meta.url),'utf8')
+ .split('| 攻击者 |')[1].split(String.fromCharCode(10)).slice(2,25);
+test('the specification, reverse index and actual attack path agree on every active edge',()=>{
+ assert.equal(rows.length,23);
+ let edges=0;
+ for(const line of rows){
+  const [,name,c,d]=line.split('|');
+  const id=name.trim().split(' ').at(-1);
+  if(!species.has(id))continue;
+  const diet=((c+' '+d).match(/[a-z_]+/g)??[]).filter(q=>species.has(q));
+  assert.deepEqual([...species.get(id).instinct.prey].sort(),diet.sort(),id);
+  for(const q of species.keys()){
+   const s=new BugScene(),add=(key,x)=>s.spawn(390,844,{source:'scene',species:species.get(key),band:2,point:{x,y:150}});
+   const a=add(id,100),b=add(q,111),yes=diet.includes(q),label=id+' / '+q;
+   a.size=38;b.size=27;a.angle=id==='earwig'?Math.PI:0;
+   assert.equal(predators.get(q).has(id),yes,label);
+   assert.equal(hunts(a,b),yes,label);
+   a.team=b.team='same';assert.equal(hunts(a,b),false);
+   a.team=b.team=undefined;
+   if(!yes)continue;
+   s.ecology.step(s.bugs,.13,s.damageEngine,crawlCapacity,()=>.5);
+   assert.ok(b.wounds>0,label);edges++;
+  }
+ }
+ console.log('ACTIVE_EDGES',edges);
+});
+test('environmental heat and delayed venom settle once and never spawn mechanical offspring',()=>{
+ for(const def of species.values())for(const source of ['fire','creature']){
+  const deaths=[],s=new BugScene(()=>0,{death:(x,y,e)=>deaths.push(e),brood:()=>assert.fail('brood')});
+  const b=s.spawn(390,844,{source:'scene',species:def,band:4,point:{x:150,y:200}});
+  const a=s.spawn(390,844,{source:'scene',species:species.get('scorpion'),band:3,point:{x:140,y:200}});
+  b.wounds=.99;
+  const r=s.damageEngine.resolve(source==='fire'?{source,sources:[{x:150,y:200,radius:2,strength:1}],amount:3}:
+   {source,attacker:a,target:b,amount:.0001,reach:20,toxin:.08});
+  a.escape={state:'hidden',remaining:10};
+  for(let i=0;i<12;i++)s.advance(.05,390,844);
+  const events=deaths.filter(e=>e.target===b.id);
+  assert.equal(events.length,1,def.id);
+  assert.equal(events[0].origin.id,r.id);
+  assert.equal(events[0].cause,source==='fire'?'fire':'predation');
+ }
+});
