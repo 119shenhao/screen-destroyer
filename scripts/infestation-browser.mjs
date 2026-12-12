@@ -73,6 +73,29 @@ try {
     return info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER);
   });
   assert.equal(alive(await inspect(page)), 2);
+  await tool(page,'smg');
+  const pixel=async (png,x,y)=>page.evaluate(async ([data,x,y])=>{
+    const im=new Image();im.src='data:image/png;base64,'+data;await im.decode();
+    const ctx=document.createElement('canvas').getContext('2d');
+    ctx.drawImage(im,Math.floor(x),Math.floor(y),1,1,0,0,1,1);
+    return [...ctx.getImageData(0,0,1,1).data];
+  },[png.toString('base64'),x,y]);
+  await page.waitForTimeout(400);
+  await fs.mkdir('native-game-results',{recursive:true});
+  await page.evaluate(()=>window.infestationTest.getScene().bugs.forEach((b,i)=>Object.assign(b,{x:300,y:420+100*i,rest:10})));
+  const desktop=await page.screenshot();
+  await tap(page,112,96);
+  await page.waitForTimeout(1250);
+  const [x,y]=await page.evaluate(()=>{
+    const [u,v]=JSON.parse(document.querySelector('#smg-overlay').dataset.impact);
+    return [u*390,v*844];
+  });
+  const layers=await page.evaluate(([x,y])=>window.infestationTest.layers(x,y),[x,y]);
+  assert.equal(layers.glass,'absent');assert.equal(layers.lcd,'intact');
+  const before=await pixel(desktop,x,y);
+  const after=await pixel(await page.screenshot({path:'native-game-results/clear-lcd.png'}),x,y);
+  assert(before.every((v,i)=>Math.abs(v-after[i])<=2),JSON.stringify({before,after,x,y}));
+  checks('Single glass aperture shows original LCD pixel');
   await escapeChecks(page,reset,setFixture,waitData,checks);
   await reset(page); await reset(page);
   checks('Startup and consecutive Reset');

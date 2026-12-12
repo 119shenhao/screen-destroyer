@@ -143,6 +143,7 @@ try{
  const pcb=new BoardDebris(host,game);pcb.reset();const logicalH=()=>game.clientHeight/Math.max(1,game.clientWidth)*390;let nextDrillChip=0,nextSawChip=0;
  const materialContact=(x:number,y:number,tool:'hammer'|'smg'|'shotgun'|'drill'|'saw'|'bomb',t:number,layer:number)=>{if(layer>=LAYER.LCD&&layer<=LAYER.BOARD)pcb.emit(x*390,y*logicalH(),t,tool,undefined,1,layer as 2|3|4);};
  extra.state.materialAt=(x,y)=>surface.atLogical(x,y);
+ extra.state.puncture=surface.puncture;
  extra.state.pelletImpact=(x,y)=>{surface.sync();const r=surface.hit(x/390,y/logicalH(),'shotgun');materialContact(x/390,y/logicalH(),'shotgun',gameTime(),r.before);return r;};
  let nextSawBug=0,sawOnBug=false,nextSawVibration=0,nextBurnContact=0;
  let nextDrillBug=0,drillOnBug=false,nextDrillVibration=0,glassPlayed=0;
@@ -198,7 +199,7 @@ try{
   const [x,y]=smgImpactPoint(aimX,aimY,w,h);
   const hit=bugs.strike(x*w,y*h,'smg');shotTime=t;
   surface.sync();let glass=false;
-  if(!hit){const contact=surface.hit(x,y,'smg');glass=contact.glass;if(contact.before!==LAYER.VOID)extra.gunImpactSmoke(x,y,'smg');materialContact(x,y,'smg',t,contact.before);gun.state.impact(x,y,w,h,glass,contact.after);shotStage=gun.state.stage;shotHits=gun.state.shots;update();}
+  if(!hit){const contact=surface.hit(x,y,'smg');glass=contact.glass;if(contact.before!==LAYER.VOID)extra.gunImpactSmoke(x,y,'smg');materialContact(x,y,'smg',t,contact.before);const mark=gun.state.impact(x,y,w,h,glass,contact.after);if(glass)surface.puncture(mark);shotStage=gun.state.stage;shotHits=gun.state.shots;update();}
   gun.fire(x,y,w,h,t,glass);
   audio.play(glass?'shot-glass':'shot',.42);if(hit)audio.play('squash',.40+.43*bugs.impactStrength*.65);game.dataset.audioPlayed=String(audio.played);game.dataset.audioCached=String(audio.cached);
   vibrate(7);
@@ -382,6 +383,7 @@ try{
   Object.assign(window,{infestationTest:{
    size:()=>({w:canvas.clientWidth,h:canvas.clientHeight,H:logicalH()}),
    time:gameTime,timing,
+   layers:(x:number,y:number)=>surface.field.layers(x,y),
    material:(x:number,y:number)=>surface.atLogical(x,y),
    setMaterial(patches:MaterialPatch[]){surface.field.replace('test-fixture',patches);render();},
    getScene:()=>bugs.testScene,

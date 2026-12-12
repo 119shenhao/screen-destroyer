@@ -75,8 +75,12 @@ export class NativeScene{
    // a bright bevel through another same-depth solid or black opening.
    const expand=(p:MaterialPatch,x:number,y:number,r:number)=>p.points.map(q=>{const dx=q[0]-x,dy=q[1]-y,k=1+r/Math.max(.001,Math.hypot(dx,dy));return [x+dx*k,y+dy*k] as [number,number];});
    const rim=(p:MaterialPatch,w:number,tint:number,mode=0)=>{const [x,y]=center(p);shape.polygon(x,y,expand(p,x,y,w),ink(tint),mode);};
+   for(const p of patches)if(p.clearLCD){
+    const [x,y]=center(p);
+    shape.polygon(x,y,p.points,ink(0xffffff),8);
+   }
    for(const depth of CORE_LAYERS){
-    const layer=patches.filter(p=>p.depth===depth),burned=layer.filter(isThermalPatch),normal=layer.filter(p=>!isThermalPatch(p));
+    const layer=patches.filter(p=>!p.clearLCD&&p.depth===depth),burned=layer.filter(isThermalPatch),normal=layer.filter(p=>!isThermalPatch(p));
     // Outer union, including blast-specific torn edges and soft dark borders.
     for(const p of burned)rim(p,thermalRimWidth(depth),depth===2?0x49302a:depth===3?0x4e3b31:depth===4?0x59432e:0x65462e,6);
     for(const p of normal)if(isBlastPatch(p)){
@@ -104,7 +108,7 @@ export class NativeScene{
  }
  get emptyBoard(){const gl=this.gl;if(!this.dummy){this.dummy=image(gl);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array([0,0,0,255]));}return this.dummy;}
  get boardImage(){const gl=this.gl;if(!this.board){this.board=image(gl);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,makeBoard(this.w,this.h,this.w/390));this.uploads+=this.w*this.h*4;}return this.board;}
- private materialBoard(){if(!this.material?.count||!this.staticRegion)return;const gl=this.gl,H=this.h/this.w*390,region=this.staticRegion,board=this.materialHasBoard?this.boardImage:this.emptyBoard;const scissor=(b:Bounds)=>{const l=Math.max(0,Math.floor(b.x*this.w/390)),r=Math.min(this.w,Math.floor((b.x+b.w)*this.w/390+.000001)),t=Math.max(0,Math.floor(b.y*this.h/H)),bottom=Math.min(this.h,Math.floor((b.y+b.h)*this.h/H+.000001));if(r<=l||bottom<=t)return false;gl.scissor(l,this.h-bottom,r-l,bottom-t);return true;};for(const t of this.materialTiles.values()){const b=t.bounds;if(!intersects(b,region))continue;const x=Math.max(b.x,region.x),y=Math.max(b.y,region.y),r=Math.min(b.x+b.w,region.x+region.w),bottom=Math.min(b.y+b.h,region.y+region.h);if(scissor({x,y,w:r-x,h:bottom-y}))t.shape.drawRetained(390,H,board);}scissor(region);}
+ private materialBoard(){if(!this.material?.count||!this.staticRegion)return;const gl=this.gl,H=this.h/this.w*390,region=this.staticRegion,board=this.materialHasBoard?this.boardImage:this.emptyBoard;const scissor=(b:Bounds)=>{const l=Math.max(0,Math.floor(b.x*this.w/390)),r=Math.min(this.w,Math.floor((b.x+b.w)*this.w/390+.000001)),t=Math.max(0,Math.floor(b.y*this.h/H)),bottom=Math.min(this.h,Math.floor((b.y+b.h)*this.h/H+.000001));if(r<=l||bottom<=t)return false;gl.scissor(l,this.h-bottom,r-l,bottom-t);return true;};for(const t of this.materialTiles.values()){const b=t.bounds;if(!intersects(b,region))continue;const x=Math.max(b.x,region.x),y=Math.max(b.y,region.y),r=Math.min(b.x+b.w,region.x+region.w),bottom=Math.min(b.y+b.h,region.y+region.h);if(scissor({x,y,w:r-x,h:bottom-y}))t.shape.drawRetained(390,H,board,this.lcd);}scissor(region);}
  private metric(key:string,value:string|number){const v=String(value);if(this.canvas.dataset[key]!==v)this.canvas.dataset[key]=v;}
  present(){if(!this.w||!this.h||this.gl.isContextLost())return;const gl=this.gl;this.uploads=this.pendingStaticBytes;this.pendingStaticBytes=0;this.updateMaterial();
   const H=this.h/this.w*390,regions=this.dirty?[{x:0,y:0,w:390,h:H}]:damageRegions(this.dirtyTiles,64,390,H);let area=0;

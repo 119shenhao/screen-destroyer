@@ -38,3 +38,12 @@ export function paintBulletHole(ctx:CanvasRenderingContext2D,a:BulletHole,H:numb
   ctx.fillStyle=core;ctx.fill();ctx.strokeStyle='rgba(197,206,221,.68)';ctx.lineWidth=.9;ctx.stroke();
   ctx.restore();
  }
+
+// Shared jagged inner edge for the physical opening and the glass highlight.
+export function aperture(a:BulletHole,H:number):[number,number][] {
+ const random=seeded(a.seed),radius=3.9+random()*2.2;
+ return Array.from({length:14},(_,i)=>{
+  const angle=i*TAU/14,r=radius*(.83+random()*.31);
+  return [a.x*390+Math.cos(angle)*r,a.y*H+Math.sin(angle)*r];
+ });
+}

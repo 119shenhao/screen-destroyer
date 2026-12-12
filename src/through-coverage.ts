@@ -81,7 +81,7 @@ export class ThroughCoverage {
     for (const id of keys) {
       const [col, row] = id.split(':').map(Number);
       if (col < 0 || row < 0 || col >= this.columns || row >= this.rows) continue;
-      const patches = [...this.field.inTile(id)].filter(p => p.depth === LAYER.VOID);
+      const patches = [...this.field.inTile(id)].filter(p => this.field.sheets.through(p));
       const old = this.tiles.get(id);
       if (!patches.length && !old) continue;
       if (old && patches.length === old.patches.size && patches.every(p => old.patches.has(p))) continue;

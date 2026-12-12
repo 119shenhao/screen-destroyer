@@ -63,6 +63,7 @@ const TAU=Math.PI*2,clamp=(v:number,a:number,b:number)=>Math.max(a,Math.min(b,v)
 export const GRID=10,MAX_CELLS=1800,DAMAGE_TILE=64,MAX_FIRE_SOURCES=8,MAX_ACID_POOLS=26,ACID_INTERVAL=.10;
 export class ExtraState{
  materialAt:(x:number,y:number)=>number=()=>0;
+ puncture?:(hole:BulletHole)=>void;
  pelletImpact?:(x:number,y:number)=>{glass:boolean;after:number};
  shotgunVolley?:ShotgunVolley;
  readonly shotgunMuzzleSmoke:ShotgunMuzzlePuff[]=[];
@@ -104,7 +105,7 @@ export class ExtraState{
   this.mode=mode;this.aim={x,y};this.last={x,y};this.held=true;this.next=t;if(mode==='acid')this.nextPool=t;
   this.shotgunVolley=undefined;
   if(mode!=='shotgun')this.clearShotgunMuzzleSmoke();
-  if(mode==='shotgun'){this.flash=t;this.hits++;const origin=shotgunMuzzlePose(this.aim,h,0);if(this.shotgunMuzzleSmoke.length>=MAX_SHOTGUN_MUZZLE_SMOKE)this.shotgunMuzzleSmoke.shift();this.shotgunMuzzleSmoke.push({x:origin.muzzleX,y:origin.muzzleY,height:h,angle:origin.angle,born:t});const volley:ShotgunVolley={origin:{x:origin.muzzleX,y:origin.muzzleY},impacts:[],height:h};this.shotgunVolley=volley;for(let i=0;i<8;i++){const a=i*2.399963+Math.random()*.8,r=i===0?0:10+Math.sqrt(i)*10,px=clamp(x+Math.cos(a)*r,0,w),py=clamp(y+Math.sin(a)*r,0,h);volley.impacts.push({x:px,y:py});const contact=this.pelletImpact?.(px,py);if(contact)this.stage=Math.max(this.stage,contact.after);const glass=contact?.glass??(this.materialAt(px,py)<2);if(glass){this.pelletHoles.push({id:this.pelletId++,x:px/Math.max(1,w),y:py/Math.max(1,h),seed:Math.random()});this.revision++;}hit(mode,px,py,5,1,glass);}this.stage=Math.max(this.stage,this.pelletImpact?1:3);this.held=false;}
+  if(mode==='shotgun'){this.flash=t;this.hits++;const origin=shotgunMuzzlePose(this.aim,h,0);if(this.shotgunMuzzleSmoke.length>=MAX_SHOTGUN_MUZZLE_SMOKE)this.shotgunMuzzleSmoke.shift();this.shotgunMuzzleSmoke.push({x:origin.muzzleX,y:origin.muzzleY,height:h,angle:origin.angle,born:t});const volley:ShotgunVolley={origin:{x:origin.muzzleX,y:origin.muzzleY},impacts:[],height:h};this.shotgunVolley=volley;for(let i=0;i<8;i++){const a=i*2.399963+Math.random()*.8,r=i===0?0:10+Math.sqrt(i)*10,px=clamp(x+Math.cos(a)*r,0,w),py=clamp(y+Math.sin(a)*r,0,h);volley.impacts.push({x:px,y:py});const contact=this.pelletImpact?.(px,py);if(contact)this.stage=Math.max(this.stage,contact.after);const glass=contact?.glass??(this.materialAt(px,py)<2);if(glass){this.pelletHoles.push({id:this.pelletId++,x:px/Math.max(1,w),y:py/Math.max(1,h),seed:Math.random()});this.puncture?.(this.pelletHoles.at(-1)!);this.revision++;}hit(mode,px,py,5,1,glass);}this.stage=Math.max(this.stage,this.pelletImpact?1:3);this.held=false;}
  }
  move(x:number,y:number){this.aim={x,y};}
  stop(){this.held=false;}

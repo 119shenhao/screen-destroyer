@@ -88,3 +88,7 @@ main 已采用单 WebGL2 场景上下文，源自已验收重构提交 83071c9ee
 - tick 先处理炸弹、电击、额外工具、连射、钻锯及余火。damage、drill、saw、extra-weapons 和 penetration 仍写各自剂量，MaterialField 分块合成，ThroughCoverage 读脏块并集。Phase 1 应将这些写入改为四层缺失与损伤，优先验证玻璃移除露出完整 LCD、交集与边界，移除旧深度裁决。Phase 2 再区分 shotgun/smg、saw/drill 共享的虫体入口。
 - BugScene.advance 管理运动、接地、受伤、逃生和实际死亡。死亡坐标与落地幼虫分别送 GameWorld，settle 在武器几何同步之后消费，ScreenDestructionRules 决定首洞、手动放置和完成。开洞立即重算覆盖再交 Infestation.sync/advance，回调以当前洞边出场；完成事件每代一次。NEW 清队列、击杀和预约，UI 负责重置各表现对象。Phase 3 保留原 ID、空中与局部命中，Phase 4 扩展出口及出生，Phase 5 增加邻域查询。调度随机可注入，其他武器与虫体随机仍需随迁移分离。
 - 渲染仍由 NativeScene.present 提交，单 WebGL2、材质瓦片、前景批次不改。DEV timing 仅记录 tick 到结算及其后到提交的 CPU 时间，不含异步 GPU、帧外事件。压力报告按 rAF 采样，粒子为前景实例，上传为静态字节。沿用 native-game-regression 的截图、音画状态与桥接单测，真机触控、震动及听感另验。
+
+## 2.0 Phase 1 实体材质
+
+MaterialField.commit 按实际接触写入，SheetIndex 分别索引玻璃、液晶、背光、主板的缺失轮廓。每次从表面向下移除连续层，因此主板缺失必然包含同处其余三层缺失，ThroughCoverage 可直接裁剪同时移除四层的集合。层面积按需取并集，局部查询合并缺失和损伤。工具保留剂量、接触形状及表现缓存，稳定站点换形保留未覆盖旧轮廓；replace 用于重建与夹具。仅玻璃穿孔与液晶损坏可同为接触层 2，前者由原生合成器从同坐标 LCD 纹理取色，无新增全屏缓冲。SMG/霰弹共享开口与裂边几何。原工具阶段仅用作剂量阈值和表现。旧兼容查询的 drill/saw 排除自身用于维持连续切穿余火。

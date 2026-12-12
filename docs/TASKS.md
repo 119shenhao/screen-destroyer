@@ -271,7 +271,7 @@
 ## 2026-12-12 Screen Destroyer 2.0 核心架构升级
 
 - [x] 建立总体规划及 Phase 0～6 连续开发任务：[ARCHITECTURE_V2.md](ARCHITECTURE_V2.md)。仅文档，未实施重构。
-- [ ] Phase 0：源码审计、基线、公共契约、最小 GameWorld / GameModeRules 与必要基础设施；技术验收通过后自动进入 Phase 1。
+- [x] Phase 0：源码审计、基线、公共契约、最小 GameWorld / GameModeRules 与必要基础设施；技术验收通过后自动进入 Phase 1。
 - [ ] Phase 1：四层实体材质、真实贯穿与洞口（旧单独任务纳入此阶段）。
 - [ ] Phase 2：统一武器与实体伤害。
 - [ ] Phase 3：多物种生物实体，先迁移现有蟑螂。
@@ -285,7 +285,10 @@
 各阶段详细范围及验收门槛以总纲为准，当前画面、手感、UI、数值和已有发布流程保持不变。Phase 0～6 逐阶段技术验收并提交检查点，达标自动推进；出现未解决的阻断或需改变已确认体验时停止报告。首发候选验收后停止，未经批准不进入 Phase 7 或商店发行。
 
 - [x] 固定 CI 优先开发及额度节省规范：[DEVELOPMENT_VALIDATION.md](DEVELOPMENT_VALIDATION.md)。仅文档更新。
-- [ ] Phase 0：复用现有 infestation-browser（含 escape-browser）脚本补齐 GitHub Actions 专项回归及压力测试、报告和失败门禁；验证现有生产回归及发布流程保持有效。当前 pages.yml 尚未接入该独立专项入口。
+- [x] Phase 0：复用现有 infestation-browser（含 escape-browser）脚本补齐 GitHub Actions 专项回归及压力测试、报告和失败门禁；验证现有生产回归及发布流程保持有效。当前 pages.yml 尚未接入该独立专项入口。
 
 ### Phase 0 候选检查点
 基线 main 9e06c0d767c7409e41c076253e2c4312ae52ad82，Actions 48957981828 成功。旧 infestation/escape 已合入，未合并的 crawling-bugs、图标及 test 分支不参与。见 ARCHITECTURE.md 接线审计。新增世界结算、代次保护、契约测试、npm 锁文件及 4174 专项门禁。按本提交 SHA 查 pages.yml，核实 release、build、4173、4174、production-game-results 和 verify-live 后再进入 Phase 1。失败时保留报告并修复，回滚使用 git revert 本阶段提交。移动端实测未做。
+
+Phase 0 已验收 [60e91eb2faa3587028e57bd162804d19ea7320f0](https://github.com/119shenhao/screen-destroyer/actions/runs/48966603916)。222/222，构建、生产、专项、部署及线上 SHA 通过。390×844 DPR1 软件渲染 100/150/200 活虫混合特效 FPS 17.11/10.66/8.13，P95 133/150/200ms，GL 无错。酸/火/冰 P95 16.7/49.9/16.7ms（上一版本 33.4/66.7/16.8），不同 Runner 波动。前景计数为零不代表所有粒子为零。
+Phase 1 候选基于 60e91eb。检查物理层测试、clear-lcd.png、实际四次爆炸像素及全套门禁；回滚 revert 本阶段提交。
