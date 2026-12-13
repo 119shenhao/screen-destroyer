@@ -442,11 +442,11 @@ d4b8d78 / 48998666393 通过 275 项，生产旋转校验发现命中次数先�
 
 依赖6D-3技术验收。以 [REQUIREMENTS.md](REQUIREMENTS.md#phase-6e--跨平台触觉反馈引擎首发必备) 和 [ARCHITECTURE_V2.md](ARCHITECTURE_V2.md#phase-6e--跨平台触觉反馈引擎) 为准。
 - [x] 6E-1 H5通用抽象、协议、能力及兼容层。
-- [ ] 6E-2 11武器、材质、虫体触觉模型与事件接线。
+- [x] 6E-2 11武器、材质、虫体触觉模型与事件接线。
 - [ ] 6E-3 iOS Core Haptics 适配、构建及真机验证。
 - [ ] 6E-4 Android 适配、构建及真机验证。
 - [ ] 6E-5 三平台完整回归及最终候选验收、各仓SHA与真机调校。
-本次仅文档，未实现功能或真机验收，不自动启动6E，不进入7或商店提交。6D H5 候选不是包含6E的最终首发候选。
+6E 已单独授权，真机待验证，不进入7或商店提交。6D H5 候选不是包含6E的最终首发候选。
 
 6D-3 8be0d3d [49007129319](https://github.com/119shenhao/screen-destroyer/actions/runs/49007129319) build/deploy/verify-live passed. Docs f9445a6 run 49047157494 showed 3 sites but 2 holes. A tap intercepted by an insect is not a material hit. Bound retries to 12 taps per location, retaining the seven-strike limit and 3-hole assertion.
 6E-1 candidate, rollback f9445a6. See NATIVE-BRIDGE.md. Node 22 targeted contract tests, CI required. Temporary old pulse conversion removed in 6E-2. Native baselines iOS 47b8e74, Android cddf02b. Hardware pending.
@@ -454,5 +454,20 @@ d4b8d78 / 48998666393 通过 275 项，生产旋转校验发现命中次数先�
 6E-1 435d7d7 [49048040461](https://github.com/119shenhao/screen-destroyer/actions/runs/49048040461) all gates including verify-live passed.
 6E-2 candidate. Roll back to 435d7d7. src/haptics/profiles.ts owns first-pass envelopes. main dispatches contact events and guards delayed hammer and charge callbacks. No ambient damage playback. Browser probe checks one volley, one contact and laser release. Device latency, feel and motor quality pending.
 6E-2 e0d5965 / 49048784625 stopped before deployment on polygon-clipping SweepEvent during SMG regression. Retry only that exception with transposed coordinates and reversed winding. No rounding, deleted geometry or swallowed second failure. Original random input unavailable, injected failure and XOR equivalence test added.
+
+### 6E-5 技术候选与回滚
+
+- 6E-2 H5 6017410d475cc1882c7eadfc5feb1fa28397481a [49049017354](https://github.com/119shenhao/screen-destroyer/actions/runs/49049017354) 测试、构建、浏览器、虫群、Pages 和 verify-live 通过。6E-5 仅增加测试和记录，应用源码保持该版。候选的精确 SHA、测试数量、线上验证与压力报告见本提交 Actions 及 production-game-results。
+- 6E-3 iOS 759d38f7e8e89c28d799645798df45abee6bc274 [49049651377](https://github.com/119shenhao/screen-destroyer-ios/actions/runs/49049651377) 协议测试与无签名模拟器构建通过。原生回退 47b8e74。真机需将已验证 H5 dist 装入 docroot，当前占位页不能用于体验验收。
+- 6E-4 Android 08ebe5ef4f345809b736467fc527c867920caa1d [49049848768](https://github.com/119shenhao/screen-destroyer-android/actions/runs/49049848768) testDebugUnitTest、assembleDebug 通过，game 固定到 6017410。原生回退 cddf02b。
+- 三端共用 H5 v1，兼容表及行为见 NATIVE-BRIDGE.md。6E-5 可回退到 6017410。整体撤回按各仓反向还原本轮变更，H5 基线 f9445a6，已发布的前一玩法为 8be0d3d。保留历史及分支。
+- 自动化范围包括 30 分钟模拟时钟、1000 次密集输入、11 种武器实页桥接、取消与降级、解锁弹窗。模拟时钟不代表真机续航或温升。无硬件、真实广告或支付验证，仍不得标记正式首发通过。
+
+### 真机验收待办（全部未验）
+
+- [ ] iPhone 12 Pro Max，代表性 Android 旧版与 12+，记录机型、系统、WebView、马达能力、应用和 H5 SHA。覆盖无振幅、无马达、无 API、旧桥、UIKit 回退。
+- [ ] 对照开关各玩 11 种，分别记录玻璃、液晶、背光、主板、贯穿与虫体差异。重点确认锤击与画面音效同步、连发一致、齐射单峰、爆炸延迟、钻锯可分、冷热与酸液节奏、电弧短促。
+- [ ] 松手、取消、切换、NEW、关闭、锁屏、横屏保护、通知、广告、购买与恢复、中断及重载均不续震。旧桥一次性脉冲自然结束。验证音频会话和系统触觉设置。
+- [ ] 真机连续 30 分钟与 100/150/200 活虫混合压力，记录延迟、卡顿、帧率、温升、耗电、疲劳及漏震。只改 H5 profiles.ts 调校，复测并经所有者确认。无 Phase 7 或商店操作。
 
 - [ ] iOS gameplay magnifier fix: non-passive touchstart/touchmove cancellation and native callout/selection/gesture suppression restricted to #screen; existing Pointer Events, audio unlock, weapon dock native scrolling and controls retained. Production Chromium regression verifies cancellation, rapid taps and held touch/drag release. Exact-SHA CI and iPhone WKWebView/Safari double-tap, long-press, continuous fire/drag and dock usability require verification. Native projects unchanged.

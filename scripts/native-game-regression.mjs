@@ -1,3 +1,4 @@
+import {verifyHaptics} from './haptic-browser.mjs';
 import {createRequire} from 'node:module';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
@@ -12,6 +13,7 @@ try{
  const page=await browser.newPage({viewport:{width:390,height:844},deviceScaleFactor:1,hasTouch:true,isMobile:true,locale:'en-US'});
  await page.addInitScript(()=>{
   window.__pulses=[];
+  window.addEventListener('pointerdown',e=>window.__pointer=e.pointerId,true);
   window.sdHaptics={capabilities:()=>JSON.stringify({v:1,available:true}),send:s=>window.__pulses.push(JSON.parse(s))};
  });
  await page.addInitScript(()=>{const old=HTMLCanvasElement.prototype.getContext;window.__nativeContexts=new Set();window.__scene2D=new Set();HTMLCanvasElement.prototype.getContext=function(...args){const c=old.apply(this,args);if(args[0]==='webgl2'&&c)window.__nativeContexts.add(c);if(args[0]==='2d'&&c&&this.id)window.__scene2D.add(this.id);return c;};});
@@ -286,5 +288,7 @@ try{
   report.brood=brood;console.log('NATIVE_BUG_BROOD',JSON.stringify(brood));await page.screenshot({path:'native-game-results/bug-brood.png',timeout:60000});
  }finally{await page.evaluate(()=>{Math.random=window.__originalBroodRandom;});}
  await choose('repair');await page.waitForFunction(()=>{const d=document.querySelector('#bug-overlay').dataset;return d.broodBorn==='0'&&d.broodPending==='0'&&d.active==='2';});
+ report.haptics=await verifyHaptics(page,choose);
+ console.log('HAPTICS_V1',JSON.stringify(report.haptics));
  assert.deepEqual(report.errors,[]);
 }finally{await fs.writeFile('native-game-results/report.json',JSON.stringify(report,null,2));await browser.close();}
