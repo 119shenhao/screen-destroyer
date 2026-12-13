@@ -32,3 +32,10 @@ test('every menu icon is a 256 square WebP with alpha',()=>{
   assert.equal(b.readUIntLE(27,3)+1,256,name);
  }
 });
+
+test('SMG is the first and only initially selected weapon; hammer is second',()=>{
+ const row=html.split('<div class="weapon-row">')[1].split('</div>')[0];
+ const buttons=[...row.matchAll(/<button\b[^>]*\bid="([^"]+)"[^>]*\baria-pressed="([^"]+)"/g)];
+ assert.deepEqual(buttons.map(m=>m[1]),['smg','hammer','drill','saw','bomb','tesla','laser','flamethrower','freeze','acid','shotgun']);
+ assert.deepEqual(buttons.filter(m=>m[2]==='true').map(m=>m[1]),['smg']);
+});

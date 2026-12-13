@@ -317,6 +317,8 @@ try{
  };
  const render=()=>{if(!frame&&!gameClock.paused&&!isLandscape())frame=requestAnimationFrame(tick);};bugs.setWake(render);
  document.addEventListener('game-language-change',()=>{baseRevision=-1;killTotal.textContent=formatNumber(world.kills);render();});
+ // Cold start selects the free SMG without closing the initially open dock.
+ gun.setActive(true);bugs.hammer.setAttribute('aria-pressed','false');game.dataset.mode='smg';
  render();game.dataset.ready='true';
  // WebKit can start its native magnifier even when pointerdown is canceled.
  // Keep Pointer Events as the sole gameplay input; Touch Events only cancel native gestures.

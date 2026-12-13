@@ -25,7 +25,11 @@ try{
  assert.equal(report.startupGL,0,'WebGL2 initialization must leave no texture upload or other GL errors');
  console.log('NATIVE_STARTUP_GL',report.startupGL);
  const waitHammerHidden=()=>page.waitForFunction(()=>{const g=document.querySelector('#game'),d=document.querySelector('#impact-overlay').dataset,s=document.querySelector('#screen').dataset;return g.dataset.mode==='hammer'&&d.phase==='hidden'&&d.trailInstances==='0'&&!(s.nativeModelGroups??'').split(',').some(v=>v.startsWith('hammer:'));},{},{timeout:5000});
- await waitHammerHidden();assert.equal(await page.locator('#hammer').getAttribute('aria-pressed'),'true');
+ assert.deepEqual(await page.locator('.weapon-row button').evaluateAll(bs=>bs.map(b=>b.id)),['smg','hammer','drill','saw','bomb','tesla','laser','flamethrower','freeze','acid','shotgun']);
+ assert.equal(await page.locator('#game').getAttribute('data-mode'),'smg');
+ assert.equal(await page.locator('.weapon-row button[aria-pressed=true]').getAttribute('id'),'smg');
+ await page.waitForFunction(()=>document.querySelector('#smg-overlay').dataset.active==='true'&&Number((document.querySelector('#screen').dataset.nativeModelGroups??'').split(',').find(s=>s.startsWith('smg:'))?.split(':')[1]??0)>0);
+ assert(await page.locator('#tool-menu').isVisible(),'Initial dock stays open');
  report.dockIcons=await page.evaluate(async()=>{
   const buttons=[...document.querySelectorAll('#tool-menu .weapon-row button,#tool-menu .utility-row button')];
   return await Promise.all(buttons.map(async b=>{const img=b.querySelector('.dock-icon img');if(!img)throw Error('Missing menu icon: '+b.id);await img.decode();return {id:b.id,src:img.currentSrc,width:img.naturalWidth,height:img.naturalHeight};}));
@@ -36,7 +40,7 @@ try{
 
  const choose=async id=>{if(!(await page.locator('#tool-menu').isVisible()))await page.locator('#tools').click();await page.locator('#'+id).click();};
  // Verify cancellation at the real gameplay surface, not at the dock or document.
- await choose('hammer');
+ await choose('hammer');await waitHammerHidden();assert.equal(await page.locator('#hammer').getAttribute('aria-pressed'),'true');
  report.touchGestures=await page.evaluate(()=>{
   const canvas=document.querySelector('#screen'),menu=document.querySelector('#tools');
   const canceled=(target,type)=>!target.dispatchEvent(new Event(type,{bubbles:true,cancelable:true}));
@@ -278,6 +282,7 @@ try{
  await page.screenshot({path:'native-game-results/native-bug-hit.png',timeout:60000});
  // Fresh startup pair: force only random outcome in test, use real taps on tracked anatomy.
  await page.reload({waitUntil:'networkidle'});await page.waitForSelector('#game[data-ready="true"]');
+ await choose('hammer'); // This test specifically exercises hammer-caused brood.
  await page.waitForFunction(()=>JSON.parse(document.querySelector('#bug-overlay').dataset.variants??'[]').some(b=>b.size>=43));
  await page.evaluate(()=>{window.__originalBroodRandom=Math.random;Math.random=()=>.1;});
  try{
