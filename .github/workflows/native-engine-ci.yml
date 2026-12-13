@@ -1,6 +1,12 @@
 name: Optional native engine benchmark
 on:
   workflow_dispatch:
+    inputs:
+      approve_heavy_validation:
+        description: 'Explicit owner approval for heavy validation of this commit (one run)'
+        type: boolean
+        required: false
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -8,6 +14,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   foundation:
+    if: github.event_name == 'workflow_dispatch' && inputs.approve_heavy_validation == true && github.run_attempt == '1'
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:

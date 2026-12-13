@@ -3,6 +3,12 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      approve_heavy_validation:
+        description: 'Explicit owner approval for heavy validation of this commit (one run)'
+        type: boolean
+        required: false
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -23,6 +29,19 @@ jobs:
       - name: Select validation tier from actual deployed baseline
         id: validation
         run: node scripts/validation-tier.mjs
+      - name: Record execution mode and heavy-validation approval requirement
+        env:
+          RISK_TIER: ${{ steps.validation.outputs.tier }}
+          HEAVY_AUTHORIZED: ${{ github.event_name == 'workflow_dispatch' && inputs.approve_heavy_validation == true && github.run_attempt == '1' }}
+        run: |
+          if [ "$HEAVY_AUTHORIZED" = true ]; then
+            echo "Heavy validation: explicitly authorized for this run and SHA." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Heavy validation: NOT authorized; all heavy infestation/stress checks skipped." >> "$GITHUB_STEP_SUMMARY"
+            if [ "$RISK_TIER" = full ]; then
+              echo "Risk recommends full validation. Preview checks only; owner approval required before full acceptance. Do not claim full acceptance or advance a dependent phase." >> "$GITHUB_STEP_SUMMARY"
+            fi
+          fi
       - name: Install dependencies
         run: |
           if [ -f package-lock.json ]; then
@@ -94,7 +113,7 @@ jobs:
             node scripts/native-game-regression.mjs
           fi
       - name: Verify infestation, escape and 100/150/200 living insects
-        if: steps.validation.outputs.tier == 'full'
+        if: github.event_name == 'workflow_dispatch' && inputs.approve_heavy_validation == true && github.run_attempt == '1'
         timeout-minutes: 7
         run: |
           set -euo pipefail

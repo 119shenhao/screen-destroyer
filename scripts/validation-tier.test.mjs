@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
 import {classify,menuPermutation,resolveTier} from './validation-tier.mjs';
 test('only explicit cosmetic paths are light',()=>{
  assert.equal(classify(['docs/TASKS.md','src/assets/icons/smg.webp','src/locales/ui.ts']),'light');
@@ -29,4 +30,17 @@ test('manual and missing or unavailable baseline fail closed',async()=>{
  assert.equal((await resolveTier({event:'push',head:'invalid'})).tier,'full');
  assert.equal((await resolveTier({event:'push',head:'a'.repeat(40),fetchLive:async()=>({ok:false})})).tier,'full');
  assert.equal((await resolveTier({event:'push',head:'a'.repeat(40),fetchLive:async()=>({ok:true,text:async()=>'<html></html>'})})).tier,'full');
+});
+
+// The risk classifier is advisory; no push, default dispatch or rerun may authorize heavy work.
+test('heavy browser checks and optional benchmark require explicit fresh manual approval',()=>{
+ const pages=readFileSync(new URL('../.github/workflows/pages.yml',import.meta.url),'utf8');
+ const lab=readFileSync(new URL('../.github/workflows/native-engine-ci.yml',import.meta.url),'utf8');
+ const guard="github.event_name == 'workflow_dispatch' && inputs.approve_heavy_validation == true && github.run_attempt == '1'";
+ for(const workflow of [pages,lab]){
+  assert.match(workflow,/workflow_dispatch:\s+inputs:\s+approve_heavy_validation:[\s\S]*?type: boolean\s+required: false\s+default: false/);
+ }
+ assert(pages.includes("name: Verify infestation, escape and 100/150/200 living insects\n        if: "+guard+"\n"));
+ assert.equal((pages.match(/node scripts\/infestation-browser\.mjs/g)??[]).length,1);
+ assert(lab.includes("foundation:\n    if: "+guard+"\n"));
 });
