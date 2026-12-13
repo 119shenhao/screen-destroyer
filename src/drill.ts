@@ -21,6 +21,7 @@ export type Bore={x:number;y:number;depth:number;seed:number;level:number};
 export function drillStage(depth:number){return depth>=1.5?4:depth>=.8?3:depth>=.3?2:depth>0?1:0;}
 export class DrillDamage{
  doseField=new MaterialDose();
+ readonly materialDirty=new Map<number,Bore>();
  holes:Bore[]=[];revision=0;stage=0;private dirty=new Set<Bore>();
  contact(x:number,y:number,w:number,h:number,dt:number,material=0){
   if(material>=LAYER.VOID)return;
@@ -31,11 +32,11 @@ export class DrillDamage{
   if(!hole){if(this.holes.length>=1200)return;hole={x,y,depth:0,seed:Math.random(),level:0};this.holes.push(hole);}
   const before=hole.level,oldLayer=layerAt('drill',hole.depth);hole.depth=this.doseField.apply(hole.x*390,hole.y*h/w*390,'drill',material,Math.min(.12,dt)*DRILL_DAMAGE_RATE,3.1,hole.depth);hole.level=Math.floor(hole.depth*20)+1;
   this.stage=Math.max(this.stage,drillStage(hole.depth));
-  if(before!==hole.level||oldLayer!==layerAt('drill',hole.depth)){this.dirty.add(hole);this.revision++;}
+  if(before!==hole.level||oldLayer!==layerAt('drill',hole.depth)){this.dirty.add(hole);this.materialDirty.set(this.holes.indexOf(hole),hole);this.revision++;}
   return hole;
  }
  takeDirty(){const a=[...this.dirty];this.dirty.clear();return a;}
- reset(){this.doseField.resetLocal();this.holes=[];this.dirty.clear();this.stage=0;this.revision++;}
+ reset(){this.doseField.resetLocal();this.holes=[];this.materialDirty.clear();this.dirty.clear();this.stage=0;this.revision++;}
 }
 function rng(seed:number){let n=(seed*4294967295)>>>0;return()=>{n=(Math.imul(n,1664525)+1013904223)>>>0;return n/4294967296;};}
 type HotSpot={b:Bore;smokeUntil:number;fireUntil:number;nextSmoke:number};

@@ -48,9 +48,9 @@ function impactMaterial(p:ImpactRecord,H:number):MaterialPatch[]{
  return out;
 }
 export function impactMaterials(d:Damage,H:number):MaterialPatch[]{const out:MaterialPatch[]=[];for(const p of d.records.values())out.push(...impactMaterial(p,H));return out;}
-export function drillMaterials(d:DrillDamage,H:number):MaterialPatch[]{
+export function drillMaterials(d:DrillDamage,H:number,delta=false):MaterialPatch[]{
  const out:MaterialPatch[]=[];
- for(const [i,b] of d.holes.entries()){
+ for(const [i,b] of delta?d.materialDirty:d.holes.entries()){
   if(b.depth<.8)continue;
   const x=b.x*390,y=b.y*H,radius=3+Math.min(1.7,b.depth)*7;
   const shape=(factor:number)=>{const rand=rng(((b.seed+.123)*4294967295)>>>0);return radial(x,y,22,()=>radius*factor*(.86+rand()*.25));};
@@ -63,9 +63,9 @@ export function drillMaterials(d:DrillDamage,H:number):MaterialPatch[]{
  }
  return out;
 }
-export function sawMaterials(d:SawDamage,H:number):MaterialPatch[]{
+export function sawMaterials(d:SawDamage,H:number,delta=false):MaterialPatch[]{
  const out:MaterialPatch[]=[],stretch=H/d.H;
- for(const [key,c] of d.cells){
+ for(const [key,c] of delta?d.materialDirty:d.cells){
   const level=layerAt('saw',c.depth);if(level<LAYER.LCD)continue;
   out.push(patch('saw:'+key,LAYER.LCD,sawKerf(c.x,c.y,c.angle,level===2?4:7,c.seed,stretch),'#171521'));
   if(level>=LAYER.BACKLIGHT)out.push(patch('saw-backlight:'+key,LAYER.BACKLIGHT,sawKerf(c.x,c.y,c.angle,5.5,c.seed,stretch)));
@@ -75,9 +75,9 @@ export function sawMaterials(d:SawDamage,H:number):MaterialPatch[]{
  return out;
 }
 const extraPatchCache=new WeakMap<object,{sig:string;patches:MaterialPatch[]}>();
-export function extraMaterials(d:ExtraState):MaterialPatch[]{
+export function extraMaterials(d:ExtraState,delta=false):MaterialPatch[]{
  const out:MaterialPatch[]=[];
- for(const [key,c] of d.cells){
+ for(const [key,c] of delta?d.materialDirty:d.cells){
   const level=layerAt('thermal',c.thermalDepth),laser=layerAt('laser',c.laserDepth),acid=layerAt('acid',c.acid),cold=layerAt('freeze',c.coldDepth),signature=[level,laser,laserLevel(c.laserDepth),acid,cold,c.hole>.8].join(':');
   const old=extraPatchCache.get(c);if(old?.sig===signature){out.push(...old.patches);continue;}const start=out.length;
   const thermal=(radius:number)=>{const r=rng(Math.floor((c.seed+19)*1373197)>>>0),shift=r()*TAU;return radial(c.x,c.y,14,()=>radius*(.86+r()*.28),1,shift);};
@@ -107,11 +107,11 @@ export function extraMaterials(d:ExtraState):MaterialPatch[]{
  return out;
 }
 const inheritedCuts=new WeakMap<MaterialField,WeakMap<object,Map<string,MaterialPatch[]>>>();
-export function penetrationMaterials(state:PenetrationState,field?:MaterialField):MaterialPatch[]{
+export function penetrationMaterials(state:PenetrationState,field?:MaterialField,delta=false):MaterialPatch[]{
  let cache=field&&inheritedCuts.get(field);
  if(field&&!cache)inheritedCuts.set(field,cache=new WeakMap());
  const out:MaterialPatch[]=[];
- for(const c of state.cells.values())for(const depth of CORE_LAYERS){
+ for(const c of delta?state.materialDirty:state.cells.values())for(const depth of CORE_LAYERS){
   const radius=c.cores[depth-2];if(!radius)continue;
   const rand=rng(Math.floor(c.seed*4294967295)),shift=rand()*TAU,blast=!!(c.blastCores&(1<<(depth-2)));
   const phase=rand()*TAU,phase2=rand()*TAU;
@@ -287,10 +287,18 @@ export function createMaterialSurface(game:HTMLElement,d:Damage,drill:DrillDamag
  layer.id='material-cores';layer.setAttribute('aria-hidden','true');Object.assign(layer.style,{pointerEvents:'none',zIndex:'0'});game.append(layer);
  const guarantees:{x:number;y:number;radius:number;seed:number}[]=[];
  let H=0,impactReset=-1,rev=[-1,-1,-1,-1,-1];layer.width=layer.height=1;layer.style.visibility='hidden';
+ // A volley observes each preceding impact, but never replays old sites.
+ // GPU tiles and the passage index are flushed once by the normal frame.
+ function flushContacts(){
+  if(rev[4]===progress.revision)return;
+  field.commit('penetration',penetrationMaterials(progress,field,true));
+  rev[4]=progress.revision;progress.materialDirty.clear();
+ }
  function sync(){
   const nextH=game.clientHeight/Math.max(1,game.clientWidth)*390,changed=H!==nextH;H=nextH;
   const list=[d.revision,drill.revision,saw.revision,extra.materialRevision,progress.revision],sources=['impact','drill','saw','extra','penetration'];
-  const build=[()=>impactMaterials(d,H),()=>drillMaterials(drill,H),()=>sawMaterials(saw,H),()=>extraMaterials(extra),()=>penetrationMaterials(progress,field)];
+  const build=[()=>impactMaterials(d,H),()=>drillMaterials(drill,H,!changed),()=>sawMaterials(saw,H,!changed),()=>extraMaterials(extra,!changed),()=>penetrationMaterials(progress,field)];
+  const queues=[d.materialDirty,drill.materialDirty,saw.materialDirty,extra.materialDirty,progress.materialDirty];
   if(changed||impactReset!==d.resetRevision){
    if(impactReset!==d.resetRevision){rev.fill(-1);}
    else field.resizeOpenings(H);
@@ -301,7 +309,12 @@ export function createMaterialSurface(game:HTMLElement,d:Damage,drill:DrillDamag
   if(changed)guarantees.forEach(addGuarantee);
 
   if(!progress.cells.size)field.clearGunMarks();
-  for(let i=1;i<list.length;i++)if(changed||rev[i]!==list[i]){if(changed)field.replace(sources[i],build[i]());else field.commit(sources[i],build[i]());rev[i]=list[i];}
+  for(let i=1;i<list.length;i++)if(changed||rev[i]!==list[i]){
+   if(changed)field.replace(sources[i],build[i]());
+   else if(i===4){flushContacts();continue;}
+   else field.commit(sources[i],build[i]());
+   rev[i]=list[i];queues[i].clear();
+  }
  }
  function addGuarantee(guarantee:typeof guarantees[number],id:number){
   const {x,y,radius,seed}=guarantee;
@@ -310,7 +323,11 @@ export function createMaterialSurface(game:HTMLElement,d:Damage,drill:DrillDamag
   field.upsert('round',patch('guarantee-board'+id,LAYER.BOARD,outline(1.28)));
   field.upsert('round',patch('guarantee-void'+id,LAYER.VOID,outline(1)));
  }
- function draw(){sync();layer.dataset.penetrationStage=String(progress.stage);layer.dataset.materialStage=String(field.deepest);layer.dataset.cores=String(field.count);layer.dataset.gunMarks=String(field.gunMarkCount);layer.dataset.impactSites=String(d.records.size);layer.dataset.hammerVoids=String([...d.records.values()].filter(p=>!p.blast&&p.strength>=7).length);layer.dataset.renderer='native-scene-material';}
+ let drawnRevision=-1,drawnImpact=-1;
+ function draw(){sync();
+  if(drawnRevision===field.revision&&drawnImpact===d.revision)return;
+  drawnRevision=field.revision;drawnImpact=d.revision;
+  layer.dataset.penetrationStage=String(progress.stage);layer.dataset.materialStage=String(field.deepest);layer.dataset.cores=String(field.count);layer.dataset.gunMarks=String(field.gunMarkCount);layer.dataset.impactSites=String(d.records.size);layer.dataset.hammerVoids=String([...d.records.values()].filter(p=>!p.blast&&p.strength>=7).length);layer.dataset.renderer='native-scene-material';}
  return {sync,draw,progress,field,puncture:(a:BulletHole)=>field.puncture(a,H),
   guarantee(x:number,y:number,radius:number){const cut={x,y,radius,seed:Math.floor(Math.random()*4294967296)};addGuarantee(cut,guarantees.length);guarantees.push(cut);},
   resetGuarantee(){guarantees.length=0;field.reset();},
@@ -323,8 +340,9 @@ export function createMaterialSurface(game:HTMLElement,d:Damage,drill:DrillDamag
    if(clear){result.glass=false;result.before=2;}
    // Seed the newly exposed physical core at its actual stable site. This
    // avoids a pristine gray disk replacing a cluster of cracked glass.
+   if(gun)flushContacts();
    if(gun&&(result.after>result.before||clear&&result.after===2)&&result.after>=LAYER.LCD&&result.after<LAYER.VOID&&result.site){
-    sync();field.markGunContact(result.site.x,result.site.y);
+    field.markGunContact(result.site.x,result.site.y);
    }
    return result;
   },at:(x:number,y:number,exclude='')=>field.at(x*390,y*H,exclude),atLogical:(x:number,y:number)=>field.at(x,y)};

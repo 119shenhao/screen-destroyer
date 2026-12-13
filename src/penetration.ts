@@ -12,6 +12,7 @@ export type PenetrationCell={id:string;x:number;y:number;energy:number;stage:Lay
 export function penetrationStage(value:number):Layer{return layerAt('penetration',value);}
 export class PenetrationState{
  doseField=new MaterialDose();
+ readonly materialDirty=new Set<PenetrationCell>();
  readonly cells=new Map<string,PenetrationCell>();
  revision=0;stage:Layer=0;
  private nearest(x:number,y:number){
@@ -50,8 +51,8 @@ export class PenetrationState{
   // Exposed board is brittle: a direct blast punches a broad through-hole
   // with a torn board rim, independent of the weapon that exposed it.
   if(boardBlast){c.blastCores|=15;c.cores[0]=Math.max(c.cores[0],36);c.cores[1]=Math.max(c.cores[1],30);c.cores[2]=Math.max(c.cores[2],25);c.cores[3]=Math.max(c.cores[3],18);}
-  if(old!==c.stage||boardBlast)this.revision++;
+  if(old!==c.stage||boardBlast){this.materialDirty.add(c);this.revision++;}
   return {before,after:c.stage,glass:before<2,site:{x:c.x,y:c.y}};
  }
- reset(){this.doseField.resetLocal();this.cells.clear();this.stage=0;this.revision++;}
+ reset(){this.doseField.resetLocal();this.cells.clear();this.materialDirty.clear();this.stage=0;this.revision++;}
 }

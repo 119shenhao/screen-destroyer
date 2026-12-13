@@ -22,12 +22,13 @@ export type Cut={ix:number;iy:number;x:number;y:number;depth:number;stage:number
 type Line={vertical:boolean;at:number;color:string;width:number};
 export class SawDamage{
  doseField=new MaterialDose();
+ readonly materialDirty=new Map<string,Cut>();
  cells=new Map<string,Cut>();lines:Line[]=[];stage=0;revision=0;H=844;
  private lastFault=-10;private dirty=new Set<string>();full=true;
  get count(){return this.cells.size;}
- reset(){this.doseField.resetLocal();this.cells.clear();this.lines=[];this.stage=0;this.lastFault=-10;this.revision++;this.dirty.clear();this.full=true;}
+ reset(){this.doseField.resetLocal();this.cells.clear();this.materialDirty.clear();this.lines=[];this.stage=0;this.lastFault=-10;this.revision++;this.dirty.clear();this.full=true;}
  takeDirty(){const d=[...this.dirty];this.dirty.clear();return d;}
- private mark(c:Cut){for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++)this.dirty.add(Math.floor(c.x/64)+i+','+(Math.floor(c.y/64)+j));this.revision++;}
+ private mark(c:Cut){this.materialDirty.set(c.ix+","+c.iy,c);for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++)this.dirty.add(Math.floor(c.x/64)+i+','+(Math.floor(c.y/64)+j));this.revision++;}
  contact(ax:number,ay:number,bx:number,by:number,w:number,h:number,dt:number,t:number,through=false,materialAt:(x:number,y:number)=>number=()=>0){
   if(w<=0||h<=0||dt<=0)return [] as Cut[];
   if(!this.count)this.H=h/w*390;

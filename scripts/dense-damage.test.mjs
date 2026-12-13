@@ -15,7 +15,7 @@ function fixture(t,seed){
  const game={clientHeight:844,clientWidth:390,append(){}},e=new ExtraState();
  const s=createMaterialSurface(game,new Damage(),new DrillDamage(),new SawDamage(),e);
  const c=new ThroughCoverage(s.field);
- e.pelletImpact=(x,y)=>{s.sync();return s.hit(x/390,y/844,'shotgun')};
+ e.pelletImpact=(x,y)=>s.hit(x/390,y/844,'shotgun');
  e.puncture=s.puncture;e.materialAt=s.atLogical;
  const flush=()=>{s.sync();c.sync(844)};
  flush();
@@ -87,4 +87,16 @@ test('incremental unions match rebuilding with seams, bridges, removals and resi
    assert.equal(c.mouthAt(u+1,v+1)?.level,fresh.mouthAt(u+1,v+1)?.level);
   }
  }
+});
+
+test('a new contact does not enumerate the history, even inside a volley',t=>{
+ const {s,e,flush}=fixture(t,12);
+ for(let i=0;i<30;i++)s.hit(.1+i*.02,.1,'smg');
+ e.dose('acid',100,300,1,1);flush();
+ t.mock.method(s.progress.cells,'values',()=>assert.fail('historical contact replay'));
+ t.mock.method(e.cells,Symbol.iterator,()=>assert.fail('historical corrosion replay'));
+ e.dose('acid',130,300,1,2);
+ e.start('shotgun',200,430,2,390,844,()=>{});
+ flush();assert.equal(s.field.at(130,300),5);
+ assert.equal(e.materialDirty.size+s.progress.materialDirty.size,0);
 });

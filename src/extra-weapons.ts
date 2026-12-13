@@ -95,8 +95,9 @@ export class ExtraState{
  cells=new Map<string,Cell>();readonly pelletHoles:BulletHole[]=[];private pelletId=0;pools:Pool[]=[];private acidPending=new Map<string,AcidDose>();private nextAcid=0;private nextPool=0;readonly dynamic=new Set<Cell>();readonly dirty=new Set<string>();full=true;stage=0;revision=0;materialRevision=0;hits=0;held=false;mode?:ExtraMode;aim:Point={x:195,y:150};last:Point={x:195,y:150};next=0;flash=-10;laserLayer:LaserContactLayer=1;
  // Quantize only the paint signature; physics keeps its full precision.
  private visual(c:Cell){let v=freezeStressStage(c.coldDepth);for(const n of [thermalStage(c.thermalDepth),laserLevel(c.laserDepth),layerAt('laser',c.laserDepth),Math.floor(c.burn*12),frostLevel(c.ice),acidLevel(c.acid),acidStage(c.acid),Math.floor(c.hole*12),Math.floor(c.wet*6)])v=v*16+n;return v*16+Number(c.shattered)*8+Number(c.burn>.66)*4+Number(c.acid>.64)*2+Number(c.hole>.8);}
+ readonly materialDirty=new Map<string,Cell>();
  private materialKeys=new WeakMap<Cell,number>();
- private checkMaterial(c:Cell){const k=((((layerAt('thermal',c.thermalDepth)*16+laserLevel(c.laserDepth))*8+layerAt('laser',c.laserDepth))*8+layerAt('acid',c.acid))*8+layerAt('freeze',c.coldDepth))*2+Number(c.hole>.8);if(this.materialKeys.get(c)!==k){this.materialKeys.set(c,k);this.materialRevision++;}}
+ private checkMaterial(c:Cell){const k=((((layerAt('thermal',c.thermalDepth)*16+laserLevel(c.laserDepth))*8+layerAt('laser',c.laserDepth))*8+layerAt('acid',c.acid))*8+layerAt('freeze',c.coldDepth))*2+Number(c.hole>.8);if(this.materialKeys.get(c)!==k){this.materialKeys.set(c,k);this.materialDirty.set(this.key(c.x,c.y),c);this.materialRevision++;}}
  private mark(c:Cell){this.checkMaterial(c);const pad=Math.max(c.thermalDepth>0?THERMAL_SUPPORT:15,c.laserDepth>0?LASER_SUPPORT:15,c.acid>0?ACID_SUPPORT:15);for(let x=Math.floor((c.x-pad)/DAMAGE_TILE);x<=Math.floor((c.x+pad)/DAMAGE_TILE);x++)for(let y=Math.floor((c.y-pad)/DAMAGE_TILE);y<=Math.floor((c.y+pad)/DAMAGE_TILE);y++)this.dirty.add(x+':'+y);this.revision++;}
  private track(c:Cell,t:number){if(c.heat>0||c.wet>0||c.fireUntil>t)this.dynamic.add(c);else this.dynamic.delete(c);}
  takeDirty(){const out=[...this.dirty];this.dirty.clear();return out;}
@@ -129,7 +130,7 @@ export class ExtraState{
  }
  move(x:number,y:number){this.aim={x,y};}
  stop(){this.held=false;}
- reset(){this.doseField.resetLocal();this.stop();this.shotgunVolley=undefined;this.clearShotgunMuzzleSmoke();this.shotgunCases.length=0;this.shotgunCaseEmitted=0;this.cells.clear();this.pelletHoles.length=0;this.pelletId=0;this.pools=[];this.acidPending.clear();this.nextAcid=this.nextPool=0;this.dynamic.clear();this.dirty.clear();this.full=true;this.stage=0;this.hits=0;this.flash=-10;this.laserLayer=1;this.revision++;this.materialRevision++;}
+ reset(){this.doseField.resetLocal();this.stop();this.shotgunVolley=undefined;this.clearShotgunMuzzleSmoke();this.shotgunCases.length=0;this.shotgunCaseEmitted=0;this.cells.clear();this.materialDirty.clear();this.pelletHoles.length=0;this.pelletId=0;this.pools=[];this.acidPending.clear();this.nextAcid=this.nextPool=0;this.dynamic.clear();this.dirty.clear();this.full=true;this.stage=0;this.hits=0;this.flash=-10;this.laserLayer=1;this.revision++;this.materialRevision++;}
  step(t:number,dt:number,w:number,h:number,hit:Hit){
   dt=clamp(dt,0,.05);
   while(this.shotgunMuzzleSmoke.length&&t-this.shotgunMuzzleSmoke[0].born>=SHOTGUN_MUZZLE_SMOKE_LIFE)this.shotgunMuzzleSmoke.shift();

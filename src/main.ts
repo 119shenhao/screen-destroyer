@@ -164,7 +164,7 @@ try{
    world.assist.contact(source,x,y,source==='shotgun'?extra.state.shotgunVolley:source==='bomb'?blastAction:undefined);
  };
  let volley:Contact={before:5},extraBug=0;
- extra.state.pelletImpact=(x,y)=>{surface.sync();const r=surface.hit(x/390,y/logicalH(),'shotgun');volley.before=Math.min(volley.before,r.before);if(r.before<5&&r.after===5)volley.after=5;materialContact(x/390,y/logicalH(),'shotgun',gameTime(),r.before);return r;};
+ extra.state.pelletImpact=(x,y)=>{const r=surface.hit(x/390,y/logicalH(),'shotgun');volley.before=Math.min(volley.before,r.before);if(r.before<5&&r.after===5)volley.after=5;materialContact(x/390,y/logicalH(),'shotgun',gameTime(),r.before);return r;};
  let nextSawBug=0,sawOnBug=false,nextBurnContact=0;
  let nextDrillBug=0,drillOnBug=false,glassPlayed=0;
  game.dataset.drillGlassPlayed='0';game.dataset.drillFireAudio='false';
