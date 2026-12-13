@@ -72,3 +72,7 @@
 ## Phase 6D 四种生物及群体生态扩展（已确认需求、待开发）
 
 所有者同意新增白蚁、红火蚁、臭虫和马陆，保留普通蚂蚁，Phase 6C 后总计23种。唯一产品需求和关系见 [REQUIREMENTS.md](REQUIREMENTS.md#phase-6d--四种生物及群体生态扩展)，技术、阶段与验收见 [ARCHITECTURE_V2.md](ARCHITECTURE_V2.md#phase-6d--四种生物与群体生态扩展)。当前仅写入文档；初始平衡待试玩；不自动扩大此前仅6C的执行授权，不进入Phase 7。
+
+## 2026-12-13 Phase 6E 跨平台触觉反馈（首发必备）
+
+所有者明确要求首发即完成跨平台振动系统。全部触觉策略、强度、锐度、时间、节奏和曲线归共享 H5；统一抽象层下发，iOS/Android 原生仅提供通用硬件执行、安全和兼容，Web 可降级。6E 单独授权后实施，新增首发门禁，不扩大此前6D授权。产品及技术详见 [REQUIREMENTS.md](REQUIREMENTS.md#phase-6e--跨平台触觉反馈引擎首发必备)、[ARCHITECTURE_V2.md](ARCHITECTURE_V2.md#phase-6e--跨平台触觉反馈引擎)。
