@@ -469,3 +469,5 @@ d4b8d78 / 48998666393 通过 275 项，生产旋转校验发现命中次数先�
 - [ ] 对照开关各玩 11 种，分别记录玻璃、液晶、背光、主板、贯穿与虫体差异。重点确认锤击与画面音效同步、连发一致、齐射单峰、爆炸延迟、钻锯可分、冷热与酸液节奏、电弧短促。
 - [ ] 松手、取消、切换、NEW、关闭、锁屏、横屏保护、通知、广告、购买与恢复、中断及重载均不续震。旧桥一次性脉冲自然结束。验证音频会话和系统触觉设置。
 - [ ] 真机连续 30 分钟与 100/150/200 活虫混合压力，记录延迟、卡顿、帧率、温升、耗电、疲劳及漏震。只改 H5 profiles.ts 调校，复测并经所有者确认。无 Phase 7 或商店操作。
+
+- [ ] iOS gameplay magnifier fix: non-passive touchstart/touchmove cancellation and native callout/selection/gesture suppression restricted to #screen; existing Pointer Events, audio unlock, weapon dock native scrolling and controls retained. Production Chromium regression verifies cancellation, rapid taps and held touch/drag release. Exact-SHA CI and iPhone WKWebView/Safari double-tap, long-press, continuous fire/drag and dock usability require verification. Native projects unchanged.

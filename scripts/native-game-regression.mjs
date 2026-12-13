@@ -31,6 +31,35 @@ try{
  console.log('DOCK_ICONS_DECODED',report.dockIcons.length);
 
  const choose=async id=>{if(!(await page.locator('#tool-menu').isVisible()))await page.locator('#tools').click();await page.locator('#'+id).click();};
+ // Verify cancellation at the real gameplay surface, not at the dock or document.
+ await choose('hammer');
+ report.touchGestures=await page.evaluate(()=>{
+  const canvas=document.querySelector('#screen'),menu=document.querySelector('#tools');
+  const canceled=(target,type)=>!target.dispatchEvent(new Event(type,{bubbles:true,cancelable:true}));
+  const types=['touchstart','touchmove','contextmenu','selectstart','dblclick','gesturestart','gesturechange'];
+  return {canvas:types.map(type=>canceled(canvas,type)),dockTouch:canceled(menu,'touchstart'),touchAction:getComputedStyle(canvas).touchAction};
+ });
+ assert.deepEqual(report.touchGestures.canvas,[true,true,true,true,true,true,true]);
+ assert.equal(report.touchGestures.dockTouch,false);
+ assert.equal(report.touchGestures.touchAction,'none');
+ await page.evaluate(()=>{
+  const canvas=document.querySelector('#screen');window.__gesturePointers=[];
+  for(const type of ['pointerdown','pointerup','pointercancel'])canvas.addEventListener(type,e=>{if(e.pointerType==='touch')window.__gesturePointers.push(type);});
+ });
+ await page.touchscreen.tap(195,160);await page.touchscreen.tap(195,160);
+ assert.deepEqual(await page.evaluate(()=>window.__gesturePointers),['pointerdown','pointerup','pointerdown','pointerup']);
+ const cdp=await page.context().newCDPSession(page);
+ await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:195,y:160}]});
+ try{
+  await page.waitForTimeout(700);
+  await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:210,y:175}]});
+ }finally{
+  await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+  await cdp.detach();
+ }
+ assert.deepEqual(await page.evaluate(()=>window.__gesturePointers.slice(4)),['pointerdown','pointerup']);
+ await choose('repair');
+ console.log('GAME_TOUCH_GESTURES',JSON.stringify(report.touchGestures));
  for(const id of ['acid','flamethrower','freeze']){
   await choose('repair');await choose('hammer');
   for(let i=0;i<5;i++){await page.touchscreen.tap(195,340);await page.waitForTimeout(330);}
