@@ -39,3 +39,13 @@
 - Phase 6D 使用相同 CI-first 规范，阶段范围、测试与停止条件见 [ARCHITECTURE_V2.md](ARCHITECTURE_V2.md#phase-6d--四种生物与群体生态扩展)；仅在所有者发起相应开发任务后实施。所有质量门禁不变。
 
 - Phase 6E adds a first-release gate after verified 6D, only upon explicit owner initiation. Follow CI-first for H5, separate native compile/test gates and actual hardware/subjective acceptance; record three repository SHAs and protocol compatibility. Ubuntu/browser success cannot establish native compilation or physical feedback. See [ARCHITECTURE_V2.md](ARCHITECTURE_V2.md#phase-6e--跨平台触觉反馈引擎). No automatic Phase 7 or store submission.
+
+## 5. iOS 游戏触控防回归（长期强制）
+
+2026-12-13 所有者确认放大镜修复已实际试玩验收通过。以下契约适用于现有与未来所有武器及游戏模式的直接触控区域；不得因重构重新引入系统放大镜。
+
+- H5 统一输入层负责游戏画布 `#screen` 的默认触摸行为隔离：保留非 passive 的 touchstart/touchmove 及对可取消事件的 preventDefault，配合画布限定的 touch-action、文字选中、系统长按菜单和原生手势抑制。保留已有 Pointer Events 攻击事件与音频解锁，不重复触发攻击；不可只在单个武器内补丁式处理。具体实现以现有已验收代码为基线。
+- 限定在游戏触控区域，禁止全页面粗暴拦截、破坏工具栏原生横向滑动、设置/文本输入/其他正常 UI；保留快速连续点击、双击、持续按住、拖动攻击、松手与取消时的正常结算和手感。不得仅以禁用整个 WKWebView 文本交互代替 H5 契约，也不因此要求改动原生工程。
+- 对涉及输入、武器交互、DOM/CSS、布局、触控区域或原生桥接且可能影响该契约的变更，保留并运行既有生产浏览器触控回归，验证默认行为取消、连续点击、按住/拖动/释放及工具栏可用性；如改变输入行为须新增针对性回归。沿用 CI-first、完整 release tests/build、真实生产浏览器及 exact-SHA 门禁，不删减原测试。
+- Chromium 自动化不能证明 iOS 原生放大镜实际消失。上述相关变更后，须安排 iPhone 真机复测双击、长按、连击、连续攻击/拖动以及工具栏正常操作；覆盖实际发布所涉及的 Safari/WKWebView 环境，分别如实记录设备、系统、环境、版本与结论（未知信息不推定）。未复测或未覆盖的环境不得虚报通过，正式发布验收遵守已有门禁。
+- 原修复技术证据：e30194fd8476dddb8cbdf2504b0a2349d5c6b86f，[GitHub Actions 49052172575](https://github.com/119shenhao/screen-destroyer/actions/runs/49052172575) 成功。2026-12-13 所有者确认实际试玩放大镜问题已消失、验收通过；此次确认未提供具体测试环境及逐项记录，不推定 Safari/WKWebView 均分别验证，也不替代 Phase 6E 触觉或其他独立真机验收。

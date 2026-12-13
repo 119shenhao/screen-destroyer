@@ -470,7 +470,7 @@ d4b8d78 / 48998666393 通过 275 项，生产旋转校验发现命中次数先�
 - [ ] 松手、取消、切换、NEW、关闭、锁屏、横屏保护、通知、广告、购买与恢复、中断及重载均不续震。旧桥一次性脉冲自然结束。验证音频会话和系统触觉设置。
 - [ ] 真机连续 30 分钟与 100/150/200 活虫混合压力，记录延迟、卡顿、帧率、温升、耗电、疲劳及漏震。只改 H5 profiles.ts 调校，复测并经所有者确认。无 Phase 7 或商店操作。
 
-- [ ] iOS gameplay magnifier fix: non-passive touchstart/touchmove cancellation and native callout/selection/gesture suppression restricted to #screen; existing Pointer Events, audio unlock, weapon dock native scrolling and controls retained. Production Chromium regression verifies cancellation, rapid taps and held touch/drag release. Exact-SHA CI and iPhone WKWebView/Safari double-tap, long-press, continuous fire/drag and dock usability require verification. Native projects unchanged.
+- [x] iOS gameplay magnifier fix: owner accepted on actual iPhone playtesting on 2026-12-13; the magnifier issue is resolved. Fix SHA e30194fd8476dddb8cbdf2504b0a2349d5c6b86f, [Actions 49052172575](https://github.com/119shenhao/screen-destroyer/actions/runs/49052172575) succeeded. Centralized non-passive touchstart/touchmove cancellation and native callout/selection/gesture suppression restricted to #screen; Pointer Events, audio unlock, weapon dock native scrolling and controls retained. Native projects unchanged. Owner did not specify exact device/browser or separate Safari/WKWebView cases; do not infer them. Future affected changes must follow [long-term touch regression contract](DEVELOPMENT_VALIDATION.md#5-ios-游戏触控防回归长期强制). This acceptance does not close any unrelated Phase 6E hardware checks.
 
 
 ## 2026-12-13 首发试玩优化：贯穿洞及自然扩洞（需求已确认，待开发）
