@@ -1,3 +1,4 @@
+import {MaterialMesh} from './material-mesh.ts';
 // Single native WebGL2 game output. Static legacy art is a transitional input,
 // grouped by original z-order; upload only after its source revision changes.
 // No dynamic Canvas readback or per-frame Canvas-to-WebGL transfers.
@@ -43,7 +44,7 @@ export class NativeScene{
  private lcd:WebGLTexture;private staticImage:WebGLTexture;private lcdFbo:WebGLFramebuffer;private staticFbo:WebGLFramebuffer;
  private w=0;private h=0;private dirty=true;staticRegion?:Bounds;private dirtyTiles=new Set<string>();private extra?:WebGLTexture;
  private staticPasses=new Map<string,StaticPass>();
- private revisions=new Map<string,number>();private sourcePresence=new Map<string,boolean>();private sourceElements=new Map<string,HTMLCanvasElement>();private shapes?:NativeShapes;private board?:WebGLTexture;private dummy?:WebGLTexture;private materialRevision=-1;private mask:WebGLRenderbuffer;private materialTiles=new Map<string,{pass:MaterialStencil;shape:NativeShapes;bounds:Bounds;board:boolean}>();private materialHasBoard=false;private extraHasBoard=false;
+ private revisions=new Map<string,number>();private sourcePresence=new Map<string,boolean>();private sourceElements=new Map<string,HTMLCanvasElement>();private shapes?:NativeShapes;private board?:WebGLTexture;private dummy?:WebGLTexture;private materialRevision=-1;private mask:WebGLRenderbuffer;private materialTiles=new Map<string,{pass:MaterialStencil;mesh:MaterialMesh;shape:NativeShapes;bounds:Bounds;board:boolean}>();private materialHasBoard=false;private extraHasBoard=false;
  private material?:MaterialField;private effect?:NativePass;private liquid?:NativePass;private bugs?:NativePass;private foreground?:EffectSprites;private foregroundGroups=new Map<string,readonly EffectStamp[]>();private modelBatch?:ModelBatch;private modelGroups=new Map<string,readonly ModelPose[]>();private overlays=new Map<string,NativePass>();private staticBuilds=0;private uploads=0;private pendingStaticBytes=0;private staticWorkDirty=false;private staticWork=new Map<string,{items:number;bytes:number}>();private foregroundItems:EffectStamp[]=[];private modelItems:ModelPose[]=[];
  constructor(canvas:HTMLCanvasElement){this.canvas=canvas;
   const gl=canvas.getContext('webgl2',{alpha:false,antialias:false,premultipliedAlpha:true,depth:false,stencil:false,preserveDrawingBuffer:false});if(!gl)throw Error('Native WebGL2 unavailable');this.gl=gl;
@@ -58,7 +59,7 @@ export class NativeScene{
   gl.bindRenderbuffer(gl.RENDERBUFFER,null);
   gl.bindFramebuffer(gl.FRAMEBUFFER,this.staticFbo);
   gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.STENCIL_ATTACHMENT,gl.RENDERBUFFER,this.mask);
-  this.allocate(this.staticImage,this.staticFbo,w,h);gl.bindFramebuffer(gl.FRAMEBUFFER,null);this.dirty=true;if(this.board)gl.deleteTexture(this.board);this.board=undefined;this.materialRevision=-1;for(const t of this.materialTiles.values())t.shape.dispose();this.materialTiles.clear();return true;}
+  this.allocate(this.staticImage,this.staticFbo,w,h);gl.bindFramebuffer(gl.FRAMEBUFFER,null);this.dirty=true;if(this.board)gl.deleteTexture(this.board);this.board=undefined;this.materialRevision=-1;for(const t of this.materialTiles.values())t.mesh.dispose(gl);this.materialTiles.clear();return true;}
  beginLCD(tiles?:Iterable<string>){const gl=this.gl;gl.bindFramebuffer(gl.FRAMEBUFFER,this.lcdFbo);gl.viewport(0,0,this.w,this.h);gl.disable(gl.SCISSOR_TEST);gl.disable(gl.BLEND);if(tiles){for(const key of tiles)this.dirtyTiles.add(key);}else this.dirty=true;}
  endLCD(){this.gl.bindFramebuffer(this.gl.FRAMEBUFFER,null);}
  setExtra(t:WebGLTexture,tiles?:Iterable<string>){if(this.extra!==t||!tiles)this.dirty=true;else for(const key of tiles)this.dirtyTiles.add(key);this.extra=t;}
@@ -80,19 +81,22 @@ export class NativeScene{
  drawRetainedImage(t:WebGLTexture){this.blit(t,false,true);}
  private blit(t:WebGLTexture,flip=false,blend=true){const gl=this.gl;gl.useProgram(this.copy);gl.bindVertexArray(this.vao);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,t);gl.uniform1i(this.flip,Number(flip));if(blend){gl.enable(gl.BLEND);gl.blendEquation(gl.FUNC_ADD);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);}else gl.disable(gl.BLEND);gl.drawArrays(gl.TRIANGLES,0,3);}
  private updateMaterial(){const f=this.material;if(!f||f.revision===this.materialRevision)return;const full=this.materialRevision===-1;this.materialRevision=f.revision;const dirty=new Set(full?[...this.materialTiles.keys(),...f.keys()]:f.dirty);if(full)this.dirty=true;let rebuilt=0,bytes=0;
-  for(const key of dirty){this.dirtyTiles.add(key);const old=this.materialTiles.get(key),patches=[...f.inTile(key)].sort(compare);if(!patches.length){old?.shape.dispose();this.materialTiles.delete(key);continue;}
-   const pass=new MaterialStencil();
+  for(const key of dirty){this.dirtyTiles.add(key);const old=this.materialTiles.get(key),patches=[...f.inTile(key)].sort(compare);if(!patches.length){old?.mesh.dispose(this.gl);this.materialTiles.delete(key);continue;}
+
    const shape=old?.shape??new NativeShapes(this.gl),[tx,ty]=key.split(':').map(Number),bounds={x:tx*64,y:ty*64,w:64,h:64};let board=false;const center=(p:MaterialPatch)=>{let x=0,y=0;for(const q of p.points){x+=q[0];y+=q[1];}return [x/p.points.length,y/p.points.length] as const;};
+   const mesh=old?.mesh??new MaterialMesh(shape),pass=new MaterialStencil(mesh);
+   mesh.begin();
    // Compose the UNION of all rims at a given depth before any core.
    // Adjacent bomb fragments and ordinary mechanical cuts must never draw
    // a bright bevel through another same-depth solid or black opening.
    const expand=(p:MaterialPatch,x:number,y:number,r:number)=>p.points.map(q=>{const dx=q[0]-x,dy=q[1]-y,k=1+r/Math.max(.001,Math.hypot(dx,dy));return [x+dx*k,y+dy*k] as [number,number];});
-   const rim=(p:MaterialPatch,w:number,tint:number,mode=0)=>{const [x,y]=center(p);shape.polygon(x,y,expand(p,x,y,w),ink(tint),mode);};
+   const rim=(p:MaterialPatch,w:number,tint:number,mode=0)=>mesh.block(p,'rim'+w,()=>{const [x,y]=center(p);shape.polygon(x,y,expand(p,x,y,w),ink(tint),mode);});
    // Put the fracture lip on the surviving glass OUTSIDE the cut. The union
    // of all openings below clips the inward half, including adjacent holes.
    // No per-shot texture, second context or full-screen mask is needed.
    for(const p of patches){
     if(p.depth!==2||isThermalPatch(p)||isBlastPatch(p))continue;
+    mesh.block(p,'lip',()=>{
     const [x,y]=center(p);
     const outer=expand(p,x,y,2.6);
     shape.bevel(x,y,outer,2.6,ink(0xb1dbff,.35),ink(0x101b32,.58));
@@ -103,17 +107,18 @@ export class NativeScene{
      const facing=(b[0]-a[0])-(b[1]-a[1]);
      shape.polygon(a[0],a[1],[b,tip,a],facing>0?ink(0xf3fcff,.66):ink(0x627b99,.42));
     }
+    });
    }
-   pass.detail(shape.vertexCount,0);
-   for(const p of patches)if(p.clearLCD){
+   pass.detail(mesh.count,0);
+   for(const p of patches)if(p.clearLCD)mesh.block(p,'clear',()=>{
     const [x,y]=center(p);
     shape.polygon(x,y,p.points,ink(0xffffff),8);
-   }
+   });
    for(const depth of CORE_LAYERS){
     const layer=patches.filter(p=>!p.clearLCD&&p.depth===depth),burned=layer.filter(isThermalPatch),normal=layer.filter(p=>!isThermalPatch(p));
     const mask=(1<<(depth-1))-1;
     // Clear apertures and failed LCDs share the same missing-glass bit.
-    if(depth===2)pass.solid(shape.vertexCount,mask);
+    if(depth===2)pass.solid(mesh.count,mask);
     // Outer union, including blast-specific torn edges and soft dark borders.
     for(const p of burned)rim(p,thermalRimWidth(depth),depth===2?0x49302a:depth===3?0x4e3b31:depth===4?0x59432e:0x65462e,6);
     for(const p of normal)if(isBlastPatch(p)){
@@ -126,22 +131,22 @@ export class NativeScene{
      // Two continuous nested edge bands, then every black center. No
      // polygon-by-polygon bevels (which created the fish-scale artifact).
      for(const p of layer)rim(p,1.25,isThermalPatch(p)?0x30211a:0x201918,isThermalPatch(p)||isBlastPatch(p)?6:0);
-     pass.detail(shape.vertexCount,mask>>1);
-     for(const p of layer){const [x,y]=center(p);shape.polygon(x,y,p.points,ink(0x000000));}
-     pass.solid(shape.vertexCount,mask);
+     pass.detail(mesh.count,mask>>1);
+     for(const p of layer)mesh.block(p,'void',()=>{const [x,y]=center(p);shape.polygon(x,y,p.points,ink(0x000000));});
+     pass.solid(mesh.count,mask);
      continue;
     }
-    pass.detail(shape.vertexCount,mask>>1);
+    pass.detail(mesh.count,mask>>1);
     // A single solid same-depth union; all interiors overwrite every rim.
-    for(const p of normal){const k=color(p),[x,y]=center(p);if(k==='board')board=true;shape.polygon(x,y,p.points,ink(k==='board'||k==='backlight'?0xffffff:parseInt(k.slice(1),16)),p.depth===2?3:k==='board'?1:k==='backlight'?(isBlastPatch(p)?7:2):0);}
-    for(const p of burned){const [x,y]=center(p);if(depth===4)board=true;shape.polygon(x,y,p.points,ink(depth===2?0x30202a:0xffffff),depth===2?3:depth===3?4:5);}
-    pass.solid(shape.vertexCount,mask);
-    for(const mark of f.gunMarksInTile(key))if(mark.depth===depth){const r=f.gunMarkRadius(mark);if(r>=.65)gunPit(shape,mark,r);}
-    pass.detail(shape.vertexCount,mask);
+    for(const p of normal){const k=color(p);if(k==='board')board=true;mesh.block(p,'solid',()=>{const [x,y]=center(p);shape.polygon(x,y,p.points,ink(k==='board'||k==='backlight'?0xffffff:parseInt(k.slice(1),16)),p.depth===2?3:k==='board'?1:k==='backlight'?(isBlastPatch(p)?7:2):0);});}
+    for(const p of burned){if(depth===4)board=true;mesh.block(p,'burn',()=>{const [x,y]=center(p);shape.polygon(x,y,p.points,ink(depth===2?0x30202a:0xffffff),depth===2?3:depth===3?4:5);});}
+    pass.solid(mesh.count,mask);
+    for(const mark of f.gunMarksInTile(key))if(mark.depth===depth){const r=f.gunMarkRadius(mark);if(r>=.65)mesh.block(mark,mark.wear+':'+r,()=>gunPit(shape,mark,r));}
+    pass.detail(mesh.count,mask);
    }
-   pass.shadeAt(shape.vertexCount);
-   shape.rect(bounds.x-1,bounds.y-1,66,66,ink(0x090716,.39));
-   bytes+=shape.retain();rebuilt+=patches.length;this.materialTiles.set(key,{pass,shape,bounds,board});
+   pass.shadeAt(mesh.count);
+   mesh.block(mesh,'shadow',()=>shape.rect(bounds.x-1,bounds.y-1,66,66,ink(0x090716,.39)));
+   bytes+=mesh.upload(this.gl);rebuilt+=mesh.generated;this.materialTiles.set(key,{pass,mesh,shape,bounds,board});
   }f.dirty.clear();this.materialHasBoard=false;for(const t of this.materialTiles.values())if(t.board){this.materialHasBoard=true;break;}this.uploads+=bytes;this.staticWork.set('material-cores',{items:rebuilt,bytes});this.staticWorkDirty=true;
  }
  get emptyBoard(){const gl=this.gl;if(!this.dummy){this.dummy=image(gl);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array([0,0,0,255]));}return this.dummy;}

@@ -100,3 +100,59 @@ test('a new contact does not enumerate the history, even inside a volley',t=>{
  flush();assert.equal(s.field.at(130,300),5);
  assert.equal(e.materialDirty.size+s.progress.materialDirty.size,0);
 });
+
+import {NativeScene} from '../src/engine-native/scene.ts';
+// In-memory WebGL buffer contract. Verify the actual packed stream and
+// stencil ranges across growth, reordering, shrinking, compaction and NEW.
+function bufferedScene(){
+ const bound=new Map(),buffers=new Map(),gl=new Proxy({
+  ARRAY_BUFFER:1,ELEMENT_ARRAY_BUFFER:2,COPY_READ_BUFFER:3,COPY_WRITE_BUFFER:4,
+  createBuffer(){return {};},
+  deleteBuffer(b){buffers.delete(b);},
+  bindBuffer(t,b){bound.set(t,b);},
+  bufferData(t,n){buffers.set(bound.get(t),new Uint8Array(n));},
+  bufferSubData(t,off,src,start,n){
+   buffers.get(bound.get(t)).set(new Uint8Array(src.buffer,src.byteOffset+start*4,n*4),off);
+  },
+  copyBufferSubData(a,b,i,j,n){
+   buffers.get(bound.get(b)).set(buffers.get(bound.get(a)).subarray(i,i+n),j);
+  },
+  drawElements(mode,n,type,off){
+   const data=buffers.get(bound.get(2));assert.ok(off+n*4<=data.byteLength);
+  }
+ },{get:(o,k)=>o[k]??(()=>true)});
+ const scene=new NativeScene({dataset:{},getContext:()=>gl});
+ function read(tile){
+  const v=tile.shape.retained,vertices=new Uint32Array(buffers.get(v.buffer).buffer);
+  tile.pass.draw(gl,null);
+  const ids=new Uint32Array(buffers.get(tile.mesh.buffer).buffer,0,tile.mesh.count);
+  const result=new Uint32Array(ids.length*7);
+  for(let i=0;i<ids.length;i++){
+   assert.ok(ids[i]*7<v.length);
+   result.set(vertices.subarray(ids[i]*7,ids[i]*7+7),i*7);
+  }
+  return result;
+ }
+ return {scene,read,buffers};
+}
+test('incremental material geometry equals a fresh ordered draw',()=>{
+ const f=new MaterialField(),cached=bufferedScene();cached.scene.setMaterial(f);
+ let list=[];
+ for(let i=0;i<17;i++){
+  const x=43+i*2,y=57;
+  if(i===12)list=[];
+  const p=patch((i%3?'thermal:':'site:')+i,2+i%4,[[x,y],[x+11,y],[x+8,y+12],[x,y+9]]);
+  if(i===4)p.clearLCD=true;
+  list.push(p);f.replace('mixed',list);
+  if(i<3)f.markGunContact(47,61);
+  cached.scene.uploads=0;cached.scene.updateMaterial();
+  const fresh=bufferedScene();fresh.scene.setMaterial(f);fresh.scene.updateMaterial();
+  for(const [k,tile] of fresh.scene.materialTiles){
+   const old=cached.scene.materialTiles.get(k);
+   assert.deepEqual(cached.read(old),fresh.read(tile));
+   for(const key of ['solids','details','shadow'])assert.deepEqual(old.pass[key],tile.pass[key]);
+  }
+  if(i===11)assert.ok(cached.scene.uploads<fresh.scene.uploads);
+ }
+ f.reset();cached.scene.updateMaterial();assert.equal(cached.buffers.size,0);
+});
