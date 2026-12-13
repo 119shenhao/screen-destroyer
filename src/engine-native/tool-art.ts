@@ -18,6 +18,7 @@ function kit(c:CanvasRenderingContext2D){
  return {g,steel,dark,poly,rr,line,dot,bolt,grain,grip};
 }
 export const TOOL_ART_REV='forged-tools-v1';
+export const SHOTGUN_ART_REV='shotgun-grip-v2';
 export function paintDrillBit(c:CanvasRenderingContext2D){
  const {steel,poly,line}=kit(c);
  poly([[0,0],[5,-3.1],[44,-3.1],[44,3.1],[5,3.1]],steel(-3.1,3.1));
@@ -127,8 +128,17 @@ export function paintShotgun(c:CanvasRenderingContext2D){
  rr(-172,-9,7,32,2,dark(-9,23),'#24323c');
  poly([[-128,-11],[-91,-11],[-80,-7],[-80,10],[-124,10],[-129,4]],steel(-11,10));
  rr(-105,-6,18,5,1,dark(-6,-1));line([[-126,-10],[-92,-10]],'#e2edf4',.7);bolt(-121,5);bolt(-85,5);
- poly([[-119,10],[-109,10],[-111,24],[-126,24],[-128,18]],wood(10,24),'#4d3224');
- c.beginPath();c.roundRect(-111,10,23,14,4);c.strokeStyle='#758a99';c.lineWidth=1.1;c.stroke();
+ // Solid metal guard with a transparent center.
+ c.beginPath();c.moveTo(-112,8);c.lineTo(-89,8);c.quadraticCurveTo(-85,8,-85,13);c.lineTo(-86,21);c.quadraticCurveTo(-87,26,-92,26);c.lineTo(-109,26);c.quadraticCurveTo(-114,26,-114,21);c.lineTo(-114,12);c.closePath();
+ c.moveTo(-109,12);c.lineTo(-90,12);c.quadraticCurveTo(-89,12,-89,14);c.lineTo(-90,21);c.quadraticCurveTo(-90,22,-93,22);c.lineTo(-108,22);c.quadraticCurveTo(-110,22,-110,20);c.lineTo(-110,14);c.closePath();
+ c.fillStyle=dark(8,26);c.fill('evenodd');
+ line([[-87,13],[-88,21],[-91,24],[-106,24]],'#9baab4',.7);
+ c.beginPath();c.moveTo(-99,10);c.quadraticCurveTo(-104,15,-99,20);c.strokeStyle='#26323b';c.lineWidth=2.6;c.stroke();
+ c.beginPath();c.moveTo(-98.7,11);c.quadraticCurveTo(-102,15,-98.8,19);c.strokeStyle='#a5b3be';c.lineWidth=.65;c.stroke();
+ poly([[-135,6],[-117,7],[-108,9],[-109,14],[-116,20],[-120,27],[-137,27],[-140,23],[-133,13]],wood(6,27),'#4d3224',.9);
+ line([[-133,9],[-122,12],[-117,13]],'#e1b17c9c',.8);
+ line([[-136,21],[-130,19],[-122,20]],'#633b24',.65);
+ line([[-136,25],[-121,25]],'#ad754b',.65);
  rr(-84,-9,84,9,2,steel(-9,0));rr(-81,2,65,5,1,dark(2,7));
  poly([[-78,1],[-40,1],[-34,7],[-38,14],[-77,14],[-82,8]],wood(1,14),'#382c27');
  for(let i=0;i<8;i++){const x=-75+i*4.5;line([[x,4],[x,11]],'#34271f',1.3);line([[x+.9,4],[x+.9,11]],'#e0ab6d6a',.6);}

@@ -1,5 +1,5 @@
 import {MaterialDose} from './material-dose.ts';
-import {paintEnergyTool,paintShotgun,TOOL_ART_REV} from './engine-native/tool-art.ts';
+import {paintEnergyTool,paintShotgun,TOOL_ART_REV,SHOTGUN_ART_REV} from './engine-native/tool-art.ts';
 import {LAYER,layerAt} from './material-layers.ts';
 import {LaserFeedback,laserContactLayer,laserContactDose,type LaserContactLayer} from './laser-feedback.ts';
 import {weaponFX,muzzle} from './engine-native/weapon-fx.ts';
@@ -43,6 +43,24 @@ export function shotgunMuzzlePose(aim:Point,h:number,age:number){
  const barrelY=-4.5*mirror;
  return {x,y,angle,mirror,muzzleX:x-Math.sin(angle)*barrelY,muzzleY:y+Math.cos(angle)*barrelY};
 }
+// Cosmetic game-space animation; never participates in damage.
+export const SHOTGUN_CASE_FX={length:18,height:8,gravity:380,life:1.8,portX:-96,portY:-3,kickX:25,kickY:14,kickTime:.055,referenceTilt:.4,vxMin:150,vxRange:65,vyMin:320,vyRange:80,spinMin:19,spinRange:11,max:32} as const;
+export type ShotgunCase={x:number;bottom:number;vx:number;vy:number;kickX:number;kickY:number;angle:number;spin:number;born:number};
+export function shotgunCase(p:ReturnType<typeof shotgunMuzzlePose>,h:number,t:number,random:()=>number=Math.random):ShotgunCase{
+ const k=SHOTGUN_CASE_FX,c=Math.cos(p.angle),s=Math.sin(p.angle),sign=p.mirror;
+ const x=p.x+c*k.portX-s*k.portY*sign,y=p.y+s*k.portX+c*k.portY*sign;
+ const delta=p.angle-(-Math.PI/2+sign*k.referenceTilt),ca=Math.cos(delta),sa=Math.sin(delta);
+ const bx=sign*(k.vxMin+k.vxRange*random()),by=-(k.vyMin+k.vyRange*random());
+ const kx=sign*k.kickX,ky=-k.kickY;
+ return {x,bottom:h-y,vx:ca*bx-sa*by,vy:sa*bx+ca*by,kickX:ca*kx-sa*ky,kickY:sa*kx+ca*ky,angle:p.angle+(random()-.5)*.8,spin:sign*(k.spinMin+k.spinRange*random()),born:t};
+}
+export function shotgunCaseStamp(p:ShotgunCase,t:number,h:number):EffectStamp|undefined{
+ const k=SHOTGUN_CASE_FX,age=t-p.born;if(age<0||age>=k.life)return;
+ const snap=1-Math.exp(-age/k.kickTime),x=p.x+p.kickX*snap,y=h-p.bottom+p.kickY*snap;
+ const X=x+p.vx*age,Y=y+p.vy*age+k.gravity*age*age;
+ if((age>.45&&Y>h+k.length&&p.vy+2*k.gravity*age>0)||X< -k.length||X>390+k.length)return;
+ return {kind:'shotgun-case',x,y,w:k.length,h:k.height,alpha:1,angle:p.angle,vx:p.vx,vy:p.vy,age,accel:k.gravity,spin:p.spin};
+}
 export function shotgunTracerSegments(origin:Point,impact:Point,seed:number){
  const p=smgTracerProfile(seed),dx=impact.x-origin.x,dy=impact.y-origin.y;
  return p.segments.map(q=>({start:[origin.x+dx*q.start,origin.y+dy*q.start] as NativePoint,end:[origin.x+dx*q.end,origin.y+dy*q.end] as NativePoint,alpha:p.brightness*q.brightness,width:p.width*q.width}));
@@ -69,6 +87,9 @@ export class ExtraState{
  pelletImpact?:(x:number,y:number)=>{glass:boolean;after:number};
  shotgunVolley?:ShotgunVolley;
  readonly shotgunMuzzleSmoke:ShotgunMuzzlePuff[]=[];
+ readonly shotgunCases:ShotgunCase[]=[];
+ shotgunCaseEmitted=0;
+ caseStamps(t:number,h:number):EffectStamp[]{const stamps:EffectStamp[]=[];for(const p of this.shotgunCases){const stamp=shotgunCaseStamp(p,t,h);if(stamp)stamps.push(stamp);}return stamps;}
  clearShotgunMuzzleSmoke(){this.shotgunMuzzleSmoke.length=0;}
  muzzleSmokeStamps(t:number,h:number):EffectStamp[]{const stamps:EffectStamp[]=[];for(const p of this.shotgunMuzzleSmoke){const stamp=shotgunMuzzleSmokeStamp(p,t,h);if(stamp)stamps.push(stamp);}return stamps;}
  cells=new Map<string,Cell>();readonly pelletHoles:BulletHole[]=[];private pelletId=0;pools:Pool[]=[];private acidPending=new Map<string,AcidDose>();private nextAcid=0;private nextPool=0;readonly dynamic=new Set<Cell>();readonly dirty=new Set<string>();full=true;stage=0;revision=0;materialRevision=0;hits=0;held=false;mode?:ExtraMode;aim:Point={x:195,y:150};last:Point={x:195,y:150};next=0;flash=-10;laserLayer:LaserContactLayer=1;
@@ -104,14 +125,15 @@ export class ExtraState{
   this.mode=mode;this.aim={x,y};this.last={x,y};this.held=true;this.next=t;if(mode==='acid')this.nextPool=t;
   this.shotgunVolley=undefined;
   if(mode!=='shotgun')this.clearShotgunMuzzleSmoke();
-  if(mode==='shotgun'){this.flash=t;this.hits++;const origin=shotgunMuzzlePose(this.aim,h,0);if(this.shotgunMuzzleSmoke.length>=MAX_SHOTGUN_MUZZLE_SMOKE)this.shotgunMuzzleSmoke.shift();this.shotgunMuzzleSmoke.push({x:origin.muzzleX,y:origin.muzzleY,height:h,angle:origin.angle,born:t});const volley:ShotgunVolley={origin:{x:origin.muzzleX,y:origin.muzzleY},impacts:[],height:h};this.shotgunVolley=volley;for(let i=0;i<8;i++){const a=i*2.399963+Math.random()*.8,r=i===0?0:10+Math.sqrt(i)*10,px=clamp(x+Math.cos(a)*r,0,w),py=clamp(y+Math.sin(a)*r,0,h);volley.impacts.push({x:px,y:py});const contact=this.pelletImpact?.(px,py);if(contact)this.stage=Math.max(this.stage,contact.after);const glass=contact?.glass??(this.materialAt(px,py)<2);if(glass){this.pelletHoles.push({id:this.pelletId++,x:px/Math.max(1,w),y:py/Math.max(1,h),seed:Math.random()});this.puncture?.(this.pelletHoles.at(-1)!);this.revision++;}hit(mode,px,py,5,1,glass);}this.stage=Math.max(this.stage,this.pelletImpact?1:3);this.held=false;}
+  if(mode==='shotgun'){this.flash=t;this.hits++;const origin=shotgunMuzzlePose(this.aim,h,0);if(this.shotgunMuzzleSmoke.length>=MAX_SHOTGUN_MUZZLE_SMOKE)this.shotgunMuzzleSmoke.shift();this.shotgunMuzzleSmoke.push({x:origin.muzzleX,y:origin.muzzleY,height:h,angle:origin.angle,born:t});const volley:ShotgunVolley={origin:{x:origin.muzzleX,y:origin.muzzleY},impacts:[],height:h};this.shotgunVolley=volley;for(let i=0;i<8;i++){const a=i*2.399963+Math.random()*.8,r=i===0?0:10+Math.sqrt(i)*10,px=clamp(x+Math.cos(a)*r,0,w),py=clamp(y+Math.sin(a)*r,0,h);volley.impacts.push({x:px,y:py});const contact=this.pelletImpact?.(px,py);if(contact)this.stage=Math.max(this.stage,contact.after);const glass=contact?.glass??(this.materialAt(px,py)<2);if(glass){this.pelletHoles.push({id:this.pelletId++,x:px/Math.max(1,w),y:py/Math.max(1,h),seed:Math.random()});this.puncture?.(this.pelletHoles.at(-1)!);this.revision++;}hit(mode,px,py,5,1,glass);}this.stage=Math.max(this.stage,this.pelletImpact?1:3);this.held=false;if(this.shotgunCases.length>=SHOTGUN_CASE_FX.max)this.shotgunCases.shift();this.shotgunCases.push(shotgunCase(origin,h,t));this.shotgunCaseEmitted++;}
  }
  move(x:number,y:number){this.aim={x,y};}
  stop(){this.held=false;}
- reset(){this.doseField.resetLocal();this.stop();this.shotgunVolley=undefined;this.clearShotgunMuzzleSmoke();this.cells.clear();this.pelletHoles.length=0;this.pelletId=0;this.pools=[];this.acidPending.clear();this.nextAcid=this.nextPool=0;this.dynamic.clear();this.dirty.clear();this.full=true;this.stage=0;this.hits=0;this.flash=-10;this.laserLayer=1;this.revision++;this.materialRevision++;}
+ reset(){this.doseField.resetLocal();this.stop();this.shotgunVolley=undefined;this.clearShotgunMuzzleSmoke();this.shotgunCases.length=0;this.shotgunCaseEmitted=0;this.cells.clear();this.pelletHoles.length=0;this.pelletId=0;this.pools=[];this.acidPending.clear();this.nextAcid=this.nextPool=0;this.dynamic.clear();this.dirty.clear();this.full=true;this.stage=0;this.hits=0;this.flash=-10;this.laserLayer=1;this.revision++;this.materialRevision++;}
  step(t:number,dt:number,w:number,h:number,hit:Hit){
   dt=clamp(dt,0,.05);
   while(this.shotgunMuzzleSmoke.length&&t-this.shotgunMuzzleSmoke[0].born>=SHOTGUN_MUZZLE_SMOKE_LIFE)this.shotgunMuzzleSmoke.shift();
+  while(this.shotgunCases.length&&t-this.shotgunCases[0].born>=SHOTGUN_CASE_FX.life)this.shotgunCases.shift();
   if(this.held&&this.mode&&this.mode!=='shotgun'&&t>=this.next){
    const mode=this.mode,interval=mode==='laser'?.045:.09;this.next=t+interval;this.hits++;
    const {x,y}=this.aim,dx=x-this.last.x,dy=y-this.last.y,steps=Math.min(32,Math.max(1,Math.ceil(Math.hypot(dx,dy)/7)));
@@ -169,7 +191,7 @@ export class ExtraState{
   for(const p of spread){const c=this.cell(p.x,p.y);if(!c||this.materialAt(c.x,c.y)>=LAYER.VOID||c.ice>.15||c.fireUntil>t||c.burn>.7)continue;c.heat=Math.max(c.heat,.56);c.burn=Math.max(c.burn,.2);c.fireUntil=t+1.8;c.spread=p.depth;c.spreadAt=t+.55;this.mark(c);this.track(c,t);hit('flamethrower',c.x,c.y,14,.08);}
 
  }
- get animating(){return this.held||this.pools.length>0||this.acidPending.size>0||this.dynamic.size>0||this.shotgunMuzzleSmoke.length>0;}
+ get animating(){return this.held||this.pools.length>0||this.acidPending.size>0||this.dynamic.size>0||this.shotgunMuzzleSmoke.length>0||this.shotgunCases.length>0;}
 }
 const COLORS:Record<ExtraMode,string>={laser:'#ef5747',flamethrower:'#db883a',freeze:'#83d9f5',acid:'#a7cf55',shotgun:'#a4afb7'};
 function circle(c:CanvasRenderingContext2D,x:number,y:number,r:number,fill:string|CanvasGradient){c.fillStyle=fill;c.beginPath();c.arc(x,y,r,0,TAU);c.fill();}
@@ -228,14 +250,15 @@ export function createExtras(game:HTMLElement,nav:HTMLElement){
   const a=state.aim,tip=active==='shotgun'?{x:a.x>195?135:255,y:Math.max(50,hh-146)}:{x:a.x>195?66:324,y:Math.max(45,hh-87)};
   const angle=Math.atan2(a.y-tip.y,a.x-tip.x);
   host.clearModels('extra');
-  if(active==='shotgun'){const age=t-state.flash,pose=shotgunMuzzlePose(a,hh,age),asset=host.modelAtlas.asset('shotgun-'+TOOL_ART_REV,()=>bakeArt(182,48,177,18,shotgunArt));host.setModels('extra',[{asset,x:pose.x,y:pose.y,left:-177,top:-18,w:182,h:48,angle:pose.angle,sx:1,sy:pose.mirror}]);effect.dataset.shotgunMuzzle=JSON.stringify([pose.muzzleX,pose.muzzleY]);host.setOverlay('extra',()=>{const f=weaponFX(host),volley=state.shotgunVolley,alpha=smgTracerAlpha(age);if(volley&&alpha>0){const ratio=hh/Math.max(1,volley.height),origin={x:pose.muzzleX,y:pose.muzzleY};for(const [i,hit] of volley.impacts.entries()){const impact={x:hit.x,y:hit.y*ratio},seed=(shotgunFlashSeed+i*.61803398875)%1;for(const q of shotgunTracerSegments(origin,impact,seed)){const path=[q.start,q.end];f.lines.path(path,2.3*q.width,ink(0xffb34a,alpha*q.alpha*.12));f.lines.path(path,1.15*q.width,ink(0xffd580,alpha*q.alpha*.45));f.lines.path(path,.65*q.width,ink(0xfffbe7,alpha*q.alpha*.72));}}f.flush();}muzzle(f,pose.muzzleX,pose.muzzleY,pose.angle,1,pose.mirror,age,shotgunFlashSeed,true);});}
+  if(active==='shotgun'){const age=t-state.flash,pose=shotgunMuzzlePose(a,hh,age),asset=host.modelAtlas.asset('shotgun-'+SHOTGUN_ART_REV,()=>bakeArt(182,48,177,18,shotgunArt));host.setModels('extra',[{asset,x:pose.x,y:pose.y,left:-177,top:-18,w:182,h:48,angle:pose.angle,sx:1,sy:pose.mirror}]);effect.dataset.shotgunMuzzle=JSON.stringify([pose.muzzleX,pose.muzzleY]);host.setOverlay('extra',()=>{const f=weaponFX(host),volley=state.shotgunVolley,alpha=smgTracerAlpha(age);if(volley&&alpha>0){const ratio=hh/Math.max(1,volley.height),origin={x:pose.muzzleX,y:pose.muzzleY};for(const [i,hit] of volley.impacts.entries()){const impact={x:hit.x,y:hit.y*ratio},seed=(shotgunFlashSeed+i*.61803398875)%1;for(const q of shotgunTracerSegments(origin,impact,seed)){const path=[q.start,q.end];f.lines.path(path,2.3*q.width,ink(0xffb34a,alpha*q.alpha*.12));f.lines.path(path,1.15*q.width,ink(0xffd580,alpha*q.alpha*.45));f.lines.path(path,.65*q.width,ink(0xfffbe7,alpha*q.alpha*.72));}}f.flush();}muzzle(f,pose.muzzleX,pose.muzzleY,pose.angle,1,pose.mirror,age,shotgunFlashSeed,true);});}
   else if(active){const mode=active,asset=host.modelAtlas.asset('extra-'+TOOL_ART_REV+'-'+mode,()=>modelSprite(mode));const sy=Math.cos(angle)<0?-1:1;effect.dataset.modelPose=JSON.stringify({x:tip.x,y:tip.y,angle,sy});host.setModels('extra',[{asset,x:tip.x,y:tip.y,left:-102,top:-31,w:108,h:72,angle,sx:1,sy}]);}
   if(state.held&&active==='laser')host.setOverlay('extra',()=>{const f=weaponFX(host);for(const [width,color,alpha] of [[9,0xff1f0e,.25],[2.4,0xff7056,1],[.85,0xfff5db,1]])f.lines.path([[tip.x,tip.y],[a.x,a.y]],width,ink(color,alpha));f.shapes.radial(a.x,a.y,15,[[0,ink(0xfff0a7)],[1,ink(0xfff0a7,0)]]);f.flush();});
   effect.dataset.shotgunTracers=String(active==='shotgun'&&smgTracerAlpha(t-state.flash)>0?state.shotgunVolley?.impacts.length??0:0);
   effect.dataset.muzzleStyle=active==='shotgun'?'forward-fan':'';effect.dataset.muzzleFlash=String(active==='shotgun'&&muzzleFlashAlpha(t-state.flash,SHOTGUN_FLASH_DURATION)>0);
   if(state.held&&active==='freeze'){const d=Math.hypot(a.x-tip.x,a.y-tip.y);if(d>=1){const half=clamp(13+d*.065,16,35),C=Math.cos(angle),S=Math.sin(angle),p=(X:number,Y:number):NativePoint=>[tip.x+C*X-S*Y,tip.y+S*X+C*Y],smooth=(x:number)=>{x=clamp(x,0,1);return x*x*(3-2*x);};host.setOverlay('extra',()=>{const f=weaponFX(host);for(let i=0;i<12;i++){const u=(t*(1.65+(i%4)*.23)+i*.61803398875)%1,v=Math.sin(i*12.9898)*half*(.12+.72*u)+Math.sin(t*8+i)*2*u,r=.45+(i%3)*.24,X=u*d,alpha=.55*smooth(u/.08)*(1-smooth((u-.72)/.28));f.poly([p(X+r*1.8,v),p(X-r,v-r*.8),p(X-r*.6,v+r)],ink(0xf4fcff,alpha));}f.flush();});}}
   const muzzleSmoke=active==='shotgun'?state.muzzleSmokeStamps(t,hh):[];effect.dataset.shotgunMuzzleSmoke=String(muzzleSmoke.length);host.setForeground('shotgun-muzzle-smoke',muzzleSmoke);
-  const gpuStamps:EffectStamp[]=laserFeedback.stamps(t);const stampGPU=(kind:EffectStamp['kind'],x:number,y:number,w:number,h:number,alpha:number,angle=0)=>gpuStamps.push({kind,x,y,w,h,alpha,angle});
+  const shells=state.caseStamps(t,hh);host.setForeground('shotgun-cases',shells);effect.dataset.shotgunCases=String(shells.length);effect.dataset.shotgunCaseEmitted=String(state.shotgunCaseEmitted);effect.dataset.shotgunCaseVisible=String(shells.filter(p=>{const age=p.age??0,X=p.x+(p.vx??0)*age,Y=p.y+(p.vy??0)*age+(p.accel??0)*age*age;return X>=0&&X<=390&&Y>=0&&Y<=hh;}).length);
+   const gpuStamps:EffectStamp[]=laserFeedback.stamps(t);const stampGPU=(kind:EffectStamp['kind'],x:number,y:number,w:number,h:number,alpha:number,angle=0)=>gpuStamps.push({kind,x,y,w,h,alpha,angle});
   if(state.held&&active==='acid'){const dx=a.x-tip.x,dy=a.y-tip.y,d=Math.hypot(dx,dy);if(d>=1){const ux=dx/d,uy=dy/d;for(let i=0;i<ACID_DROPLETS;i++){const u=(t*(1.8+(i%3)*.22)+i*.61803398875)%1,side=i%2?1:-1,spread=side*(3+Math.abs(Math.sin(i*2.39996))*12)*u*u,p=acidJetProfile(u,t),rad=.9+(i%4)*.37,y=p.offset+spread;stampGPU('drop',tip.x+ux*u*d-uy*y,tip.y+uy*u*d+ux*y,rad*2,rad*4,.52+.42*u,angle-Math.PI/2+side*u*.24);}}}
   for(const c of state.dynamic)if(c.heat>.1&&(c.laserDepth===0||c.thermalDepth>0||c.fireUntil>t))stampGPU('heat',c.x,c.y,16,16,c.heat);
   const liquidCells=new Set<string>(),contacts:LiquidContact[]=[];
@@ -265,5 +288,5 @@ export function createExtras(game:HTMLElement,nav:HTMLElement){
   const steps=Math.min(48,Math.max(1,Math.ceil(d/12))),half=clamp(13+d*.085,16,38);
   return Array.from({length:steps},(_,i)=>{const u=(i+.5)/steps;return {x:(tip.x+(a.x-tip.x)*u)*s,y:(tip.y+(a.y-tip.y)*u)*s,radius:Math.max(5,half*(.12+.62*Math.pow(u,.64)))*s,strength:.65};});
  }
- return {state,buttons,jetBurnSources,gunImpactSmoke,get active(){return active;},get animating(){return state.animating||laserFeedback.animating||state.dirty.size>0||particles.length>0||fire.particles.length>0||fireVisible||last-state.flash<.15;},setActive(mode?:ExtraMode){if(mode!=='shotgun'){state.shotgunVolley=undefined;state.clearShotgunMuzzleSmoke();host.setForeground('shotgun-muzzle-smoke',[]);effect.dataset.shotgunMuzzleSmoke='0';}active=mode;for(const b of buttons)b.setAttribute('aria-pressed',String(b.id===mode));},start,step,draw,aim(x:number,y:number){state.move(x*390,y*H());},stop(){state.stop();},shatter(x:number,y:number){const n=state.shatter(x*390,y*H());if(n)emit(x*390,y*H(),'ice',Math.min(34,n*4));return n;},reset(){state.reset();host.setForeground('shotgun-muzzle-smoke',[]);effect.dataset.shotgunMuzzleSmoke='0';laserFeedback.reset();particles=[];delete effect.dataset.gunImpactSmokeOrigin;delete effect.dataset.gunImpactSmokeOpacity;effect.dataset.gunImpactSmokeCount='0';fire.reset();collectFire(game,'extra',fire.particles);fireVisible=false;last=lastTime=nextVapor=0;lastPaint=-Infinity;seen=-1;}};
+ return {state,buttons,jetBurnSources,gunImpactSmoke,get active(){return active;},get animating(){return state.animating||laserFeedback.animating||state.dirty.size>0||particles.length>0||fire.particles.length>0||fireVisible||last-state.flash<.15;},setActive(mode?:ExtraMode){if(mode!=='shotgun'){state.shotgunVolley=undefined;state.clearShotgunMuzzleSmoke();host.setForeground('shotgun-muzzle-smoke',[]);effect.dataset.shotgunMuzzleSmoke='0';}active=mode;for(const b of buttons)b.setAttribute('aria-pressed',String(b.id===mode));},start,step,draw,aim(x:number,y:number){state.move(x*390,y*H());},stop(){state.stop();},shatter(x:number,y:number){const n=state.shatter(x*390,y*H());if(n)emit(x*390,y*H(),'ice',Math.min(34,n*4));return n;},reset(){state.reset();host.setForeground('shotgun-cases',[]);effect.dataset.shotgunCases=effect.dataset.shotgunCaseEmitted=effect.dataset.shotgunCaseVisible='0';host.setForeground('shotgun-muzzle-smoke',[]);effect.dataset.shotgunMuzzleSmoke='0';laserFeedback.reset();particles=[];delete effect.dataset.gunImpactSmokeOrigin;delete effect.dataset.gunImpactSmokeOpacity;effect.dataset.gunImpactSmokeCount='0';fire.reset();collectFire(game,'extra',fire.particles);fireVisible=false;last=lastTime=nextVapor=0;lastPaint=-Infinity;seen=-1;}};
 }

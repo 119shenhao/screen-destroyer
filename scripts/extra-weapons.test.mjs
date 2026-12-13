@@ -254,9 +254,43 @@ test('shotgun muzzle smoke is a separate cosmetic puff for each shot, using the 
  s.move(350,200);assert.deepEqual(s.muzzleSmokeStamps(0,h),[stamp]);
  s.start('shotgun',350,200,.1,390,h,noop);assert.equal(s.muzzleSmokeStamps(.1,h).length,2);assert(s.animating);
  s.step(.45,.05,390,h,noop);assert.equal(s.shotgunMuzzleSmoke.length,1);assert.equal(s.muzzleSmokeStamps(.45,h).length,1);
- s.step(.6,.05,390,h,noop);assert.equal(s.shotgunMuzzleSmoke.length,0);assert.equal(s.animating,false);
+ s.step(.6,.05,390,h,noop);assert.equal(s.shotgunMuzzleSmoke.length,0);assert.equal(s.animating,true,'existing shell still animates');
  for(let i=0;i<MAX_SHOTGUN_MUZZLE_SMOKE+2;i++)s.start('shotgun',150,250,1+i*.001,390,h,noop);
  assert.equal(s.shotgunMuzzleSmoke.length,MAX_SHOTGUN_MUZZLE_SMOKE);s.clearShotgunMuzzleSmoke();assert.equal(s.muzzleSmokeStamps(1.05,h).length,0);
  s.start('shotgun',150,250,2,390,h,noop);s.start('laser',100,100,2.1,390,h,noop);assert.equal(s.shotgunMuzzleSmoke.length,0);
  s.start('shotgun',150,250,3,390,h,noop);s.reset();assert.equal(s.shotgunMuzzleSmoke.length,0);assert.equal(s.muzzleSmokeStamps(3,h).length,0);
+});
+
+test('shotgun cosmetic shell rotates with both game poses, stays independent and resets',async()=>{
+ const {shotgunCase,shotgunCaseStamp,SHOTGUN_CASE_FX:k}=await import('../src/extra-weapons.ts');
+ const diff=(a,b)=>Math.atan2(Math.sin(a-b),Math.cos(a-b));
+ for(const h of [844,692,520])for(const x of [50,340]){
+  const poses=[100,250,Math.max(150,h-210)].map(y=>shotgunMuzzlePose({x,y},h,0));
+  const p=poses[0],a=shotgunCase(p,h,0,()=>.5);
+  const stamp=shotgunCaseStamp(a,0,h);assert.equal(stamp.kind,'shotgun-case');assert.equal(stamp.w,k.length);assert.equal(stamp.h,k.height);assert.equal(stamp.alpha,1);
+  assert(Math.abs(stamp.x-p.x-Math.cos(p.angle)*k.portX+Math.sin(p.angle)*k.portY*p.mirror)<1e-8);
+  assert(Math.abs(stamp.y-p.y-Math.sin(p.angle)*k.portX-Math.cos(p.angle)*k.portY*p.mirror)<1e-8);
+  for(const q of poses.slice(1)){
+   const c=shotgunCase(q,h,0,()=>.5),delta=diff(q.angle,p.angle);
+   assert(Math.abs(diff(Math.atan2(c.vy,c.vx),Math.atan2(a.vy,a.vx))-delta)<1e-8);
+   assert(Math.abs(diff(Math.atan2(c.kickY,c.kickX),Math.atan2(a.kickY,a.kickX))-delta)<1e-8);
+   assert(Math.abs(diff(c.angle,a.angle)-delta)<1e-8);
+  }
+  assert.equal(shotgunCaseStamp(a,-.01,h),undefined);assert.equal(shotgunCaseStamp(a,k.life,h),undefined);
+ }
+ const s=new ExtraState();let hits=0;
+ s.start('shotgun',340,250,0,390,844,()=>hits++);assert.equal(hits,8);assert.equal(s.shotgunCaseEmitted,1);assert.equal(s.shotgunCases.length,1);
+ const before=s.caseStamps(.05,844);assert.equal(before.length,1);s.move(50,100);s.stop();assert.deepEqual(s.caseStamps(.05,844),before);
+ s.start('shotgun',50,250,.1,390,844,noop);assert.equal(s.shotgunCaseEmitted,2);assert.equal(s.shotgunCases.length,2);
+ s.start('laser',100,100,.2,390,844,noop);s.stop();assert.equal(s.shotgunCases.length,2);
+ s.step(2,.05,390,844,noop);assert.equal(s.shotgunCases.length,0);assert.equal(s.animating,false);
+ s.start('shotgun',150,250,3,390,844,noop);s.reset();assert.equal(s.shotgunCaseEmitted,0);assert.equal(s.caseStamps(3,844).length,0);
+});
+test('shotgun guard is a filled ring with an independent trigger and complete wooden grip',async()=>{
+ const {paintShotgun,SHOTGUN_ART_REV}=await import('../src/engine-native/tool-art.ts');
+ const calls=[];const c=new Proxy({},{get:(_,key)=>key==='createLinearGradient'?()=>({addColorStop(){}}):(...args)=>calls.push([key,...args]),set:()=>true});
+ paintShotgun(c);assert.equal(SHOTGUN_ART_REV,'shotgun-grip-v2');
+ assert(calls.some(v=>v[0]==='fill'&&v[1]==='evenodd'));
+ assert(calls.some(v=>v[0]==='quadraticCurveTo'&&v[1]===-104&&v[2]===15));
+ assert(calls.some(v=>v[0]==='lineTo'&&v[1]===-137&&v[2]===27));
 });
