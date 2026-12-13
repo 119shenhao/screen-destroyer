@@ -30,7 +30,7 @@ type Emergence={compression?:number;squeezing?:boolean;reverse?:boolean;x:number
 export type BugEvents={
  generation?:number;
  death:(x:number,y:number,event?:Fatality)=>void;
- brood:(children:readonly BroodChild[],palette:number)=>void;
+ brood:(children:readonly BroodChild[],palette:number,x:number,y:number,parentSize:number)=>void;
 };
 type Flight={jump?:boolean;z:number;vz:number;vx:number;vy:number;spin:number;roll:number;bounces:number;blast?:boolean;limbTime?:number;limbSeed?:number};
 export type Bug={repellent?:boolean;scentWait?:number;repelled?:number;flightTime?:number;curl?:number;jumpWait?:number;rollSpeed?:number;trail?:{x:number;y:number;life:number}[];held?:{by:Bug;left:number};strike?:number;doses?:{amount:number;by:Bug;origin?:Origin;competition?:boolean}[];hover?:number;mind?:Mind;venom?:number;birth?:BirthSource;species?:Species;team?:string;fatalOrigin?:Origin;fireOrigin?:Origin;acidOrigin?:Origin;wounds?:number;id?:number;escape?:Escape;alarm?:boolean;rest?:number;decision?:number;x:number;y:number;angle:number;turn:number;speed:number;size:number;phase:number;flee:number;fear?:number;escapeAngle?:number;palette:number;pause:number;untilPause:number;shape:number;antenna:number;dead?:boolean;deathAt?:{x:number;y:number};emergence?:Emergence;deathCause?:DeathCause;cold?:number;thermal?:number;laserSmokeHeat?:number;burn?:BodyBurn;acidCoat?:number;acidTime?:number;acidDamage?:number;electric?:ElectricState;electricalDeath?:boolean;thermalDeath?:boolean;air?:Flight;damage?:number[];injury?:{remaining:number;total:number;headless:boolean;steer:number;nextTurn:number}};
@@ -816,15 +816,31 @@ export class BugScene{
  private groundDeath(b:Bug,mark:Mark){
   this.recordDeath(b);
   if(!hidden(b))this.marks.push(mark);
-  if(!traits(b).brood)return;
+  if(hidden(b)||b.birth==='brood'||!traits(b).brood)return;
   const children=broodPlan(b.size,b.deathCause,this.broodRandom);
-  if(children.length)this.events?.brood(children,b.palette);
+  if(children.length)this.events?.brood(children,b.palette,b.x,b.y,b.size);
  }
  spawn(w:number,h:number,request:{source:BirthSource;band:number;palette?:number;species:Species;role?:Species['role'];team?:string;point?:{x:number;y:number}}){
   const b=spawnBug(w,h,request.band,request.palette,request.point,request.species,request.role);
   b.birth=request.source;b.team=request.team;
   if(this.bottomInset>0&&(request.source==='manual'||request.source==='initial'))b.y=Math.min(b.y,bugBottomLimit(b,h,this.bottomInset));
   return this.register(b);
+ }
+ // Surface birth: all offspring register together, without an outlet or clipping.
+ burstBrood(w:number,h:number,children:readonly BroodChild[],palette:number,x:number,y:number,parentSize:number){
+  const start=rand(0,TAU);
+  for(let i=0;i<children.length;i++){
+   const angle=start+TAU*i/children.length+rand(-.12,.12);
+   const radius=parentSize*.22;
+   const b=this.spawn(w,h,{source:'brood',band:children[i].band,palette,species:roach,point:{x:x+Math.cos(angle)*radius,y:y+Math.sin(angle)*radius}});
+   const m=b.size*.62;
+   b.x=clamp(b.x,Math.min(m,w/2),Math.max(w-m,w/2));
+   b.y=clamp(b.y,Math.min(m,h/2),this.bottomInset>0?bugBottomLimit(b,h,this.bottomInset):Math.max(h-m,h/2));
+   const dx=b.x-x,dy=b.y-y;
+   b.angle=Math.hypot(dx,dy)>1?Math.atan2(dy,dx):angle;
+   cooldown(b);panic(b,b.angle);
+  }
+  return children.length;
  }
  emerge(w:number,h:number,x:number,y:number,angle:number,band:number,palette?:number,species=roach,source:BirthSource='ordinary',heading=angle){
   const b=this.spawn(w,h,{source,band,palette,point:{x,y},species});
@@ -1072,7 +1088,8 @@ export function createBugMode(game:HTMLElement,nav:HTMLElement,events:BugEvents)
   get population(){return scene.population;},get created(){return scene.created;},
   emerge(x:number,y:number,angle:number,band:number,palette?:number,species?:Species,source?:BirthSource,heading?:number){resize();scene.emerge(w,h,x,y,angle,band,palette,species,source,heading);wake();},
   admit(b:Bug,x:number,y:number,angle:number,heading=angle){resize();scene.admit(b,x,y,angle,heading);wake();},
-  // Publish poses and counters together after this frame’s queued births.
+  burstBrood(children:readonly BroodChild[],palette:number,x:number,y:number,parentSize:number){resize();const count=scene.burstBrood(w,h,children,palette,x,y,parentSize);if(count)wake();return count;},
+  // Publish poses and counters together after this frame's births.
   broodReport(events:number,born:number,pending:number){report();overlay.dataset.broodEvents=String(events);overlay.dataset.broodBorn=String(born);overlay.dataset.broodPending=String(pending);},
   setWake(fn:()=>void){wakeMain=fn;},advance(ms:number,coverage:ThroughCoverage){if(frame)tick(ms,coverage);},get animating(){return !!frame;},setActive,place,placeRandom,attack,releaseElectric(){scene.releaseElectric();},reset,get active(){return selected;},get impactStrength(){return scene.lastImpact;}};
 }

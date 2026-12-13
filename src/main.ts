@@ -178,6 +178,7 @@ try{
    width:w,height:h,coverage,population:bugs.population,
    open(x,y,radius){surface.guarantee(x,y,radius);coverage.sync(logicalH());},
    admit:bugs.admit,
+   burstBrood:bugs.burstBrood,
    emerge:(...args)=>bugs.emerge(...args),
   });
   // Observe a death-created first hole at its settlement time.

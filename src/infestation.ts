@@ -1,12 +1,11 @@
 import { infestationConfig as config } from './infestation-config.ts';
-import type { BroodChild } from './bug-brood.ts';
 
 const stages = [...config.stages].reverse();
 const sizes = [...config.sizes].reverse();
 
 type Stage = typeof config.stages[number];
 type Range = readonly [number, number];
-type Birth = { id:number; retry?:number; due: number; kind: 'first' | 'rescue' | 'ordinary' | 'wave' | 'brood'; band?: number; palette?: number };
+type Birth = { id:number; retry?:number; due: number; kind: 'first' | 'rescue' | 'ordinary' | 'wave'; band?: number; palette?: number };
 export type InfestationState = 'initial' | 'infested' | 'cleanup' | 'complete';
 
 export class Infestation {
@@ -29,7 +28,7 @@ export class Infestation {
   }
 
   get pending() { return this.queue.length; }
-  get broodPending() { return this.queue.filter(birth => birth.kind === 'brood').length; }
+  get broodPending() { return 0; }
   get manualAllowed() { return this.state === 'initial' || this.state === 'infested'; }
   get active() { return this.state === 'infested'; }
 
@@ -52,16 +51,8 @@ export class Infestation {
     }
   }
 
-  // The old mechanical brood still settles on the ground with its original
-  // odds and bands, using the same outlet and cancellation rules as other births.
-  brood(now: number, children: readonly BroodChild[], palette: number) {
-    if (!this.active) return false;
-    const firstDue = this.queue.find(birth => birth.kind === 'first')?.due ?? now;
-    for (const child of children) {
-      this.queue.push({ id:++this.serial,due: Math.max(now, firstDue) + child.delay, kind: 'brood', band: child.band, palette });
-    }
-    return children.length > 0;
-  }
+  // Surface offspring are already registered by GameWorld, not queued here.
+  recordBrood(count:number) { this.born+=count;this.broodBorn+=count; }
 
   sync(now: number, progress: number, holes: number, fullyBreached: boolean) {
     if (!this.manualAllowed) return;
@@ -137,7 +128,6 @@ export class Infestation {
       }
       else {
         this.born++;
-        if (birth.kind === 'brood') this.broodBorn++;
       }
     }
     this.queue = waiting;

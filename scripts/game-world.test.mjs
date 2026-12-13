@@ -5,14 +5,15 @@ import { GameClock } from '../src/game-clock.ts';
 
 function fixture() {
   const world = new GameWorld(()=>0, new GameClock());
-  const opened=[], births=[];
+  const opened=[], births=[], bursts=[];
   const ports = {
     width:780,height:1688,population:{total:2,hidden:0},
     coverage:{count:0,complete:false,fraction:0,outlet:()=>({x:10,y:20,angle:1,size:0})},
     open(x,y,r){opened.push([x,y,r]); this.coverage.count++; this.coverage.fraction=.01;},
-    emerge(...args){births.push(args);}
+    emerge(...args){births.push(args);},
+    burstBrood(...args){bursts.push(args);return args[0].length;}
   };
-  return {world,opened,births,ports};
+  return {world,opened,births,bursts,ports};
 }
 
 test('first death uses normalized CSS coordinates, one opening and logical outlet',()=>{
@@ -44,8 +45,26 @@ test('NEW invalidates delayed contacts, death and hatch queues',()=>{
   const delayed=world.guard(world.death);
   delayed(10,20);world.settle(0,ports);
   assert.ok(world.round.pending);
-  world.death(20,30);world.brood([{band:0,delay:0}],1);
+  world.death(20,30);world.brood([{band:0}],1,20,30,43);
   assert.equal(world.reset().generation,2);
   ports.coverage.count=0;delayed(10,20);world.settle(100,ports);
   assert.equal(world.kills+world.round.pending+births.length,0);
+});
+
+test('death brood is born on the same settlement even without an available outlet',()=>{
+ const {world,ports,opened,births,bursts}=fixture();
+ ports.coverage.outlet=()=>assert.fail('no outlet lookup for surface brood');
+ world.death(200,300);world.brood([{band:0},{band:1}],2,200,300,48);
+ world.settle(0,ports);
+ assert.equal(opened.length,1);assert.equal(births.length,0);
+ assert.deepEqual(bursts,[[[{band:0},{band:1}],2,200,300,48]]);
+ assert.equal(world.broodEvents,1);assert.equal(world.round.broodBorn,2);assert.equal(world.round.broodPending,0);
+ world.settle(.01,ports);assert.equal(bursts.length,1);
+});
+test('same-frame full breach cancels death burst and NEW clears counters',()=>{
+ const {world,ports,bursts}=fixture();
+ world.death(200,300);world.brood([{band:0}],2,200,300,48);
+ ports.coverage.complete=true;world.settle(0,ports);
+ assert.equal(bursts.length,0);assert.equal(world.round.broodBorn,0);
+ world.reset();assert.equal(world.broodEvents,0);
 });
