@@ -298,6 +298,11 @@ try{
  const render=()=>{if(!frame&&!gameClock.paused&&!isLandscape())frame=requestAnimationFrame(tick);};bugs.setWake(render);
  document.addEventListener('game-language-change',()=>{baseRevision=-1;killTotal.textContent=formatNumber(world.kills);render();});
  render();game.dataset.ready='true';
+ // WebKit can start its native magnifier even when pointerdown is canceled.
+ // Keep Pointer Events as the sole gameplay input; Touch Events only cancel native gestures.
+ const cancelCanvasGesture=(e:Event)=>{if(e.cancelable)e.preventDefault();};
+ for(const name of ['touchstart','touchmove'] as const)canvas.addEventListener(name,cancelCanvasGesture,{passive:false});
+ for(const name of ['contextmenu','selectstart','dblclick','gesturestart','gesturechange'])canvas.addEventListener(name,cancelCanvasGesture);
  canvas.addEventListener('pointerdown',e=>{
   e.preventDefault();
   syncPortrait();if(gameClock.paused)return;
