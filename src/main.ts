@@ -118,15 +118,15 @@ game.dataset.audioState='locked';
 function play(n:number){audio.play(n>=2?'hammer-glass':'hammer',.55);}
 function resumeAudio(force=false){if(enabled&&!gameClock.paused&&!isLandscape())audio.unlock(force);}
 for(const event of ['pointerup','touchend','click'] as const)document.addEventListener(event,()=>resumeAudio(true),{capture:true,passive:true});
-function playMenuCue(id:string){
- if(!enabled||gameClock.paused||isLandscape())return;
- const kind=menuCue(id);resumeAudio(true);audio.play(kind,kind==='ui-new'?.48:.45);
+function playMenuCue(id:string,openingRestart=false){
+ if(!enabled||document.hidden||isLandscape()||(gameClock.paused&&!openingRestart))return;
+ const kind=menuCue(id);audio.unlock(true);audio.play(kind,kind==='ui-new'?.48:.45);
  game.dataset.menuCue=kind;game.dataset.menuPlayed=String(audio.played);game.dataset.audioCached=String(audio.cached);
 }
 // Bubble after individual handlers so the SOUND toggle honors its new state.
 document.querySelector('#tool-dock')!.addEventListener('click',e=>{
  const button=e.target instanceof Element?e.target.closest('button'):null;
- if(button&&!button.disabled)playMenuCue(button.id);
+ if(button&&!button.disabled&&button.id!=='repair')playMenuCue(button.id);
 });
 function update(){const hits=d.hits+shotHits+drillHits+sawHits+teslaHits+extraHits,stage=materialStage||(hits?LAYER.GLASS:LAYER.INTACT);game.dataset.stage=String(stage);game.dataset.hits=String(hits);document.querySelector('#layer')!.textContent=t((['intact','cracked','damaged','backlight','board','through'] as const)[stage]);document.querySelector('#hits')!.textContent=formatNumber(hits)+' '+t('hits');}
 update();document.addEventListener('game-language-change',update);
@@ -433,7 +433,7 @@ try{
  canvas.addEventListener('pointermove',e=>{if(gameClock.paused||isLandscape()||held!==e.pointerId)return;[aimX,aimY]=coords(e);if(extra.active)extra.aim(aimX,aimY);else if(tesla.active)tesla.aim(aimX,aimY);else if(saw.active)saw.aim(aimX,aimY);else if(drill.active)drill.aim(aimX,aimY);else gun.aim(aimX,aimY);});
  for(const name of ['pointerup','pointercancel','lostpointercapture'] as const)canvas.addEventListener(name,e=>{if(e.pointerId===held)stopFire(e);else if(name==='pointercancel'&&held===undefined)haptics.stopAll();});
  window.addEventListener("pagehide",stopFire);window.addEventListener("pagehide",()=>audio.stopTagged());window.addEventListener("sd-haptics-interrupt",stopFire);window.addEventListener("blur",stopFire);document.addEventListener('visibilitychange',()=>{if(document.hidden){
- gameClock.pause(performance.now(),'background');audio.stopTagged();if(frame){cancelAnimationFrame(frame);frame=0;}
+ gameClock.pause(performance.now(),'background');audio.stopTagged();if(restartDialog.open)audio.mute(true);if(frame){cancelAnimationFrame(frame);frame=0;}
  for(const timer of pending)clearTimeout(timer);pending.clear();d.swingTime=d.swingContactTime=-10;
  stopFire();audio.stopLoop('drill-motor');audio.stopLoop('drill-fire');audio.stopLoop('saw-motor');audio.stopLoop('saw-fire');game.dataset.drillFireAudio='false';game.dataset.sawFireAudio='false';game.dataset.sawMotorAudio='false';}else{gameClock.resume(performance.now(),'background');audio.mute(!enabled||gameClock.paused);resumeAudio();render();}});
  function resetRound(){recovery?.remove();recovery=undefined;guard.reset();status.classList.add('sr-only');audio.stopTagged();toolPaintKeys.clear();toolWasAnimated.clear();stopFire();nextBurnContact=0;for(const timer of pending)clearTimeout(timer);pending.clear();d.reset();materialStage=0;surface.progress.reset();surface.resetGuarantee();
@@ -443,19 +443,23 @@ try{
  pcb.reset();nextDrillChip=nextSawChip=0;game.dataset.bombBoardContacts='0';bugs.reset();gun.reset();drill.reset();saw.reset();bomb.reset();tesla.reset();extra.reset();audio.stopLoop('drill-motor');audio.stopLoop('drill-fire');audio.stopLoop('saw-motor');audio.stopLoop('saw-fire');game.dataset.drillFireAudio='false';game.dataset.sawFireAudio='false';game.dataset.sawMotorAudio='false';drillStage=drillHits=shotStage=shotHits=sawStage=sawHits=teslaStage=teslaHits=extraStage=extraHits=0;shotTime=-10;game.style.transform='';update();render();menu(false);}
  function requestRestart(){
   if(restartDialog.open||gameClock.paused||document.hidden||isLandscape())return;
-  playMenuCue('repair');gameClock.pause(performance.now(),'restart');
+  gameClock.pause(performance.now(),'restart');
   document.documentElement.dataset.restartPending='true';
   if(frame){cancelAnimationFrame(frame);frame=0;}
   for(const timer of pending)clearTimeout(timer);pending.clear();d.swingTime=d.swingContactTime=-10;
   stopFire();audio.mute(true);photoRequest++;
+  // Cut all gameplay voices first, then allow the explicit UI cue while the simulation stays frozen.
+  audio.mute(!enabled);
   game.dataset.drillFireAudio=game.dataset.sawFireAudio=game.dataset.sawMotorAudio='false';
   restartDialog.showModal();document.dispatchEvent(new Event('game-restart-change'));
+  playMenuCue('repair',true);
  }
  function finishRestart(confirmed:boolean){
   if(!restartDialog.open||isLandscape()||document.hidden)return;
   if(confirmed)resetRound();
   restartDialog.close();document.documentElement.dataset.restartPending='false';
-  gameClock.resume(performance.now(),'restart');audio.mute(!enabled||gameClock.paused);resumeAudio(true);
+  gameClock.resume(performance.now(),'restart');audio.mute(!enabled||gameClock.paused);
+  playMenuCue(confirmed?'restart-accept':'restart-cancel');
   document.dispatchEvent(new Event('game-restart-change'));render();
  }
  document.querySelector('#repair')!.addEventListener('click',requestRestart);

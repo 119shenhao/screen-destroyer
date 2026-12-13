@@ -88,11 +88,14 @@ try{
  }
  assert.deepEqual(await page.evaluate(()=>window.__gesturePointers.slice(4)),['pointerdown','pointerup']);
  if(!await page.locator('#tool-menu').isVisible())await page.locator('#tools').click();
- await page.locator('#repair').click();await page.waitForSelector('#restart-confirm[open]');
+ await page.waitForFunction(()=>document.querySelector('#game').dataset.audioState==='running');
+ const menuPlayed=()=>page.locator('#game').evaluate(g=>Number(g.dataset.menuPlayed??0));
+ const expectCue=async(id,kind)=>{const before=await menuPlayed();await page.locator('#'+id).click();assert.equal(await page.locator('#game').getAttribute('data-menu-cue'),kind);assert.ok(await menuPlayed()>before,id+' cue must actually start');};
+ await expectCue('repair','ui-new');await page.waitForSelector('#restart-confirm[open]');
  const snapshot=()=>page.locator('#game').evaluate(g=>[g.dataset.hits,g.dataset.kills,g.dataset.births,g.dataset.outlets]);
  const frozen=await snapshot();await page.waitForTimeout(450);assert.deepEqual(await snapshot(),frozen);
- await page.locator('#restart-cancel').click();assert.equal(await page.locator('#restart-confirm').evaluate(d=>d.open),false);assert.deepEqual(await snapshot(),frozen);
- await choose('repair');await page.waitForFunction(()=>document.querySelector('#game').dataset.hits==='0');
+ await expectCue('restart-cancel','ui-tap');assert.equal(await page.locator('#restart-confirm').evaluate(d=>d.open),false);assert.deepEqual(await snapshot(),frozen);
+ await expectCue('repair','ui-new');await expectCue('restart-accept','ui-new');await page.waitForFunction(()=>document.querySelector('#game').dataset.hits==='0');
  console.log('GAME_TOUCH_GESTURES',JSON.stringify(report.touchGestures));
  // Exercise the actual picker-to-texture path for both source orientations.
  for(const [width,height] of [[120,40],[40,120]]){

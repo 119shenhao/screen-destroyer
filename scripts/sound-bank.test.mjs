@@ -24,10 +24,32 @@ test('audio cache is allocated once, rapid shots reuse buffers, and mute prevent
  }finally{if(old===undefined)delete globalThis.window;else globalThis.window=old;}
 });
 
+test('restart can stop gameplay audio then play UI cues from the same cache',()=>{
+ const nodes=[],node=()=>({connect(){return this;},disconnect(){}});
+ class MockContext{
+  state='running';destination={};onstatechange=null;
+  createBuffer(){return {getChannelData:()=>new Float32Array(3)};}
+  createGain(){return {...node(),gain:{value:0}};}
+  createBufferSource(){const s={...node(),stopped:false,start(){},stop(){this.stopped=true;}};nodes.push(s);return s;}
+  resume(){return Promise.resolve();}
+ }
+ const old=globalThis.window;globalThis.window={AudioContext:MockContext};
+ try{
+  const pcm=[new Float32Array(3)],bank=new SoundBank({shot:pcm,'ui-new':pcm,'ui-tap':pcm},24000);
+  bank.unlock(true);bank.play('shot');bank.mute(true);assert(nodes[0].stopped);
+  bank.mute(false);bank.unlock(true);bank.play(menuCue('repair'));
+  assert.equal(bank.played,2);assert(!nodes[1].stopped);
+  bank.mute(false);bank.play(menuCue('restart-cancel'));bank.play(menuCue('restart-accept'));
+  assert.equal(bank.played,4);assert.equal(bank.cached,3);
+  bank.mute(true);bank.play(menuCue('repair'));assert.equal(bank.played,4);
+ }finally{if(old===undefined)delete globalThis.window;else globalThis.window=old;}
+});
+
 test('menu cues are distinct, short, bounded and assigned to every button',()=>{
  const kinds=['ui-tap','ui-hammer','ui-smg','ui-bugs','ui-new'];
  assert.deepEqual(['settings','hammer','smg','bugs','repair'].map(menuCue),kinds);
- for(const id of ['tools','photo','sound','vibration','settings-close','default-screen'])assert.equal(menuCue(id),'ui-tap');
+ for(const id of ['tools','photo','sound','vibration','settings-close','default-screen','restart-cancel'])assert.equal(menuCue(id),'ui-tap');
+ assert.equal(menuCue('restart-accept'),'ui-new');
  const pcm=kinds.map(k=>menuSamples(24000,k,()=>.65));
  for(const s of pcm){assert(s.length<=4320);assert(s.every(v=>Number.isFinite(v)&&Math.abs(v)<=1));assert(s.some(v=>Math.abs(v)>.1));assert.equal(s[0],0);assert.equal(s.at(-1),0);}
  assert.notDeepEqual(pcm[0],pcm[1]);assert.notDeepEqual(pcm[2],pcm[3]);

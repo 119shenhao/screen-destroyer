@@ -1,7 +1,7 @@
 // Short original menu cues; all synthesis happens once during loading.
 export type MenuCue='ui-tap'|'ui-hammer'|'ui-smg'|'ui-bugs'|'ui-new'|'ui-drill'|'ui-saw'|'ui-bomb'|'ui-tesla';
 export function menuCue(id:string):MenuCue{
- switch(id){case 'hammer':return 'ui-hammer';case 'smg':return 'ui-smg';case 'drill':return 'ui-drill';case 'saw':return 'ui-saw';case 'bomb':return 'ui-bomb';case 'tesla':return 'ui-tesla';case 'bugs':return 'ui-bugs';case 'repair':return 'ui-new';default:return 'ui-tap';}
+ switch(id){case 'hammer':return 'ui-hammer';case 'smg':return 'ui-smg';case 'drill':return 'ui-drill';case 'saw':return 'ui-saw';case 'bomb':return 'ui-bomb';case 'tesla':return 'ui-tesla';case 'bugs':return 'ui-bugs';case 'repair':case 'restart-accept':return 'ui-new';default:return 'ui-tap';}
 }
 export function menuSamples(rate:number,kind:MenuCue,random:()=>number=Math.random){
  const duration=kind==='ui-new'?.18:kind==='ui-smg'?.105:kind==='ui-bugs'?.11:.075;
