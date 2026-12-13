@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {ShotDamage,shotSamples,glassImpactSamples,smgPose,SHOT_INTERVAL,crosshairFlashAlpha,smgTracerAlpha,SMG_TRACER_DURATION,smgTracerProfile,smgImpactPoint,SMG_RETICLE_RADIUS} from '../src/smg.ts';
+import {ShotDamage,shotSamples,glassImpactSamples,smgPose,SHOT_INTERVAL,crosshairFlashAlpha,smgTracerAlpha,SMG_TRACER_DURATION,smgTracerProfile,smgImpactPoint,SMG_RETICLE_RADIUS,smgCase,smgCaseStamp,SMG_CASE_FX} from '../src/smg.ts';
 test('every screen shot keeps an independent mark, including repeated and overlapping positions',()=>{
  const d=new ShotDamage(),first=d.impact(.3,.4,390,844);
  assert.equal(d.holes.length,1);
@@ -125,4 +125,17 @@ test('shotgun has its own audible cached discharge for both glass and exposed ma
  assert.equal(shotgunCue(false),'shotgun-blast');assert.equal(shotgunCue(true),'shotgun-glass');
  for(const s of [plain,mixed]){assert.equal(s.length,8640);assert(s.every(v=>Number.isFinite(v)&&Math.abs(v)<=1));assert(Math.abs(s[0])===0&&Math.abs(s.at(-1))===0);assert(rms(s.slice(0,960))>.15);assert(rms(s.slice(6000))<rms(s.slice(0,960))*.2);}
  assert.notDeepEqual(plain,shotSamples(rate,make(),false));assert.notDeepEqual(mixed,plain);
+});
+
+ test('arcade shell starts at the graphic receiver and crosses visible screen on both sides',()=>{
+ for(const [w,h] of [[390,844],[320,568],[768,1024]])for(const [aim,side] of [[.2,'right'],[.8,'left']]){
+  const p=smgPose(w,h,aim,.35,side,0),c=smgCase(p,w,h,10,()=>.5),H=h*390/w;
+  const a=smgCaseStamp(c,10,H),b=smgCaseStamp(c,10.4,H);
+  assert.equal(a.kind,'case');assert.equal(a.alpha,1);assert.equal(a.w,SMG_CASE_FX.length*c.scale);
+  assert(Math.hypot(a.x-p.x*390/w,a.y-p.y*390/w)<80*c.scale);
+  assert.equal(Math.sign(c.vx),side==='left'?1:-1);assert(c.vy<0);assert(Math.abs(c.spin)>10);
+  const X=b.x+b.vx*b.age,Y=b.y+b.vy*b.age+b.accel*b.age*b.age;
+  assert(X>0&&X<390&&Y>0&&Y<H);assert(Y<a.y);assert.equal(b.alpha,1);
+  assert.equal(smgCaseStamp(c,12,H),undefined);assert.equal(smgCaseStamp(c,9,H),undefined);
+ }
 });
