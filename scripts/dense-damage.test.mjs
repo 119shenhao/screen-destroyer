@@ -60,15 +60,27 @@ test('bad frames cannot strand the RAF handle or spin on permanent failures',()=
 
 test('dense corrosion reuses unchanged outlet grades and stable identities across seams',t=>{
  const {e,c,flush}=fixture(t,1337);
- for(let i=0;i<200;i++)e.dose('acid',100+i%16*10,200+Math.floor(i/16)*10,1,1);
+ for(let i=0;i<200;i++)e.dose('acid',100+i%16*10,200+Math.floor(i/16)*10,.88,1);
  flush();
  const old=new Set(c.mouths);assert.equal(c.count,200);
- e.dose('acid',180,320,1,1);flush();
+ e.dose('acid',180,320,.88,1);flush();
  assert.equal(c.count,201);assert.equal(c.mouths.filter(m=>old.has(m)).length,200);
  assert.equal(c.rebuiltMouths,1);
  const a=c.mouthAt(100,200),revision=c.revision;
  assert.equal(c.widen(100,200,[[99,198],[112,198],[112,203],[99,203]],2,false),false);
  assert.equal(c.mouthAt(100,200),a);assert.equal(c.revision,revision);
+});
+
+test('continued corrosion joins initially separate holes without losing remaining material accounting',t=>{
+ const {s,e,c,flush}=fixture(t,1337);
+ e.materialFootprint=(x,y,h)=>s.field.remainingFootprint(x,y,h);
+ for(const y of [60,70,80])for(const x of [60,70,80])e.dose('acid',x,y,.88,0);
+ flush();assert.equal(c.count,9);assert.notEqual(s.field.at(65,65),5);const before=c.fraction;
+ for(const y of [60,70,80])for(const x of [60,70,80])e.dose('acid',x,y,.12+1e-9,1);
+ flush();assert.equal(c.count,1);assert.ok(c.fraction>before);
+ for(let y=55;y<=85;y+=.5)for(let x=55;x<=85;x+=.5)assert.equal(s.field.at(x,y),5);
+ const rebuilt=new ThroughCoverage(s.field);rebuilt.sync(844);assert.equal(rebuilt.count,c.count);assert.ok(Math.abs(rebuilt.fraction-c.fraction)<1e-9);
+ const revision=c.revision;flush();assert.equal(c.revision,revision);
 });
 
 test('incremental unions match rebuilding with seams, bridges, removals and resize',()=>{
@@ -193,7 +205,7 @@ test('consumed segment TypeError recovers on both axes without swallowing unrela
 
 test('dense corrosion admits two jobs without rescanning timers per overdue mouth',t=>{
  const {e,c,flush}=fixture(t,42);
- for(let i=0;i<1455;i++)e.dose('acid',30+i%32*10,200+Math.floor(i/32)*10,1,1);
+ for(let i=0;i<1455;i++)e.dose('acid',30+i%32*10,200+Math.floor(i/32)*10,.88,1);
  flush();
  assert.equal(c.count,1455);
  const growth=new HoleGrowth(),admitted=[];
