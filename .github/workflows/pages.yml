@@ -4,8 +4,16 @@ on:
     branches: [main]
   workflow_dispatch:
     inputs:
-      approve_heavy_validation:
-        description: 'Explicit owner approval for heavy validation of this commit (one run)'
+      validation_level:
+        description: 'Requested validation level (L1 default; L2/L3 require owner approval)'
+        type: choice
+        options:
+          - L1
+          - L2
+          - L3
+        default: L1
+      owner_approved:
+        description: 'Owner explicitly approved the selected level for this exact commit and run'
         type: boolean
         required: false
         default: false
@@ -29,18 +37,22 @@ jobs:
       - name: Select validation tier from actual deployed baseline
         id: validation
         run: node scripts/validation-tier.mjs
-      - name: Record execution mode and heavy-validation approval requirement
+      - name: Record authorized validation level
         env:
           RISK_TIER: ${{ steps.validation.outputs.tier }}
-          HEAVY_AUTHORIZED: ${{ github.event_name == 'workflow_dispatch' && inputs.approve_heavy_validation == true && github.run_attempt == '1' }}
+          BROWSER_AUTHORIZED: ${{ github.event_name == 'workflow_dispatch' && inputs.owner_approved == true && github.run_attempt == '1' && (inputs.validation_level == 'L2' || inputs.validation_level == 'L3') }}
+          FULL_AUTHORIZED: ${{ github.event_name == 'workflow_dispatch' && inputs.owner_approved == true && github.run_attempt == '1' && inputs.validation_level == 'L3' }}
         run: |
-          if [ "$HEAVY_AUTHORIZED" = true ]; then
-            echo "Heavy validation: explicitly authorized for this run and SHA." >> "$GITHUB_STEP_SUMMARY"
-          else
-            echo "Heavy validation: NOT authorized; all heavy infestation/stress checks skipped." >> "$GITHUB_STEP_SUMMARY"
-            if [ "$RISK_TIER" = full ]; then
-              echo "Risk recommends full validation. Preview checks only; owner approval required before full acceptance. Do not claim full acceptance or advance a dependent phase." >> "$GITHUB_STEP_SUMMARY"
-            fi
+          level=L1
+          if [ "$FULL_AUTHORIZED" = true ]; then level=L3
+          elif [ "$BROWSER_AUTHORIZED" = true ]; then level=L2; fi
+          echo "Actual authorized validation: $level" >> "$GITHUB_STEP_SUMMARY"
+          echo "Risk recommendation: $RISK_TIER; risk never grants authorization." >> "$GITHUB_STEP_SUMMARY"
+          if [ "$level" = L1 ]; then
+            echo "No Playwright/Chromium installation or browser execution; preview only." >> "$GITHUB_STEP_SUMMARY"
+          fi
+          if [ "$level" != L3 ]; then
+            echo "Not full release/phase acceptance; request owner approval before additional validation." >> "$GITHUB_STEP_SUMMARY"
           fi
       - name: Install dependencies
         run: |
@@ -53,6 +65,7 @@ jobs:
       - run: npm run test:release
       - run: npm run build
       - name: Prepare isolated browser with conditional system dependencies
+        if: github.event_name == 'workflow_dispatch' && inputs.owner_approved == true && github.run_attempt == '1' && (inputs.validation_level == 'L2' || inputs.validation_level == 'L3')
         run: |
           set -euo pipefail
           npm install --prefix "$RUNNER_TEMP/native-engine-test" --no-save --no-package-lock --no-audit --no-fund playwright@1.58.2
@@ -103,17 +116,18 @@ jobs:
             echo "BROWSER_SYSTEM_DEPS_INSTALLED"
           fi
       - name: Verify the exact production game before deployment
+        if: github.event_name == 'workflow_dispatch' && inputs.owner_approved == true && github.run_attempt == '1' && (inputs.validation_level == 'L2' || inputs.validation_level == 'L3')
         run: |
           node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 4173 --strictPort > /tmp/native-engine-preview.log 2>&1 &
           pid=$!
           trap 'kill "$pid" 2>/dev/null || true' EXIT
-          if [ '${{ steps.validation.outputs.tier }}' = light ]; then
-            node scripts/native-game-regression.mjs --smoke
-          else
+          if [ '${{ inputs.validation_level }}' = L3 ]; then
             node scripts/native-game-regression.mjs
+          else
+            node scripts/native-game-regression.mjs --smoke
           fi
       - name: Verify infestation, escape and 100/150/200 living insects
-        if: github.event_name == 'workflow_dispatch' && inputs.approve_heavy_validation == true && github.run_attempt == '1'
+        if: github.event_name == 'workflow_dispatch' && inputs.owner_approved == true && github.run_attempt == '1' && inputs.validation_level == 'L3'
         timeout-minutes: 7
         run: |
           set -euo pipefail
@@ -124,16 +138,22 @@ jobs:
           kill -0 "$pid"
           node scripts/infestation-browser.mjs
           test -s native-game-results/infestation.json
-      - name: Build and verify browser-only developer preview
+      - name: Build developer preview (all levels)
+        run: npm run build:preview
+      - name: Verify developer preview in browser
+        if: github.event_name == 'workflow_dispatch' && inputs.owner_approved == true && github.run_attempt == '1' && (inputs.validation_level == 'L2' || inputs.validation_level == 'L3')
         run: |
           set -euo pipefail
-          npm run build:preview
           node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 4173 --strictPort > /tmp/developer-preview.log 2>&1 &
           pid=$!
           trap 'kill "$pid" 2>/dev/null || true' EXIT
-          node scripts/developer-preview-browser.mjs
+          if [ '${{ inputs.validation_level }}' = L3 ]; then
+            node scripts/developer-preview-browser.mjs
+          else
+            node scripts/developer-preview-browser.mjs --smoke
+          fi
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        if: always()
+        if: always() && (github.event_name == 'workflow_dispatch' && inputs.owner_approved == true && github.run_attempt == '1' && (inputs.validation_level == 'L2' || inputs.validation_level == 'L3'))
         with:
           name: production-game-results
           path: native-game-results/

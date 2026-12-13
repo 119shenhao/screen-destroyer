@@ -32,15 +32,21 @@ test('manual and missing or unavailable baseline fail closed',async()=>{
  assert.equal((await resolveTier({event:'push',head:'a'.repeat(40),fetchLive:async()=>({ok:true,text:async()=>'<html></html>'})})).tier,'full');
 });
 
-// The risk classifier is advisory; no push, default dispatch or rerun may authorize heavy work.
-test('heavy browser checks and optional benchmark require explicit fresh manual approval',()=>{
+// Risk classification is advisory. Every browser entry point must be independently gated.
+test('L1 default installs and launches no browser; L2/L3 require fresh explicit manual approval',()=>{
  const pages=readFileSync(new URL('../.github/workflows/pages.yml',import.meta.url),'utf8');
  const lab=readFileSync(new URL('../.github/workflows/native-engine-ci.yml',import.meta.url),'utf8');
- const guard="github.event_name == 'workflow_dispatch' && inputs.approve_heavy_validation == true && github.run_attempt == '1'";
- for(const workflow of [pages,lab]){
-  assert.match(workflow,/workflow_dispatch:\s+inputs:\s+approve_heavy_validation:[\s\S]*?type: boolean\s+required: false\s+default: false/);
+ const browser="github.event_name == 'workflow_dispatch' && inputs.owner_approved == true && github.run_attempt == '1' && (inputs.validation_level == 'L2' || inputs.validation_level == 'L3')";
+ const full="github.event_name == 'workflow_dispatch' && inputs.owner_approved == true && github.run_attempt == '1' && inputs.validation_level == 'L3'";
+ assert.match(pages,/validation_level:\s*\n[\s\S]*?type: choice\s+options:\s+- L1\s+- L2\s+- L3\s+default: L1/);
+ assert.match(pages,/owner_approved:[\s\S]*?type: boolean\s+required: false\s+default: false/);
+ for(const name of ['Prepare isolated browser with conditional system dependencies','Verify the exact production game before deployment','Verify developer preview in browser']){
+  assert(pages.includes('name: '+name+'\n        if: '+browser+'\n'),name);
  }
- assert(pages.includes("name: Verify infestation, escape and 100/150/200 living insects\n        if: "+guard+"\n"));
+ assert(pages.includes('name: Verify infestation, escape and 100/150/200 living insects\n        if: '+full+'\n'));
  assert.equal((pages.match(/node scripts\/infestation-browser\.mjs/g)??[]).length,1);
- assert(lab.includes("foundation:\n    if: "+guard+"\n"));
+ assert(pages.includes('name: Build developer preview (all levels)\n        run: npm run build:preview'));
+ assert(pages.includes('node scripts/native-game-regression.mjs --smoke'));
+ assert(pages.includes('node scripts/developer-preview-browser.mjs --smoke'));
+ assert(lab.includes('foundation:\n    if: '+"github.event_name == 'workflow_dispatch' && inputs.approve_heavy_validation == true && github.run_attempt == '1'"+'\n'));
 });

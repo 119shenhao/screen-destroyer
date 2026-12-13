@@ -50,5 +50,5 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
  const result=await resolveTier({event:process.env.GITHUB_EVENT_NAME,head:process.env.GITHUB_SHA});
  console.log('VALIDATION_TIER',JSON.stringify(result));
  appendFileSync(process.env.GITHUB_OUTPUT,'tier='+result.tier+'\n');
- appendFileSync(process.env.GITHUB_STEP_SUMMARY,'## Recommended validation risk tier: '+result.tier+'\n\nReason: '+result.reason.replace(/[\r\n]/g,' ')+'\n\nBaseline: '+(result.base??'none')+'\n\nFull release acceptance requires a successful explicitly owner-authorized heavy run for this exact SHA. Risk recommendation never grants authorization.\n');
+ appendFileSync(process.env.GITHUB_STEP_SUMMARY,'## Recommended validation level (not authorization): '+({light:'L1',normal:'L2',full:'L3'}[result.tier])+'\n\nReason: '+result.reason.replace(/[\r\n]/g,' ')+'\n\nBaseline: '+(result.base??'none')+'\n\nAll routine builds execute L1 only. L2/L3 require explicit owner approval; full release acceptance requires authorized L3 success for this exact SHA.\n');
 }

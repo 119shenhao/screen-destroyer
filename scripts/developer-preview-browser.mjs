@@ -19,7 +19,7 @@ try{
  await settings();await page.locator('#developer-reset-unlocks').click();assert.equal(await locked(),9);assert.equal(await page.locator('#game').getAttribute('data-mode'),'hammer');
  await settings();await page.locator('#developer-unlock-all').click();assert.equal(await locked(),0);
  assert.deepEqual(errors,[]);
- for(const platform of ['ios','android']){
+ if(!process.argv.includes('--smoke')) for(const platform of ['ios','android']){
   const native=await browser.newPage({viewport:{width:390,height:844},deviceScaleFactor:1,hasTouch:true,isMobile:true,locale:'zh-CN'});
   const nativeErrors=[];native.on('pageerror',e=>nativeErrors.push(e.message));
   await native.addInitScript(platform=>{
@@ -57,5 +57,5 @@ try{
   assert.deepEqual(nativeErrors,[]);
   await native.close();
  }
- console.log('DEVELOPER_PREVIEW_UNLOCK_RESET_REWARD_AND_NATIVE_ISOLATION_OK');
+ console.log(process.argv.includes('--smoke')?'DEVELOPER_PREVIEW_SMOKE_OK':'DEVELOPER_PREVIEW_UNLOCK_RESET_REWARD_AND_NATIVE_ISOLATION_OK');
 }finally{await browser.close();}
