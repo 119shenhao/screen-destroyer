@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {createMaterialSurface, MaterialField, patch} from '../src/material-surface.ts';
 import {ThroughCoverage} from '../src/through-coverage.ts';
 import {ExtraState} from '../src/extra-weapons.ts';
+import {layerFloor,THRESHOLDS,FIELD_LIMITS} from '../src/material-layers.ts';
 import {DrillDamage} from '../src/drill.ts';
 import {SawDamage} from '../src/saw.ts';
 import {Damage} from '../src/damage.ts';
@@ -59,11 +60,18 @@ test('bad frames cannot strand the RAF handle or spin on permanent failures',()=
 });
 
 test('dense corrosion reuses unchanged outlet grades and stable identities across seams',t=>{
- const {e,c,flush}=fixture(t,1337);
+ const {s,e,c,flush}=fixture(t,1337);
  for(let i=0;i<200;i++)e.dose('acid',100+i%16*10,200+Math.floor(i/16)*10,.88,1);
  flush();
  const old=new Set(c.mouths);assert.equal(c.count,200);
- e.dose('acid',180,320,.88,1);flush();
+ // This site touches pre-existing shallow cores. Account for the inherited
+ // material floor, so the fixture creates an initial hole, not a saturated one.
+ const surface=s.field.at(180,320),initial=THRESHOLDS.acid[5];assert.ok(surface<5);
+ const inherited=surface>=2?layerFloor('acid',surface):0;
+ e.dose('acid',180,320,initial-inherited+1e-9,1);
+ const depth=e.cells.get('18:32').acid;
+ assert.ok(depth>=initial&&depth<FIELD_LIMITS.acid);
+ flush();
  assert.equal(c.count,201);assert.equal(c.mouths.filter(m=>old.has(m)).length,200);
  assert.equal(c.rebuiltMouths,1);
  const a=c.mouthAt(100,200),revision=c.revision;
