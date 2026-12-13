@@ -57,3 +57,28 @@ test('bounded motor renewals and high density hits never queue or resume',()=>{
  e.stopAll();t+=500;assert.equal(feedback(e,'bomb',{before:1},token),false);
  assert.equal(e.stats.queued,0);
 });
+
+test('30 simulated minutes at 60 Hz with periodic resets and mixed bursts',()=>{
+ let now=0,lastSeq=0;
+ const e=new HapticEngine({...backend({}),send:p=>{
+  assert.equal(p.seq,++lastSeq);
+  assert.ok(!p.pattern.length||duration(p.pattern));
+ }},()=>now);
+ for(let i=0;i<108000;i++){
+  now=i*1000/60;
+  if(i%600===0)e.stopAll();
+  feedback(e,i%90?'drill':'tesla',{before:Math.floor(i/60)%6});
+ }
+ assert.ok(lastSeq<12000&&lastSeq>5000);
+ e.stopAll();assert.equal(e.channel,undefined);assert.equal(e.stats.errors,0);
+});
+test('Android legacy and v1 with no actuator, no cross-output retries',()=>{
+ const calls=[];
+ const host={jsbridge_android:{vibrate:v=>calls.push(v)},navigator:{vibrate:assert.fail}};
+ feedback(new HapticEngine(backend(host)),'bomb',{before:0});
+ assert.deepEqual(calls,[53]);
+ host.sdHaptics={capabilities:()=>'{"v":1,"available":false}',send:assert.fail};
+ assert.equal(backend(host).kind,'noop');
+ host.sdHaptics.capabilities=()=>'{"v":2}';
+ assert.equal(backend(host).kind,'legacy');
+});
