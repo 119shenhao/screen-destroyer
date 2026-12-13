@@ -20,6 +20,10 @@ try{
  page.on('pageerror',e=>{report.errors.push(e.message);console.error('NATIVE_PAGE_ERROR',e.stack??e.message);});
  page.on('console',m=>{if(m.type()==='error')console.error(m.text());});
  await page.goto(url,{waitUntil:'networkidle'});await page.waitForSelector('#game[data-ready="true"]');await page.waitForSelector('#extra-damage[data-renderer="native-webgl2-damage"]',{state:'attached',timeout:15000});assert.deepEqual(report.errors,[]);
+ // Fail on shared texture allocation/upload errors before a weapon is used.
+ report.startupGL=await page.evaluate(()=>{const gl=document.querySelector('#screen').getContext('webgl2');return gl?gl.getError():null;});
+ assert.equal(report.startupGL,0,'WebGL2 initialization must leave no texture upload or other GL errors');
+ console.log('NATIVE_STARTUP_GL',report.startupGL);
  const waitHammerHidden=()=>page.waitForFunction(()=>{const g=document.querySelector('#game'),d=document.querySelector('#impact-overlay').dataset,s=document.querySelector('#screen').dataset;return g.dataset.mode==='hammer'&&d.phase==='hidden'&&d.trailInstances==='0'&&!(s.nativeModelGroups??'').split(',').some(v=>v.startsWith('hammer:'));},{},{timeout:5000});
  await waitHammerHidden();assert.equal(await page.locator('#hammer').getAttribute('aria-pressed'),'true');
  report.dockIcons=await page.evaluate(async()=>{
