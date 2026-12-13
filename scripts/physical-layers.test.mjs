@@ -117,3 +117,19 @@ test('Inherited cut preserves a remaining island and matches coverage in every s
  assert.equal(f.at(53,50),5);
  assert(Math.abs(c.fraction*390*100-f.sheets.area('board',100))<1e-6);
 });
+
+import {resilient} from '../src/clip.ts';
+import clipping from 'polygon-clipping';
+test('retry a failed sweep on the other axis without rounding or dropping holes',()=>{
+ const box=[[[0,0],[7.123456789,0],[7.123456789,9],[0,9],[0,0]]];
+ const cut=[[[[1,1],[3,1],[3,4],[1,4],[1,1]]]];
+ let count=0;
+ const retry=resilient((...args)=>{
+  if(!count++)throw Error('Unable to pop() left SweepEvent');
+  return clipping.difference(...args);
+ });
+ const result=retry(box,cut);
+ assert.equal(count,2);assert.equal(result[0].length,2);
+ assert.deepEqual(clipping.xor(result,clipping.difference(box,cut)),[]);
+ assert.throws(()=>resilient(()=>{throw Error('invalid')})(box),/invalid/);
+});

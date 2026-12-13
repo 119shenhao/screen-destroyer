@@ -1,4 +1,4 @@
-import clipping from 'polygon-clipping';
+import clipping from './clip.ts';
 import type {Polygon,Pair} from 'polygon-clipping';
 import type {MaterialField,MaterialPatch} from './material-surface.ts';
 

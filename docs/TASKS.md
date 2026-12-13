@@ -453,3 +453,4 @@ d4b8d78 / 48998666393 通过 275 项，生产旋转校验发现命中次数先�
 
 6E-1 435d7d7 [49048040461](https://github.com/119shenhao/screen-destroyer/actions/runs/49048040461) all gates including verify-live passed.
 6E-2 candidate. Roll back to 435d7d7. src/haptics/profiles.ts owns first-pass envelopes. main dispatches contact events and guards delayed hammer and charge callbacks. No ambient damage playback. Browser probe checks one volley, one contact and laser release. Device latency, feel and motor quality pending.
+6E-2 e0d5965 / 49048784625 stopped before deployment on polygon-clipping SweepEvent during SMG regression. Retry only that exception with transposed coordinates and reversed winding. No rounding, deleted geometry or swallowed second failure. Original random input unavailable, injected failure and XOR equivalence test added.
