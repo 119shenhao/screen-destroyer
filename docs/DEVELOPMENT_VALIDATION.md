@@ -86,4 +86,4 @@
 - 正式发行、RC 及阶段独立技术验收必须在确切 SHA 上取得 full 全绿；若自动选择 light/normal，使用现有 Pages workflow 手动触发完整验收。预览成功不等于正式发行通过。不得将失败的 full 改为轻量来绕过。真机触控、触觉和正式上架授权不变。任务如有额外专项要求继续执行。
 - 每次 Actions 摘要记录 tier、基线、理由；报告和线上 SHA 仍需实际核实。第一次 CI 策略变更自动 full；各级耗时以后以实际记录为准。
 
-开发预览构建隔离：默认 npm run build 产出正式 H5，验证成品无 developer-panel 及其按钮标识；现有生产浏览器先测试此正式成品。Pages 部署之前另外运行 npm run build:preview（developer-preview 模式），执行专属解锁、重置、模拟广告与原生桥隔离浏览器门禁，发布该预览而非正式移动端资产。Vite dev 同样具备面板。正式原生只能从验证过的源码执行默认 build，不得打包 Pages 预览产物。两种构建均执行 typecheck 和成品检查；分级不降低已有 release tests 或专项门禁。
+开发预览构建隔离：默认 npm run build 产出正式 H5，验证成品无 developer-panel 及其按钮标识；现有生产浏览器先测试此正式成品。Pages 部署之前另外运行 npm run build:preview（developer-preview 模式），执行浏览器及模拟 iOS/Android 原生桥的专属解锁、重置、模拟广告与回调隔离门禁，验证预览不调用真实原生支付/广告接口，正式成品仍使用真实原生桥并无面板，发布该预览而非正式移动端资产。Vite dev 同样具备面板。正式原生只能从验证过的源码执行默认 build，不得打包 Pages 预览产物。两种构建均执行 typecheck 和成品检查；分级不降低已有 release tests 或专项门禁。

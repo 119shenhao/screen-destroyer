@@ -32,6 +32,22 @@ try{
  assert.equal(await page.locator('.weapon-row button[aria-pressed=true]').getAttribute('id'),defaultWeapon);
  if(defaultWeapon==='smg')await page.waitForFunction(()=>document.querySelector('#smg-overlay').dataset.active==='true'&&Number((document.querySelector('#screen').dataset.nativeModelGroups??'').split(',').find(s=>s.startsWith('smg:'))?.split(':')[1]??0)>0);
  assert.equal(await page.locator('#developer-panel').count(),0,'official bundle has no developer panel');
+ // Official assets must continue to use real native bridge semantics, never preview ownership.
+ for(const platform of ['ios','android']){
+  const shell=await browser.newPage({viewport:{width:390,height:844},hasTouch:true,isMobile:true});
+  await shell.addInitScript(platform=>{
+   window.__billingCalls=[];
+   window['jsbridge_'+platform]={
+    isAllWeaponsOwned:()=>{window.__billingCalls.push('owned');return false;},
+    isBillingReady:()=>false,prepareRewardedAd:()=>window.__billingCalls.push('prepare')
+   };
+  },platform);
+  await shell.goto(url);await shell.waitForSelector('#game[data-ready=true]');
+  assert.equal(await shell.locator('#developer-panel').count(),0);
+  assert.equal(await shell.locator('.weapon-row button[data-locked=true]').count(),9);
+  assert((await shell.evaluate(()=>window.__billingCalls)).includes('owned'));
+  await shell.close();
+ }
  assert(await page.locator('#tool-menu').isVisible(),'Initial dock stays open');
  report.dockIcons=await page.evaluate(async()=>{
   const buttons=[...document.querySelectorAll('#tool-menu .weapon-row button,#tool-menu .utility-row button')];

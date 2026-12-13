@@ -8,9 +8,10 @@ type NativeWindow=Window & {jsbridge_android?:Bridge;jsbridge_ios?:Bridge;fromiO
 export function setupMonetization(select:(id:string)=>void,stop:()=>void){
  const w=window as NativeWindow,nativeBridge=w.jsbridge_android??w.jsbridge_ios;
  const debugBridge=nativeBridge?undefined:(import.meta.env.DEV?createDebugBridge():undefined);
- // Official build excludes the QA bridge and panel. Native billing always wins.
- const preview=(import.meta.env.DEV||import.meta.env.MODE==='developer-preview')&&!nativeBridge&&!debugBridge?createDeveloperPreview():undefined;
- const bridge=nativeBridge??debugBridge??preview?.bridge;
+ // Explicit preview builds use session-only simulated billing even in a native test shell.
+ // Official builds exclude the preview code and retain the real native bridge.
+ const preview=(import.meta.env.DEV||import.meta.env.MODE==='developer-preview')&&!debugBridge?createDeveloperPreview():undefined;
+ const bridge=preview?.bridge??nativeBridge??debugBridge;
  if(!bridge)return {choose:select};
  let access=new WeaponAccess(true);
  const readOwned=()=>{try{return bridge.isAllWeaponsOwned()===true;}catch{return false;}};
@@ -36,11 +37,22 @@ export function setupMonetization(select:(id:string)=>void,stop:()=>void){
  function clearBusy(){clearTimeout(busyTimer);busy=' ';}
  function startBusy(kind:'ad'|'buy'|'restore'){busy=kind;notice=-1;refresh();busyTimer=window.setTimeout(()=>{clearBusy();notice=6;refresh();},kind==='restore'?20000:300000);}
  function finishOwned(){const before=access.owned;access.owned=readOwned();if(before&&!access.owned)select('hammer');if(access.owned&&dialog.open&&!isBusy()){const id=target;dialog.close();target='';if(id)select(id);}refresh();}
- w.fromAndroid_BillingReady=()=>{retries=0;fetchPrice();finishOwned();};
- w.fromAndroid_GooglePlayProductsInfo=s=>{if(!fetching)return;clearTimeout(priceTimer);fetching=false;price=readPrice(parse(s));priceFailed=!price;if(!price)scheduleRetry();refresh();};
- w.fromAndroid_GooglePlayResult=s=>{if(busy==='buy'){clearBusy();const r=parse(s);notice=r?.code===0&&readOwned()?7:r?.code===1?-1:6;}finishOwned();};
- w.fromAndroid_UnlockAllRestoreResult=s=>{if(busy==='restore'){clearBusy();const r=parse(s);notice=r?.success==='1'||r?.success===true?7:r?.code==='not_found'?9:6;}finishOwned();};
- w.fromAndroid_RewardedResult=s=>{const r=parse(s);if(busy!=='ad'||r?.requestId!==requestId||r?.weapon!==target)return;clearBusy();if(r.earned===true){const id=target;access.reward(id);dialog.close();target='';refresh();select(id);}else{notice=6;refresh();}try{bridge.prepareRewardedAd();}catch{}};
+ const onBillingReady=()=>{retries=0;fetchPrice();finishOwned();};
+ const onProductPrice=(s:string)=>{if(!fetching)return;clearTimeout(priceTimer);fetching=false;price=readPrice(parse(s));priceFailed=!price;if(!price)scheduleRetry();refresh();};
+ const onPurchaseResult=(s:string)=>{if(busy==='buy'){clearBusy();const r=parse(s);notice=r?.code===0&&readOwned()?7:r?.code===1?-1:6;}finishOwned();};
+ const onRestoreResult=(s:string)=>{if(busy==='restore'){clearBusy();const r=parse(s);notice=r?.success==='1'||r?.success===true?7:r?.code==='not_found'?9:6;}finishOwned();};
+ const onRewardedResult=(s:string)=>{const r=parse(s);if(busy!=='ad'||r?.requestId!==requestId||r?.weapon!==target)return;clearBusy();if(r.earned===true){const id=target;access.reward(id);dialog.close();target='';refresh();select(id);}else{notice=6;refresh();}try{bridge.prepareRewardedAd();}catch{}};
+ // Simulated callbacks are private to the preview; unsolicited native callbacks cannot change QA state.
+ if((import.meta.env.DEV||import.meta.env.MODE==='developer-preview')&&preview)preview.setCallbacks({
+  fromAndroid_GooglePlayProductsInfo:onProductPrice,fromAndroid_GooglePlayResult:onPurchaseResult,
+  fromAndroid_UnlockAllRestoreResult:onRestoreResult,fromAndroid_RewardedResult:onRewardedResult
+ });
+ const ignoreNativeCallback=()=>{};
+ w.fromAndroid_BillingReady=preview?ignoreNativeCallback:onBillingReady;
+ w.fromAndroid_GooglePlayProductsInfo=preview?ignoreNativeCallback:onProductPrice;
+ w.fromAndroid_GooglePlayResult=preview?ignoreNativeCallback:onPurchaseResult;
+ w.fromAndroid_UnlockAllRestoreResult=preview?ignoreNativeCallback:onRestoreResult;
+ w.fromAndroid_RewardedResult=preview?ignoreNativeCallback:onRewardedResult;
  w.fromiOS_ProductPrice=w.fromAndroid_GooglePlayProductsInfo;
  w.fromiOS_PurchaseResult=w.fromAndroid_GooglePlayResult;
  w.fromiOS_RestoreResult=w.fromAndroid_UnlockAllRestoreResult;

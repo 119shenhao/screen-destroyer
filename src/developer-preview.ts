@@ -1,14 +1,13 @@
 import {PRODUCT_ID} from './weapon-access';
 import {getLocale} from './i18n';
 
-// Browser-only QA bridge. No native purchase, ad, network or persistent state.
+// Preview-only QA bridge for browsers and native test shells. No native calls or persistence.
 export function createDeveloperPreview(){
  let owned=true;
- const emit=(name:string,value:object)=>queueMicrotask(()=>{
-  const fn=(window as unknown as Record<string,unknown>)[name];
-  if(typeof fn==='function')fn(JSON.stringify(value));
- });
+ let callbacks:Record<string,(payload:string)=>void>={};
+ const emit=(name:string,value:object)=>queueMicrotask(()=>callbacks[name]?.(JSON.stringify(value)));
  return {
+  setCallbacks(value:Record<string,(payload:string)=>void>){callbacks=value;},
   setOwned(value:boolean){owned=value;},
   bridge:{
    isAllWeaponsOwned:()=>owned,isBillingReady:()=>true,
