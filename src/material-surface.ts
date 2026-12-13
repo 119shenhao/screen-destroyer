@@ -205,6 +205,25 @@ export class MaterialField{
  }
  private patches=new Map<string,MaterialPatch>();
  private tiles=new Map<string,Set<MaterialPatch>>();
+ // Independent point-query bins. A busy render tile can contain thousands
+ // of thin fan pieces. A contact only needs polygons crossing its own bin.
+ private probes=new Map<string,Set<MaterialPatch>>();
+ private probeBin(x:number,y:number){return this.probes.get(Math.floor(x/12)+':'+Math.floor(y/12));}
+ private indexProbes(p:MaterialPatch,add:boolean){
+  const [x,y,X,Y]=p.bounds;
+  for(let a=Math.floor(x/12);a<=Math.floor(X/12);a++)
+   for(let b=Math.floor(y/12);b<=Math.floor(Y/12);b++){
+    const key=a+':'+b;
+    let set=this.probes.get(key);
+    if(add){
+     if(!set)this.probes.set(key,set=new Set());
+     set.add(p);
+    }else if(set){
+     set.delete(p);
+     if(!set.size)this.probes.delete(key);
+    }
+   }
+ }
  private gunMarks=new Map<string,GunMark>();
  private gunTiles=new Map<string,Set<GunMark>>();
  get gunMarkCount(){return this.gunMarks.size;}
@@ -214,7 +233,7 @@ export class MaterialField{
  gunMarkRadius(m:GunMark){
   if(this.at(m.x,m.y)!==m.depth)return 0;
   let radius=0;
-  for(const q of this.tiles.get(Math.floor(m.x/TILE)+':'+Math.floor(m.y/TILE))??[]){
+  for(const q of this.probeBin(m.x,m.y)??[]){
    if(!q.clearLCD&&q.depth===m.depth&&contains(q,m.x,m.y))radius=Math.max(radius,edgeDistance(q.points,m.x,m.y));
   }
   return Math.max(0,Math.min(2.8+(m.wear-1)*.5,radius-.15));
@@ -237,8 +256,8 @@ export class MaterialField{
  readonly dirty=new Set<string>();readonly throughDirty=new Set<string>();revision=0;private depthCounts=[0,0,0,0,0,0];
  get deepest():MaterialDepth{for(let i=5;i>=2;i--)if(this.depthCounts[i])return i as CoreLayer;return 0;}
  all(){return this.patches.values();}
- private remove(key:string,old:MaterialPatch){this.sheets.remove(old);for(const tile of tileKeys(old)){const set=this.tiles.get(tile);set?.delete(old);if(!set?.size)this.tiles.delete(tile);this.dirty.add(tile);if(old.depth===LAYER.VOID)this.throughDirty.add(tile);} this.patches.delete(key);this.depthCounts[old.clearLCD?1:old.depth]--;this.revision++;}
- private insert(key:string,p:MaterialPatch){this.sheets.add(p);this.patches.set(key,p);this.depthCounts[p.clearLCD?1:p.depth]++;this.revision++;for(const tile of tileKeys(p)){let set=this.tiles.get(tile);if(!set){set=new Set();this.tiles.set(tile,set);}set.add(p);this.dirty.add(tile);if(p.depth===LAYER.VOID)this.throughDirty.add(tile);}}
+ private remove(key:string,old:MaterialPatch){this.indexProbes(old,false);this.sheets.remove(old);for(const tile of tileKeys(old)){const set=this.tiles.get(tile);set?.delete(old);if(!set?.size)this.tiles.delete(tile);this.dirty.add(tile);if(old.depth===LAYER.VOID)this.throughDirty.add(tile);} this.patches.delete(key);this.depthCounts[old.clearLCD?1:old.depth]--;this.revision++;}
+ private insert(key:string,p:MaterialPatch){this.indexProbes(p,true);this.sheets.add(p);this.patches.set(key,p);this.depthCounts[p.clearLCD?1:p.depth]++;this.revision++;for(const tile of tileKeys(p)){let set=this.tiles.get(tile);if(!set){set=new Set();this.tiles.set(tile,set);}set.add(p);this.dirty.add(tile);if(p.depth===LAYER.VOID)this.throughDirty.add(tile);}}
  // Update a single stable site without enumerating every historical impact.
  upsert(source:string,p:MaterialPatch){const key=source+'/'+p.id,old=this.patches.get(key);if(old?.signature===p.signature)return;if(old)this.remove(key,old);this.insert(key,p);}
  replace(source:string,next:MaterialPatch[]){
@@ -248,7 +267,7 @@ export class MaterialField{
  }
  private sample(x:number,y:number,exclude=''){
   let removed=0,damaged=0;
-  for(const p of this.tiles.get(Math.floor(x/TILE)+':'+Math.floor(y/TILE))??[]){
+  for(const p of this.probeBin(x,y)??[]){
    if(exclude&&(p.id.startsWith(exclude+':')||p.id.startsWith(exclude+'-')))continue;
    const cut=this.sheets.get(p);
    if(((cut.removed&~removed)||(cut.damaged&~damaged))&&contains(p,x,y)){

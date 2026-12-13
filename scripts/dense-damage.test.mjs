@@ -156,3 +156,14 @@ test('incremental material geometry equals a fresh ordered draw',()=>{
  }
  f.reset();cached.scene.updateMaterial();assert.equal(cached.buffers.size,0);
 });
+
+test('point queries and exclusion survive replacement, archived cuts and reset',()=>{
+ const f=new MaterialField();
+ const box=(d,a)=>patch('contact:0',d,[[a,8],[a+14,8],[a+14,24],[a,24]]);
+ f.commit('test',[box(2,8)]);f.commit('test',[box(4,60)]);
+ assert.equal(f.at(12,12),2);assert.equal(f.at(64,12),4);
+ assert.equal(f.at(64,12,'contact'),0);
+ f.replace('test',[box(5,71)]);
+ assert.equal(f.at(64,12),0);assert.equal(f.at(72,12),5);
+ f.reset();assert.equal(f.at(12,12),0);assert.equal(f.at(72,12),0);
+});

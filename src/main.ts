@@ -1,3 +1,4 @@
+import {mountPerformance} from './performance-panel';
 import {FrameGuard} from './frame-guard.ts';
 import {infestationConfig} from './infestation-config.ts';
 import './fauna.ts';
@@ -239,23 +240,44 @@ try{
  let baseRevision=-1,baseWidth=0,baseHeight=0,baseDpr=0,baseAnimated=false,baseMode='';
  const toolPaintKeys=new Map<string,string>(),toolWasAnimated=new Map<string,boolean>();
  function drawTool(key:string,revision:number,active:boolean,animated:boolean,t:number,paint:(t:number)=>void){const signature=[revision,active,game.clientWidth,game.clientHeight,devicePixelRatio].join(':');if(animated||toolWasAnimated.get(key)||toolPaintKeys.get(key)!==signature){paint(t);toolPaintKeys.set(key,signature);}toolWasAnimated.set(key,animated);}
+ const monitor=import.meta.env.DEV||import.meta.env.MODE==='developer-preview'
+  ?mountPerformance(settingsPanel,canvas):undefined;
  const timing={logic:0,draw:0};
+ let inputMs=0,materialMs=0,holeMs=0,growthMs=0;
+ if(monitor){
+  // Time the actual shared entry points, including immediate pointer contacts.
+  const sync=surface.sync,hit=surface.hit;
+  surface.sync=()=>{if(!monitor.enabled)return sync();const a=performance.now();sync();materialMs+=performance.now()-a;};
+  surface.hit=(...args)=>{if(!monitor.enabled)return hit(...args);const a=performance.now();const r=hit(...args);materialMs+=performance.now()-a;return r;};
+ }
  const guard=new FrameGuard();
+ let recovery:HTMLButtonElement|undefined;
+ function showRecovery(){
+  status.classList.remove('sr-only');setStatus('graphicsError');
+  if(recovery)return;
+  recovery=document.createElement('button');recovery.textContent='↻';
+  recovery.setAttribute('aria-label',t('graphicsError'));
+  recovery.style.cssText='position:fixed;z-index:1002;top:46%;left:42%;width:16%;height:60px;border-radius:12px;color:white;background:#223570;font-size:32px';
+  recovery.onclick=()=>location.reload();
+  document.body.append(recovery);
+ }
  const tick=()=>guard.run(step,recoverFrame);
  function recoverFrame(retry:boolean,error:unknown){
+  monitor?.fail(error);
   console.error('Game frame interrupted',error);
   game.dataset.frameErrors=String(guard.failures);
   game.dataset.frameError=guard.last;
   // stopFire calls render. Keep its wake-up suppressed until cleanup finishes.
-  try{stopFire();}finally{
+  try{if(!frame)frame=-1;stopFire();}finally{
    frame=0;
    if(retry)render();
-   else {status.classList.remove('sr-only');setStatus('graphicsError');}
+   else showRecovery();
   }
  }
  const step=()=>{
   syncPortrait();if(gameClock.paused){frame=0;return;}
-  const start=import.meta.env.DEV?performance.now():0;
+  const measure=import.meta.env.DEV||monitor?.enabled;
+  const start=measure?performance.now():0;
   const ms=world.clock.now(),t=ms/1000;
   bomb.step(t,(x,y,charge)=>{const victims=bugs.attack({source:'bomb',x:x*canvas.clientWidth,y:y*canvas.clientHeight});surface.sync();const glass=materialAt(x,y)<2||[0,Math.PI/2,Math.PI,Math.PI*1.5].some(a=>surface.atLogical(x*390+Math.cos(a)*30,y*canvas.clientHeight/Math.max(1,canvas.clientWidth)*390+Math.sin(a)*30)<2);blastAction=charge;const blast=surface.blast(x,y);blastAction=undefined;if(blast.before===LAYER.LCD||blast.before===LAYER.BACKLIGHT)materialContact(x,y,'bomb',t,blast.before);if(blast.boardContacts.length){const n=blast.boardContacts.length;for(const q of blast.boardContacts)pcb.emit(q.x,q.y,t,'bomb',undefined,n===1?1:Math.min(1,1.6/n));}game.dataset.bombBoardContacts=String(blast.boardContacts.length);d.strike(x,y,canvas.clientWidth,canvas.clientHeight,t,true,0,glass);if(!document.hidden){audio.play('bomb-blast',.85);feel('bomb',{...blast,bug:victims.affected?bugs.impactStrength||.5:0},fuses.get(charge)??-1);}update();});
   surface.sync();
@@ -294,7 +316,10 @@ try{
   }
   game.dataset.sawMotorAudio=String(audio.isLooping('saw-motor'));
   // SMG damage has its own cached overlay; don't redraw the static WebGL desktop for every bullet/frame.
-  surface.sync();coverage.sync(logicalH());
+  surface.sync();
+  const holeStart=measure?performance.now():0;
+  coverage.sync(logicalH());
+  if(measure)holeMs=performance.now()-holeStart;
   if(motor&&held!==undefined){
    const mechanical=motor==='drill'?drill:motor==='saw'?saw:undefined;
    const bug=mechanical?(mechanical.material===5?bugs.impactStrength||.5:0):extraBug;
@@ -304,6 +329,7 @@ try{
    surface.guarantee(x/390,y/logicalH(),r);coverage.sync(logicalH());
   });
   bugs.advance(ms,coverage);
+  const growthStart=measure?performance.now():0;
   world.growth.tick(t,coverage,canvas.clientWidth/390,world.random,{
    admit:bugs.admit,
    strain(b){if(!document.hidden)audio.play('growth-strain',infestationConfig.growth.strainGain,b);},
@@ -314,8 +340,9 @@ try{
     if(!document.hidden)audio.play(final?'growth-break':'growth-crack',final?c.finalGain:c.gain,b);
    },
   });
+  if(measure)growthMs=performance.now()-growthStart;
   updateRound(t);
-  if(import.meta.env.DEV)timing.logic=performance.now()-start;
+  if(measure)timing.logic=performance.now()-start;
   const hammerAnimated=t-Math.max(d.time,d.swingTime)<2.12,w=canvas.clientWidth,h=canvas.clientHeight,ratio=devicePixelRatio||1;
   if(hammerAnimated||baseAnimated||baseRevision!==d.revision||baseWidth!==w||baseHeight!==h||baseDpr!==ratio||baseMode!==game.dataset.mode){draw(d,t);baseRevision=d.revision;baseWidth=w;baseHeight=h;baseDpr=ratio;baseMode=game.dataset.mode??'';}
   baseAnimated=hammerAnimated;
@@ -330,14 +357,18 @@ try{
   }else{game.dataset.drillShake='false';shake(t);}
   drawTool('smg',gun.state.revision,gun.active,gun.animating,t,gun.draw);drawTool('drill',drill.state.revision,drill.active,drill.animating,t,drill.draw);drawTool('saw',saw.state.revision,saw.active,saw.animating,t,saw.draw);drawTool('bomb',bomb.state.count,bomb.active,bomb.animating,t,bomb.draw);drawTool('tesla',tesla.state.revision,tesla.active,tesla.state.held,t,tesla.draw);extra.draw(t);surface.draw();const stage=surface.field.deepest;if(stage!==materialStage){materialStage=stage;update();}
   host.setRevision('fracture-overlay',d.revision,d.count>0);host.setRevision('internal-board',d.revision,d.count>0);host.setRevision('display-faults',d.faults.revision,d.faults.lines.length>0);host.setRevision('shot-damage',gun.state.revision,gun.state.holes.length>0);host.setRevision('drill-damage',drill.state.revision,drill.state.holes.length>0);host.setRevision('saw-damage',saw.state.revision,saw.state.count>0||saw.state.lines.length>0);host.setRevision('tesla-damage',tesla.state.revision,tesla.state.scars.size>0);host.setRevision('shotgun-damage',extra.state.pelletHoles.length,extra.state.pelletHoles.length>0);pcb.draw(t);host.present();
-  if(import.meta.env.DEV)timing.draw=performance.now()-start-timing.logic;
+  if(measure){
+   timing.draw=performance.now()-start-timing.logic;
+   monitor?.record(start,timing.logic,materialMs,holeMs,growthMs,timing.draw,inputMs,coverage.count);
+   inputMs=materialMs=0;
+  }
   if(drill.fireVolume>0&&!document.hidden)audio.loop('drill-fire','drill-fire',drill.fireVolume);else audio.stopLoop('drill-fire');
   if(saw.fireVolume>0&&!document.hidden)audio.loop('saw-fire','drill-fire',saw.fireVolume);else audio.stopLoop('saw-fire');
   game.dataset.sawFireAudio=String(audio.isLooping('saw-fire'));
   game.dataset.drillFireAudio=String(audio.isLooping('drill-fire'));
-  if(t-Math.max(d.time,d.swingTime,shotTime)<2.12||pending.size||held!==undefined||gun.animating||drill.animating||saw.animating||bomb.animating||extra.animating||bugs.animating||round.active||pcb.animating)frame=requestAnimationFrame(tick);else frame=0;
+  if(t-Math.max(d.time,d.swingTime,shotTime)<2.12||pending.size||held!==undefined||gun.animating||drill.animating||saw.animating||bomb.animating||extra.animating||bugs.animating||round.active||pcb.animating)frame=requestAnimationFrame(tick);else {frame=0;monitor?.idle();}
  };
- const render=()=>{if(!frame&&!gameClock.paused&&!isLandscape())frame=requestAnimationFrame(tick);};bugs.setWake(render);
+ const render=()=>{if(!frame&&!recovery&&!gameClock.paused&&!isLandscape())frame=requestAnimationFrame(tick);};bugs.setWake(render);
  document.addEventListener('game-language-change',()=>{baseRevision=-1;killTotal.textContent=formatNumber(world.kills);render();});
  // Cold start selects the free SMG without closing the initially open dock.
  select(defaults.defaultWeapon==='hammer'?'hammer':'smg',true);
@@ -348,6 +379,8 @@ try{
  for(const name of ['touchstart','touchmove'] as const)canvas.addEventListener(name,cancelCanvasGesture,{passive:false});
  for(const name of ['contextmenu','selectstart','dblclick','gesturestart','gesturechange'])canvas.addEventListener(name,cancelCanvasGesture);
  canvas.addEventListener('pointerdown',e=>{
+  const inputStart=monitor?.enabled?performance.now():0;
+  try{
   e.preventDefault();
   syncPortrait();if(gameClock.paused)return;
   const [x,y]=coords(e);surface.sync();
@@ -382,6 +415,10 @@ try{
    if(depth<2)play(n);else audio.play('hammer',.48);surface.sync();feel('hammer',{before:depth,after:materialAt(x,y),ice},token);update();render();
   }),HAMMER_CONTACT_MS);
   pending.add(timer);render();
+  }catch(error){
+   if(frame)cancelAnimationFrame(frame);
+   recoverFrame(true,error);
+  }finally{if(inputStart)inputMs+=performance.now()-inputStart;}
  });
  canvas.addEventListener('pointermove',e=>{if(gameClock.paused||isLandscape()||held!==e.pointerId)return;[aimX,aimY]=coords(e);if(extra.active)extra.aim(aimX,aimY);else if(tesla.active)tesla.aim(aimX,aimY);else if(saw.active)saw.aim(aimX,aimY);else if(drill.active)drill.aim(aimX,aimY);else gun.aim(aimX,aimY);});
  for(const name of ['pointerup','pointercancel','lostpointercapture'] as const)canvas.addEventListener(name,e=>{if(e.pointerId===held)stopFire(e);else if(name==='pointercancel'&&held===undefined)haptics.stopAll();});
@@ -389,7 +426,7 @@ try{
  gameClock.pause(performance.now(),'background');audio.stopTagged();if(frame){cancelAnimationFrame(frame);frame=0;}
  for(const timer of pending)clearTimeout(timer);pending.clear();d.swingTime=d.swingContactTime=-10;
  stopFire();audio.stopLoop('drill-motor');audio.stopLoop('drill-fire');audio.stopLoop('saw-motor');audio.stopLoop('saw-fire');game.dataset.drillFireAudio='false';game.dataset.sawFireAudio='false';game.dataset.sawMotorAudio='false';}else{gameClock.resume(performance.now(),'background');resumeAudio();render();}});
- function resetRound(){guard.reset();status.classList.add('sr-only');audio.stopTagged();toolPaintKeys.clear();toolWasAnimated.clear();stopFire();nextBurnContact=0;for(const timer of pending)clearTimeout(timer);pending.clear();d.reset();materialStage=0;surface.progress.reset();surface.resetGuarantee();
+ function resetRound(){recovery?.remove();recovery=undefined;guard.reset();status.classList.add('sr-only');audio.stopTagged();toolPaintKeys.clear();toolWasAnimated.clear();stopFire();nextBurnContact=0;for(const timer of pending)clearTimeout(timer);pending.clear();d.reset();materialStage=0;surface.progress.reset();surface.resetGuarantee();
  coverage=new ThroughCoverage(surface.field);world.reset();photoRequest++;
  if(import.meta.env.DEV)surface.field.replace('test-fixture',[]);
  completion.hidden=true;bugs.button.disabled=false;
@@ -458,5 +495,9 @@ try{
    placeBomb(x:number,y:number){bomb.place(x/canvas.clientWidth,y/canvas.clientHeight,gameTime());render();},
   }});
  }
- canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();stopFire();game.dataset.ready='false';status.classList.remove('sr-only');setStatus('graphicsError');});
+ canvas.addEventListener('webglcontextlost',e=>{
+  e.preventDefault();stopFire();game.dataset.ready='false';
+  if(frame)cancelAnimationFrame(frame);frame=0;
+  monitor?.fail('WebGL context lost');showRecovery();
+ });
 }catch(e){status.classList.remove('sr-only');setStatus('webglError');console.error(e);}
