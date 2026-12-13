@@ -158,6 +158,7 @@ try{
  const pcb=new BoardDebris(host,game);pcb.reset();const logicalH=()=>game.clientHeight/Math.max(1,game.clientWidth)*390;let nextDrillChip=0,nextSawChip=0;
  const materialContact=(x:number,y:number,tool:'hammer'|'smg'|'shotgun'|'drill'|'saw'|'bomb',t:number,layer:number)=>{if(layer>=LAYER.LCD&&layer<=LAYER.BOARD)pcb.emit(x*390,y*logicalH(),t,tool,undefined,1,layer as 2|3|4);};
  extra.state.materialAt=(x,y)=>surface.atLogical(x,y);
+ extra.state.materialFootprint=(x,y,half)=>coverage.fullyOpen(x-half,y-half,x+half,y+half)?LAYER.VOID:surface.field.remainingFootprint(x,y,half);
  extra.state.puncture=surface.puncture;
  const fuses=new WeakMap<object,number>();
  let blastAction:object|undefined;

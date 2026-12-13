@@ -17,6 +17,11 @@ export const THRESHOLDS={
  penetration:[0,.01,2,3.2,4.8,7.2]
 } as const;
 export type DepthTool=keyof typeof THRESHOLDS;
+// Saturated contact removes the remaining grid-cell rim after initial penetration.
+export const FIELD_LIMITS={thermal:3.2,laser:2.25,acid:1,freeze:5.2} as const;
+export function fieldMaturity(c:{thermalDepth:number;laserDepth:number;acid:number;coldDepth:number}){
+ return Number(c.thermalDepth>=FIELD_LIMITS.thermal)|Number(c.laserDepth>=FIELD_LIMITS.laser)<<1|Number(c.acid>=FIELD_LIMITS.acid)<<2|Number(c.coldDepth>=FIELD_LIMITS.freeze)<<3;
+}
 export function layerAt(tool:DepthTool,value:number):Layer{const thresholds=THRESHOLDS[tool];for(let i=5;i>=1;i--)if(value>=thresholds[i])return i as Layer;return 0;}
 export function layerFloor(tool:DepthTool,layer:number){return THRESHOLDS[tool][Math.max(0,Math.min(5,Math.floor(layer)))]??0;}
 

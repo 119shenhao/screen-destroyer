@@ -1,18 +1,30 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {ExtraState,EXTRA_MODES,MAX_CELLS,MAX_FIRE_SOURCES,MAX_ACID_POOLS,shotgunMuzzlePose,shotgunTracerSegments,makeExtraParticle,GUN_IMPACT_SMOKE_COUNT,gunImpactSmokeOpacity,extraParticleAlpha} from '../src/extra-weapons.ts';
+import {ExtraState,EXTRA_MODES,gridCapacity,MAX_FIRE_SOURCES,MAX_ACID_POOLS,shotgunMuzzlePose,shotgunTracerSegments,makeExtraParticle,GUN_IMPACT_SMOKE_COUNT,gunImpactSmokeOpacity,extraParticleAlpha} from '../src/extra-weapons.ts';
 const noop=()=>{};
 test('five tools, cumulative thermal damage and cooling',()=>{const s=new ExtraState();assert.equal(EXTRA_MODES.length,5);for(let i=0;i<9;i++)s.dose('laser',100,100,.25,i*.05);assert.equal(s.stage,4);s.step(1,.05,390,844,noop);assert.ok(s.cells.get('10:10').heat<1);});
 test('freeze shatters and heat melts ice',()=>{const s=new ExtraState();s.dose('freeze',100,100,1,0);s.dose('flamethrower',100,100,.3,0);assert.ok(s.cells.get('10:10').ice<1);assert.ok(s.shatter(100,100)>0);assert.equal(s.cells.get('10:10').ice,0);});
 test('shotgun creates independent pellet impacts; reset clears everything',()=>{const s=new ExtraState();let n=0;s.start('shotgun',150,150,0,390,844,()=>n++);assert.equal(n,8);assert.equal(s.pelletHoles.length,8);assert.equal(s.cells.size,0);const first=s.pelletHoles.map(h=>({...h}));assert.equal(new Set(first.map(h=>h.id)).size,8);assert.ok(first.every(h=>h.x>=0&&h.x<=1&&h.y>=0&&h.y<=1));s.start('shotgun',150,150,.5,390,844,noop);assert.equal(s.pelletHoles.length,16);assert.deepEqual(s.pelletHoles.slice(0,8),first);assert.equal(s.held,false);s.reset();assert.equal(s.pelletHoles.length,0);assert.equal(s.cells.size,0);assert.equal(s.stage,0);});
-test('acid first settles then flows after release',()=>{const s=new ExtraState();s.start('acid',150,150,0,390,844,noop);s.step(0,.03,390,844,noop);s.stop();const y=s.pools[0].y;s.step(.1,.05,390,844,noop);assert.equal(s.pools[0].y,y);s.step(.3,.05,390,844,noop);assert.ok(s.pools[0].y>y);assert.ok(s.cells.size<=MAX_CELLS);});
+test('acid first settles then flows after release',()=>{const s=new ExtraState();s.start('acid',150,150,0,390,844,noop);s.step(0,.03,390,844,noop);s.stop();const y=s.pools[0].y;s.step(.1,.05,390,844,noop);assert.equal(s.pools[0].y,y);s.step(.3,.05,390,844,noop);assert.ok(s.pools[0].y>y);assert.ok(s.cells.size<=gridCapacity(390,844));});
 test('flame sites expire and freezing extinguishes them',()=>{const s=new ExtraState();s.dose('flamethrower',100,100,1,1);assert.ok(s.cells.get('10:10').fireUntil>1);s.dose('freeze',100,100,1,2);assert.equal(s.cells.get('10:10').fireUntil,2);});
 
 test('flame spreads after release but only to a limited number of cells',()=>{const s=new ExtraState();s.dose('flamethrower',150,150,1,0);s.step(.5,.05,390,844,noop);assert.ok(s.cells.size>1);for(let i=0;i<140;i++)s.step(.55+i*.05,.05,390,844,noop);assert.ok(s.cells.size<=3);assert.ok([...s.cells.values()].every(c=>c.fireUntil<8));});
 
+test('all portrait grid positions remain available after more than 1800 mixed weapon contacts',()=>{
+ const s=new ExtraState(),modes=['flamethrower','acid','laser','freeze'];let i=0;
+ for(let y=0;y<=850;y+=10)for(let x=0;x<=390;x+=10)s.dose(modes[i++%4],x,y,.2,0);
+ assert.equal(s.cells.size,gridCapacity(390,846));
+ for(const mode of modes)s.dose(mode,390,850,1,1);
+ const last=s.cells.get('39:85');assert(last.thermalDepth>0&&last.acid>0&&last.laserDepth>0&&last.ice>0);
+ s.reset();assert.equal(s.cells.size,0);
+});
+test('flame samples actual grid centers near the edge',()=>{
+ const s=new ExtraState();s.start('flamethrower',386,846,0,390,846,noop);s.step(0,0,390,846,noop);
+ assert(s.cells.has('39:85'));assert(s.cells.get('39:85').thermalDepth>s.cells.get('37:83').thermalDepth);
+});
 test('long flame sweep has bounded grouped sources and settled scars stay cached',()=>{
  const s=new ExtraState();s.start('flamethrower',30,30,0,390,844,noop);
- for(let i=0;i<900;i++){const t=i/30;s.move(35+(i%70)*4.4,35+(Math.floor(i/70)%12)*61);s.step(t,1/30,390,844,noop);assert.ok(s.fireSources(t,1).length<=MAX_FIRE_SOURCES);assert.ok(s.cells.size<=MAX_CELLS);}
+ for(let i=0;i<900;i++){const t=i/30;s.move(35+(i%70)*4.4,35+(Math.floor(i/70)%12)*61);s.step(t,1/30,390,844,noop);assert.ok(s.fireSources(t,1).length<=MAX_FIRE_SOURCES);assert.ok(s.cells.size<=gridCapacity(390,844));}
  assert.ok(s.cells.size>100);s.stop();
  for(let i=900;i<1260;i++)s.step(i/30,1/30,390,844,noop);
  assert.equal(s.dynamic.size,0);assert.equal(s.fireSources(42,1).length,0);assert.ok(s.cells.size>100);

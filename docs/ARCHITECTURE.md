@@ -29,7 +29,7 @@ main 已采用单 WebGL2 场景上下文，源自已验收重构提交 83071c9ee
 
 - src/tesla.ts：独立脉冲计时与有界局部损伤网格、缓存静态损伤层、程序电弧与线圈模型、预合成音效；main 管理输入与音频，BugScene 处理电击状态。
 
-- src/extra-weapons.ts：六工具共享有界局部网格、液体/球体状态、独立 Canvas 叠层与 FireField；main.ts 管理输入和音效，BugScene 处理温度与碰撞。
+- src/extra-weapons.ts：场武器共享按可达格点稀疏分配的10px网格（2026-12-13 取消固定历史容量），液体状态及 FireField；main.ts 管理输入和音效，BugScene 处理温度与碰撞。material-surface.ts 用真实多边形证明整格贯穿；饱和剂量的固定轮廓与初次贯穿分开缓存，避免中心已空导致格间残余无法继续破坏。
 
 - V0.26.1：extra-weapons 的持久损伤按64基准像素分块更新，动态热/湿/火区集合与静态历史分离；32px火源分组、最多8组，以独立24Hz缓存图层绘制原 FireField。铁球模块移除。
 

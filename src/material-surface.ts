@@ -4,7 +4,7 @@ import {SheetIndex,exposure,layersAt,ALL} from './physical-layers.ts';
 import {aperture,type BulletHole} from './bullet-hole.ts';
 // Shared irreversible material cores, independent of weapon draw order.
 // Coordinates are 390-wide logical pixels; see the shared five-stage contract.
-import {LAYER,CORE_LAYERS,layerAt,type CoreLayer,type MaterialDepth} from './material-layers.ts';
+import {LAYER,CORE_LAYERS,layerAt,fieldMaturity,type CoreLayer,type MaterialDepth} from './material-layers.ts';
 import {sawKerf} from './saw-kerf.ts';
 import {blotRadius,BLOT_Y_SCALE} from './blot.ts';
 import {laserLevel,laserRadius} from './laser-scars.ts';
@@ -81,29 +81,29 @@ const extraPatchCache=new WeakMap<object,{sig:string;patches:MaterialPatch[]}>()
 export function extraMaterials(d:ExtraState,delta=false):MaterialPatch[]{
  const out:MaterialPatch[]=[];
  for(const [key,c] of delta?d.materialDirty:d.cells){
-  const level=layerAt('thermal',c.thermalDepth),laser=layerAt('laser',c.laserDepth),acid=layerAt('acid',c.acid),cold=layerAt('freeze',c.coldDepth),signature=[level,laser,laserLevel(c.laserDepth),acid,cold,c.hole>.8].join(':');
+  const level=layerAt('thermal',c.thermalDepth),laser=layerAt('laser',c.laserDepth),acid=layerAt('acid',c.acid),cold=layerAt('freeze',c.coldDepth),mature=fieldMaturity(c),signature=[level,laser,laserLevel(c.laserDepth),acid,cold,c.hole>.8,mature].join(':');
   const old=extraPatchCache.get(c);if(old?.sig===signature){out.push(...old.patches);continue;}const start=out.length;
   const thermal=(radius:number)=>{const r=rng(Math.floor((c.seed+19)*1373197)>>>0),shift=r()*TAU;return radial(c.x,c.y,14,()=>radius*(.86+r()*.28),1,shift);};
   if(level>=2)out.push(patch('thermal:'+key,LAYER.LCD,thermal(12),'#211a21'));
   if(level>=3)out.push(patch('thermal-backlight:'+key,LAYER.BACKLIGHT,thermal(9.8)));
-  if(level>=4)out.push(patch('thermal-board:'+key,LAYER.BOARD,thermal(7.9)));
-  if(level>=5)out.push(patch('thermal-void:'+key,LAYER.VOID,thermal(5.6)));
+  if(level>=4)out.push(patch('thermal-board:'+key,LAYER.BOARD,thermal(mature&1?9:7.9)));
+  if(level>=5)out.push(patch('thermal-void:'+key,LAYER.VOID,thermal(mature&1?8.6:5.6)));
   if(c.laserDepth>0){
    const r=laserRadius(laserLevel(c.laserDepth));
    if(laser>=LAYER.LCD)out.push(patch('laser:'+key,LAYER.LCD,radial(c.x,c.y,32,()=>r),'#1b151b'));
    if(laser>=3)out.push(patch('laser-backlight:'+key,LAYER.BACKLIGHT,radial(c.x,c.y,32,()=>r*.84)));
    if(laser>=4)out.push(patch('laser-board:'+key,LAYER.BOARD,radial(c.x,c.y,32,()=>r*.65)));
-   if(laser>=5)out.push(patch('laser-void:'+key,LAYER.VOID,radial(c.x,c.y,32,()=>r*.38)));
+   if(laser>=5)out.push(patch('laser-void:'+key,LAYER.VOID,radial(c.x,c.y,32,()=>mature&2?7.2:r*.38)));
   }
   const acidShape=(radius:number)=>{const r=rng(Math.floor(c.seed*19331)),shift=r()*TAU;return radial(c.x,c.y,18,()=>radius*(.77+r()*.38),1.12,shift);};
-  if(acid>=2)out.push(patch('acid:'+key,LAYER.LCD,acidShape(acid>=3?9.3:4.8),'#242f15'));
-  if(acid>=3)out.push(patch('acid-backlight:'+key,LAYER.BACKLIGHT,acidShape(7.6)));
-  if(acid>=4)out.push(patch('acid-board:'+key,LAYER.BOARD,acidShape(5.9)));
-  if(acid>=5)out.push(patch('acid-void:'+key,LAYER.VOID,acidShape(3.8)));
+  if(acid>=2)out.push(patch('acid:'+key,LAYER.LCD,acidShape(mature&4?10.5:acid>=3?9.3:4.8),'#242f15'));
+  if(acid>=3)out.push(patch('acid-backlight:'+key,LAYER.BACKLIGHT,acidShape(mature&4?10.1:7.6)));
+  if(acid>=4)out.push(patch('acid-board:'+key,LAYER.BOARD,acidShape(mature&4?9.7:5.9)));
+  if(acid>=5)out.push(patch('acid-void:'+key,LAYER.VOID,acidShape(mature&4?9.4:3.8)));
   if(cold>=2)out.push(patch('cold:'+key,LAYER.LCD,thermal(10),'#182331'));
-  if(cold>=3)out.push(patch('cold-backlight:'+key,LAYER.BACKLIGHT,thermal(8.2)));
-  if(cold>=4)out.push(patch('cold-board:'+key,LAYER.BOARD,thermal(6.2)));
-  if(cold>=5)out.push(patch('cold-void:'+key,LAYER.VOID,thermal(3.6)));
+  if(cold>=3)out.push(patch('cold-backlight:'+key,LAYER.BACKLIGHT,thermal(mature&8?9.2:8.2)));
+  if(cold>=4)out.push(patch('cold-board:'+key,LAYER.BOARD,thermal(mature&8?8.9:6.2)));
+  if(cold>=5)out.push(patch('cold-void:'+key,LAYER.VOID,thermal(mature&8?8.6:3.6)));
   if(c.hole>.8)out.push(patch('old-board:'+key,LAYER.BOARD,radial(c.x,c.y,4,()=>4.1,1,Math.PI/4)));
   extraPatchCache.set(c,{sig:signature,patches:out.slice(start)});
  }
@@ -289,6 +289,16 @@ export class MaterialField{
  }
  at(x:number,y:number,exclude=''):MaterialDepth{
   return exposure(this.sample(x,y,exclude)&ALL);
+ }
+ // A containing void with enough edge clearance proves the entire cell empty.
+ // Otherwise sample residual material; an inconclusive union never suppresses contact.
+ remainingFootprint(x:number,y:number,half:number):MaterialDepth{
+  const center=this.at(x,y);if(center!==LAYER.VOID)return center;
+  const radius=Math.SQRT2*half;
+  for(const p of this.probeBin(x,y)??[])if(p.depth===LAYER.VOID&&contains(p,x,y)&&edgeDistance(p.points,x,y)>=radius)return LAYER.VOID;
+  let depth:number=LAYER.VOID;
+  for(const dx of [-half,0,half])for(const dy of [-half,0,half])if(dx||dy){depth=Math.min(depth,this.at(x+dx,y+dy));if(depth===0)return 0;}
+  return (depth===LAYER.VOID?0:depth) as MaterialDepth;
  }
  get count(){return this.patches.size;}
  keys(){return this.tiles.keys();}

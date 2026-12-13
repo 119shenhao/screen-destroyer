@@ -65,6 +65,23 @@ test('native weapon material cores progress from display to board to void',()=>{
 test('hammer visibly exposes an independent backlight before the circuit board and void',()=>{const d=new Damage(),f=new MaterialField(),stages=[];for(let i=0;i<7;i++){d.strike(.5,.5,390,840,i);f.replace('impact',impactMaterials(d,840));stages.push(f.at(195,420));}assert.deepEqual(stages,[0,0,2,3,4,4,5]);assert.equal(f.deepest,5);d.reset();f.replace('impact',impactMaterials(d,840));assert.equal(f.deepest,0);});
 test('cross-weapon contact inherits backlight without jumping immediately to board or void',()=>{const drill=new DrillDamage(),saw=new SawDamage(),extra=new ExtraState(),f=new MaterialField();drill.contact(.5,.5,390,840,.05,3);f.replace('drill',drillMaterials(drill,840));assert.equal(f.at(195,420),3);saw.contact(.5,.5,.5,.5,390,840,.05,0,false,()=>3);f.replace('saw',sawMaterials(saw,840));assert.equal(f.at(195,420),3);extra.materialAt=()=>3;extra.dose('laser',200,420,.1,0);f.replace('extra',extraMaterials(extra));assert.equal(f.at(200,420),3);});
 
+test('center void is not a dead zone: continued heat consumes the real surrounding material',()=>{
+ const e=new ExtraState(),f=new MaterialField();e.materialAt=(x,y)=>f.at(x,y);e.materialFootprint=(x,y,h)=>f.remainingFootprint(x,y,h);
+ e.dose('flamethrower',100,100,2.65,0);f.commit('extra',extraMaterials(e));e.materialDirty.clear();
+ assert.equal(f.at(100,100),5);assert.notEqual(f.remainingFootprint(100,100,5),5);
+ const rev=e.materialRevision;e.dose('flamethrower',100,100,1,1);assert(e.materialRevision>rev);
+ f.commit('extra',extraMaterials(e,true));assert.equal(f.remainingFootprint(100,100,5),5);
+ const depth=e.cells.get('10:10').thermalDepth;e.dose('flamethrower',100,100,1,2);assert.equal(e.cells.get('10:10').thermalDepth,depth);
+});
+test('saturated field weapons cover grid seams with stable nested physical cores',()=>{
+ for(const [mode,property,limit] of [['flamethrower','thermalDepth',3.2],['laser','laserDepth',2.25],['acid','acid',1],['freeze','coldDepth',5.2]]){
+  const e=new ExtraState(),f=new MaterialField();
+  for(const y of [0,10,20,30])for(const x of [0,10,20,30]){const c=e.cell(x,y);c[property]=limit;}
+  f.commit('extra',extraMaterials(e));
+  for(let y=0;y<=26;y+=.5)for(let x=0;x<=26;x+=.5)assert.equal(f.at(x,y),5,`${mode} gap at ${x},${y}`);
+  assert.equal(f.remainingFootprint(10,10,5),5);
+ }
+});
 test('thermal cells preserve overlapping physical cores and mark only heat-specific rim geometry',()=>{const e=new ExtraState(),f=new MaterialField();for(const x of [60,70,80]){const c=e.cell(x,100);c.thermalDepth=1.2;}const patches=extraMaterials(e);assert(patches.every(isThermalPatch));assert.equal(patches.filter(p=>p.depth===3).length,3);f.replace('extra',patches);for(let x=60;x<=80;x++)assert.equal(f.at(x,100),3);for(const p of patches){const pad=thermalRimWidth(p.depth);assert(p.bounds[0]<=Math.min(...p.points.map(q=>q[0]))-pad);assert(p.bounds[2]>=Math.max(...p.points.map(q=>q[0]))+pad);}assert.equal(f.at(60,150),0);const c=e.cell(70,100);c.thermalDepth=3.2;f.replace('extra',extraMaterials(e));assert.equal(f.at(70,100),5);assert.equal(f.at(60,100),3);});
 
 // Reproduce the reported defect: a point inside the old 48px merge radius
