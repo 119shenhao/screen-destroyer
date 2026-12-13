@@ -1,7 +1,8 @@
 import './fauna.ts';
 import {gameClock,gameTime,portraitBlocked} from './game-clock.ts';
 import {LAYER,type Layer} from './material-layers.ts';
-import {AppBridge} from './app-bridge';
+import {backend,HapticEngine} from "./haptics/engine.ts";
+const haptics=new HapticEngine(backend(window));
 import {setupMonetization} from './monetization';
 import {initDockNeon} from './dock-neon';
 import {initWeaponScroll} from './weapon-scroll';
@@ -48,7 +49,7 @@ const isLandscape=()=>portraitBlocked(window.innerWidth,window.innerHeight);
 if(isLandscape()){portraitWidth=window.innerHeight;portraitHeight=window.innerWidth;game.style.width=portraitWidth+'px';game.style.height=portraitHeight+'px';gameClock.pause();document.documentElement.dataset.portraitBlocked='true';dock.inert=true;game.inert=true;}
 initLocale();
 initWeaponScroll(nav);
-function vibrate(ms:number){if(vibration&&!gameClock.paused&&!isLandscape())AppBridge.vibrate(ms);}
+function vibrate(ms:number){if(vibration&&!gameClock.paused&&!isLandscape())haptics.play([{at:0,ms,power:Math.min(1,ms/48),sharp:.5}],1);}
 const pending=new Set<number>();
 let materialStage:Layer=0,shotStage=0,shotHits=0,shotTime=-10,drillStage=0,drillHits=0,sawStage=0,sawHits=0,teslaStage=0,teslaHits=0,extraStage=0,extraHits=0;
 const TAU=Math.PI*2;
@@ -151,7 +152,7 @@ try{
  let nextDrillBug=0,drillOnBug=false,nextDrillVibration=0,glassPlayed=0;
  game.dataset.drillGlassPlayed='0';game.dataset.drillFireAudio='false';
  let held:number|undefined,aimX=.5,aimY=.35,nextShot=0;
- function stopFire(){extra.stop();audio.stopLoop('extra-weapon');audio.stopLoop('laser-contact');game.dataset.laserAudio='false';drill.stop();saw.stop();tesla.stop();bugs.releaseElectric();audio.stopLoop('tesla-arc');game.dataset.teslaAudio='false';render();audio.stopLoop('drill-contact');audio.stopLoop('saw-contact');if(held!==undefined){const id=held;held=undefined;if(canvas.hasPointerCapture(id))canvas.releasePointerCapture(id);}}
+ function stopFire(){haptics.stopAll();extra.stop();audio.stopLoop('extra-weapon');audio.stopLoop('laser-contact');game.dataset.laserAudio='false';drill.stop();saw.stop();tesla.stop();bugs.releaseElectric();audio.stopLoop('tesla-arc');game.dataset.teslaAudio='false';render();audio.stopLoop('drill-contact');audio.stopLoop('saw-contact');if(held!==undefined){const id=held;held=undefined;if(canvas.hasPointerCapture(id))canvas.releasePointerCapture(id);}}
  function updateRound(t:number){
   const w=canvas.clientWidth,h=canvas.clientHeight;
   if(!w||!h)return;
@@ -321,7 +322,7 @@ try{
  });
  canvas.addEventListener('pointermove',e=>{if(gameClock.paused||isLandscape()||held!==e.pointerId)return;[aimX,aimY]=coords(e);if(extra.active)extra.aim(aimX,aimY);else if(tesla.active)tesla.aim(aimX,aimY);else if(saw.active)saw.aim(aimX,aimY);else if(drill.active)drill.aim(aimX,aimY);else gun.aim(aimX,aimY);});
  for(const name of ['pointerup','pointercancel','lostpointercapture'] as const)canvas.addEventListener(name,e=>{if(e.pointerId===held)stopFire();});
- window.addEventListener('blur',stopFire);document.addEventListener('visibilitychange',()=>{if(document.hidden){
+ window.addEventListener("pagehide",stopFire);window.addEventListener("sd-haptics-interrupt",stopFire);window.addEventListener("blur",stopFire);document.addEventListener('visibilitychange',()=>{if(document.hidden){
  gameClock.pause(performance.now(),'background');if(frame){cancelAnimationFrame(frame);frame=0;}
  for(const timer of pending)clearTimeout(timer);pending.clear();d.swingTime=d.swingContactTime=-10;
  stopFire();audio.stopLoop('drill-motor');audio.stopLoop('drill-fire');audio.stopLoop('saw-motor');audio.stopLoop('saw-fire');game.dataset.drillFireAudio='false';game.dataset.sawFireAudio='false';game.dataset.sawMotorAudio='false';}else{gameClock.resume(performance.now(),'background');resumeAudio();render();}});
@@ -335,7 +336,7 @@ try{
  settings.addEventListener('click',()=>{stopFire();showSettings(settingsPanel.hidden);});
  document.querySelector('#settings-close')!.addEventListener('click',()=>showSettings(false));
  const vibrationButton=document.querySelector<HTMLButtonElement>('#vibration')!;
- vibrationButton.addEventListener('click',()=>{vibration=!vibration;vibrationButton.setAttribute('aria-pressed',String(vibration));vibrationButton.textContent=t('vibration')+' · '+t(vibration?'on':'off');});
+ vibrationButton.addEventListener('click',()=>{vibration=!vibration;haptics.setEnabled(vibration);vibrationButton.setAttribute('aria-pressed',String(vibration));vibrationButton.textContent=t('vibration')+' · '+t(vibration?'on':'off');});
  document.querySelector('#default-screen')!.addEventListener('click',()=>{customPhoto=undefined;game.dataset.background='default';resetRound();});
  const photoInput=document.querySelector<HTMLInputElement>('#photo-file')!,photoStatus=document.querySelector<HTMLElement>('#photo-status')!;
  document.querySelector('#photo')!.addEventListener('click',()=>{stopFire();photoStatus.hidden=true;photoInput.click();});

@@ -447,3 +447,6 @@ d4b8d78 / 48998666393 通过 275 项，生产旋转校验发现命中次数先�
 - [ ] 6E-4 Android 适配、构建及真机验证。
 - [ ] 6E-5 三平台完整回归及最终候选验收、各仓SHA与真机调校。
 本次仅文档，未实现功能或真机验收，不自动启动6E，不进入7或商店提交。6D H5 候选不是包含6E的最终首发候选。
+
+6D-3 8be0d3d [49007129319](https://github.com/119shenhao/screen-destroyer/actions/runs/49007129319) build/deploy/verify-live passed. Docs f9445a6 run 49047157494 showed 3 sites but 2 holes. A tap intercepted by an insect is not a material hit. Bound retries to 12 taps per location, retaining the seven-strike limit and 3-hole assertion.
+6E-1 candidate, rollback f9445a6. See NATIVE-BRIDGE.md. Node 22 targeted contract tests, CI required. Temporary old pulse conversion removed in 6E-2. Native baselines iOS 47b8e74, Android cddf02b. Hardware pending.

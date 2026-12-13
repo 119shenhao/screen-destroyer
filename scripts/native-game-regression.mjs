@@ -151,7 +151,13 @@ try{
  await choose('repair');await waitHammerHidden();console.log('NATIVE_HAMMER_IDLE_HIDDEN',true);
  console.log('NATIVE_HAMMER_CONTACT',JSON.stringify(report.hammerContacts));
  // Repeat at actual nearby locations inside the old 48px merge radius.
- await choose('repair');await choose('hammer');for(const x of [140,158,178]){for(let i=0;i<7;i++){await page.touchscreen.tap(x,135);await page.waitForTimeout(330);}}
+ await choose('repair');await choose('hammer');for(const x of [140,158,178]){// A living insect can intercept a tap. Count actual material strikes.
+  const hits=()=>page.locator('#game').evaluate(g=>Number(g.dataset.hits));
+  const start=await hits();
+  for(let taps=0;taps<12 && (await hits())-start<7;taps++){
+   await page.touchscreen.tap(x,135);await page.waitForTimeout(330);
+   if(Number(await page.locator('#material-cores').getAttribute('data-hammer-voids'))>=[140,158,178].indexOf(x)+1)break;
+  }}
  const near=await page.evaluate(()=>({sites:Number(document.querySelector('#material-cores').dataset.impactSites),voids:Number(document.querySelector('#material-cores').dataset.hammerVoids),gl:document.querySelector('#screen').getContext('webgl2').getError()}));console.log('NATIVE_HAMMER_NEARBY',JSON.stringify(near));assert(near.voids>=3);assert.equal(near.gl,0);await page.screenshot({path:'native-game-results/hammer-nearby-holes.png',timeout:60000});
  await choose('repair');await choose('hammer');
  for(const x of [100,109,115]){await page.touchscreen.tap(x,135);await page.waitForTimeout(350);}
