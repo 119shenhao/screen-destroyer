@@ -139,3 +139,14 @@ test('shotgun has its own audible cached discharge for both glass and exposed ma
   assert.equal(smgCaseStamp(c,12,H),undefined);assert.equal(smgCaseStamp(c,9,H),undefined);
  }
 });
+
+ test('SMG arcade ejection visibly snaps away on the first frames then slows vertically',()=>{
+ for(const side of ['left','right']){
+  const p=smgPose(390,844,side==='left'?.8:.2,.35,side,0),c=smgCase(p,390,844,0,()=>.5);
+  const pos=t=>{const a=smgCaseStamp(c,t,844);assert(a);return [a.x+a.vx*a.age,a.y+a.vy*a.age+a.accel*a.age*a.age];};
+  const a=pos(0),b=pos(.05),d=pos(.1),e=pos(.25),f=pos(.3);
+  assert(Math.abs(b[0]-a[0])>22);assert(a[1]-b[1]>23);
+  assert(Math.abs(b[0]-a[0])>Math.abs(d[0]-b[0]));assert(a[1]-b[1]>e[1]-f[1]);
+  assert(Math.abs(c.spin)>=SMG_CASE_FX.spinMin);
+ }
+});

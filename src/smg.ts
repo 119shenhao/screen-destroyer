@@ -117,22 +117,24 @@ export function smgPose(w:number,h:number,aimX:number,aimY:number,side:'left'|'r
  return {s,a,x,y,mx:x+Math.cos(a)*154*s,my:y+Math.sin(a)*154*s,mirror:side==='right'?-1:1,side};
 }
 // Visual-only arcade shell particles. Coordinates use the existing 390-wide scene.
-export const SMG_CASE_FX={length:14,height:5.5,gravity:300,life:1.8,portX:67,portY:-3} as const;
+export const SMG_CASE_FX={length:14,height:5.5,gravity:380,life:1.8,portX:67,portY:-3,kickX:25,kickY:14,kickTime:.055,vxMin:150,vxRange:65,vyMin:320,vyRange:80,spinMin:19,spinRange:11} as const;
 export type SMGCase={x:number;bottom:number;vx:number;vy:number;angle:number;spin:number;born:number;scale:number};
 export function smgCase(p:ReturnType<typeof smgPose>,w:number,h:number,t:number,random:()=>number=Math.random):SMGCase{
  const u=390/w,s=p.s*u,c=Math.cos(p.a),sn=Math.sin(p.a),k=SMG_CASE_FX;
  const x=(p.x+c*k.portX*p.s-sn*k.portY*p.s*p.mirror)*u;
  const y=(p.y+sn*k.portX*p.s+c*k.portY*p.s*p.mirror)*u;
  // Favor the visible center of the virtual display, regardless of mirrored artwork.
- return {x,bottom:h*u-y,vx:(p.side==='left'?1:-1)*(95+55*random())*s,vy:-(290+70*random())*s,
-  angle:p.a+(random()-.5)*.8,spin:(p.side==='left'?1:-1)*(11+9*random()),born:t,scale:s};
+ return {x,bottom:h*u-y,vx:(p.side==='left'?1:-1)*(k.vxMin+k.vxRange*random())*s,vy:-(k.vyMin+k.vyRange*random())*s,
+  angle:p.a+(random()-.5)*.8,spin:(p.side==='left'?1:-1)*(k.spinMin+k.spinRange*random()),born:t,scale:s};
 }
 export function smgCaseStamp(p:SMGCase,t:number,H:number):EffectStamp|undefined{
  const k=SMG_CASE_FX,age=t-p.born,s=p.scale,y=H-p.bottom,accel=k.gravity*s;
  if(age<0||age>=k.life)return;
- const X=p.x+p.vx*age,Y=y+p.vy*age+accel*age*age;
+ // Arcade-only launch snap: rapid initial displacement followed by a smooth ballistic arc.
+ const kick=1-Math.exp(-age/k.kickTime),x=p.x+Math.sign(p.vx)*k.kickX*s*kick,Y0=y-k.kickY*s*kick;
+ const X=x+p.vx*age,Y=Y0+p.vy*age+accel*age*age;
  if((age>.45&&Y>H+k.length*s&&p.vy+2*accel*age>0)||X< -k.length*s||X>390+k.length*s)return;
- return {kind:'case',x:p.x,y,w:k.length*s,h:k.height*s,alpha:1,angle:p.angle,vx:p.vx,vy:p.vy,age,accel,spin:p.spin};
+ return {kind:'case',x,y:Y0,w:k.length*s,h:k.height*s,alpha:1,angle:p.angle,vx:p.vx,vy:p.vy,age,accel,spin:p.spin};
 }
 export function createSMG(game:HTMLElement,nav:HTMLElement){
  const state=new ShotDamage();
