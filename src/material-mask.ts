@@ -2,21 +2,45 @@ import clipping from './clip.ts';
 import type {Polygon,Pair} from 'polygon-clipping';
 import type {MaterialField,MaterialPatch} from './material-surface.ts';
 
+// Keep the original, unsplit intersection for later hits. Scanline pieces
+// are a rendering detail and their shared internal edges must not be fed
+// back into the sweep as hundreds of independent overlapping contours.
+const originals=new WeakMap<Pair[],Polygon>();
+const exact=new WeakMap<MaterialPatch,number[]>();
+function extent(p:MaterialPatch){
+ let bounds=exact.get(p);
+ if(!bounds){
+  let x=Infinity,y=Infinity,X=-Infinity,Y=-Infinity;
+  for(const [a,b] of p.points){x=Math.min(x,a);y=Math.min(y,b);X=Math.max(X,a);Y=Math.max(Y,b);}
+  bounds=[x,y,X,Y];exact.set(p,bounds);
+ }
+ return bounds;
+}
+
 // A deeper hit on an existing opening can remove only exposed material.
 // Freeze this intersection at contact time: a future enlargement of the
 // parent opening must not enlarge the old hit. Only query overlapping tiles.
 export function exposedParts(field:MaterialField,cut:MaterialPatch,keys:string[]):Pair[][]{
- const [x,y,X,Y]=cut.bounds;
+ const [x,y,X,Y]=extent(cut);
  const candidates=new Set<MaterialPatch>();
  for(const key of keys)for(const p of field.inTile(key)){
-  const [a,b,A,B]=p.bounds;
+  const [a,b,A,B]=extent(p);
   if(p.depth>=cut.depth-1&&!p.clearLCD&&a<X&&A>x&&b<Y&&B>y)candidates.add(p);
  }
  if(!candidates.size)return [];
  const mask:Polygon[]=[];
- for(const p of candidates)mask.push([[...p.points,p.points[0]]]);
+ const seen=new Set<Polygon>();
+ for(const p of candidates){
+  const original=originals.get(p.points);
+  if(!original)mask.push([[...p.points,p.points[0]]]);
+  else if(!seen.has(original)){seen.add(original);mask.push(original);}
+ }
  const parts=clipping.intersection([[...cut.points,cut.points[0]]],mask);
- return parts.flatMap(fanPieces);
+ return parts.flatMap(poly=>{
+  const pieces=fanPieces(poly);
+  for(const piece of pieces)originals.set(piece,poly);
+  return pieces;
+ });
 }
 
 // Polygon intersection may leave a concavity, an island or disconnected

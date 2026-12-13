@@ -1,3 +1,4 @@
+import {FrameGuard} from './frame-guard.ts';
 import {infestationConfig} from './infestation-config.ts';
 import './fauna.ts';
 import {gameClock,gameTime,portraitBlocked} from './game-clock.ts';
@@ -239,7 +240,20 @@ try{
  const toolPaintKeys=new Map<string,string>(),toolWasAnimated=new Map<string,boolean>();
  function drawTool(key:string,revision:number,active:boolean,animated:boolean,t:number,paint:(t:number)=>void){const signature=[revision,active,game.clientWidth,game.clientHeight,devicePixelRatio].join(':');if(animated||toolWasAnimated.get(key)||toolPaintKeys.get(key)!==signature){paint(t);toolPaintKeys.set(key,signature);}toolWasAnimated.set(key,animated);}
  const timing={logic:0,draw:0};
- const tick=()=>{
+ const guard=new FrameGuard();
+ const tick=()=>guard.run(step,recoverFrame);
+ function recoverFrame(retry:boolean,error:unknown){
+  console.error('Game frame interrupted',error);
+  game.dataset.frameErrors=String(guard.failures);
+  game.dataset.frameError=guard.last;
+  // stopFire calls render. Keep its wake-up suppressed until cleanup finishes.
+  try{stopFire();}finally{
+   frame=0;
+   if(retry)render();
+   else {status.classList.remove('sr-only');setStatus('graphicsError');}
+  }
+ }
+ const step=()=>{
   syncPortrait();if(gameClock.paused){frame=0;return;}
   const start=import.meta.env.DEV?performance.now():0;
   const ms=world.clock.now(),t=ms/1000;
@@ -375,7 +389,7 @@ try{
  gameClock.pause(performance.now(),'background');audio.stopTagged();if(frame){cancelAnimationFrame(frame);frame=0;}
  for(const timer of pending)clearTimeout(timer);pending.clear();d.swingTime=d.swingContactTime=-10;
  stopFire();audio.stopLoop('drill-motor');audio.stopLoop('drill-fire');audio.stopLoop('saw-motor');audio.stopLoop('saw-fire');game.dataset.drillFireAudio='false';game.dataset.sawFireAudio='false';game.dataset.sawMotorAudio='false';}else{gameClock.resume(performance.now(),'background');resumeAudio();render();}});
- function resetRound(){audio.stopTagged();toolPaintKeys.clear();toolWasAnimated.clear();stopFire();nextBurnContact=0;for(const timer of pending)clearTimeout(timer);pending.clear();d.reset();materialStage=0;surface.progress.reset();surface.resetGuarantee();
+ function resetRound(){guard.reset();status.classList.add('sr-only');audio.stopTagged();toolPaintKeys.clear();toolWasAnimated.clear();stopFire();nextBurnContact=0;for(const timer of pending)clearTimeout(timer);pending.clear();d.reset();materialStage=0;surface.progress.reset();surface.resetGuarantee();
  coverage=new ThroughCoverage(surface.field);world.reset();photoRequest++;
  if(import.meta.env.DEV)surface.field.replace('test-fixture',[]);
  completion.hidden=true;bugs.button.disabled=false;
