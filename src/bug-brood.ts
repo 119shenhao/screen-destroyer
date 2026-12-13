@@ -5,7 +5,7 @@ export const BROOD_WINDOW=.30;
 export type BroodChild={band:0|1;delay:number};
 export function broodPlan(size:number,cause:DeathCause|undefined,random:()=>number=Math.random):BroodChild[]{
  if(!cause||!BROOD_CAUSES.has(cause)||size<37)return [];
- const large=size>=43,probability=large?.70:.40;
+ const large=size>=43,probability=large?.85:.70;
  if(random()>=probability)return [];
  const min=large?5:3,max=large?8:5,count=min+Math.min(max-min,Math.floor(random()*(max-min+1)));
  return Array.from({length:count},(_,i)=>({

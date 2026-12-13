@@ -8,8 +8,8 @@ function parent(s,size=48,x=195,y=400){const b=spawnBug(w,h,4,2,{x,y});b.size=si
 function advance(s,n=25){for(let i=0;i<n;i++)s.advance(.02,w,h);}
 test('exact probability boundaries, count ranges, both child bands and cause allowlist',()=>{
  for(const cause of ['hammer','gun','mechanical','blast']){
-  assert.equal(broodPlan(48,cause,()=>.6999).length,7);assert.equal(broodPlan(48,cause,()=>.7).length,0);
-  assert.equal(broodPlan(39,cause,()=>.3999).length,4);assert.equal(broodPlan(39,cause,()=>.4).length,0);
+  assert.equal(broodPlan(48,cause,()=>.8499).length,8);assert.equal(broodPlan(48,cause,()=>.85).length,0);
+  assert.equal(broodPlan(39,cause,()=>.6999).length,5);assert.equal(broodPlan(39,cause,()=>.70).length,0);
  }
  for(const cause of ['fire','laser','electric','acid','freeze','unknown',undefined])assert.equal(broodPlan(48,cause,()=>0).length,0);
  for(const size of [17,23,24,30,31,36])assert.equal(broodPlan(size,'hammer',()=>0).length,0);
