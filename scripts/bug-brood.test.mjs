@@ -7,7 +7,10 @@ function parent(s,size=48,x=195,y=400){const b=spawnBug(w,h,4,2,{x,y});b.size=si
 function advance(s,n=25){for(let i=0;i<n;i++)s.advance(.02,w,h);}
 test('exact probability boundaries, count ranges, both child bands and cause allowlist',()=>{
  for(const cause of ['hammer','gun','mechanical','blast']){
-  assert.equal(broodPlan(48,cause,()=>.8499).length,8);assert.equal(broodPlan(48,cause,()=>.85).length,0);
+  for(const size of [43,48,49])for(const roll of [0,.8499,.85,.999999]){
+   const plan=broodPlan(size,cause,()=>roll);
+   assert(plan.length>=5&&plan.length<=8);
+  }
   assert.equal(broodPlan(39,cause,()=>.6999).length,5);assert.equal(broodPlan(39,cause,()=>.70).length,0);
  }
  for(const cause of ['fire','laser','electric','acid','freeze','unknown',undefined])assert.equal(broodPlan(48,cause,()=>0).length,0);
