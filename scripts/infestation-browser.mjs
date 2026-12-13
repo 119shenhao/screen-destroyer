@@ -33,6 +33,7 @@ const tool = async (page, id) => {
 };
 const reset = async page => {
   await tool(page, 'repair');
+  await page.locator('#restart-accept').click();
   await waitData(page, 'round', 'initial');
   assert.equal(alive(await inspect(page)), 2);
 };

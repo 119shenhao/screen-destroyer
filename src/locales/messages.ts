@@ -1,5 +1,8 @@
 export const messages = {
   "en": {
+    "restartTitle": "Restart game?",
+    "restartMessage": "This will clear the current screen damage and insects. Your current round will be lost.",
+    "restartCancel": "Cancel",
     "portraitRequired": "Rotate your device to portrait to continue.",
     "tap": "Tap anywhere to smash",
     "toggle": "Toggle game tools",
@@ -18,6 +21,9 @@ export const messages = {
     "through": "THROUGH HOLE"
   },
   "zh-Hans": {
+    "restartTitle": "确定重开？",
+    "restartMessage": "当前屏幕损伤和虫子将被清除，本局进度不会保留。",
+    "restartCancel": "取消",
     "portraitRequired": "请将设备旋转至竖屏，继续游戏。",
     "tap": "点击屏幕进行破坏",
     "toggle": "展开或收起工具",
@@ -36,6 +42,9 @@ export const messages = {
     "through": "彻底击穿"
   },
   "zh-Hant": {
+    "restartTitle": "確定重開？",
+    "restartMessage": "目前的螢幕損傷和蟲子將被清除，本局進度不會保留。",
+    "restartCancel": "取消",
     "portraitRequired": "請將裝置旋轉至直向，繼續遊戲。",
     "tap": "點擊螢幕進行破壞",
     "toggle": "展開或收起工具",
@@ -54,6 +63,9 @@ export const messages = {
     "through": "徹底擊穿"
   },
   "ja": {
+    "restartTitle": "やり直しますか？",
+    "restartMessage": "現在の画面の損傷と虫が消え、今回の進行状況は失われます。",
+    "restartCancel": "キャンセル",
     "portraitRequired": "端末を縦向きにするとゲームを再開できます。",
     "tap": "画面をタップして壊す",
     "toggle": "ツールを開閉",
@@ -72,6 +84,9 @@ export const messages = {
     "through": "貫通"
   },
   "ko": {
+    "restartTitle": "다시 시작할까요?",
+    "restartMessage": "현재 화면의 손상과 벌레가 사라지고 이번 게임의 진행 상황이 초기화됩니다.",
+    "restartCancel": "취소",
     "portraitRequired": "기기를 세로 방향으로 돌려 게임을 계속하세요.",
     "tap": "화면을 터치해 부수세요",
     "toggle": "도구 열기 또는 닫기",
@@ -90,6 +105,9 @@ export const messages = {
     "through": "완전 관통"
   },
   "es-MX": {
+    "restartTitle": "¿Reiniciar partida?",
+    "restartMessage": "Se borrarán los daños de la pantalla y los insectos. Perderás el progreso de esta partida.",
+    "restartCancel": "Cancelar",
     "portraitRequired": "Gira tu dispositivo a la posición vertical para continuar.",
     "tap": "Toca la pantalla para romperla",
     "toggle": "Mostrar u ocultar herramientas",
@@ -108,6 +126,9 @@ export const messages = {
     "through": "Perforación total"
   },
   "pt-BR": {
+    "restartTitle": "Reiniciar partida?",
+    "restartMessage": "Os danos na tela e os insetos serão apagados. O progresso desta partida será perdido.",
+    "restartCancel": "Cancelar",
     "portraitRequired": "Gire o dispositivo para a posição vertical para continuar.",
     "tap": "Toque na tela para quebrá-la",
     "toggle": "Mostrar ou ocultar ferramentas",
@@ -126,6 +147,9 @@ export const messages = {
     "through": "Perfuração total"
   },
   "fr": {
+    "restartTitle": "Recommencer la partie ?",
+    "restartMessage": "Les dégâts à l’écran et les insectes seront effacés. La progression de cette partie sera perdue.",
+    "restartCancel": "Annuler",
     "portraitRequired": "Tournez votre appareil en mode portrait pour continuer.",
     "tap": "Touchez l’écran pour le briser",
     "toggle": "Afficher ou masquer les outils",
@@ -144,6 +168,9 @@ export const messages = {
     "through": "Perforation complète"
   },
   "de": {
+    "restartTitle": "Spiel neu starten?",
+    "restartMessage": "Bildschirmschäden und Insekten werden entfernt. Der Fortschritt dieser Runde geht verloren.",
+    "restartCancel": "Abbrechen",
     "portraitRequired": "Drehe dein Gerät ins Hochformat, um fortzufahren.",
     "tap": "Tippe auf den Bildschirm, um ihn zu zerstören",
     "toggle": "Werkzeuge ein- oder ausblenden",
@@ -162,6 +189,9 @@ export const messages = {
     "through": "Durchbrochen"
   },
   "ru": {
+    "restartTitle": "Начать заново?",
+    "restartMessage": "Повреждения экрана и насекомые будут удалены. Прогресс текущей игры будет потерян.",
+    "restartCancel": "Отмена",
     "portraitRequired": "Поверните устройство вертикально, чтобы продолжить.",
     "tap": "Нажмите на экран, чтобы разбить его",
     "toggle": "Показать или скрыть инструменты",
@@ -180,6 +210,9 @@ export const messages = {
     "through": "Сквозное отверстие"
   },
   "it": {
+    "restartTitle": "Ricominciare la partita?",
+    "restartMessage": "I danni allo schermo e gli insetti saranno rimossi. I progressi della partita andranno persi.",
+    "restartCancel": "Annulla",
     "portraitRequired": "Ruota il dispositivo in verticale per continuare.",
     "tap": "Tocca lo schermo per romperlo",
     "toggle": "Mostra o nascondi gli strumenti",
@@ -198,6 +231,9 @@ export const messages = {
     "through": "Perforazione completa"
   },
   "tr": {
+    "restartTitle": "Oyun yeniden başlatılsın mı?",
+    "restartMessage": "Ekran hasarı ve böcekler temizlenecek. Bu turun ilerlemesi kaybolacak.",
+    "restartCancel": "İptal",
     "portraitRequired": "Devam etmek için cihazınızı dikey konuma çevirin.",
     "tap": "Parçalamak için ekrana dokun",
     "toggle": "Araçları göster veya gizle",
@@ -216,6 +252,9 @@ export const messages = {
     "through": "Tam delinme"
   },
   "id": {
+    "restartTitle": "Mulai ulang permainan?",
+    "restartMessage": "Kerusakan layar dan serangga akan dihapus. Progres ronde ini akan hilang.",
+    "restartCancel": "Batal",
     "portraitRequired": "Putar perangkat ke posisi vertikal untuk melanjutkan.",
     "tap": "Ketuk layar untuk menghancurkannya",
     "toggle": "Tampilkan atau sembunyikan alat",
@@ -234,6 +273,9 @@ export const messages = {
     "through": "Tembus total"
   },
   "vi": {
+    "restartTitle": "Chơi lại từ đầu?",
+    "restartMessage": "Hư hại trên màn hình và côn trùng sẽ bị xóa. Tiến trình lượt chơi này sẽ mất.",
+    "restartCancel": "Hủy",
     "portraitRequired": "Xoay thiết bị theo chiều dọc để tiếp tục.",
     "tap": "Chạm màn hình để đập vỡ",
     "toggle": "Mở hoặc ẩn công cụ",
@@ -252,6 +294,9 @@ export const messages = {
     "through": "Thủng hoàn toàn"
   },
   "th": {
+    "restartTitle": "เริ่มเกมใหม่หรือไม่?",
+    "restartMessage": "ความเสียหายบนหน้าจอและแมลงจะถูกลบ ความคืบหน้าในรอบนี้จะหายไป",
+    "restartCancel": "ยกเลิก",
     "portraitRequired": "หมุนอุปกรณ์เป็นแนวตั้งเพื่อเล่นต่อ",
     "tap": "แตะหน้าจอเพื่อทุบ",
     "toggle": "แสดงหรือซ่อนเครื่องมือ",
@@ -270,6 +315,9 @@ export const messages = {
     "through": "ทะลุทั้งหมด"
   },
   "hi": {
+    "restartTitle": "खेल फिर से शुरू करें?",
+    "restartMessage": "स्क्रीन की क्षति और कीड़े हट जाएंगे। इस दौर की प्रगति मिट जाएगी।",
+    "restartCancel": "रद्द करें",
     "portraitRequired": "जारी रखने के लिए अपने डिवाइस को पोर्ट्रेट मोड में घुमाएँ।",
     "tap": "तोड़ने के लिए स्क्रीन पर टैप करें",
     "toggle": "टूल दिखाएँ या छिपाएँ",
@@ -288,6 +336,9 @@ export const messages = {
     "through": "पूरी तरह छेद"
   },
   "ar": {
+    "restartTitle": "إعادة بدء اللعبة؟",
+    "restartMessage": "ستُزال أضرار الشاشة والحشرات، وسيُفقد تقدم الجولة الحالية.",
+    "restartCancel": "إلغاء",
     "portraitRequired": "أدر جهازك إلى الوضع العمودي للمتابعة.",
     "tap": "اضغط على الشاشة لتحطيمها",
     "toggle": "إظهار الأدوات أو إخفاؤها",
@@ -306,6 +357,9 @@ export const messages = {
     "through": "ثقب كامل"
   },
   "pl": {
+    "restartTitle": "Rozpocząć od nowa?",
+    "restartMessage": "Uszkodzenia ekranu i owady zostaną usunięte. Postęp tej rundy przepadnie.",
+    "restartCancel": "Anuluj",
     "portraitRequired": "Obróć urządzenie do pozycji pionowej, aby kontynuować.",
     "tap": "Dotknij ekranu, aby go rozbić",
     "toggle": "Pokaż lub ukryj narzędzia",
@@ -324,6 +378,9 @@ export const messages = {
     "through": "Przebicie na wylot"
   },
   "nl": {
+    "restartTitle": "Opnieuw beginnen?",
+    "restartMessage": "Schermschade en insecten worden verwijderd. De voortgang van deze ronde gaat verloren.",
+    "restartCancel": "Annuleren",
     "portraitRequired": "Draai je apparaat naar de staande stand om verder te gaan.",
     "tap": "Tik op het scherm om het te breken",
     "toggle": "Gereedschap tonen of verbergen",
@@ -342,6 +399,9 @@ export const messages = {
     "through": "Volledig doorboord"
   },
   "uk": {
+    "restartTitle": "Почати спочатку?",
+    "restartMessage": "Пошкодження екрана й комах буде видалено. Прогрес поточної гри буде втрачено.",
+    "restartCancel": "Скасувати",
     "portraitRequired": "Поверніть пристрій вертикально, щоб продовжити.",
     "tap": "Торкніться екрана, щоб розбити його",
     "toggle": "Показати або приховати інструменти",
@@ -360,6 +420,9 @@ export const messages = {
     "through": "Наскрізний отвір"
   },
   "ms": {
+    "restartTitle": "Mulakan semula permainan?",
+    "restartMessage": "Kerosakan skrin dan serangga akan dipadam. Kemajuan pusingan ini akan hilang.",
+    "restartCancel": "Batal",
     "portraitRequired": "Putarkan peranti ke kedudukan menegak untuk meneruskan.",
     "tap": "Ketik skrin untuk memecahkannya",
     "toggle": "Papar atau sembunyikan alat",
@@ -378,6 +441,9 @@ export const messages = {
     "through": "Tembus sepenuhnya"
   },
   "sv": {
+    "restartTitle": "Börja om?",
+    "restartMessage": "Skadorna på skärmen och insekterna försvinner. Framstegen i den här omgången går förlorade.",
+    "restartCancel": "Avbryt",
     "portraitRequired": "Vrid enheten till stående läge för att fortsätta.",
     "tap": "Tryck på skärmen för att krossa den",
     "toggle": "Visa eller dölj verktyg",
@@ -396,6 +462,9 @@ export const messages = {
     "through": "Genomgående hål"
   },
   "da": {
+    "restartTitle": "Start forfra?",
+    "restartMessage": "Skaderne på skærmen og insekterne fjernes. Fremskridtet i denne runde går tabt.",
+    "restartCancel": "Annuller",
     "portraitRequired": "Drej enheden til stående format for at fortsætte.",
     "tap": "Tryk på skærmen for at knuse den",
     "toggle": "Vis eller skjul værktøjer",
@@ -414,6 +483,9 @@ export const messages = {
     "through": "Gennemboret"
   },
   "nb": {
+    "restartTitle": "Starte på nytt?",
+    "restartMessage": "Skjermskader og insekter fjernes. Fremdriften i denne runden går tapt.",
+    "restartCancel": "Avbryt",
     "portraitRequired": "Snu enheten til stående format for å fortsette.",
     "tap": "Trykk på skjermen for å knuse den",
     "toggle": "Vis eller skjul verktøy",
@@ -432,6 +504,9 @@ export const messages = {
     "through": "Gjennomhullet"
   },
   "fi": {
+    "restartTitle": "Aloitetaanko alusta?",
+    "restartMessage": "Näytön vauriot ja hyönteiset poistetaan. Tämän kierroksen edistyminen menetetään.",
+    "restartCancel": "Peruuta",
     "portraitRequired": "Jatka kääntämällä laite pystyasentoon.",
     "tap": "Riko näyttö napauttamalla",
     "toggle": "Näytä tai piilota työkalut",
@@ -450,6 +525,9 @@ export const messages = {
     "through": "Läpi puhkaistu"
   },
   "cs": {
+    "restartTitle": "Začít znovu?",
+    "restartMessage": "Poškození obrazovky a hmyz budou odstraněny. Postup v této hře bude ztracen.",
+    "restartCancel": "Zrušit",
     "portraitRequired": "Pokračujte otočením zařízení na výšku.",
     "tap": "Klepnutím rozbij obrazovku",
     "toggle": "Zobrazit nebo skrýt nástroje",
@@ -468,6 +546,9 @@ export const messages = {
     "through": "Proraženo skrz"
   },
   "ro": {
+    "restartTitle": "Reîncepi jocul?",
+    "restartMessage": "Deteriorările ecranului și insectele vor fi eliminate. Progresul rundei se va pierde.",
+    "restartCancel": "Anulează",
     "portraitRequired": "Rotește dispozitivul în poziție verticală pentru a continua.",
     "tap": "Atinge ecranul pentru a-l sparge",
     "toggle": "Arată sau ascunde uneltele",
@@ -486,6 +567,9 @@ export const messages = {
     "through": "Perforare completă"
   },
   "hu": {
+    "restartTitle": "Újrakezded a játékot?",
+    "restartMessage": "A képernyő sérülései és a rovarok eltűnnek. Az aktuális kör előrehaladása elveszik.",
+    "restartCancel": "Mégse",
     "portraitRequired": "A folytatáshoz fordítsd az eszközt álló helyzetbe.",
     "tap": "Koppints a képernyőre a töréshez",
     "toggle": "Eszközök megjelenítése vagy elrejtése",
@@ -504,6 +588,9 @@ export const messages = {
     "through": "Teljes átszakadás"
   },
   "el": {
+    "restartTitle": "Επανεκκίνηση παιχνιδιού;",
+    "restartMessage": "Οι ζημιές στην οθόνη και τα έντομα θα αφαιρεθούν. Η πρόοδος του γύρου θα χαθεί.",
+    "restartCancel": "Ακύρωση",
     "portraitRequired": "Περιστρέψτε τη συσκευή σε κατακόρυφο προσανατολισμό για να συνεχίσετε.",
     "tap": "Πάτησε την οθόνη για να τη σπάσεις",
     "toggle": "Εμφάνιση ή απόκρυψη εργαλείων",
@@ -522,6 +609,9 @@ export const messages = {
     "through": "Πλήρης διάτρηση"
   },
   "he": {
+    "restartTitle": "להתחיל מחדש?",
+    "restartMessage": "הנזק למסך והחרקים יימחקו. ההתקדמות בסיבוב הנוכחי תאבד.",
+    "restartCancel": "ביטול",
     "portraitRequired": "סובבו את המכשיר למצב אנכי כדי להמשיך.",
     "tap": "הקש על המסך כדי לשבור אותו",
     "toggle": "הצג או הסתר כלים",

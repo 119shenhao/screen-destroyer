@@ -121,7 +121,7 @@ export function initDockNeon(dock:HTMLElement,toggle:HTMLButtonElement,menu:HTML
     }
     raf=requestAnimationFrame(tick);
   }
-  function canRun(){return !!ctx&&!menu.hidden&&!document.hidden&&document.documentElement.dataset.portraitBlocked!=='true'&&!reduced.matches&&points.length>0;}
+  function canRun(){return !!ctx&&!menu.hidden&&!document.hidden&&document.documentElement.dataset.portraitBlocked!=='true'&&document.documentElement.dataset.restartPending!=='true'&&!reduced.matches&&points.length>0;}
   function sync(){
     const active=canRun();
     layer.dataset.flowState=active?'running':'paused';
@@ -166,6 +166,7 @@ export function initDockNeon(dock:HTMLElement,toggle:HTMLButtonElement,menu:HTML
   visibility.observe(menu,{attributes:true,attributeFilter:['hidden']});
   document.addEventListener('visibilitychange',sync);
   document.addEventListener('game-orientation-change',sync);
+  document.addEventListener('game-restart-change',sync);
   if(reduced.addEventListener)reduced.addEventListener('change',sync);
   else reduced.addListener(sync);
   layout();sync();

@@ -54,6 +54,7 @@ export async function verifyHaptics(page,choose){
    await page.waitForTimeout(350);
    assert.equal((await packets()).at(-1).op,'stopAll',reason);
   }finally{await page.mouse.up();}
+  if(reason==='repair')await page.locator('#restart-cancel').click();
   if(reason==='vibration'){
    await clear();await page.touchscreen.tap(155,290);await page.waitForTimeout(300);
    assert.equal((await packets()).length,0);

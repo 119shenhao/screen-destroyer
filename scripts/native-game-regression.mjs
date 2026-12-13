@@ -57,17 +57,19 @@ try{
  for(const icon of report.dockIcons){assert.equal(icon.width,256,icon.id);assert.equal(icon.height,256,icon.id);}
  console.log('DOCK_ICONS_DECODED',report.dockIcons.length);
 
- const choose=async id=>{if(!(await page.locator('#tool-menu').isVisible()))await page.locator('#tools').click();await page.locator('#'+id).click();};
+ const choose=async id=>{if(!(await page.locator('#tool-menu').isVisible()))await page.locator('#tools').click();await page.locator('#'+id).click();if(id==='repair')await page.locator('#restart-accept').click();};
  // Verify cancellation at the real gameplay surface, not at the dock or document.
  await choose('hammer');await waitHammerHidden();assert.equal(await page.locator('#hammer').getAttribute('aria-pressed'),'true');
  report.touchGestures=await page.evaluate(()=>{
   const canvas=document.querySelector('#screen'),menu=document.querySelector('#tools');
   const canceled=(target,type)=>!target.dispatchEvent(new Event(type,{bubbles:true,cancelable:true}));
   const types=['touchstart','touchmove','contextmenu','selectstart','dblclick','gesturestart','gesturechange'];
-  return {canvas:types.map(type=>canceled(canvas,type)),dockTouch:canceled(menu,'touchstart'),touchAction:getComputedStyle(canvas).touchAction};
+  const label=document.querySelector('#smg span'),select=document.querySelector('#language-select');
+  return {canvas:types.map(type=>canceled(canvas,type)),dockTouch:canceled(menu,'touchstart'),dockSelection:canceled(label,'selectstart'),dockMenu:canceled(label,'contextmenu'),nativeSelect:canceled(select,'selectstart'),dockUserSelect:getComputedStyle(label).userSelect,touchAction:getComputedStyle(canvas).touchAction};
  });
  assert.deepEqual(report.touchGestures.canvas,[true,true,true,true,true,true,true]);
  assert.equal(report.touchGestures.dockTouch,false);
+ assert.equal(report.touchGestures.dockSelection,true);assert.equal(report.touchGestures.dockMenu,true);assert.equal(report.touchGestures.nativeSelect,false);assert.equal(report.touchGestures.dockUserSelect,'none');
  assert.equal(report.touchGestures.touchAction,'none');
  await page.evaluate(()=>{
   const canvas=document.querySelector('#screen');window.__gesturePointers=[];
@@ -85,7 +87,12 @@ try{
   await cdp.detach();
  }
  assert.deepEqual(await page.evaluate(()=>window.__gesturePointers.slice(4)),['pointerdown','pointerup']);
- await choose('repair');
+ if(!await page.locator('#tool-menu').isVisible())await page.locator('#tools').click();
+ await page.locator('#repair').click();await page.waitForSelector('#restart-confirm[open]');
+ const snapshot=()=>page.locator('#game').evaluate(g=>[g.dataset.hits,g.dataset.kills,g.dataset.births,g.dataset.outlets]);
+ const frozen=await snapshot();await page.waitForTimeout(450);assert.deepEqual(await snapshot(),frozen);
+ await page.locator('#restart-cancel').click();assert.equal(await page.locator('#restart-confirm').evaluate(d=>d.open),false);assert.deepEqual(await snapshot(),frozen);
+ await choose('repair');await page.waitForFunction(()=>document.querySelector('#game').dataset.hits==='0');
  console.log('GAME_TOUCH_GESTURES',JSON.stringify(report.touchGestures));
  // Exercise the actual picker-to-texture path for both source orientations.
  for(const [width,height] of [[120,40],[40,120]]){

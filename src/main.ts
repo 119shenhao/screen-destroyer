@@ -49,6 +49,7 @@ const killTotal=document.querySelector<HTMLElement>('#round-kills')!;
 const playAgain=document.querySelector<HTMLButtonElement>('#play-again')!;
 const d=new Damage();let enabled=true,vibration=true,frame=0;
 const dock=document.querySelector<HTMLElement>('#tool-dock')!,portraitDialog=document.querySelector<HTMLDialogElement>('#portrait-required')!;
+const restartDialog=document.querySelector<HTMLDialogElement>('#restart-confirm')!;
 let portraitWidth=game.clientWidth,portraitHeight=game.clientHeight;
 const isLandscape=()=>portraitBlocked(window.innerWidth,window.innerHeight);
 // Landscape cold start: initialize all game objects in portrait space.
@@ -381,6 +382,12 @@ try{
  const cancelCanvasGesture=(e:Event)=>{if(e.cancelable)e.preventDefault();};
  for(const name of ['touchstart','touchmove'] as const)canvas.addEventListener(name,cancelCanvasGesture,{passive:false});
  for(const name of ['contextmenu','selectstart','dblclick','gesturestart','gesturechange'])canvas.addEventListener(name,cancelCanvasGesture);
+ // Suppress WebKit text selection/callout only on game controls, never native
+ // touchstart/touchmove: horizontal pan and ordinary taps remain intact.
+ for(const root of [dock,restartDialog])for(const name of ['contextmenu','selectstart'])root.addEventListener(name,e=>{
+  if(e.target instanceof Element&&e.target.closest('input,select,textarea,[contenteditable=true]'))return;
+  cancelCanvasGesture(e);
+ },{capture:true});
  canvas.addEventListener('pointerdown',e=>{
   const inputStart=monitor?.enabled?performance.now():0;
   try{
@@ -428,13 +435,33 @@ try{
  window.addEventListener("pagehide",stopFire);window.addEventListener("pagehide",()=>audio.stopTagged());window.addEventListener("sd-haptics-interrupt",stopFire);window.addEventListener("blur",stopFire);document.addEventListener('visibilitychange',()=>{if(document.hidden){
  gameClock.pause(performance.now(),'background');audio.stopTagged();if(frame){cancelAnimationFrame(frame);frame=0;}
  for(const timer of pending)clearTimeout(timer);pending.clear();d.swingTime=d.swingContactTime=-10;
- stopFire();audio.stopLoop('drill-motor');audio.stopLoop('drill-fire');audio.stopLoop('saw-motor');audio.stopLoop('saw-fire');game.dataset.drillFireAudio='false';game.dataset.sawFireAudio='false';game.dataset.sawMotorAudio='false';}else{gameClock.resume(performance.now(),'background');resumeAudio();render();}});
+ stopFire();audio.stopLoop('drill-motor');audio.stopLoop('drill-fire');audio.stopLoop('saw-motor');audio.stopLoop('saw-fire');game.dataset.drillFireAudio='false';game.dataset.sawFireAudio='false';game.dataset.sawMotorAudio='false';}else{gameClock.resume(performance.now(),'background');audio.mute(!enabled||gameClock.paused);resumeAudio();render();}});
  function resetRound(){recovery?.remove();recovery=undefined;guard.reset();status.classList.add('sr-only');audio.stopTagged();toolPaintKeys.clear();toolWasAnimated.clear();stopFire();nextBurnContact=0;for(const timer of pending)clearTimeout(timer);pending.clear();d.reset();materialStage=0;surface.progress.reset();surface.resetGuarantee();
  coverage=new ThroughCoverage(surface.field);world.reset();photoRequest++;
  if(import.meta.env.DEV)surface.field.replace('test-fixture',[]);
  completion.hidden=true;bugs.button.disabled=false;
  pcb.reset();nextDrillChip=nextSawChip=0;game.dataset.bombBoardContacts='0';bugs.reset();gun.reset();drill.reset();saw.reset();bomb.reset();tesla.reset();extra.reset();audio.stopLoop('drill-motor');audio.stopLoop('drill-fire');audio.stopLoop('saw-motor');audio.stopLoop('saw-fire');game.dataset.drillFireAudio='false';game.dataset.sawFireAudio='false';game.dataset.sawMotorAudio='false';drillStage=drillHits=shotStage=shotHits=sawStage=sawHits=teslaStage=teslaHits=extraStage=extraHits=0;shotTime=-10;game.style.transform='';update();render();menu(false);}
- document.querySelector('#repair')!.addEventListener('click',resetRound);
+ function requestRestart(){
+  if(restartDialog.open||gameClock.paused||document.hidden||isLandscape())return;
+  playMenuCue('repair');gameClock.pause(performance.now(),'restart');
+  document.documentElement.dataset.restartPending='true';
+  if(frame){cancelAnimationFrame(frame);frame=0;}
+  for(const timer of pending)clearTimeout(timer);pending.clear();d.swingTime=d.swingContactTime=-10;
+  stopFire();audio.mute(true);photoRequest++;
+  game.dataset.drillFireAudio=game.dataset.sawFireAudio=game.dataset.sawMotorAudio='false';
+  restartDialog.showModal();document.dispatchEvent(new Event('game-restart-change'));
+ }
+ function finishRestart(confirmed:boolean){
+  if(!restartDialog.open||isLandscape()||document.hidden)return;
+  if(confirmed)resetRound();
+  restartDialog.close();document.documentElement.dataset.restartPending='false';
+  gameClock.resume(performance.now(),'restart');audio.mute(!enabled||gameClock.paused);resumeAudio(true);
+  document.dispatchEvent(new Event('game-restart-change'));render();
+ }
+ document.querySelector('#repair')!.addEventListener('click',requestRestart);
+ document.querySelector('#restart-cancel')!.addEventListener('click',()=>finishRestart(false));
+ document.querySelector('#restart-accept')!.addEventListener('click',()=>finishRestart(true));
+ restartDialog.addEventListener('cancel',e=>{e.preventDefault();finishRestart(false);});
  playAgain.addEventListener('click',resetRound);
  settings.addEventListener('click',()=>{stopFire();showSettings(settingsPanel.hidden);});
  document.querySelector('#settings-close')!.addEventListener('click',()=>showSettings(false));
@@ -472,7 +499,7 @@ try{
   game.style.width='';game.style.height='';
   portraitWidth=game.clientWidth;portraitHeight=game.clientHeight;
   if(wasPaused){
-   gameClock.resume();audio.mute(!enabled);
+   gameClock.resume();audio.mute(!enabled||gameClock.paused);
    if(portraitDialog.open)portraitDialog.close();
    game.inert=false;dock.inert=false;
    document.documentElement.dataset.portraitBlocked='false';
