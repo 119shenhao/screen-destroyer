@@ -150,3 +150,23 @@ test('shotgun has its own audible cached discharge for both glass and exposed ma
   assert(Math.abs(c.spin)>=SMG_CASE_FX.spinMin);
  }
 });
+
+ test('arcade shell launch and initial snap rotate with both mirrored game poses',()=>{
+ const diff=(a,b)=>Math.atan2(Math.sin(a-b),Math.cos(a-b));
+ for(const side of ['left','right']){
+  const aim=side==='left'?.85:.15;
+  const poses=[.12,.42,.78].map(y=>smgPose(390,844,aim,y,side,0));
+  const shells=poses.map(p=>smgCase(p,390,844,1,()=>.5));
+  for(let i=1;i<shells.length;i++){
+   const a=shells[0],b=shells[i],angle=diff(poses[i].a,poses[0].a);
+   assert(Math.abs(angle)>.1);
+   assert(Math.abs(diff(Math.atan2(b.vy,b.vx),Math.atan2(a.vy,a.vx))-angle)<1e-9);
+   assert(Math.abs(diff(Math.atan2(b.kickY,b.kickX),Math.atan2(a.kickY,a.kickX))-angle)<1e-9);
+   assert(Math.abs(Math.hypot(b.vx,b.vy)-Math.hypot(a.vx,a.vy))<1e-9);
+   assert(Math.abs(diff(b.angle,a.angle)-angle)<1e-9);
+  }
+  const old=smgCaseStamp(shells[0],1.08,844);
+  smgCase(poses[2],390,844,1.08,()=>.5);
+  assert.deepEqual(smgCaseStamp(shells[0],1.08,844),old);
+ }
+});
