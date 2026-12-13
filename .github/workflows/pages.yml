@@ -14,10 +14,15 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '22'
           package-manager-cache: false
+      - name: Select validation tier from actual deployed baseline
+        id: validation
+        run: node scripts/validation-tier.mjs
       - name: Install dependencies
         run: |
           if [ -f package-lock.json ]; then
@@ -83,8 +88,13 @@ jobs:
           node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 4173 --strictPort > /tmp/native-engine-preview.log 2>&1 &
           pid=$!
           trap 'kill "$pid" 2>/dev/null || true' EXIT
-          node scripts/native-game-regression.mjs
+          if [ '${{ steps.validation.outputs.tier }}' = light ]; then
+            node scripts/native-game-regression.mjs --smoke
+          else
+            node scripts/native-game-regression.mjs
+          fi
       - name: Verify infestation, escape and 100/150/200 living insects
+        if: steps.validation.outputs.tier == 'full'
         timeout-minutes: 7
         run: |
           set -euo pipefail

@@ -68,6 +68,17 @@ try{
  assert.deepEqual(await page.evaluate(()=>window.__gesturePointers.slice(4)),['pointerdown','pointerup']);
  await choose('repair');
  console.log('GAME_TOUCH_GESTURES',JSON.stringify(report.touchGestures));
+ if(process.argv.includes('--smoke')){
+  report.validation='light';
+  await choose('smg');await page.touchscreen.tap(195,320);
+  await page.waitForFunction(()=>Number(document.querySelector('#smg-overlay').dataset.shots)>0);
+  await choose('repair');await page.waitForFunction(()=>document.querySelector('#smg-overlay').dataset.shots==='0');
+  await page.locator('#tools').click();
+  await page.locator('#shotgun').scrollIntoViewIfNeeded();
+  assert(await page.locator('#shotgun').isVisible());
+  assert.equal(await page.evaluate(()=>document.querySelector('#screen').getContext('webgl2').getError()),0);
+  assert.deepEqual(report.errors,[]);console.log('PRODUCTION_SMOKE_OK');
+ }else{
  for(const id of ['acid','flamethrower','freeze']){
   await choose('repair');await choose('hammer');
   for(let i=0;i<5;i++){await page.touchscreen.tap(195,340);await page.waitForTimeout(330);}
@@ -301,4 +312,5 @@ try{
  report.haptics=await verifyHaptics(page,choose);
  console.log('HAPTICS_V1',JSON.stringify(report.haptics));
  assert.deepEqual(report.errors,[]);
+ }
 }finally{await fs.writeFile('native-game-results/report.json',JSON.stringify(report,null,2));await browser.close();}

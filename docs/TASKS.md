@@ -502,3 +502,5 @@ B 实现与综合验收 5b80fc8aa2e375f77c1f0d351b3c07730c4d2b9a，[Actions 4905
 - [ ] 2026-12-13 霰弹枪发布阻塞修复：候选 4bd1f8a 的 [Actions #243](https://github.com/119shenhao/screen-destroyer/actions/runs/49065643525) 中 344 项测试及 build 通过，生产浏览器 acid 场景发现 GL_INVALID_VALUE (1281)，部署跳过。源码定位为共享 EffectSprites 新增第 21 个贴图后仍分配 4×5 个槽位，上传第六行越界。统一以贴图数量派生纹理宽高、槽位、上传坐标与 shader UV（现为 256×384，24 槽），保留所有贴图尺寸及效果，新增游戏初始化 GL 无错误断言，保留原逐武器、霰弹壳与压力/发布门禁。候选待 exact-SHA CI 和线上验证；不变更枪体、伤害、画质、粒子数量及原生工程。
 
 - [ ] 2026-12-13 武器菜单默认顺序：SMG 第一且冷启动实际激活，HAMMER 第二；其余顺序、菜单初始展开、NEW 工具保留及伤害/触控规则不变。静态菜单断言及生产浏览器启动/锤子选择回归已随候选提交；待 exact-SHA CI、Pages 和所有者真机验收。
+
+- [ ] 2026-12-13 分级 CI：已有 Pages 工作流自动按已上线 SHA 的累计差异选择 light/normal/full，新增分类单测、真实生产 smoke 分支、手动 full 与长期规范。首次变更须 full；待 exact-SHA Actions/Pages 及后续 light/normal 实际耗时验证。
