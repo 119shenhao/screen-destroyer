@@ -39,6 +39,18 @@ type Mark={species?:Species;x:number;y:number;angle:number;size:number;age:numbe
 const TAU=Math.PI*2;
 const rand=(a:number,b:number)=>a+Math.random()*(b-a);
 const clamp=(n:number,a:number,b:number)=>Math.max(a,Math.min(b,n));
+// iOS Home Indicator avoidance is a movement policy, not a smaller material world.
+export const IOS_BUG_BOTTOM_INSET=40; // CSS pixels, tune on device.
+export function bugBottomLimit(b:Bug,h:number,inset:number){
+ return Math.max(h/2,h-inset-Math.max(b.size*.62,b.size*b.antenna));
+}
+// Preserve real hole positions and physical impulses. On ordinary movement,
+// steer upward without teleporting an insect that just emerged or landed.
+function avoidBottom(b:Bug,y:number,speed:number,dt:number,limit:number){
+ if(b.y>limit){b.angle=-Math.PI/2;return Math.max(limit,b.y-speed*dt);}
+ if(y>=limit){b.angle=-Math.PI/2;return limit;}
+ return y;
+}
 
 const coldPaletteCache=new Map<number,{name:string;light:string;mid:string;dark:string;edge:string;shield:string;leg:string}>();
 function tintHex(a:string,b:string,f:number){const x=parseInt(a.slice(1),16),y=parseInt(b.slice(1),16);const mix=(shift:number)=>Math.round(((x>>shift)&255)*(1-f)+((y>>shift)&255)*f);return '#'+((mix(16)<<16)|(mix(8)<<8)|mix(0)).toString(16).padStart(6,'0');}
@@ -317,7 +329,7 @@ export function electrocuteBug(b:Bug,x:number,y:number,scale=1,random:()=>number
  if(e.dose>=1){b.deathCause='electric';b.electricalDeath=true;killBug(b);}
  return true;
 }
-export function advanceBug(b:Bug,dt:number,w:number,h:number){
+export function advanceBug(b:Bug,dt:number,w:number,h:number,bottomInset=0){
  updateHold(b,dt);
  dt=clamp(dt,0,.05);
  let budget=dt*.15;
@@ -337,6 +349,7 @@ export function advanceBug(b:Bug,dt:number,w:number,h:number){
   const fly=!b.dead&&!b.air&&!b.emergence&&!b.escape&&!b.electric?.stun&&(b.cold??0)<.6&&!b.injury;
   b.hover=fly?Math.min((b.hover??0)+dt*28,5+2*Math.sin(b.phase*.3)):0;
  }
+ const bottom=bottomInset>0?bugBottomLimit(b,h,bottomInset):h;
  const burnHeat=advanceBodyBurn(b.burn,dt);
  if(!b.dead&&burnHeat>0){b.thermal=(b.thermal??0)+burnHeat/traits(b).heat;if(b.thermal>=1.4){b.deathCause='fire';b.thermalDeath=true;killBug(b);}}
  if(b.dead){if(b.air)advanceFlight(b,dt,w,h);return;}
@@ -371,15 +384,16 @@ export function advanceBug(b:Bug,dt:number,w:number,h:number){
   const x=b.x+Math.cos(b.angle)*speed*dt,y=b.y+Math.sin(b.angle)*speed*dt;
   if(x<mx||x>w-mx)b.angle=Math.PI-b.angle+rand(-.22,.22);
   if(y<my||y>h-my)b.angle=-b.angle+rand(-.22,.22);
-  b.x=clamp(x,mx,w-mx);b.y=clamp(y,my,h-my);b.phase+=dt*(18+28*panic)*stop*Math.max(.28,mobility)*(.75+.25*energy)*coldMotion(b.cold??0)*electricMobility(b.electric);
+  b.x=bottomInset>0&&b.y>bottom?b.x:clamp(x,mx,w-mx);b.y=bottomInset>0?avoidBottom(b,clamp(y,my,h-my),speed,dt,bottom):clamp(y,my,h-my);b.phase+=dt*(18+28*panic)*stop*Math.max(.28,mobility)*(.75+.25*energy)*coldMotion(b.cold??0)*electricMobility(b.electric);
   return;
  }
  if(b.escape&&(b.hover??0)>0)return;
  if(b.escape){seek(b,dt,crawlDrive(b)*(.83+.17*Math.sin(b.phase*.31)),w/390,h);b.phase+=dt*(19+27*panicLevel(b))*limbMotion(b);return;}
+ if(bottomInset>0&&b.y>=bottom){b.pause=0;b.untilPause=Math.max(b.untilPause,1);}
  if(b.flee>0){b.pause=0;b.untilPause=Math.max(b.untilPause,1);}else{if(b.pause>0){b.pause=Math.max(0,b.pause-dt);return;}b.untilPause-=dt;if(b.untilPause<=0){b.pause=rand(.12,.55);b.untilPause=rand(1.1,4.8);return;}}
  b.turn=clamp(b.turn+rand(-1,1)*dt*4,-1.7,1.7);
  const m=b.size*.62,cx=w/2,cy=h/2;
- if(b.x<m||b.x>w-m||b.y<m||b.y>h-m){
+ if(b.x<m||b.x>w-m||b.y<m||b.y>Math.min(h-m,bottom)){
   const target=Math.atan2(cy-b.y,cx-b.x),diff=Math.atan2(Math.sin(target-b.angle),Math.cos(target-b.angle));b.angle+=clamp(diff,-4*dt,4*dt);
  }else{
   b.angle+=b.turn*dt;
@@ -388,7 +402,9 @@ export function advanceBug(b:Bug,dt:number,w:number,h:number){
  const motion=traits(b).motion;
  const gait=motion==='wriggle'?.68+.32*Math.sin(b.phase):motion==='fly'?1+.16*Math.sin(b.phase*.57):.83+.17*Math.sin(b.phase*.31);
  const speed=crawlDrive(b)*gait;
- b.x=clamp(b.x+Math.cos(b.angle)*speed*dt,Math.min(m,cx),Math.max(w-m,cx));b.y=clamp(b.y+Math.sin(b.angle)*speed*dt,Math.min(m,cy),Math.max(h-m,cy));b.phase+=dt*(19+27*panicLevel(b))*coldMotion(b.cold??0)*electricMobility(b.electric);
+ const nextY=clamp(b.y+Math.sin(b.angle)*speed*dt,Math.min(m,cy),Math.max(h-m,cy));
+ if(!(bottomInset>0&&b.y>bottom))b.x=clamp(b.x+Math.cos(b.angle)*speed*dt,Math.min(m,cx),Math.max(w-m,cx));
+ b.y=bottomInset>0?avoidBottom(b,nextY,speed,dt,bottom):nextY;b.phase+=dt*(19+27*panicLevel(b))*coldMotion(b.cold??0)*electricMobility(b.electric);
 }
 function ellipse(c:CanvasRenderingContext2D,x:number,y:number,rx:number,ry:number,fill:string|CanvasGradient){
  c.beginPath();c.ellipse(x,y,rx,ry,0,0,TAU);c.fillStyle=fill;c.fill();
@@ -785,7 +801,8 @@ export class BugScene{
  private deaths=new WeakSet<Bug>();
  private events?:BugEvents;
  private broodRandom:()=>number;
- constructor(broodRandom:()=>number=()=>Math.random(),events?:BugEvents){this.broodRandom=broodRandom;this.events=events;}
+ private bottomInset:number;
+ constructor(broodRandom:()=>number=()=>Math.random(),events?:BugEvents,bottomInset=0){this.broodRandom=broodRandom;this.events=events;this.bottomInset=bottomInset;}
  private recordDeath(b:Bug){
   if(!b.dead||this.deaths.has(b))return;
   this.deaths.add(b);
@@ -806,6 +823,7 @@ export class BugScene{
  spawn(w:number,h:number,request:{source:BirthSource;band:number;palette?:number;species:Species;role?:Species['role'];team?:string;point?:{x:number;y:number}}){
   const b=spawnBug(w,h,request.band,request.palette,request.point,request.species,request.role);
   b.birth=request.source;b.team=request.team;
+  if(this.bottomInset>0&&(request.source==='manual'||request.source==='initial'))b.y=Math.min(b.y,bugBottomLimit(b,h,this.bottomInset));
   return this.register(b);
  }
  emerge(w:number,h:number,x:number,y:number,angle:number,band:number,palette?:number,species=roach,source:BirthSource='ordinary',heading=angle){
@@ -988,7 +1006,7 @@ export class BugScene{
   }
   for(let i=this.bugs.length-1;i>=0;i--){
    const b=this.bugs[i],wasDead=!!b.dead,e=b.emergence,angle=b.angle;
-   advanceBug(b,dt,w,h);
+   advanceBug(b,dt,w,h,this.bottomInset);
    if(b.dead){b.held=undefined;this.recordDeath(b);if(!wasDead)this.squashed++;}
    else if(e&&b.emergence&&!b.air&&!(b.electric?.stun)){
     if(b.escape?.state==='entering')enter(b,dt*coldMotion(b.cold??0));
@@ -1018,7 +1036,8 @@ export function createBugMode(game:HTMLElement,nav:HTMLElement,events:BugEvents)
  const hammer=nav.querySelector<HTMLButtonElement>('#hammer')!;
  const host=nativeScene(game.querySelector<HTMLCanvasElement>('#screen')!);let nativeDraw:BugDraw|undefined;
  let selected=false,frame=0,last=0,w=0,h=0,wakeMain:(()=>void)|undefined;
- const scene=new BugScene(undefined,events);
+ const isIOS=!!(window as Window & {jsbridge_ios?:unknown}).jsbridge_ios;
+ const scene=new BugScene(undefined,events,isIOS?IOS_BUG_BOTTOM_INSET:0);
  function resize(){
   const nw=game.clientWidth,nh=game.clientHeight;
   if(nw!==w||nh!==h){for(const b of [...scene.bugs,...scene.marks]){b.x*=nw/Math.max(1,w);b.y*=nh/Math.max(1,h);if('emergence' in b&&b.emergence){b.emergence.x*=nw/Math.max(1,w);b.emergence.y*=nh/Math.max(1,h);}}scene.electricSmoke.resize(nw/Math.max(1,w),nh/Math.max(1,h));w=nw;h=nh;}

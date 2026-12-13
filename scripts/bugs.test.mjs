@@ -332,3 +332,22 @@ test('random placement adds exactly one insect per call in the visible screen an
  assert.equal(s.placeRandom(926,428,220).y<=220,true);
  s.reset();assert.equal(s.bugs.length,0);
 });
+
+
+test('iOS bottom inset keeps normal and manual insects above the gesture strip',()=>{
+ const scene=new BugScene(undefined,undefined,40);
+ const b=scene.place(150,843,390,844);
+ const limit=844-40-Math.max(b.size*.62,b.size*b.antenna);
+ assert(b.y<=limit);
+ b.angle=Math.PI/2;b.turn=0;b.untilPause=10;
+ for(let i=0;i<500;i++){scene.advance(.016,390,844);assert(b.y<=limit+1e-8);}
+ const other=new BugScene().place(150,843,390,844);assert.equal(other.y,843);
+});
+test('iOS insect leaving a real low outlet moves back up without teleporting',()=>{
+ const b=spawnBug(390,844,2,0,{x:150,y:835});
+ b.angle=Math.PI/2;b.pause=10;const before=b.y;
+ advanceBug(b,.016,390,844,40);
+ assert(b.y<before&&before-b.y<5);assert.equal(b.angle,-Math.PI/2);
+ for(let i=0;i<300;i++)advanceBug(b,.016,390,844,40);
+ assert(b.y<=844-40-Math.max(b.size*.62,b.size*b.antenna)+1e-8);
+});
