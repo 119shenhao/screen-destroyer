@@ -105,6 +105,14 @@ jobs:
           kill -0 "$pid"
           node scripts/infestation-browser.mjs
           test -s native-game-results/infestation.json
+      - name: Build and verify browser-only developer preview
+        run: |
+          set -euo pipefail
+          npm run build:preview
+          node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port 4173 --strictPort > /tmp/developer-preview.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          node scripts/developer-preview-browser.mjs
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:

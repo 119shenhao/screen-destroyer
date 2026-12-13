@@ -4,6 +4,9 @@ import {classify,menuPermutation,resolveTier} from './validation-tier.mjs';
 test('only explicit cosmetic paths are light',()=>{
  assert.equal(classify(['docs/TASKS.md','src/assets/icons/smg.webp','src/locales/ui.ts']),'light');
  assert.equal(classify(['index.html'],()=>true),'light');
+ assert.equal(classify(['src/default-weapon.json']),'light');
+ assert.equal(classify(['src/default-weapon.json','index.html'],()=>true),'light');
+ assert.equal(classify(['src/default-weapon.json','src/main.ts']),'full');
  assert.equal(classify(['index.html'],()=>false),'normal');
  assert.equal(classify(['src/style.css','src/engine-native/weapon-art.ts']),'normal');
  assert.equal(classify(['src/haptics/profiles.ts']),'normal');

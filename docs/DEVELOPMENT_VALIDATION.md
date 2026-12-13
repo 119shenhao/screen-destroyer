@@ -81,7 +81,9 @@
 | normal | 界面布局、独立武器美术、独立音频、触觉配置及明确列入白名单的模块 | 完整生产浏览器回归 | 约 2–3 分钟 |
 | full | 共享主入口、武器伤害、材质、虫群、生态、渲染核心、依赖、工作流/测试变更、未知范围、手动触发 | 完整生产浏览器 + DEV 刷虫/逃生/生态/100、150、200 压力及混合长测 | 约 5–7 分钟 |
 
-- 所有级别运行全量 release 单测（含类型）、build、成品安全检查、实际生产 Chromium WebGL2 检查、部署和线上 exact-SHA/资源检查。只缩短不相关的浏览器专项，不删除任何测试。纯重排仅指 HTML 内完整按钮不变；修改默认武器涉及共享 main.ts，初期保守按 full，后续可单独重构安全配置入口再调整分类。一般 CSS 走 normal，不猜测为纯视觉。
+- 所有级别运行全量 release 单测（含类型）、build、成品安全检查、实际生产 Chromium WebGL2 检查、部署和线上 exact-SHA/资源检查。只缩短不相关的浏览器专项，不删除任何测试。纯重排仅指 HTML 内完整按钮不变；默认武器已独立为 src/default-weapon.json，单改此配置可走 light（仅允许免费攻击武器 SMG/HAMMER，release 单测验证）。修改共享 main.ts 或验证脚本仍 full。一般 CSS 走 normal，不猜测为纯视觉。
 - scripts/validation-tier.mjs 为自动分类唯一事实源；与当前实际 Pages build-commit 对比累计 diff，校验祖先关系，覆盖之前取消、未部署的改动。无法读取/验证基线、同 SHA 重跑或未知路径默认 full。任何混合改动取最高级别。无手工降级参数；workflow_dispatch 强制 full。测试或分类器自身修改强制 full。
 - 正式发行、RC 及阶段独立技术验收必须在确切 SHA 上取得 full 全绿；若自动选择 light/normal，使用现有 Pages workflow 手动触发完整验收。预览成功不等于正式发行通过。不得将失败的 full 改为轻量来绕过。真机触控、触觉和正式上架授权不变。任务如有额外专项要求继续执行。
 - 每次 Actions 摘要记录 tier、基线、理由；报告和线上 SHA 仍需实际核实。第一次 CI 策略变更自动 full；各级耗时以后以实际记录为准。
+
+开发预览构建隔离：默认 npm run build 产出正式 H5，验证成品无 developer-panel 及其按钮标识；现有生产浏览器先测试此正式成品。Pages 部署之前另外运行 npm run build:preview（developer-preview 模式），执行专属解锁、重置、模拟广告与原生桥隔离浏览器门禁，发布该预览而非正式移动端资产。Vite dev 同样具备面板。正式原生只能从验证过的源码执行默认 build，不得打包 Pages 预览产物。两种构建均执行 typecheck 和成品检查；分级不降低已有 release tests 或专项门禁。

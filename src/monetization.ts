@@ -1,14 +1,18 @@
 import {createDebugBridge} from './native-debug';
+import {createDeveloperPreview,mountDeveloperPanel} from './developer-preview';
 import {getLocale,t,type Key} from './i18n';
 import {monetizationText} from './locales/monetization';
 import {WeaponAccess,readPrice} from './weapon-access';
 type Bridge={isAllWeaponsOwned():boolean;isBillingReady():boolean;queryProductPrices():void;purchaseUnlockAll():void;restoreUnlockAll():void;showRewardedAd(weapon:string,requestId:string):void;prepareRewardedAd():void};
 type NativeWindow=Window & {jsbridge_android?:Bridge;jsbridge_ios?:Bridge;fromiOS_ProductPrice?:(s:string)=>void;fromiOS_PurchaseResult?:(s:string)=>void;fromiOS_RestoreResult?:(s:string)=>void;fromiOS_RewardedResult?:(s:string)=>void;fromiOS_BillingReady?:()=>void;fromAndroid_GooglePlayProductsInfo?:(s:string)=>void;fromAndroid_GooglePlayResult?:(s:string)=>void;fromAndroid_UnlockAllRestoreResult?:(s:string)=>void;fromAndroid_RewardedResult?:(s:string)=>void;fromAndroid_BillingReady?:()=>void};
 export function setupMonetization(select:(id:string)=>void,stop:()=>void){
- const w=window as NativeWindow,bridge=w.jsbridge_android??w.jsbridge_ios??(import.meta.env.DEV?createDebugBridge():undefined);
- // Public browser preview stays free; native shell enforces weapon access.
+ const w=window as NativeWindow,nativeBridge=w.jsbridge_android??w.jsbridge_ios;
+ const debugBridge=nativeBridge?undefined:(import.meta.env.DEV?createDebugBridge():undefined);
+ // Official build excludes the QA bridge and panel. Native billing always wins.
+ const preview=(import.meta.env.DEV||import.meta.env.MODE==='developer-preview')&&!nativeBridge&&!debugBridge?createDeveloperPreview():undefined;
+ const bridge=nativeBridge??debugBridge??preview?.bridge;
  if(!bridge)return {choose:select};
- const access=new WeaponAccess(true);
+ let access=new WeaponAccess(true);
  const readOwned=()=>{try{return bridge.isAllWeaponsOwned()===true;}catch{return false;}};
  access.owned=readOwned();
  const buttons=Array.from(document.querySelectorAll<HTMLButtonElement>('.weapon-row button'));
@@ -50,6 +54,11 @@ export function setupMonetization(select:(id:string)=>void,stop:()=>void){
  dialog.addEventListener('cancel',e=>{if(isBusy())e.preventDefault();else target='';});
  document.addEventListener('game-language-change',refresh);window.addEventListener('online',()=>{retries=0;fetchPrice();});
  document.addEventListener('visibilitychange',()=>{if(!document.hidden){if(!price){retries=0;fetchPrice();}finishOwned();}});
+ if((import.meta.env.DEV||import.meta.env.MODE==='developer-preview')&&preview)mountDeveloperPanel(settings,owned=>{
+  stop();preview.setOwned(owned);access=new WeaponAccess(true,owned);
+  if(!access.canUse(document.querySelector<HTMLElement>('#game')?.dataset.mode??''))select('hammer');
+  notice=-1;refresh();if(!owned){retries=0;fetchPrice();}
+ });
  refresh();fetchPrice();try{bridge.prepareRewardedAd();}catch{}
  return {choose:(id:string)=>{if(access.canUse(id))select(id);else open(id);}};
 }

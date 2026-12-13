@@ -6,6 +6,7 @@ import {backend,HapticEngine} from "./haptics/engine.ts";
 import {feedback,type Contact,type Tool} from './haptics/profiles.ts';
 const haptics=new HapticEngine(backend(window));
 import {setupMonetization} from './monetization';
+import defaults from './default-weapon.json';
 import {initDockNeon} from './dock-neon';
 import {initWeaponScroll} from './weapon-scroll';
 import {Damage} from './damage';
@@ -195,12 +196,12 @@ try{
   game.dataset.waves=String(round.waveCount);
   bugs.broodReport(broodEvents,round.broodBorn,round.broodPending);
  }
- function select(mode:'hammer'|'bugs'|'smg'|'drill'|'saw'|'bomb'|'tesla'|ExtraMode){
-  if(gameClock.paused||isLandscape()||(mode==='bugs'&&!world.manualAllowed))return;
-  stopFire();for(const timer of pending)clearTimeout(timer);pending.clear();d.swingTime=d.swingContactTime=-10;
+ function select(mode:'hammer'|'bugs'|'smg'|'drill'|'saw'|'bomb'|'tesla'|ExtraMode,initial=false){
+  if(!initial&&(gameClock.paused||isLandscape()||(mode==='bugs'&&!world.manualAllowed)))return;
+  if(!initial){stopFire();for(const timer of pending)clearTimeout(timer);pending.clear();d.swingTime=d.swingContactTime=-10;}
   bugs.setActive(mode==='bugs');gun.setActive(mode==='smg');drill.setActive(mode==='drill');saw.setActive(mode==='saw');bomb.setActive(mode==='bomb');tesla.setActive(mode==='tesla');extra.setActive(EXTRA_MODES.includes(mode as ExtraMode)?mode as ExtraMode:undefined);if(mode!=='drill')audio.stopLoop('drill-motor');if(mode!=='saw')audio.stopLoop('saw-motor');
   bugs.hammer.setAttribute('aria-pressed',String(mode==='hammer'));
-  game.dataset.mode=mode;menu(mode==='bugs');render();
+  game.dataset.mode=mode;if(!initial){menu(mode==='bugs');render();}
  }
  const monetization=setupMonetization(id=>select(id as Parameters<typeof select>[0]),stopFire);
  bugs.button.addEventListener('click',()=>{if(!world.manualAllowed)return;if(bugs.active){bugs.placeRandom();return;}monetization.choose('bugs');});
@@ -318,7 +319,7 @@ try{
  const render=()=>{if(!frame&&!gameClock.paused&&!isLandscape())frame=requestAnimationFrame(tick);};bugs.setWake(render);
  document.addEventListener('game-language-change',()=>{baseRevision=-1;killTotal.textContent=formatNumber(world.kills);render();});
  // Cold start selects the free SMG without closing the initially open dock.
- gun.setActive(true);bugs.hammer.setAttribute('aria-pressed','false');game.dataset.mode='smg';
+ select(defaults.defaultWeapon==='hammer'?'hammer':'smg',true);
  render();game.dataset.ready='true';
  // WebKit can start its native magnifier even when pointerdown is canceled.
  // Keep Pointer Events as the sole gameplay input; Touch Events only cancel native gestures.

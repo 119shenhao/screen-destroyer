@@ -25,10 +25,13 @@ try{
  assert.equal(report.startupGL,0,'WebGL2 initialization must leave no texture upload or other GL errors');
  console.log('NATIVE_STARTUP_GL',report.startupGL);
  const waitHammerHidden=()=>page.waitForFunction(()=>{const g=document.querySelector('#game'),d=document.querySelector('#impact-overlay').dataset,s=document.querySelector('#screen').dataset;return g.dataset.mode==='hammer'&&d.phase==='hidden'&&d.trailInstances==='0'&&!(s.nativeModelGroups??'').split(',').some(v=>v.startsWith('hammer:'));},{},{timeout:5000});
- assert.deepEqual(await page.locator('.weapon-row button').evaluateAll(bs=>bs.map(b=>b.id)),['smg','hammer','drill','saw','bomb','tesla','laser','flamethrower','freeze','acid','shotgun']);
- assert.equal(await page.locator('#game').getAttribute('data-mode'),'smg');
- assert.equal(await page.locator('.weapon-row button[aria-pressed=true]').getAttribute('id'),'smg');
- await page.waitForFunction(()=>document.querySelector('#smg-overlay').dataset.active==='true'&&Number((document.querySelector('#screen').dataset.nativeModelGroups??'').split(',').find(s=>s.startsWith('smg:'))?.split(':')[1]??0)>0);
+ assert.deepEqual(await page.locator('.weapon-row button').evaluateAll(bs=>bs.map(b=>b.id)),['smg','hammer','bomb','saw','flamethrower','drill','tesla','laser','freeze','acid','shotgun']);
+ const defaultWeapon=JSON.parse(await fs.readFile(new URL('../src/default-weapon.json',import.meta.url),'utf8')).defaultWeapon;
+ assert.equal(await page.locator('#game').getAttribute('data-mode'),defaultWeapon);
+ assert.equal(await page.locator('.weapon-row button[aria-pressed=true]').count(),1);
+ assert.equal(await page.locator('.weapon-row button[aria-pressed=true]').getAttribute('id'),defaultWeapon);
+ if(defaultWeapon==='smg')await page.waitForFunction(()=>document.querySelector('#smg-overlay').dataset.active==='true'&&Number((document.querySelector('#screen').dataset.nativeModelGroups??'').split(',').find(s=>s.startsWith('smg:'))?.split(':')[1]??0)>0);
+ assert.equal(await page.locator('#developer-panel').count(),0,'official bundle has no developer panel');
  assert(await page.locator('#tool-menu').isVisible(),'Initial dock stays open');
  report.dockIcons=await page.evaluate(async()=>{
   const buttons=[...document.querySelectorAll('#tool-menu .weapon-row button,#tool-menu .utility-row button')];
@@ -68,6 +71,16 @@ try{
  assert.deepEqual(await page.evaluate(()=>window.__gesturePointers.slice(4)),['pointerdown','pointerup']);
  await choose('repair');
  console.log('GAME_TOUCH_GESTURES',JSON.stringify(report.touchGestures));
+ // Exercise the actual picker-to-texture path for both source orientations.
+ for(const [width,height] of [[120,40],[40,120]]){
+  await page.locator('#photo-file').setInputFiles({name:'local-test.svg',mimeType:'image/svg+xml',buffer:Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="'+width+'" height="'+height+'"><rect width="100%" height="100%" fill="#ff5533"/></svg>')});
+  await page.waitForFunction(()=>document.querySelector('#game').dataset.background==='photo');
+  await choose('repair');assert.equal(await page.locator('#game').getAttribute('data-background'),'photo');
+  if(!await page.locator('#tool-menu').isVisible())await page.locator('#tools').click();
+  await page.locator('#settings').click();await page.locator('#default-screen').click();
+  await page.waitForFunction(()=>document.querySelector('#game').dataset.background==='default');
+ }
+ console.log('PHOTO_IMPORT_AND_RESET_OK');
  if(process.argv.includes('--smoke')){
   report.validation='light';
   await choose('smg');await page.touchscreen.tap(195,320);

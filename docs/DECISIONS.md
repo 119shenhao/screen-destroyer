@@ -92,3 +92,5 @@
 ## 2026-12-13 分级验证（所有者批准）
 
 日常 Pages 预览使用自动 light/normal/full 风险分级，完整单测、构建、成品安全、真实浏览器及 exact-SHA 线上校验始终执行；正式发行及阶段验收必须完整。执行规则唯一见 [DEVELOPMENT_VALIDATION.md 第6节](DEVELOPMENT_VALIDATION.md#6-分级预览验证)，不改变玩法、质量、原生或上架授权。
+
+- 2026-12-13 所有者确认四项合并迭代：独立免费默认武器配置、开发预览专用模拟武器解锁面板且正式构建排除、前五武器顺序、导入照片非等比拉伸无裁剪无适配黑边。Pages 是开发预览；正式移动端独立默认构建。详见 REQUIREMENTS 及 DEVELOPMENT_VALIDATION。

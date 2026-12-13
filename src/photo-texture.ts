@@ -1,9 +1,8 @@
-// Fit the entire uploaded image in backing-store pixels, independent of the
+// Stretch the entire uploaded image to all four screen edges, independent of the
 // fictional desktop's logical coordinates or the device pixel ratio.
 export function photoBounds(width:number,height:number,imageWidth:number,imageHeight:number){
  if(![width,height,imageWidth,imageHeight].every(n=>Number.isFinite(n)&&n>0))throw new RangeError('Invalid photo dimensions');
- const scale=Math.min(width/imageWidth,height/imageHeight),w=imageWidth*scale,h=imageHeight*scale;
- return {x:(width-w)/2,y:(height-h)/2,width:w,height:h};
+ return {x:0,y:0,width,height};
 }
 export function paintPhoto(c:CanvasRenderingContext2D,image:HTMLCanvasElement,width:number,height:number){
  const box=photoBounds(width,height,image.width,image.height);

@@ -23,6 +23,7 @@ export function classify(paths,readHtml=()=>false){
   if(p==='AGENTS.md'||p==='docs/DEVELOPMENT_VALIDATION.md'||p==='docs/ARCHITECTURE_V2.md')return full;
   if(/^docs\/[^/]+\.md$/.test(p)||p==='README.md')continue;
   if(/^src\/assets\/icons\/[a-z0-9-]+\.webp$/.test(p)||/^src\/locales\/(?:home|infestation|messages|monetization|ui)\.ts$/.test(p))continue;
+  if(p==='src/default-weapon.json')continue;
   if(p==='index.html'&&readHtml())continue;
   // Explicit allowlist: no shared material, damage, population or render-engine code.
   if(p==='index.html'||p==='src/style.css'||p==='src/weapon-scroll.ts'||p==='src/dock-neon.ts'||p==='src/i18n.ts'||p==='src/engine-native/tool-art.ts'||p==='src/engine-native/weapon-art.ts'||p==='src/haptics/profiles.ts'||/^src\/(?:drill|saw|shotgun|laser|menu|squash)-audio\.ts$/.test(p)){tier=normal;continue;}

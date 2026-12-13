@@ -33,9 +33,12 @@ test('every menu icon is a 256 square WebP with alpha',()=>{
  }
 });
 
-test('SMG is the first and only initially selected weapon; hammer is second',()=>{
+test('approved weapon order and independent free default configuration',()=>{
  const row=html.split('<div class="weapon-row">')[1].split('</div>')[0];
  const buttons=[...row.matchAll(/<button\b[^>]*\bid="([^"]+)"[^>]*\baria-pressed="([^"]+)"/g)];
- assert.deepEqual(buttons.map(m=>m[1]),['smg','hammer','drill','saw','bomb','tesla','laser','flamethrower','freeze','acid','shotgun']);
- assert.deepEqual(buttons.filter(m=>m[2]==='true').map(m=>m[1]),['smg']);
+ assert.deepEqual(buttons.map(m=>m[1]),['smg','hammer','bomb','saw','flamethrower','drill','tesla','laser','freeze','acid','shotgun']);
+ assert(buttons.every(m=>m[2]==='false'),'runtime default owns selection');
+ const config=JSON.parse(read('src/default-weapon.json').toString());
+ assert.deepEqual(Object.keys(config),['defaultWeapon']);
+ assert(['smg','hammer'].includes(config.defaultWeapon),'default must be a free attack weapon');
 });
