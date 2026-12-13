@@ -39,6 +39,10 @@ void main(){
   if(i>=count)break;
   vec4 hit=impacts[i];vec2 q=p-hit.xy*size;float r=length(q);float n=hit.z;float seed=hit.w;
   if(n>=3.){
+   // The largest blot radius is 35 * 1.44. Beyond another 51 units
+   // even the fringe falls below its existing .008 cutoff. Preserve
+   // uniform batch order but skip atan and all harmonics outside it.
+   if(r>102.)continue;
    // OLED/LCD dead pixels form an irregular spreading ink blot, with a colored bruised rim.
    float edge=blotEdge(q,n,seed);
    // A thin vivid spectral fringe hugs the jagged edge; soft radial streaks fade into the sampled desktop.

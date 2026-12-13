@@ -51,9 +51,10 @@ export class HoleGrowth {
   private timers=new Map<number,Timer>();
   private revision=-1;
   locked=false;
-  get active(){let n=0;for(const t of this.timers.values())if(t.work)n++;return n;}
+  private working=0;
+  get active(){return this.working;}
   get pending(){return this.timers.size;}
-  reset(){this.locked=false;this.timers.clear();this.revision=-1;}
+  reset(){this.working=0;this.locked=false;this.timers.clear();this.revision=-1;}
 
   private reconcile(t:number,coverage:ThroughCoverage,scale:number,random:()=>number,fx:Effects,completed?:Work){
     if(this.revision===coverage.revision)return;
@@ -65,7 +66,7 @@ export class HoleGrowth {
     for(const [id,timer] of this.timers){
       const m=current.get(id),w=timer.work;
       if(stop||!m||m.level!==timer.level||w&&coverage.mouthAt(w.x,w.y)!==m){
-        if(w){if(w!==completed)fx.cancel?.(w.bug);finish(w,coverage,scale,coverage.mouthAt(w.x,w.y));}
+        if(w){this.working--;if(w!==completed)fx.cancel?.(w.bug);finish(w,coverage,scale,coverage.mouthAt(w.x,w.y));}
         this.timers.delete(id);
       }
     }
@@ -92,13 +93,14 @@ export class HoleGrowth {
         const x=lip.lipX!+Math.cos(lip.angle)*from/2,y=lip.lipY!+Math.sin(lip.angle)*from/2;
         body.bug.birth='expansion';
         fx.admit(body.bug,lip.lipX!*scale,lip.lipY!*scale,lip.angle);
+        this.working++;
         timer.work={...body,x,y,lip,started:t,revision:coverage.revision,beat:0,cycle:0};
       }
       const w=timer.work,b=w.bug;
       if(b.dead||!b.emergence||b.air||b.electric?.stun||(b.cold??0)>=.92){
         fx.cancel?.(b);
         finish(w,coverage,scale);
-        timer.work=undefined;timer.due=t+sample(c.stages[timer.level-1],random)-timer.duration;
+        this.working--;timer.work=undefined;timer.due=t+sample(c.stages[timer.level-1],random)-timer.duration;
         continue;
       }
       const age=t-w.started,u=Math.min(1,age/timer.duration);
@@ -121,7 +123,7 @@ export class HoleGrowth {
         }else if(final){
           fx.cancel?.(b);
           finish(w,coverage,scale);
-          timer.work=undefined;timer.due=t+c.retry;
+          this.working--;timer.work=undefined;timer.due=t+c.retry;
           continue;
         }
       }

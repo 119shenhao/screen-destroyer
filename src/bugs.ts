@@ -1,3 +1,4 @@
+import {DropBatch} from './engine-native/drops.ts';
 import {fly,height,reachable,wingHealth} from './flight.ts';
 import {hitPose,localPose,posture,shell} from './posture.ts';
 import {chitin} from './fauna-art.ts';
@@ -415,7 +416,10 @@ type Skin=ReturnType<typeof frozenPalette>;
 const rgb=(color:string,alpha=1):Ink=>ink(parseInt(color.slice(1),16),alpha);
 const curve=(a:Point,b:Point,c:Point,d:Point):Point[]=>{const pts:Point[]=[];for(let i=0;i<=12;i++){const t=i/12,u=1-t;pts.push([u*u*u*a[0]+3*u*u*t*b[0]+3*u*t*t*c[0]+t*t*t*d[0],u*u*u*a[1]+3*u*u*t*b[1]+3*u*t*t*c[1]+t*t*t*d[1]]);}return pts;};
 const ovalUnit=Array.from({length:32},(_,i)=>[Math.cos(i*TAU/32),Math.sin(i*TAU/32)]);
+const dropColors=[ink(0xa9872f,.76),ink(0xd3b553,.68),ink(0x694b1c,.68)];
+const glint=ink(0xffeca7,.45);
 class BugDraw {
+ private drops?:DropBatch;
  private host:ReturnType<typeof nativeScene>;private lines:NativeLines;private shapes:NativeShapes;
  private W=390;private H=844;private s=1;private items:ModelPose[]=[];
  private clip?:readonly [number,number,number];
@@ -712,10 +716,20 @@ class BugDraw {
   const fade=clamp((5-m.age)/1.4,0,1),s=m.size/36*this.s,p=palettes[m.palette],grow=.35+.65*(1-Math.pow(1-clamp(m.age/.095,0,1),3)),st=m.body==='head'?.57:m.body==='stain'?.73:1,x=m.x*this.s,y=m.y*this.s;
   this.pose(x,y,m.angle,s*grow*st,s*grow*st,fade);const rim:Point[]=m.rim.map((r,j)=>[Math.cos(j*TAU/m.rim.length)*20*r,Math.sin(j*TAU/m.rim.length)*12*r]);this.fill(rim,ink(0x97762a,.48));this.stroke([...rim,rim[0]],.75,ink(0x594119,.34));this.oval(-3,1,12,6,ink(0xcdb050,.42));this.flushShapes();this.flushLines();
   for(const f of m.spray){const u=clamp(m.age/f.duration,0,1),pos=fragmentPose(f,m.age,m.size/36);this.pose(x+pos.x*this.s,y+pos.y*this.s,pos.rotation,this.s,this.s,fade);const r=f.radius;
-   if(f.kind==='drop'){this.oval(0,0,r*(1+(f.stretch-1)*(1-u*.65)),r*.75,ink([0xa9872f,0xd3b553,0x694b1c][f.tone],f.tone===0?.76:.68));if(r>1.4)this.oval(-r*.35,-r*.28,r*.42,r*.19,ink(0xffeca7,.45));}
+   if(f.kind==='drop'){
+    const batch=this.drops??=new DropBatch(this.host.gl);
+    batch.add(this.x,this.y,this.C,this.S,r*(1+(f.stretch-1)*(1-u*.65))*this.s,r*.75*this.s,dropColors[f.tone],fade);
+    if(r>1.4){
+     const [cx,cy]=this.point(-r*.35,-r*.28);
+     batch.add(cx,cy,this.C,this.S,r*.42*this.s,r*.19*this.s,glint,fade);
+    }
+   }
    else if(f.kind==='shell'){const pts:Point[]=[[-r*f.stretch,-r*.35],[-r*.25,-r],[r*f.stretch,-r*.25],[r*.65,r*.85],[-r*.7,r*.45]];this.fill(pts,rgb(f.tone===1?p.mid:p.dark));this.stroke([...pts,pts[0]],.55,rgb(p.edge));this.stroke([[-r,-r*.35],[r*.65,-r*.5]],.7,rgb(p.light));}
    else this.stroke([[-r*f.stretch,-r*.5],[0,r*.3],[r*f.stretch,r*.7]],Math.max(.7,r*.34),rgb(p.dark));
-  }this.flushShapes();this.flushLines();
+  }
+  // makeSquash emits all drops before shell fragments. Flush in the same
+  // painter order before this mark's outlines and the next insect.
+  this.drops?.draw(this.W,this.H);this.flushShapes();this.flushLines();
   if(m.body==='stain')return;
   this.pose(x,y,m.angle,s,s,fade);
   if(m.species&&m.species!==roach&&m.body!=='head'){

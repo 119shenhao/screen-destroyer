@@ -153,6 +153,7 @@ try{
  surface.field.dose.engine=bugs.engine;
  applySceneLayers(game);const host=nativeScene(canvas);host.hideSources();host.setMaterial(surface.field);
  let coverage=new ThroughCoverage(surface.field);
+ host.fullyOpen=(x,y,X,Y)=>coverage.fullyOpen(x,y,X,Y);
  const materialAt=(x:number,y:number)=>surface.at(x,y);
  const pcb=new BoardDebris(host,game);pcb.reset();const logicalH=()=>game.clientHeight/Math.max(1,game.clientWidth)*390;let nextDrillChip=0,nextSawChip=0;
  const materialContact=(x:number,y:number,tool:'hammer'|'smg'|'shotgun'|'drill'|'saw'|'bomb',t:number,layer:number)=>{if(layer>=LAYER.LCD&&layer<=LAYER.BOARD)pcb.emit(x*390,y*logicalH(),t,tool,undefined,1,layer as 2|3|4);};
@@ -278,6 +279,7 @@ try{
   syncPortrait();if(gameClock.paused){frame=0;return;}
   const measure=import.meta.env.DEV||monitor?.enabled;
   const start=measure?performance.now():0;
+  const inputMaterial=materialMs;
   const ms=world.clock.now(),t=ms/1000;
   bomb.step(t,(x,y,charge)=>{const victims=bugs.attack({source:'bomb',x:x*canvas.clientWidth,y:y*canvas.clientHeight});surface.sync();const glass=materialAt(x,y)<2||[0,Math.PI/2,Math.PI,Math.PI*1.5].some(a=>surface.atLogical(x*390+Math.cos(a)*30,y*canvas.clientHeight/Math.max(1,canvas.clientWidth)*390+Math.sin(a)*30)<2);blastAction=charge;const blast=surface.blast(x,y);blastAction=undefined;if(blast.before===LAYER.LCD||blast.before===LAYER.BACKLIGHT)materialContact(x,y,'bomb',t,blast.before);if(blast.boardContacts.length){const n=blast.boardContacts.length;for(const q of blast.boardContacts)pcb.emit(q.x,q.y,t,'bomb',undefined,n===1?1:Math.min(1,1.6/n));}game.dataset.bombBoardContacts=String(blast.boardContacts.length);d.strike(x,y,canvas.clientWidth,canvas.clientHeight,t,true,0,glass);if(!document.hidden){audio.play('bomb-blast',.85);feel('bomb',{...blast,bug:victims.affected?bugs.impactStrength||.5:0},fuses.get(charge)??-1);}update();});
   surface.sync();
@@ -359,7 +361,7 @@ try{
   host.setRevision('fracture-overlay',d.revision,d.count>0);host.setRevision('internal-board',d.revision,d.count>0);host.setRevision('display-faults',d.faults.revision,d.faults.lines.length>0);host.setRevision('shot-damage',gun.state.revision,gun.state.holes.length>0);host.setRevision('drill-damage',drill.state.revision,drill.state.holes.length>0);host.setRevision('saw-damage',saw.state.revision,saw.state.count>0||saw.state.lines.length>0);host.setRevision('tesla-damage',tesla.state.revision,tesla.state.scars.size>0);host.setRevision('shotgun-damage',extra.state.pelletHoles.length,extra.state.pelletHoles.length>0);pcb.draw(t);host.present();
   if(measure){
    timing.draw=performance.now()-start-timing.logic;
-   monitor?.record(start,timing.logic,materialMs,holeMs,growthMs,timing.draw,inputMs,coverage.count);
+   monitor?.record(start,timing.logic,materialMs,holeMs,growthMs,timing.draw,inputMs,coverage.count,inputMaterial);
    inputMs=materialMs=0;
   }
   if(drill.fireVolume>0&&!document.hidden)audio.loop('drill-fire','drill-fire',drill.fireVolume);else audio.stopLoop('drill-fire');

@@ -43,18 +43,57 @@ export function exposedParts(field:MaterialField,cut:MaterialPatch,keys:string[]
  });
 }
 
-// Polygon intersection may leave a concavity, an island or disconnected
-// pieces. Split only non-star-shaped results into exact scanline trapezoids so
-// WebGL triangle fans and point/area queries share the same silhouette.
+// Split a simple concavity at an existing diagonal instead of emitting
+// a separate strip for every y coordinate. No new contour vertices or
+// approximate outlines. Degenerate inputs and islands use the sweep below.
+function side(a:Pair,b:Pair,p:Pair){
+ return (b[0]-a[0])*(p[1]-a[1])-(b[1]-a[1])*(p[0]-a[0]);
+}
+function diagonal(ring:Pair[],i:number,j:number){
+ const a=ring[i],b=ring[j],n=ring.length;
+ const x=(a[0]+b[0])/2,y=(a[1]+b[1])/2;
+ let inside=false;
+ for(let k=0;k<n;k++){
+  const l=(k+1)%n,p=ring[k],q=ring[l];
+  if((p[1]>y)!==(q[1]>y)&&x<p[0]+(y-p[1])*(q[0]-p[0])/(q[1]-p[1]))inside=!inside;
+  if(k===i||k===j||l===i||l===j){
+   const other=k===i||k===j?q:p;
+   if(Math.abs(side(a,b,other))<1e-10)return false;
+   continue;
+  }
+  // Demand strict separation, including vertex-on-diagonal contacts.
+  const u=side(a,b,p),v=side(a,b,q);
+  if(Math.min(u,v)>1e-10||Math.max(u,v)<-1e-10)continue;
+  const r=side(p,q,a),s=side(p,q,b);
+  if(Math.min(r,s)<=1e-10&&Math.max(r,s)>=-1e-10)return false;
+ }
+ return inside;
+}
+function splitFan(ring:Pair[],depth=0):Pair[][]|undefined{
+ const n=ring.length;
+ if(n<3)return;
+ const center:Pair=[ring.reduce((s,p)=>s+p[0],0)/n,ring.reduce((s,p)=>s+p[1],0)/n];
+ if(ring.every((p,i)=>side(p,ring[(i+1)%n],center)>=0))return [ring];
+ if(depth>=8||n>96)return;
+ const i=ring.findIndex((p,k)=>side(ring[(k+n-1)%n],p,ring[(k+1)%n])<0);
+ if(i<0)return;
+ // Try balanced splits first. Never fan across a hole or a reflex edge.
+ for(let k=0;k<n-3;k++){
+  const offset=Math.floor(n/2)+(k%2===0?-k/2:(k+1)/2);
+  const j=(i+offset)%n;
+  if(!diagonal(ring,i,j))continue;
+  const a=Math.min(i,j),b=Math.max(i,j);
+  const left=splitFan(ring.slice(a,b+1),depth+1);
+  const right=splitFan(ring.slice(b).concat(ring.slice(0,a+1)),depth+1);
+  if(left&&right)return left.concat(right);
+  return;
+ }
+}
 function fanPieces(poly:Polygon):Pair[][]{
- const ring=poly[0].slice(0,-1);
- // NativeShapes uses the mean of the vertices as its fan origin.
- const cx=ring.reduce((s,p)=>s+p[0],0)/ring.length;
- const cy=ring.reduce((s,p)=>s+p[1],0)/ring.length;
- if(poly.length===1&&ring.every(([x,y],i)=>{
-  const [u,v]=ring[(i+1)%ring.length];
-  return (u-x)*(cy-y)>=(v-y)*(cx-x);
- }))return [ring];
+ if(poly.length===1){
+  const fans=splitFan(poly[0].slice(0,-1));
+  if(fans)return fans;
+ }
  const ys=[...new Set(poly.flat().map(p=>p[1]))].sort((a,b)=>a-b);
  const result:Pair[][]=[];
  for(let i=1;i<ys.length;i++){

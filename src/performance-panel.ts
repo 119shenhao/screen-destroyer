@@ -9,6 +9,7 @@ export function mountPerformance(settings:HTMLElement,canvas:HTMLCanvasElement){
  hud.style.cssText='position:fixed;z-index:1000;left:6px;top:calc(env(safe-area-inset-top) + 6px);pointer-events:none;background:#091428e8;color:#d0ffdb;font:600 11px/1.45 monospace;padding:7px;border-radius:6px;white-space:pre-wrap;max-width:94vw;overflow-wrap:anywhere;direction:ltr';
  settings.append(toggle);document.body.append(hud);
  let enabled=false,previous=0,refresh=0,peak=0,long=0,errors=0,reason='',lastLong='';
+ let prior=[0,0,0,0,0],work='',worst=0;
  const intervals:number[]=[];
  const zh=()=>getLocale().startsWith('zh');
  const label=()=>{
@@ -17,7 +18,7 @@ export function mountPerformance(settings:HTMLElement,canvas:HTMLCanvasElement){
   toggle.setAttribute('aria-pressed',String(enabled));
  };
  toggle.onclick=()=>{
-  enabled=!enabled;hud.hidden=!enabled;label();previous=refresh=peak=long=0;lastLong='';intervals.length=0;
+  enabled=!enabled;hud.hidden=!enabled;label();previous=refresh=peak=long=worst=0;work=lastLong='';intervals.length=0;
  };
  label();document.addEventListener('game-language-change',label);
  const fail=(error:unknown)=>{
@@ -31,18 +32,30 @@ export function mountPerformance(settings:HTMLElement,canvas:HTMLCanvasElement){
  return {
   get enabled(){return enabled;},fail,
   idle(){previous=0;},
-  record(start:number,logic:number,material:number,holes:number,growth:number,draw:number,input:number,count:number){
+  record(start:number,logic:number,material:number,holes:number,growth:number,draw:number,input:number,count:number,inputMaterial:number){
    if(!enabled)return;
    const delta=previous?start-previous:0;
    previous=start;
    if(delta>0){intervals.push(delta);if(intervals.length>90)intervals.shift();}
-   const total=logic+draw,slow=Math.max(delta,total,input);
-   if(slow>50){
+   // RAF delta ends at this callback's START. Match it to the previous
+   // callback and the input received in between. The residual includes
+   // vsync, scheduling and other work, and is not a GPU timer.
+   if(delta>50){
     long++;
-    lastLong=[input,logic,material,holes,growth,draw].map(ms).join('/');
-    if(long<=3||long%30===0)console.info('Slow frame ms',ms(slow),lastLong);
+    const gap=Math.max(0,delta-input-prior[0]-prior[4]);
+    const detail=[input,prior[0],prior[1]+inputMaterial,...prior.slice(2)].map(ms).join('/');
+    if(delta>peak){
+     peak=delta;
+     lastLong=detail+' '+(zh()?'间隔余量 ':'other ')+ms(gap)+' ms';
+    }
+    if(long<=3||long%30===0)console.info('Slow frame ms',ms(delta),detail,'gap',ms(gap));
    }
-   peak=Math.max(peak,slow);
+   peak=Math.max(peak,delta);
+   prior=[logic,Math.max(0,material-inputMaterial),holes,growth,draw];
+   if(logic+draw>worst){
+    worst=logic+draw;
+    work=prior.map(ms).join('/')+' · '+Math.round(Number(canvas.dataset.nativeStaticUpload??0)/1024)+' KiB';
+   }
    if(start<refresh)return;
    refresh=start+300;
    const sorted=intervals.slice().sort((a,b)=>a-b),p95=sorted[Math.ceil(sorted.length*.95)-1]??0;
@@ -55,7 +68,8 @@ export function mountPerformance(settings:HTMLElement,canvas:HTMLCanvasElement){
     (cn?'长帧':'Slow')+' '+long+'  max '+ms(peak)+' ms  '+count+(cn?' 洞':' holes'),
     (cn?'静态上传 ':'Upload ')+Math.round(Number(canvas.dataset.nativeStaticUpload??0)/1024)+' KiB  JS '+errors+
     '  Clip '+clipStats.retries+'/'+clipStats.fallbacks,
-    lastLong?'⚠ '+lastLong:'',reason
+    lastLong?(cn?'最长帧 ':'Max gap ')+lastLong:'',
+    work?(cn?'最忙帧(不含输入) ':'Max work (no input) ')+work:'',reason
    ].filter(Boolean).join('\n');
   }
  };

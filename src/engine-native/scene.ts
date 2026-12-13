@@ -14,6 +14,7 @@ import type {Bounds} from './renderer.ts';
 import {makeBoard} from '../board.ts';
 import {isThermalPatch,isBlastPatch,thermalRimWidth,type MaterialField,type MaterialPatch,type GunMark} from '../material-surface.ts';
 import {CORE_LAYERS} from '../material-layers.ts';
+const opaqueBlack=new Float32Array([0,0,0,1]);
 const vertex=`#version 300 es
 out vec2 uv;void main(){uv=vec2(float((gl_VertexID<<1)&2),float(gl_VertexID&2));gl_Position=vec4(uv*2.-1.,0.,1.);}`;
 const fragment=`#version 300 es
@@ -151,16 +152,44 @@ export class NativeScene{
  }
  get emptyBoard(){const gl=this.gl;if(!this.dummy){this.dummy=image(gl);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array([0,0,0,255]));}return this.dummy;}
  get boardImage(){const gl=this.gl;if(!this.board){this.board=image(gl);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,makeBoard(this.w,this.h,this.w/390));this.uploads+=this.w*this.h*4;}return this.board;}
- private materialBoard(){if(!this.material?.count||!this.staticRegion)return;const gl=this.gl,H=this.h/this.w*390,region=this.staticRegion,board=this.materialHasBoard?this.boardImage:this.emptyBoard;const scissor=(b:Bounds)=>{const l=Math.max(0,Math.floor(b.x*this.w/390)),r=Math.min(this.w,Math.floor((b.x+b.w)*this.w/390+.000001)),t=Math.max(0,Math.floor(b.y*this.h/H)),bottom=Math.min(this.h,Math.floor((b.y+b.h)*this.h/H+.000001));if(r<=l||bottom<=t)return false;gl.scissor(l,this.h-bottom,r-l,bottom-t);return true;};for(const t of this.materialTiles.values()){const b=t.bounds;if(!intersects(b,region))continue;const x=Math.max(b.x,region.x),y=Math.max(b.y,region.y),r=Math.min(b.x+b.w,region.x+region.w),bottom=Math.min(b.y+b.h,region.y+region.h);if(scissor({x,y,w:r-x,h:bottom-y}))t.shape.drawRetained(390,H,board,this.lcd,t.pass);}scissor(region);}
+ // The outer compositor still applies frost, dynamic effects and insects.
+ // Omit the stencil and all four material draws on proven empty interiors.
+ fullyOpen?:(x:number,y:number,X:number,Y:number)=>boolean;
+ private elided=0;
+ private materialBoard(){
+  if(!this.material?.count||!this.staticRegion)return;
+  const gl=this.gl,H=this.h/this.w*390,region=this.staticRegion;
+  const board=this.materialHasBoard?this.boardImage:this.emptyBoard;
+  const scissor=(b:Bounds)=>{
+   const l=Math.max(0,Math.floor(b.x*this.w/390)),r=Math.min(this.w,Math.floor((b.x+b.w)*this.w/390+.000001));
+   const t=Math.max(0,Math.floor(b.y*this.h/H)),bottom=Math.min(this.h,Math.floor((b.y+b.h)*this.h/H+.000001));
+   if(r<=l||bottom<=t)return;
+   gl.scissor(l,this.h-bottom,r-l,bottom-t);
+   return {l,r,t,bottom};
+  };
+  const unit=390/this.w;
+  for(const tile of this.materialTiles.values()){
+   const b=tile.bounds;
+   if(!intersects(b,region))continue;
+   const x=Math.max(b.x,region.x),y=Math.max(b.y,region.y);
+   const r=Math.min(b.x+b.w,region.x+region.w),bottom=Math.min(b.y+b.h,region.y+region.h);
+   const rect=scissor({x,y,w:r-x,h:bottom-y});
+   if(!rect)continue;
+   if(this.fullyOpen?.((rect.l+.5)*unit,(rect.t+.5)*unit,(rect.r-.5)*unit,(rect.bottom-.5)*unit)){
+    gl.clearBufferfv(gl.COLOR,0,opaqueBlack);this.elided++;
+   }else tile.shape.drawRetained(390,H,board,this.lcd,tile.pass);
+  }
+  scissor(region);
+ }
  private metric(key:string,value:string|number){const v=String(value);if(this.canvas.dataset[key]!==v)this.canvas.dataset[key]=v;}
- present(){if(!this.w||!this.h||this.gl.isContextLost())return;const gl=this.gl;this.uploads=this.pendingStaticBytes;this.pendingStaticBytes=0;this.updateMaterial();
+ present(){if(!this.w||!this.h||this.gl.isContextLost())return;const gl=this.gl;this.uploads=this.pendingStaticBytes;this.pendingStaticBytes=0;this.elided=0;this.updateMaterial();
   const H=this.h/this.w*390,regions=this.dirty?[{x:0,y:0,w:390,h:H}]:damageRegions(this.dirtyTiles,64,390,H);let area=0;
   if(regions.length){gl.bindFramebuffer(gl.FRAMEBUFFER,this.staticFbo);gl.viewport(0,0,this.w,this.h);gl.enable(gl.SCISSOR_TEST);
    for(const b of regions){const l=Math.floor(b.x*this.w/390),r=Math.min(this.w,Math.floor((b.x+b.w)*this.w/390+.000001)),t=Math.floor(b.y*this.h/H),bottom=Math.min(this.h,Math.floor((b.y+b.h)*this.h/H+.000001));if(r<=l||bottom<=t)continue;gl.scissor(l,this.h-bottom,r-l,bottom-t);this.staticRegion=b;this.blit(this.lcd,false,false);for(const id of STATIC_DAMAGE_ORDER){if(id==='extra-damage'){if(this.extra)this.blit(this.extra);}else if(id==='material-cores')this.materialBoard();else this.staticLayer(id);}area+=(r-l)*(bottom-t);}
    this.staticRegion=undefined;gl.disable(gl.SCISSOR_TEST);this.staticBuilds++;this.dirty=false;this.dirtyTiles.clear();
   }
   if(this.board&&!this.materialHasBoard&&!this.extraHasBoard&&!this.staticPasses.get('internal-board')?.has){gl.deleteTexture(this.board);this.board=undefined;}
-  this.metric('nativeStaticPixels',area);this.metric('nativeStaticPasses',this.staticPasses.size);this.metric('nativeDynamicPasses',Array.from(this.overlays.keys()).join(','));
+  this.metric('nativeVoidSkips',this.elided);this.metric('nativeStaticPixels',area);this.metric('nativeStaticPasses',this.staticPasses.size);this.metric('nativeDynamicPasses',Array.from(this.overlays.keys()).join(','));
   gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,this.w,this.h);gl.disable(gl.SCISSOR_TEST);this.blit(this.staticImage,false,false);
   this.liquid?.(gl,this.w,this.h);this.effect?.(gl,this.w,this.h);this.bugs?.(gl,this.w,this.h);if(this.foregroundGroups.size){this.foreground??=new EffectSprites(gl);const list=this.foregroundItems;list.length=0;for(const items of this.foregroundGroups.values())for(const item of items)list.push(item);this.foreground.draw(list,390,H);}const models=this.modelItems;models.length=0;const flushModels=()=>{if(models.length){this.modelAtlas.draw(models,390,H);models.length=0;}};for(const key of ['hammer','smg','drill','saw','tesla','extra','bomb','shards']){const items=this.modelGroups.get(key);if(items)for(const item of items)models.push(item);const overlay=this.overlays.get(key);if(overlay){flushModels();overlay(gl,this.w,this.h);}}flushModels();gl.disable(gl.BLEND);
   let particles=0,modelCount=0,groups='';for(const items of this.foregroundGroups.values())particles+=items.length;for(const [key,items] of this.modelGroups){modelCount+=items.length;groups+=(groups?',':'')+key+':'+items.length;}this.metric('nativeParticleInstances',particles);this.metric('nativeObjects','true');this.metric('nativeModelInstances',modelCount);this.metric('nativeModelGroups',groups);this.metric('nativeStaticBuilds',this.staticBuilds);this.metric('nativeStaticUpload',this.uploads);if(this.staticWorkDirty){this.canvas.dataset.nativeStaticWork=JSON.stringify(Object.fromEntries(this.staticWork));this.staticWorkDirty=false;}

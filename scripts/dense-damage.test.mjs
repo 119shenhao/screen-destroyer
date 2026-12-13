@@ -167,3 +167,112 @@ test('point queries and exclusion survive replacement, archived cuts and reset',
  assert.equal(f.at(64,12),0);assert.equal(f.at(72,12),5);
  f.reset();assert.equal(f.at(12,12),0);assert.equal(f.at(72,12),0);
 });
+
+import {HoleGrowth} from '../src/hole-growth.ts';
+import {DropBatch} from '../src/engine-native/drops.ts';
+import {exposedParts} from '../src/material-mask.ts';
+
+test('consumed segment TypeError recovers on both axes without swallowing unrelated faults',()=>{
+ const a=[[[0,0],[8,0],[8,8],[0,8],[0,0]]],b=[[[3,1],[6,1],[6,4],[3,4],[3,1]]];
+ for(const message of ["null is not an object (evaluating 'this.rings.length')",
+  "Cannot read properties of null (reading 'length')","this.rings is null"]){
+  for(const kind of ['intersection','difference','union']){
+   for(const second of [false,true]){
+    let calls=0;
+    const clip=resilient(()=>{
+     if(++calls===1&&second)throw Error('SweepLine failure');
+     throw new TypeError(message);
+    },kind);
+    assert.deepEqual(ops.xor(clip(a,b),ops[kind](a,b)),[]);
+    assert.equal(calls,second?2:1);
+   }
+  }
+ }
+ assert.throws(()=>resilient(()=>{throw new TypeError('bad vertex')},'union')(a,b),/bad vertex/);
+});
+
+test('dense corrosion admits two jobs without rescanning timers per overdue mouth',t=>{
+ const {e,c,flush}=fixture(t,42);
+ for(let i=0;i<1455;i++)e.dose('acid',30+i%32*10,200+Math.floor(i/32)*10,1,1);
+ flush();
+ assert.equal(c.count,1455);
+ const growth=new HoleGrowth(),admitted=[];
+ const tick=t=>growth.tick(t,c,1,Math.random,{admit(b){b.emergence={};admitted.push(b)},chip(){}});
+ tick(0);assert.ok(growth.pending>1000);
+ t.mock.method(growth.timers,'values',()=>assert.fail('recounted timers'));
+ tick(45);tick(45.01);assert.equal(growth.active,2);assert.equal(admitted.length,2);
+ admitted[0].dead=true;tick(45.02);assert.equal(growth.active,2);assert.equal(admitted.length,3);
+ growth.reset();assert.equal(growth.active,0);
+ let calls=0;
+ const fits=c.fits.bind(c);
+ t.mock.method(c,'fits',(...args)=>{calls++;return fits(...args)});
+ const p=c.refuge(180,350,6,[],Math.random);
+ assert.ok(p&&c.validRefuge(p,6));assert.ok(calls<200);
+ const home=c.refuge(0,0,6,[],Math.random,true,p);
+ assert.ok(home&&Math.hypot(p.x-home.x,p.y-home.y)<1);
+ assert.equal(c.refuge(180,350,90,[],Math.random),undefined);
+});
+
+test('concave contacts keep exact outer contours and do not fill islands',()=>{
+ const f=new MaterialField(),cut=patch('cut',5,[[0,0],[62,0],[62,62],[0,62]]);
+ const poly=p=>[[...p,p[0]]];
+ const bottom=[[5,5],[55,5],[55,55],[38,55],[38,18],[19,18],[19,55],[5,55]];
+ for(const list of [[bottom],[bottom,[[10,36],[53,36],[53,50],[10,50]]]]){
+  f.replace('test',list.map((q,i)=>patch(String(i),4,q)));
+  const pieces=exposedParts(f,cut,['0:0']);
+  const actual=ops.union(...pieces.map(poly)),expected=ops.union(...list.map(poly));
+  assert.deepEqual(ops.xor(expected,actual),[]);
+  for(const q of pieces){
+   const x=q.reduce((n,p)=>n+p[0],0)/q.length,y=q.reduce((n,p)=>n+p[1],0)/q.length;
+   for(let i=0;i<q.length;i++){
+    const [a,b]=q[i],[u,v]=q[(i+1)%q.length];
+    assert.ok((u-a)*(y-b)>=(v-b)*(x-a)-1e-9);
+   }
+  }
+ }
+});
+
+test('void tile shortcut respects neighbor pixels, pending changes and subpixel remnants',()=>{
+ const f=new MaterialField(),c=new ThroughCoverage(f);
+ const cut=x=>patch('a',5,[[x,0],[129,0],[129,65],[x,65]]);
+ f.replace('test',[cut(64)]);c.sync(844);
+ assert.equal(c.fullyOpen(64.2,.5,127.9,63.9),true);
+ assert.equal(c.fullyOpen(63.99,.5,127.9,63.9),false);
+ f.replace('test',[cut(64.000001)]);
+ assert.equal(c.fullyOpen(64.2,.5,127.9,63.9),false);
+ c.sync(844);assert.equal(c.fullyOpen(64.2,.5,127.9,63.9),false);
+ f.reset();c.sync(844);assert.equal(c.fullyOpen(64.2,.5,127.9,63.9),false);
+});
+
+test('drop stream keeps rotation, fade, 32 facets and one instance per highlight',()=>{
+ const calls=[],data=[];
+ const gl=new Proxy({
+  TRIANGLE_FAN:6,
+  bufferSubData(_,offset,src,start,n){data.push(src.slice(start,start+n));},
+  drawArraysInstanced(...args){calls.push(args);}
+ },{get:(o,k)=>o[k]??(()=>true)});
+ const batch=new DropBatch(gl);
+ for(let i=0;i<100;i++)batch.add(i,8,0,1,5,2,[.5,.5,.25,.5],.5);
+ assert.equal(batch.draw(390,844),4000);assert.equal(batch.draw(390,844),0);
+ assert.deepEqual(calls,[[6,0,34,100]]);
+ assert.deepEqual([...data[0].slice(-10)],[99,8,0,5,-2,0,.5,.5,.25,.25]);
+});
+
+test('material pass skips only covered pixel centers and restores the region scissor',()=>{
+ const trace=[];
+ const gl=new Proxy({
+  COLOR:1,clearBufferfv(target,slot,rgba){trace.push([target,slot,...rgba])},
+  scissor(...rect){trace.push(rect)}
+ },{get:(o,k)=>o[k]??(()=>true)});
+ const scene=new NativeScene({dataset:{},getContext:()=>gl});
+ const f=new MaterialField(),c=new ThroughCoverage(f);
+ f.replace('test',[patch('void',5,[[0,0],[64,0],[64,64],[0,64]])]);c.sync(844);
+ scene.setMaterial(f);scene.w=390;scene.h=844;
+ scene.fullyOpen=(...args)=>c.fullyOpen(...args);
+ scene.staticRegion={x:0,y:0,w:128,h:64};
+ for(const x of [0,64])scene.materialTiles.set(String(x),{
+  bounds:{x,y:0,w:64,h:64},shape:{drawRetained(){trace.push('mesh '+x)}}
+ });
+ scene.materialBoard();
+ assert.deepEqual(trace,[[0,780,64,64],[1,0,0,0,0,1],[64,780,64,64],'mesh 64',[0,780,128,64]]);
+});

@@ -9,10 +9,15 @@ function transpose(g:Geo):MultiPolygon{
  return multi(g).map(poly=>poly.map(ring=>ring.map(([x,y]):Pair=>[y,x]).reverse()));
 }
 export const clipStats={retries:0,fallbacks:0};
+// polygon-clipping consumes a segment by clearing rings. A stale sweep
+// reference can subsequently reach Segment.afterState (Safari / V8).
+// Limit recovery to the geometry operation itself, never the game loop.
+const consumedRing=(e:unknown)=>e instanceof TypeError&&
+ /this\.rings\.length|this\.rings is null|Cannot read properties of null \(reading ['"]length['"]\)/i.test(e.message);
 const sweepFailure=(e:unknown)=>e instanceof Error&&
  /SweepEvent|SweepLine|complete output ring|infinite loop|stack size|too much recursion/i.test(e.message);
 
-// Independent integer scanbeam only after BOTH floating point sweeps failed.
+// Independent integer scanbeam after a consumed segment or two failed sweeps.
 // Preserve hole winding, islands, and nonzero union of overlapping shells.
 function recover(kind:Kind,first:Geo,rest:Geo[]):MultiPolygon{
  const scale=1e8;
@@ -44,11 +49,15 @@ export function resilient(op:typeof operations.union,kind?:Kind):typeof operatio
  return (first,...rest)=>{
   try{return op(first,...rest);}
   catch(error){
+   if(kind&&consumedRing(error)){
+    clipStats.fallbacks++;
+    return recover(kind,first,rest);
+   }
    if(!sweepFailure(error))throw error;
    clipStats.retries++;
    try{return transpose(op(transpose(first),...rest.map(transpose)));}
    catch(second){
-    if(!kind||!sweepFailure(second))throw second;
+    if(!kind||(!sweepFailure(second)&&!consumedRing(second)))throw second;
     clipStats.fallbacks++;
     return recover(kind,first,rest);
    }

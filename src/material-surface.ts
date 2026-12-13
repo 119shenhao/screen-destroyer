@@ -32,7 +32,10 @@ function radial(x:number,y:number,n:number,r:(a:number)=>number,stretch=1,shift=
 export function patch(id:string,depth:CoreLayer,points:Point[],color?:string,style?:'blast'):MaterialPatch{
  const xs=points.map(p=>p[0]),ys=points.map(p=>p[1]);
  // Include the inward shadow sample even across tile seams.
- const pad=3;return {id,depth,points,color,style,bounds:[Math.min(...xs)-pad,Math.min(...ys)-pad,Math.max(...xs)+pad,Math.max(...ys)+pad],signature:depth+':'+(color??'')+':'+(style??'')+':'+points.map(p=>p.map(v=>v.toFixed(3)).join(',')).join(';')};
+ // Void identity participates in exact completion and occlusion. A
+ // subpixel remnant must invalidate the previous fully open tile.
+ const contour=depth===LAYER.VOID?points.join(';'):points.map(p=>p.map(v=>v.toFixed(3)).join(',')).join(';');
+ const pad=3;return {id,depth,points,color,style,bounds:[Math.min(...xs)-pad,Math.min(...ys)-pad,Math.max(...xs)+pad,Math.max(...ys)+pad],signature:depth+':'+(color??'')+':'+(style??'')+':'+contour};
 }
 // Stable per-site polygons: the same center and seed survive every hit.
 // Physical core growth is monotonic; no recent-impact ring buffer can evict it.

@@ -1,7 +1,7 @@
 import clipping from './clip.ts';
 import type { MultiPolygon, Pair, Polygon, Ring } from 'polygon-clipping';
 import { LAYER } from './material-layers.ts';
-import { contains, patch, MATERIAL_TILE, MaterialField, type MaterialPatch } from './material-surface.ts';
+import { patch, MATERIAL_TILE, MaterialField, type MaterialPatch } from './material-surface.ts';
 import { infestationConfig as config } from './infestation-config.ts';
 
 const TILE = MATERIAL_TILE;
@@ -52,6 +52,30 @@ function includesPoint(poly:Polygon,x:number,y:number){
 }
 export type Mouth={id:number,edges:Outlet[],level:number,best?:Outlet};
 type Segment={a:Pair,b:Pair};
+// Point queries use the final union, including interior islands. Buckets
+// contain only edges that can cross a horizontal ray on this scanline.
+// A speculative tile is a new object, so rejected previews cannot leak.
+const scanlines=new WeakMap<Tile,Segment[][]>();
+function voidAt(tile:Tile,x:number,y:number){
+  if(tile.complete)return true;
+  let rows=scanlines.get(tile);
+  if(!rows){
+    rows=[];
+    for(const poly of tile.covered)for(const ring of poly)for(let i=1;i<ring.length;i++){
+      const a=ring[i-1],b=ring[i];
+      if(a[1]===b[1])continue;
+      const edge={a,b};
+      for(let j=Math.floor(Math.min(a[1],b[1])/2);j<=Math.floor(Math.max(a[1],b[1])/2);j++)
+        (rows[j%TILE]??=[]).push(edge);
+    }
+    scanlines.set(tile,rows);
+  }
+  let inside=false;
+  for(const {a,b} of rows[Math.floor(y/2)%TILE]??[]){
+    if((a[1]>y)!==(b[1]>y)&&x<a[0]+(y-a[1])*(b[0]-a[0])/(b[1]-a[1]))inside=!inside;
+  }
+  return inside;
+}
 type Part={
   rings:Polygon; edges:Outlet[]; segments:Segment[];
   seams:{key:string;from:number;to:number}[];
@@ -101,9 +125,23 @@ export class ThroughCoverage {
   }
   private field: MaterialField;
   private tiles = new Map<string, Tile>();
+  private grid:(Tile|undefined)[]=[];
   private outlets: Outlet[] = [];
   private lastEdges: Outlet[] = [];
-  private apertures = new Map<Outlet, number>();
+  // Each cache belongs to a small area of lip positions. Invalidate every
+  // area whose furthest possible clearance probe could reach a changed cut.
+  private apertures=new Map<number,WeakMap<Outlet,number>>();
+  private invalidateApertures(resized:boolean){
+    if(resized||!this.tiles.size||this.complete){this.apertures.clear();return;}
+    if(!this.apertures.size)return;
+    const reach=config.minimumWidths[4]*4+1;
+    for(const [x,y,X,Y] of this.changedBounds){
+      for(let i=Math.floor((x-reach)/32);i<=Math.floor((X+reach)/32);i++)
+        for(let j=Math.floor((y-reach)/32);j<=Math.floor((Y+reach)/32);j++)
+          this.apertures.delete(bin(i,j));
+      if(!this.apertures.size)return;
+    }
+  }
   private recent: CachedOutlet[] = [];
   private outletWeights: number[] = [];
   private height = 0;
@@ -124,6 +162,17 @@ export class ThroughCoverage {
     return this.tiles.size ? Math.max(0, Math.min(1 - Number.EPSILON, 1 - this.solidArea / (W * this.height))) : 0;
   }
   get count() { return this.holes; }
+
+  // Pixel centers of a scissored material tile may extend fractionally
+  // into its left/top neighbor. Only elide drawing after proving that
+  // every intersected tile is void, including those neighboring strips.
+  fullyOpen(x:number,y:number,X:number,Y:number){
+    if(this.field.throughDirty.size||x<0||y<0||X>W||Y>this.height||x>X||y>Y)return false;
+    for(let i=Math.floor(x/TILE);i<=Math.floor(X/TILE);i++)
+      for(let j=Math.floor(y/TILE);j<=Math.floor(Y/TILE);j++)
+        if(!this.tiles.get(key(i,j))?.complete)return false;
+    return true;
+  }
 
   sync(height: number) {
     this.update(height);
@@ -200,6 +249,11 @@ export class ThroughCoverage {
     }
     dirty.clear();
     if (rebuilt) {
+      if(changed)this.grid=[];
+      for(const id of this.changedTiles){
+        const [i,j]=id.split(':').map(Number);
+        this.grid[i+j*this.columns]=this.tiles.get(id);
+      }
       this.rebuildOutlets(changed);
       this.revision++;
     }
@@ -208,9 +262,8 @@ export class ThroughCoverage {
   private inside(x: number, y: number) { return x > 0 && x < W && y > 0 && y < this.height; }
   private isVoid(x:number,y:number){
     if(!this.inside(x,y))return false;
-    const tile=this.tiles.get(key(Math.floor(x/TILE),Math.floor(y/TILE)));
-    if(tile)for(const p of tile.patches)if(contains(p,x,y))return true;
-    return false;
+    const tile=this.grid[Math.floor(x/TILE)+Math.floor(y/TILE)*this.columns];
+    return tile?voidAt(tile,x,y):false;
   }
 
   private buildPart(rings:Polygon,col:number,row:number){
@@ -228,12 +281,11 @@ export class ThroughCoverage {
     return part;
   }
 
-  private indexBoundary(s:Segment){
+  private indexBoundary(s:Segment,visit:(key:number)=>void){
     const {a,b}=s;
     for(let i=Math.floor(Math.min(a[0],b[0])/BIN);i<=Math.floor(Math.max(a[0],b[0])/BIN);i++)
       for(let j=Math.floor(Math.min(a[1],b[1])/BIN);j<=Math.floor(Math.max(a[1],b[1])/BIN);j++){
-        const k=bin(i,j),list=this.boundaries.get(k);
-        if(list)list.push(s);else this.boundaries.set(k,[s]);
+        visit(bin(i,j));
       }
   }
 
@@ -252,8 +304,12 @@ export class ThroughCoverage {
     const owners:{tile:string,part:Part,old?:Mouth}[]=[];
     const parts:{members:number[],ids:number[]}[]=[];
     this.lastEdges = this.complete ? this.outlets : [];
-    this.apertures.clear();
-    this.boundaries.clear();
+    this.invalidateApertures(resized);
+    // Boundary lists are immutable once shared. A trial or a real edit
+    // replaces only bins touched by removed or newly built contours.
+    const removed=new Set<Segment>(),added:Segment[]=[],retained=new Set<Part>();
+    if(resized||this.complete||!this.tiles.size)this.boundaries=new Map();
+
     this.outlets = [];
     this.outletWeights = [];
     this.holes = 0;
@@ -291,7 +347,8 @@ export class ThroughCoverage {
           this.changedBounds.some(b=>overlaps(b,box(rings))));
         const part=reuse?cached.part:this.buildPart(rings,col,row);
         for(const seam of part.seams)join(seam.key,component,seam.from,seam.to);
-        for(const segment of part.segments)this.indexBoundary(segment);
+        if(reuse)retained.add(part);
+        else for(const s of part.segments)added.push(s);
         const ids=reuse?[cached.mouth.id]:(probes.get(id)??[])
           .filter(m=>includesPoint(rings,m.edges[0].x,m.edges[0].y)).map(m=>m.id);
         owners.push({tile:id,part,old:reuse?cached.mouth:undefined});
@@ -299,6 +356,21 @@ export class ThroughCoverage {
         for(const p of part.edges)this.outlets.push(p);
       }
     }
+    if(!resized)for(const regions of prior.values())for(const {part} of regions)
+      if(!retained.has(part))for(const s of part.segments)removed.add(s);
+    const touched=new Set<number>();
+    const edit=(k:number)=>{
+      if(touched.has(k))return;
+      touched.add(k);
+      const list=this.boundaries.get(k)?.filter(s=>!removed.has(s));
+      if(list?.length)this.boundaries.set(k,list);else this.boundaries.delete(k);
+    };
+    for(const s of removed)this.indexBoundary(s,edit);
+    for(const s of added)this.indexBoundary(s,k=>{
+      edit(k);
+      const list=this.boundaries.get(k);
+      if(list)list.push(s);else this.boundaries.set(k,[s]);
+    });
     const groups=new Map<number,typeof parts[number]>();
     parts.forEach((part,i)=>{
       const k=root(i),group=groups.get(k);
@@ -306,8 +378,8 @@ export class ThroughCoverage {
       else groups.set(k,part);
     });
     this.holes=groups.size;
-    const used=new Set(parts.flatMap(p=>p.ids));
-    const spare=resized?previous.filter(m=>!used.has(m.id)):[];
+    const used=resized?new Set(parts.flatMap(p=>p.ids)):undefined;
+    const spare=resized?previous.filter(m=>!used!.has(m.id)):[];
     const byRoot=new Map<number,Mouth>();
     const changed:Mouth[]=[];
     const sizes=new Map<Mouth,number>();
@@ -358,6 +430,10 @@ export class ThroughCoverage {
       }
       this.checkCenter(m,(l+r)/2,(t+b)/2);
     }
+  }
+
+  private ensureSampling(){
+    if(this.outletWeights.length||!this.outlets.length)return;
     let length = 0;
     this.outletWeights = this.outlets.map(outlet =>{
       const k=key(Math.floor(outlet.x/TILE),Math.floor(outlet.y/TILE));
@@ -426,9 +502,20 @@ export class ThroughCoverage {
   // Keep the original flexible-body test for existing insects seeking refuge.
   private fits(p: Outlet, width: number) {
     if (this.fraction >= config.nestFrom) return true;
-    let aperture = this.apertures.get(p);
+    const k=bin(Math.floor(p.x/32),Math.floor(p.y/32));
+    let cache=this.apertures.get(k);
+    if(!cache)this.apertures.set(k,cache=new WeakMap());
+    let aperture=cache.get(p);
     if (aperture === undefined) {
       const nx = Math.cos(p.angle), ny = Math.sin(p.angle);
+      // Every acceptable radius requires an uninterrupted center ray
+      // up to that radius. Check its far half first to reject a wide
+      // insect at a small hole without computing all smaller apertures.
+      const need=Math.ceil(width/2);
+      if(need>config.minimumWidths[4]*2)return false;
+      for(let d=need;d>=Math.max(1,need-3);d--){
+        if(!this.isVoid(p.x+nx*d,p.y+ny*d))return false;
+      }
       aperture = 0;
       for (let d = 1; d <= config.minimumWidths[4] * 2; d++) {
         const x = p.x + nx*d, y = p.y + ny*d;
@@ -438,12 +525,13 @@ export class ThroughCoverage {
           && this.isVoid(x+nx*d,y+ny*d)) aperture = d*2;
         if (aperture >= config.minimumWidths[4]*1.5) break;
       }
-      this.apertures.set(p, aperture);
+      cache.set(p,aperture);
     }
     return aperture >= width;
   }
 
   private *nearby(x:number,y:number,r:number){
+    this.ensureSampling();
     for(let i=Math.max(0,Math.floor((x-r)/TILE));i<=Math.min(this.columns-1,Math.floor((x+r)/TILE));i++)
       for(let j=Math.max(0,Math.floor((y-r)/TILE));j<=Math.min(this.rows-1,Math.floor((y+r)/TILE));j++){
         const list=this.localOutlets.get(key(i,j));if(list)yield* list;
@@ -454,7 +542,7 @@ export class ThroughCoverage {
     returning = false, original?: Outlet, approach = 0) {
     const c = config.escape, nest = this.fraction >= config.nestFrom;
     let chosen: Outlet | undefined, total = 0;
-    // A single visit per candidate. Keep contention checks local even
+    // Keep contention checks local even
     // when many insects choose a refuge during the same explosion.
     const cell = config.outlet.minRepeatDistance;
     const occupiedCells = new Set<number>();
@@ -463,6 +551,28 @@ export class ThroughCoverage {
       const id = Math.floor(q.x/cell)+stride*Math.floor(q.y/cell);
       for (let i=-1;i<=1;i++) for (let j=-1;j<=1;j++) occupiedCells.add(id+i+j*stride);
     }
+    const dense=this.outlets.length>=512&&!nest;
+    if(dense&&!original){
+      // Propose edges by length. Accept with the remaining factors of
+      // the original weight divided by their maximum. This also avoids
+      // walking 20k+ edges on successful returns. Fall through to exact
+      // selection rather than give up on rare openings.
+      this.ensureSampling();
+      for(let k=0;k<64;k++){
+        const p=this.byLength(random());
+        const d=Math.hypot(p.x-x,p.y-y);
+        if(!returning&&d>c.radius)continue;
+        if(approach&&!this.inside(p.x+Math.cos(p.angle)*approach,p.y+Math.sin(p.angle)*approach))continue;
+        const crowded=occupiedCells.has(Math.floor(p.x/cell)+stride*Math.floor(p.y/cell));
+        const chance=(crowded?c.crowdPenalty:1)*(returning?1:(c.distanceBias/(d+c.distanceBias))**2);
+        if(random()<chance&&this.fits(p,width))return this.fitOutlet(p,false,0,()=>.5);
+      }
+    }
+    // Exponential race: independent -log(1-U)/weight keys give exactly
+    // weight/sum(weight) on the admissible subset. Once a valid candidate
+    // leads, slower keys need no clearance rays. Keep original-return
+    // priority, and the deterministic small-scene reservoir sequence.
+    let fastest=Infinity;
     for (const p of returning||nest?this.outlets:this.nearby(x,y,c.radius)) {
       const d = Math.hypot(x-p.x,y-p.y);
       if (!returning && !nest && d > c.radius) continue;
@@ -470,11 +580,16 @@ export class ThroughCoverage {
         const angle = p.angle;
         if (!this.inside(p.x+Math.cos(angle)*approach,p.y+Math.sin(angle)*approach)) continue;
       }
-      if (!this.fits(p,width)) continue;
-      if (original && Math.hypot(original.x-p.x,original.y-p.y)<1) { chosen=p; break; }
+      if(original&&Math.hypot(original.x-p.x,original.y-p.y)<1&&this.fits(p,width)){chosen=p;break;}
       const crowded = occupiedCells.has(Math.floor(p.x/cell)+stride*Math.floor(p.y/cell));
       const weight = p.length * (crowded ? c.crowdPenalty : 1) /
         (returning ? 1 : (d+c.distanceBias)**2);
+      if(dense){
+        const time=-Math.log1p(-random())/weight;
+        if((!chosen||time<fastest)&&this.fits(p,width)){chosen=p;fastest=time;}
+        continue;
+      }
+      if(!this.fits(p,width))continue;
       total += weight;
       if (random()*total < weight) chosen = p;
     }
@@ -491,22 +606,26 @@ export class ThroughCoverage {
     return this.lastEdges[Math.floor(random()*this.lastEdges.length)];
   }
 
+  private byLength(u:number){
+    const pick=this.outletWeights[this.outletWeights.length-1]*u;
+    let lo=0,hi=this.outlets.length-1;
+    while(lo<hi){
+      const mid=(lo+hi)>>>1;
+      if(pick<this.outletWeights[mid])hi=mid;else lo=mid+1;
+    }
+    return this.outlets[lo];
+  }
+
   outlet(now: number, desiredSize: number, random: () => number, crossSection?:number, exactWidth?:number) {
     if (!this.outlets.length || this.complete) return;
+    this.ensureSampling();
     this.recent = this.recent.filter(p => p.until > now);
     const nest = this.fraction >= config.nestFrom;
     let fallback: ReturnType<ThroughCoverage['fitOutlet']> | undefined;
     // Cumulative boundary lengths let even a large swarm sample from a
     // fragmented screen without visiting every outlet for every insect.
     for (let attempt = 0; attempt < config.outlet.samples; attempt++) {
-      const pick = this.outletWeights[this.outletWeights.length - 1] * random();
-      let lo = 0, hi = this.outlets.length - 1;
-      while (lo < hi) {
-        const middle = (lo + hi) >>> 1;
-        if (pick < this.outletWeights[middle]) hi = middle;
-        else lo = middle + 1;
-      }
-      const p = this.outlets[lo];
+      const p=this.byLength(random());
       let allowed=desiredSize;
       if(!nest&&crossSection!==undefined){
         while(allowed>=0&&!this.admits(p,Math.max(config.minimumWidths[allowed],
@@ -542,6 +661,9 @@ export class ThroughCoverage {
     // mouths are immutable. A rejected cut cannot mutate the live indexes.
     preview.height=this.height;preview.rows=this.rows;preview.fullTiles=this.fullTiles;
     preview.solidArea=this.solidArea;preview.tiles=new Map(this.tiles);
+    preview.grid=this.grid.slice();
+    preview.apertures=new Map(this.apertures);
+    preview.boundaries=new Map(this.boundaries);
     preview.regions=this.regions;preview.mouths=this.mouths;preview.holes=this.holes;
     preview.created=this.created;preview.extents=this.extents;
     const initial=this.fraction,cut=patch(String(this.cuts),LAYER.VOID,points);
@@ -556,10 +678,10 @@ export class ThroughCoverage {
     this.field.commit('growth',[board,cut]);
     // Promote the already validated geometry, retaining this round's timers
     // and outlet history. No second union or second global trial needed.
-    this.tiles=preview.tiles;this.solidArea=preview.solidArea;this.fullTiles=preview.fullTiles;
+    this.grid=preview.grid;this.tiles=preview.tiles;this.solidArea=preview.solidArea;this.fullTiles=preview.fullTiles;
     this.regions=preview.regions;this.mouths=preview.mouths;this.created=preview.created;
     this.boundaries=preview.boundaries;this.outlets=preview.outlets;this.outletWeights=preview.outletWeights;
-    this.localOutlets=preview.localOutlets;this.apertures.clear();
+    this.localOutlets=preview.localOutlets;this.apertures=preview.apertures;
     this.rebuiltMouths=preview.rebuiltMouths;
     this.field.throughDirty.clear();this.revision++;
     return true;
