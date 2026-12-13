@@ -332,3 +332,48 @@ test('Head crosses before abdomen in both directions and scatter never rotates t
  assert.equal(b.escape.state,'hidden');
  assert(!hitBug(b,b.x,b.y,100));
 });
+
+import {HoleAssist,chance as assistChance,assistConfig} from '../src/hole-assist.ts';
+
+test('assist curve, actual contacts, volley and continuous sampling',()=>{
+  assert.deepEqual([0,10,12,15,18,20,99].map(assistChance),[0,0,.2,.5,.8,1,1]);
+  const {coverage,update}=fixture();update();
+  for(const tool of [...Object.keys(assistConfig.intervals),'freeze','fire','creature']){
+    const a=new HoleAssist(),action={};let draws=0;
+    for(let i=0;i<8;i++)a.contact(tool,100+i,110,action);
+    a.settle(15,coverage,()=>{draws++;return .9},assert.fail);
+    assert.equal(draws,tool in assistConfig.intervals?1:0);
+  }
+  for(const hz of [30,60,120]){
+    const a=new HoleAssist();let n=0;
+    for(let i=0;i<=hz*3;i++){
+      a.contact('laser',30,40);
+      a.settle(11+i/hz,coverage,()=>{n++;return .99},assert.fail);
+    }
+    assert.equal(n,7);
+  }
+});
+test('normal new component wins, merge plus new counts, threshold recovers and NEW clears',()=>{
+  const {coverage,update,field}=fixture();
+  const holes=Array.from({length:5},(_,i)=>rect(String(i),10+i*50,20,25+i*50,35));
+  const a=new HoleAssist();
+  update(...holes);
+  const strike=(t,x=300)=>{
+    let n=0;a.contact('hammer',x,30);
+    a.settle(t,coverage,()=>0,(x,y,r)=>{
+      n++;field.commit('assist',[rect('hole',x-r,y-r,x+r,y+r)]);coverage.sync(844);
+    });return n;
+  };
+  assert.equal(strike(21),0);assert.equal(strike(45),0);
+  const bridge=rect('join',20,25,62,30);
+  update(...holes,bridge);
+  assert.equal(coverage.count,4);assert.equal(coverage.created,5);
+  assert.equal(strike(46,12),0);assert.equal(strike(46),1);
+  assert.equal(field.layers(300,30).through,true);
+  assert.ok(coverage.outlet(46,0,()=>.5));
+  update(...holes,bridge,rect('join2',70,25,120,30),rect('fresh',50,200,65,220));
+  assert.equal(coverage.created,7);
+  assert.equal(strike(90,350),0);
+  a.reset(91);assert.equal(strike(92,350),0);
+  update(rect('full',0,0,390,844));assert.equal(strike(200),0);
+});

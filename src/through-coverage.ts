@@ -40,7 +40,23 @@ function polygon(patch: MaterialPatch): Polygon {
 // The shared material polygons are the authority. Clip their union against
 // each dirty screen tile. A tile is finished only when its polygon difference
 // is empty; a fractional sliver can never round up to a completed tile.
+// Interior probes survive monotone widening. Locate them only in their
+// own clipped tile, including holes in the polygon around intact islands.
+function includesPoint(poly:Polygon,x:number,y:number){
+  let inside=false;
+  for(const ring of poly)for(let i=1;i<ring.length;i++){
+    const [a,b]=ring[i-1],[c,d]=ring[i];
+    if((b>y)!==(d>y)&&x<a+(y-b)*(c-a)/(d-b))inside=!inside;
+  }
+  return inside;
+}
+export type Mouth={id:number,edges:Outlet[]};
 export class ThroughCoverage {
+  created=0;
+  mouths:Mouth[]=[];
+  solidAt(x:number,y:number){
+    return x>=0&&x<=W&&y>=0&&y<=this.height&&this.field.at(x,y)<LAYER.VOID;
+  }
   private field: MaterialField;
   private tiles = new Map<string, Tile>();
   private outlets: Outlet[] = [];
@@ -112,7 +128,7 @@ export class ThroughCoverage {
     }
     dirty.clear();
     if (rebuilt) {
-      this.rebuildOutlets();
+      this.rebuildOutlets(changed);
       this.revision++;
     }
   }
@@ -120,7 +136,16 @@ export class ThroughCoverage {
   private inside(x: number, y: number) { return x > 0 && x < W && y > 0 && y < this.height; }
   private isVoid(x: number, y: number) { return this.inside(x, y) && this.field.at(x, y) === LAYER.VOID; }
 
-  private rebuildOutlets() {
+  private rebuildOutlets(resized:boolean) {
+    const previous=this.mouths;
+    this.mouths=[];
+    const probes=new Map<string,Mouth[]>();
+    for(const m of previous){
+      const p=m.edges[0];if(!p)continue;
+      const id=key(Math.floor(p.x/TILE),Math.floor(p.y/TILE));
+      const list=probes.get(id)??[];list.push(m);probes.set(id,list);
+    }
+    const parts:{edges:Outlet[],ids:number[]}[]=[];
     this.lastEdges = this.complete ? this.outlets : [];
     this.apertures.clear();
     this.outlets = [];
@@ -150,6 +175,8 @@ export class ThroughCoverage {
       for (const rings of tile.covered) {
         const component = parents.length;
         parents.push(component);
+        const ids=(probes.get(id)??[]).filter(m=>includesPoint(rings,m.edges[0].x,m.edges[0].y)).map(m=>m.id);
+        const start=this.outlets.length;
         for (const ring of rings) for (let i = 1; i < ring.length; i++) {
           const a = ring[i - 1], b = ring[i];
           if (a[0] === b[0] && (a[0] === left || a[0] === right)) {
@@ -159,9 +186,21 @@ export class ThroughCoverage {
           }
           this.addOutlet(a, b);
         }
+        parts.push({edges:this.outlets.slice(start),ids});
       }
     }
-    this.holes = new Set(parents.map((_, i) => root(i))).size;
+    const groups=new Map<number,typeof parts[number]>();
+    parts.forEach((part,i)=>{
+      const k=root(i),group=groups.get(k)??{edges:[],ids:[]};
+      group.edges.push(...part.edges);group.ids.push(...part.ids);groups.set(k,group);
+    });
+    this.holes=groups.size;
+    const used=new Set(parts.flatMap(p=>p.ids));
+    const spare=resized?previous.filter(m=>!used.has(m.id)):[];
+    for(const {edges,ids} of groups.values()){
+      const id=ids.length?Math.min(...ids):spare.pop()?.id??++this.created;
+      this.mouths.push({id,edges});
+    }
     let length = 0;
     this.outletWeights = this.outlets.map(outlet => length += outlet.length);
   }

@@ -1,3 +1,4 @@
+import {HoleAssist} from './hole-assist.ts';
 import {selectSpecies,roach,type Species,type BirthSource} from './creatures.ts';
 import { gameClock } from './game-clock.ts';
 import { Infestation, chooseBand, chooseSize } from './infestation.ts';
@@ -24,6 +25,7 @@ export const ScreenDestructionRules = {
 export type WorldEvent = {type: 'reset' | 'completed'; generation: number; kills: number};
 
 export class GameWorld {
+  readonly assist=new HoleAssist();
   readonly round: Infestation;
   readonly clock: typeof gameClock;
   readonly rules: typeof ScreenDestructionRules;
@@ -39,6 +41,7 @@ export class GameWorld {
   constructor(random = () => Math.random(), clock = gameClock, rules = ScreenDestructionRules) {
     this.random = random;
     this.clock = clock;
+    this.assist.reset(clock.now()/1000);
     this.rules = rules;
     this.round = new Infestation(random);
   }
@@ -60,6 +63,7 @@ export class GameWorld {
   reset(): WorldEvent {
     this.generation++;
     this.round.reset();
+    this.assist.reset(this.clock.now()/1000);
     this.first = undefined;
     this.broods.length = this.fatalities = this.kills = this.broodEvents = 0;
     this.completed = false;

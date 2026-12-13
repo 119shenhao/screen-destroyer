@@ -285,7 +285,7 @@ export function createMaterialSurface(game:HTMLElement,d:Damage,drill:DrillDamag
  const field=new MaterialField(),progress=new PenetrationState(),layer=document.createElement('canvas');
  field.dose.bind([d,drill,saw,extra,progress]);
  layer.id='material-cores';layer.setAttribute('aria-hidden','true');Object.assign(layer.style,{pointerEvents:'none',zIndex:'0'});game.append(layer);
- let guarantee:{x:number;y:number;radius:number;seed:number}|undefined;
+ const guarantees:{x:number;y:number;radius:number;seed:number}[]=[];
  let H=0,impactReset=-1,rev=[-1,-1,-1,-1,-1];layer.width=layer.height=1;layer.style.visibility='hidden';
  function sync(){
   const nextH=game.clientHeight/Math.max(1,game.clientWidth)*390,changed=H!==nextH;H=nextH;
@@ -298,23 +298,22 @@ export function createMaterialSurface(game:HTMLElement,d:Damage,drill:DrillDamag
   }
   else for(const p of d.materialDirty)field.commit('impact',impactMaterial(p,H));
   d.materialDirty.clear();rev[0]=list[0];
-  if(changed&&guarantee)addGuarantee();
+  if(changed)guarantees.forEach(addGuarantee);
 
   if(!progress.cells.size)field.clearGunMarks();
   for(let i=1;i<list.length;i++)if(changed||rev[i]!==list[i]){if(changed)field.replace(sources[i],build[i]());else field.commit(sources[i],build[i]());rev[i]=list[i];}
  }
- function addGuarantee(){
-  if(!guarantee)return;
+ function addGuarantee(guarantee:typeof guarantees[number],id:number){
   const {x,y,radius,seed}=guarantee;
   const centerX=Math.max(0,Math.min(390,x*390)),centerY=Math.max(0,Math.min(H,y*H));
   const outline=(scale:number)=>{const random=rng(seed);return radial(centerX,centerY,28,()=>radius*scale*(.88+random()*.24),.93);};
-  field.upsert('round',patch('guarantee-board',LAYER.BOARD,outline(1.28)));
-  field.upsert('round',patch('guarantee-void',LAYER.VOID,outline(1)));
+  field.upsert('round',patch('guarantee-board'+id,LAYER.BOARD,outline(1.28)));
+  field.upsert('round',patch('guarantee-void'+id,LAYER.VOID,outline(1)));
  }
  function draw(){sync();layer.dataset.penetrationStage=String(progress.stage);layer.dataset.materialStage=String(field.deepest);layer.dataset.cores=String(field.count);layer.dataset.gunMarks=String(field.gunMarkCount);layer.dataset.impactSites=String(d.records.size);layer.dataset.hammerVoids=String([...d.records.values()].filter(p=>!p.blast&&p.strength>=7).length);layer.dataset.renderer='native-scene-material';}
  return {sync,draw,progress,field,puncture:(a:BulletHole)=>field.puncture(a,H),
-  guarantee(x:number,y:number,radius:number){guarantee={x,y,radius,seed:Math.floor(Math.random()*4294967296)};addGuarantee();},
-  resetGuarantee(){guarantee=undefined;field.reset();},
+  guarantee(x:number,y:number,radius:number){const cut={x,y,radius,seed:Math.floor(Math.random()*4294967296)};addGuarantee(cut,guarantees.length);guarantees.push(cut);},
+  resetGuarantee(){guarantees.length=0;field.reset();},
   blast:(x:number,y:number)=>applyBoardBlast(progress,field,x*390,y*H,H),hit:(x:number,y:number,tool:PenetrationTool)=>{
    const X=x*390,Y=y*H,depth=field.at(X,Y),gun=tool==='smg'||tool==='shotgun';
    const clear=depth===2&&field.layers(X,Y).lcd==='intact';

@@ -20,6 +20,7 @@ export type Fatality={target?:number;cause:DeathCause;origin?:Origin};
 export type Result=Origin & {affected:number;blocked:boolean;deaths:Fatality[];components:readonly string[]};
 
 export class DamageEngine {
+ onMaterial?:(a:MaterialRequest)=>void;
  private serial=0;
  private scene:BugScene;
  private generation:()=>number;
@@ -33,6 +34,7 @@ export class DamageEngine {
   if('material' in a){
    const {x,y,tool,surface,amount,limit,minimum}=a;
    const applied=a.material.absorb(x,y,tool,surface,amount,limit,minimum);
+   if(surface<5&&(amount>0||minimum>0))this.onMaterial?.(a);
    return {generation:this.generation(),id:++this.serial,time:this.time(),source:a.source,applied};
   }
 

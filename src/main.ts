@@ -151,6 +151,11 @@ try{
  extra.state.materialAt=(x,y)=>surface.atLogical(x,y);
  extra.state.puncture=surface.puncture;
  const fuses=new WeakMap<object,number>();
+ let blastAction:object|undefined;
+ bugs.engine.onMaterial=({source,x,y})=>{
+  if(!gameClock.paused&&surface.atLogical(x,y)<5)
+   world.assist.contact(source,x,y,source==='shotgun'?extra.state.shotgunVolley:source==='bomb'?blastAction:undefined);
+ };
  let volley:Contact={before:5},extraBug=0;
  extra.state.pelletImpact=(x,y)=>{surface.sync();const r=surface.hit(x/390,y/logicalH(),'shotgun');volley.before=Math.min(volley.before,r.before);if(r.before<5&&r.after===5)volley.after=5;materialContact(x/390,y/logicalH(),'shotgun',gameTime(),r.before);return r;};
  let nextSawBug=0,sawOnBug=false,nextBurnContact=0;
@@ -168,6 +173,8 @@ try{
    open(x,y,radius){surface.guarantee(x,y,radius);coverage.sync(logicalH());},
    emerge:(...args)=>bugs.emerge(...args),
   });
+  // Observe a death-created first hole at its settlement time.
+  world.assist.observe(t,coverage);
   const {kills,broodEvents}=world;
   const fraction=coverage.fraction;
   bugs.button.disabled=!world.manualAllowed;
@@ -228,7 +235,7 @@ try{
   syncPortrait();if(gameClock.paused){frame=0;return;}
   const start=import.meta.env.DEV?performance.now():0;
   const ms=world.clock.now(),t=ms/1000;
-  bomb.step(t,(x,y,charge)=>{const victims=bugs.attack({source:'bomb',x:x*canvas.clientWidth,y:y*canvas.clientHeight});surface.sync();const glass=materialAt(x,y)<2||[0,Math.PI/2,Math.PI,Math.PI*1.5].some(a=>surface.atLogical(x*390+Math.cos(a)*30,y*canvas.clientHeight/Math.max(1,canvas.clientWidth)*390+Math.sin(a)*30)<2);const blast=surface.blast(x,y);if(blast.before===LAYER.LCD||blast.before===LAYER.BACKLIGHT)materialContact(x,y,'bomb',t,blast.before);if(blast.boardContacts.length){const n=blast.boardContacts.length;for(const q of blast.boardContacts)pcb.emit(q.x,q.y,t,'bomb',undefined,n===1?1:Math.min(1,1.6/n));}game.dataset.bombBoardContacts=String(blast.boardContacts.length);d.strike(x,y,canvas.clientWidth,canvas.clientHeight,t,true,0,glass);if(!document.hidden){audio.play('bomb-blast',.85);feel('bomb',{...blast,bug:victims.affected?bugs.impactStrength||.5:0},fuses.get(charge)??-1);}update();});
+  bomb.step(t,(x,y,charge)=>{const victims=bugs.attack({source:'bomb',x:x*canvas.clientWidth,y:y*canvas.clientHeight});surface.sync();const glass=materialAt(x,y)<2||[0,Math.PI/2,Math.PI,Math.PI*1.5].some(a=>surface.atLogical(x*390+Math.cos(a)*30,y*canvas.clientHeight/Math.max(1,canvas.clientWidth)*390+Math.sin(a)*30)<2);blastAction=charge;const blast=surface.blast(x,y);blastAction=undefined;if(blast.before===LAYER.LCD||blast.before===LAYER.BACKLIGHT)materialContact(x,y,'bomb',t,blast.before);if(blast.boardContacts.length){const n=blast.boardContacts.length;for(const q of blast.boardContacts)pcb.emit(q.x,q.y,t,'bomb',undefined,n===1?1:Math.min(1,1.6/n));}game.dataset.bombBoardContacts=String(blast.boardContacts.length);d.strike(x,y,canvas.clientWidth,canvas.clientHeight,t,true,0,glass);if(!document.hidden){audio.play('bomb-blast',.85);feel('bomb',{...blast,bug:victims.affected?bugs.impactStrength||.5:0},fuses.get(charge)??-1);}update();});
   surface.sync();
   if(tesla.active&&tesla.state.held){if(tesla.step(t,(x,y)=>{const arc=bugs.attack({source:'tesla',x,y});const contact=surface.hit(x/Math.max(1,canvas.clientWidth),y/Math.max(1,canvas.clientHeight),'tesla');feel('tesla',{...contact,bug:arc.affected?bugs.impactStrength||.5:0}); })){teslaStage=Math.max(tesla.state.stage,surface.progress.stage);teslaHits=tesla.state.scars.size;update();}if(!document.hidden)audio.loop('tesla-arc','tesla-arc',.54);}
   game.dataset.teslaAudio=String(audio.isLooping('tesla-arc'));
@@ -271,6 +278,9 @@ try{
    const bug=mechanical?(mechanical.material===5?bugs.impactStrength||.5:0):extraBug;
    if(mechanical||contacts!==extra.state.hits)feel(motor,{before,after:materialAt(aimX,aimY),bug,spin:mechanical?.spin});
   }
+  world.assist.settle(t,coverage,world.random,(x,y,r)=>{
+   surface.guarantee(x/390,y/logicalH(),r);coverage.sync(logicalH());
+  });
   bugs.advance(ms,coverage);
   updateRound(t);
   if(import.meta.env.DEV)timing.logic=performance.now()-start;
