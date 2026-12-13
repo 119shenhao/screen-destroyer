@@ -31,3 +31,29 @@ test('legacy thresholds, web pattern and blocked API',()=>{
  assert.deepEqual(calls,[7,15,35,[20,10,20]]);
  assert.equal(e.device.kind,'noop');assert.equal(backend({}).kind,'noop');
 });
+import {profiles,feedback,resolve} from '../src/haptics/profiles.ts';
+test('eleven distinct tools across six depths, insects and ice',()=>{
+ const tools=Object.keys(profiles);
+ assert.equal(tools.length,11);
+ assert.equal(new Set(tools.map(tool=>JSON.stringify(resolve(tool,{before:0})))).size,11);
+ for(const tool of tools){
+  for(let before=0;before<=5;before++){
+   for(const bug of [0,.6,1])assert.ok(duration(resolve(tool,{before,bug,after:5})));
+  }
+  const peak=c=>resolve(tool,c)[0].power;
+  assert.ok(peak({before:5})<peak({before:4}));
+  assert.notEqual(peak({before:1,bug:.8}),peak({before:1}));
+ }
+ assert.equal(resolve('hammer',{before:1,ice:true}).length,4);
+ assert.ok(resolve('saw',{before:2,spin:1})[0].power>resolve('saw',{before:2,spin:.2})[0].power);
+});
+test('bounded motor renewals and high density hits never queue or resume',()=>{
+ let t=0;const calls=[];const e=new HapticEngine({...backend({}),send:p=>calls.push(p)},()=>t);
+ for(;t<10000;t++)feedback(e,'laser',{before:2});
+ assert.ok(calls.length<=40);e.stop('motor');assert.equal(calls.at(-1).op,'stop');
+ const token=e.generation;t+=100;
+ for(let i=0;i<1000;i++)feedback(e,'tesla',{before:3});
+ assert.equal(calls.filter(p=>p.op==='play').length,1);
+ e.stopAll();t+=500;assert.equal(feedback(e,'bomb',{before:1},token),false);
+ assert.equal(e.stats.queued,0);
+});

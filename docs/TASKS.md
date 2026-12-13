@@ -438,10 +438,10 @@ d4b8d78 / 48998666393 通过 275 项，生产旋转校验发现命中次数先�
 
 6D-3 首次 1d563ed / 49006591671 通过 324 项，密集蚁群未触发攻击，未部署。复现首轮 180 只全部逃跑。原逻辑将整个感知圈的敌方（含工蚁）与 55 单位内的支援比较。双方改用相同半径，仅计可战斗个体；超过两倍本方人数再加一时才因数量退避，保留伤势撤退、工蚁逃生和 64% 增益上限。加入首轮混战与孤立撤退测试，保留完整浏览器验收。
 
-### Phase 6E — 跨平台触觉反馈（首发必备，待单独开发授权）
+### Phase 6E — 跨平台触觉反馈（首发必备，已授权，逐阶段验收）
 
 依赖6D-3技术验收。以 [REQUIREMENTS.md](REQUIREMENTS.md#phase-6e--跨平台触觉反馈引擎首发必备) 和 [ARCHITECTURE_V2.md](ARCHITECTURE_V2.md#phase-6e--跨平台触觉反馈引擎) 为准。
-- [ ] 6E-1 H5通用抽象、协议、能力及兼容层。
+- [x] 6E-1 H5通用抽象、协议、能力及兼容层。
 - [ ] 6E-2 11武器、材质、虫体触觉模型与事件接线。
 - [ ] 6E-3 iOS Core Haptics 适配、构建及真机验证。
 - [ ] 6E-4 Android 适配、构建及真机验证。
@@ -450,3 +450,6 @@ d4b8d78 / 48998666393 通过 275 项，生产旋转校验发现命中次数先�
 
 6D-3 8be0d3d [49007129319](https://github.com/119shenhao/screen-destroyer/actions/runs/49007129319) build/deploy/verify-live passed. Docs f9445a6 run 49047157494 showed 3 sites but 2 holes. A tap intercepted by an insect is not a material hit. Bound retries to 12 taps per location, retaining the seven-strike limit and 3-hole assertion.
 6E-1 candidate, rollback f9445a6. See NATIVE-BRIDGE.md. Node 22 targeted contract tests, CI required. Temporary old pulse conversion removed in 6E-2. Native baselines iOS 47b8e74, Android cddf02b. Hardware pending.
+
+6E-1 435d7d7 [49048040461](https://github.com/119shenhao/screen-destroyer/actions/runs/49048040461) all gates including verify-live passed.
+6E-2 candidate. Roll back to 435d7d7. src/haptics/profiles.ts owns first-pass envelopes. main dispatches contact events and guards delayed hammer and charge callbacks. No ambient damage playback. Browser probe checks one volley, one contact and laser release. Device latency, feel and motor quality pending.

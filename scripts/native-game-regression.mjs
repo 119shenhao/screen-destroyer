@@ -10,6 +10,10 @@ const report={environment:'Chromium SwiftShader real-game correctness and frame 
 await fs.mkdir('native-game-results',{recursive:true});
 try{
  const page=await browser.newPage({viewport:{width:390,height:844},deviceScaleFactor:1,hasTouch:true,isMobile:true,locale:'en-US'});
+ await page.addInitScript(()=>{
+  window.__pulses=[];
+  window.sdHaptics={capabilities:()=>JSON.stringify({v:1,available:true}),send:s=>window.__pulses.push(JSON.parse(s))};
+ });
  await page.addInitScript(()=>{const old=HTMLCanvasElement.prototype.getContext;window.__nativeContexts=new Set();window.__scene2D=new Set();HTMLCanvasElement.prototype.getContext=function(...args){const c=old.apply(this,args);if(args[0]==='webgl2'&&c)window.__nativeContexts.add(c);if(args[0]==='2d'&&c&&this.id)window.__scene2D.add(this.id);return c;};});
  page.on('pageerror',e=>{report.errors.push(e.message);console.error('NATIVE_PAGE_ERROR',e.stack??e.message);});
  page.on('console',m=>{if(m.type()==='error')console.error(m.text());});
@@ -98,7 +102,9 @@ try{
   await page.touchscreen.tap(190,320);
   await page.waitForFunction(()=>{const e=document.querySelector('#extra-overlay').dataset,s=document.querySelector('#smg-overlay').dataset,f=document.querySelector('#extra-flames').dataset;return Number(e.gunImpactSmokeCount)>=9&&e.gunImpactSmokeOrigin===s.impact&&e.gunImpactSmokeOpacity==='0.5'&&Number(f.nativeEffectInstances)>=9;},undefined,{timeout:10000});
   await choose('repair');await page.waitForFunction(()=>document.querySelector('#extra-overlay').dataset.gunImpactSmokeCount==='0');
-  await choose('shotgun');await page.touchscreen.tap(190,320);
+  await choose('shotgun');await page.evaluate(()=>window.__pulses.length=0);
+  await page.touchscreen.tap(190,320);
+  assert.equal(await page.evaluate(()=>window.__pulses.filter(p=>p.op==='play').length),1);
   await page.waitForFunction(()=>Number(document.querySelector('#extra-overlay').dataset.gunImpactSmokeCount)===9&&document.querySelector('#extra-overlay').dataset.gunImpactSmokeOpacity==='1'&&Number(document.querySelector('#extra-flames').dataset.nativeEffectInstances)>=9&&Number(document.querySelector('#extra-overlay').dataset.shotgunMuzzleSmoke)===1,undefined,{timeout:10000});
   await page.waitForFunction(()=>document.querySelector('#extra-overlay').dataset.shotgunMuzzleSmoke==='0',undefined,{timeout:5000});
   await choose('repair');await page.waitForFunction(()=>{const e=document.querySelector('#extra-overlay').dataset;return e.gunImpactSmokeCount==='0'&&e.shotgunMuzzleSmoke==='0';});
@@ -140,9 +146,11 @@ try{
  await waitHammerHidden();report.hammerContacts=[];
  for(const [x,y] of [[98,155],[325,155]]){
   const before=await page.locator('#impact-overlay').getAttribute('data-contact-frame');
+  await page.evaluate(()=>window.__pulses.length=0);
   const oldSerial=before?JSON.parse(before).serial:0;
   await page.touchscreen.tap(x,y);
   await page.waitForFunction(serial=>{const value=document.querySelector('#impact-overlay').dataset.contactFrame;return value&&JSON.parse(value).serial>serial;},oldSerial,{timeout:5000});
+  assert.equal(await page.evaluate(()=>window.__pulses.filter(p=>p.op==='play').length),1);
   const frame=JSON.parse(await page.locator('#impact-overlay').getAttribute('data-contact-frame'));
   assert(Math.hypot(frame.faceX-frame.targetX,frame.faceY-frame.targetY)<.01);assert.equal(frame.trailInstances,2);assert.equal(frame.mirror,String(x>390*.68));assert(Number(await page.locator('#game').getAttribute('data-hits'))>0);
   assert.equal(await page.locator('#impact-overlay').getAttribute('data-art'),'hammer-forged-v1');
@@ -170,6 +178,7 @@ try{
   assert(live.smoke>0&&live.hot>0&&live.instances>0);assert.equal(live.depth,5);assert.equal(live.contexts,1);assert.equal(live.gl,0);report.laserFeedback=live;console.log('NATIVE_LASER_FEEDBACK',JSON.stringify(live));
   await page.screenshot({path:'native-game-results/laser-layer-feedback.png',timeout:60000});
  }finally{await page.mouse.up();}
+ assert.equal(await page.evaluate(()=>window.__pulses.at(-1)?.op),'stop');
  await page.waitForFunction(()=>Number(document.querySelector('#extra-overlay').dataset.laserSmoke)>0,undefined,{timeout:1000});
  await page.waitForFunction(()=>document.querySelector('#extra-overlay').dataset.laserSmoke==='0'&&document.querySelector('#extra-overlay').dataset.laserHot==='0',undefined,{timeout:8000});
  assert.equal(await page.locator('#material-cores').getAttribute('data-material-stage'),'5');

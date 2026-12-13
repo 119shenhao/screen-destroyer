@@ -2,6 +2,7 @@ import './fauna.ts';
 import {gameClock,gameTime,portraitBlocked} from './game-clock.ts';
 import {LAYER,type Layer} from './material-layers.ts';
 import {backend,HapticEngine} from "./haptics/engine.ts";
+import {feedback,type Contact,type Tool} from './haptics/profiles.ts';
 const haptics=new HapticEngine(backend(window));
 import {setupMonetization} from './monetization';
 import {initDockNeon} from './dock-neon';
@@ -49,7 +50,9 @@ const isLandscape=()=>portraitBlocked(window.innerWidth,window.innerHeight);
 if(isLandscape()){portraitWidth=window.innerHeight;portraitHeight=window.innerWidth;game.style.width=portraitWidth+'px';game.style.height=portraitHeight+'px';gameClock.pause();document.documentElement.dataset.portraitBlocked='true';dock.inert=true;game.inert=true;}
 initLocale();
 initWeaponScroll(nav);
-function vibrate(ms:number){if(vibration&&!gameClock.paused&&!isLandscape())haptics.play([{at:0,ms,power:Math.min(1,ms/48),sharp:.5}],1);}
+function feel(tool:Tool,contact:Contact,generation=haptics.generation){
+ if(vibration&&!gameClock.paused&&!isLandscape()&&!document.hidden)feedback(haptics,tool,contact,generation);
+}
 const pending=new Set<number>();
 let materialStage:Layer=0,shotStage=0,shotHits=0,shotTime=-10,drillStage=0,drillHits=0,sawStage=0,sawHits=0,teslaStage=0,teslaHits=0,extraStage=0,extraHits=0;
 const TAU=Math.PI*2;
@@ -147,12 +150,16 @@ try{
  const materialContact=(x:number,y:number,tool:'hammer'|'smg'|'shotgun'|'drill'|'saw'|'bomb',t:number,layer:number)=>{if(layer>=LAYER.LCD&&layer<=LAYER.BOARD)pcb.emit(x*390,y*logicalH(),t,tool,undefined,1,layer as 2|3|4);};
  extra.state.materialAt=(x,y)=>surface.atLogical(x,y);
  extra.state.puncture=surface.puncture;
- extra.state.pelletImpact=(x,y)=>{surface.sync();const r=surface.hit(x/390,y/logicalH(),'shotgun');materialContact(x/390,y/logicalH(),'shotgun',gameTime(),r.before);return r;};
- let nextSawBug=0,sawOnBug=false,nextSawVibration=0,nextBurnContact=0;
- let nextDrillBug=0,drillOnBug=false,nextDrillVibration=0,glassPlayed=0;
+ const fuses=new WeakMap<object,number>();
+ let volley:Contact={before:5},extraBug=0;
+ extra.state.pelletImpact=(x,y)=>{surface.sync();const r=surface.hit(x/390,y/logicalH(),'shotgun');volley.before=Math.min(volley.before,r.before);if(r.before<5&&r.after===5)volley.after=5;materialContact(x/390,y/logicalH(),'shotgun',gameTime(),r.before);return r;};
+ let nextSawBug=0,sawOnBug=false,nextBurnContact=0;
+ let nextDrillBug=0,drillOnBug=false,glassPlayed=0;
  game.dataset.drillGlassPlayed='0';game.dataset.drillFireAudio='false';
  let held:number|undefined,aimX=.5,aimY=.35,nextShot=0;
- function stopFire(){haptics.stopAll();extra.stop();audio.stopLoop('extra-weapon');audio.stopLoop('laser-contact');game.dataset.laserAudio='false';drill.stop();saw.stop();tesla.stop();bugs.releaseElectric();audio.stopLoop('tesla-arc');game.dataset.teslaAudio='false';render();audio.stopLoop('drill-contact');audio.stopLoop('saw-contact');if(held!==undefined){const id=held;held=undefined;if(canvas.hasPointerCapture(id))canvas.releasePointerCapture(id);}}
+ function stopFire(event?:Event){
+  if(event?.type==='pointerup')haptics.stop('motor');else haptics.stopAll();
+  extra.stop();audio.stopLoop('extra-weapon');audio.stopLoop('laser-contact');game.dataset.laserAudio='false';drill.stop();saw.stop();tesla.stop();bugs.releaseElectric();audio.stopLoop('tesla-arc');game.dataset.teslaAudio='false';render();audio.stopLoop('drill-contact');audio.stopLoop('saw-contact');if(held!==undefined){const id=held;held=undefined;if(canvas.hasPointerCapture(id))canvas.releasePointerCapture(id);}}
  function updateRound(t:number){
   const w=canvas.clientWidth,h=canvas.clientHeight;
   if(!w||!h)return;
@@ -201,16 +208,16 @@ try{
   const w=canvas.clientWidth,h=canvas.clientHeight;
   const [x,y]=smgImpactPoint(aimX,aimY,w,h);
   const hit=bugs.attack({source:'smg',x:x*w,y:y*h}).blocked;shotTime=t;
-  surface.sync();let glass=false;
-  if(!hit){const contact=surface.hit(x,y,'smg');glass=contact.glass;if(contact.before!==LAYER.VOID)extra.gunImpactSmoke(x,y,'smg');materialContact(x,y,'smg',t,contact.before);const mark=gun.state.impact(x,y,w,h,glass,contact.after);if(glass)surface.puncture(mark);shotStage=gun.state.stage;shotHits=gun.state.shots;materialStage=surface.field.deepest;update();}
+  surface.sync();let glass=false;let shot:Contact={before:0,bug:bugs.impactStrength||.5};
+  if(!hit){const contact=surface.hit(x,y,'smg');shot=contact;glass=contact.glass;if(contact.before!==LAYER.VOID)extra.gunImpactSmoke(x,y,'smg');materialContact(x,y,'smg',t,contact.before);const mark=gun.state.impact(x,y,w,h,glass,contact.after);if(glass)surface.puncture(mark);shotStage=gun.state.stage;shotHits=gun.state.shots;materialStage=surface.field.deepest;update();}
   gun.fire(x,y,w,h,t,glass);
   audio.play(glass?'shot-glass':'shot',.42);if(hit)audio.play('squash',.40+.43*bugs.impactStrength*.65);game.dataset.audioPlayed=String(audio.played);game.dataset.audioCached=String(audio.cached);
-  vibrate(7);
+  feel('smg',shot);
  }
  function extraHit(kind:ExtraMode,x:number,y:number,radius:number,amount:number){
-  if(kind==='shotgun'){bugs.attack({source:'shotgun',x,y});return;}
+  if(kind==='shotgun'){if(bugs.attack({source:'shotgun',x,y}).affected)volley.bug=Math.max(volley.bug??0,bugs.impactStrength||.5);return;}
 
-  bugs.attack({source:kind,x,y,radius,amount});
+  if(bugs.attack({source:kind,x,y,radius,amount}).affected)extraBug=bugs.impactStrength||.5;
  }
  function extraStatus(){if(extraHits!==extra.state.hits||extraStage!==extra.state.stage){extraHits=extra.state.hits;extraStage=extra.state.stage;materialStage=surface.field.deepest;update();}}
  let baseRevision=-1,baseWidth=0,baseHeight=0,baseDpr=0,baseAnimated=false,baseMode='';
@@ -221,11 +228,14 @@ try{
   syncPortrait();if(gameClock.paused){frame=0;return;}
   const start=import.meta.env.DEV?performance.now():0;
   const ms=world.clock.now(),t=ms/1000;
-  bomb.step(t,(x,y)=>{bugs.attack({source:'bomb',x:x*canvas.clientWidth,y:y*canvas.clientHeight});surface.sync();const glass=materialAt(x,y)<2||[0,Math.PI/2,Math.PI,Math.PI*1.5].some(a=>surface.atLogical(x*390+Math.cos(a)*30,y*canvas.clientHeight/Math.max(1,canvas.clientWidth)*390+Math.sin(a)*30)<2);const blast=surface.blast(x,y);if(blast.before===LAYER.LCD||blast.before===LAYER.BACKLIGHT)materialContact(x,y,'bomb',t,blast.before);if(blast.boardContacts.length){const n=blast.boardContacts.length;for(const q of blast.boardContacts)pcb.emit(q.x,q.y,t,'bomb',undefined,n===1?1:Math.min(1,1.6/n));}game.dataset.bombBoardContacts=String(blast.boardContacts.length);d.strike(x,y,canvas.clientWidth,canvas.clientHeight,t,true,0,glass);if(!document.hidden){audio.play('bomb-blast',.85);vibrate(80);}update();});
+  bomb.step(t,(x,y,charge)=>{const victims=bugs.attack({source:'bomb',x:x*canvas.clientWidth,y:y*canvas.clientHeight});surface.sync();const glass=materialAt(x,y)<2||[0,Math.PI/2,Math.PI,Math.PI*1.5].some(a=>surface.atLogical(x*390+Math.cos(a)*30,y*canvas.clientHeight/Math.max(1,canvas.clientWidth)*390+Math.sin(a)*30)<2);const blast=surface.blast(x,y);if(blast.before===LAYER.LCD||blast.before===LAYER.BACKLIGHT)materialContact(x,y,'bomb',t,blast.before);if(blast.boardContacts.length){const n=blast.boardContacts.length;for(const q of blast.boardContacts)pcb.emit(q.x,q.y,t,'bomb',undefined,n===1?1:Math.min(1,1.6/n));}game.dataset.bombBoardContacts=String(blast.boardContacts.length);d.strike(x,y,canvas.clientWidth,canvas.clientHeight,t,true,0,glass);if(!document.hidden){audio.play('bomb-blast',.85);feel('bomb',{...blast,bug:victims.affected?bugs.impactStrength||.5:0},fuses.get(charge)??-1);}update();});
   surface.sync();
-  if(tesla.active&&tesla.state.held){if(tesla.step(t,(x,y)=>{bugs.attack({source:'tesla',x,y});surface.hit(x/Math.max(1,canvas.clientWidth),y/Math.max(1,canvas.clientHeight),'tesla');vibrate(9); })){teslaStage=Math.max(tesla.state.stage,surface.progress.stage);teslaHits=tesla.state.scars.size;update();}if(!document.hidden)audio.loop('tesla-arc','tesla-arc',.54);}
+  if(tesla.active&&tesla.state.held){if(tesla.step(t,(x,y)=>{const arc=bugs.attack({source:'tesla',x,y});const contact=surface.hit(x/Math.max(1,canvas.clientWidth),y/Math.max(1,canvas.clientHeight),'tesla');feel('tesla',{...contact,bug:arc.affected?bugs.impactStrength||.5:0}); })){teslaStage=Math.max(tesla.state.stage,surface.progress.stage);teslaHits=tesla.state.scars.size;update();}if(!document.hidden)audio.loop('tesla-arc','tesla-arc',.54);}
   game.dataset.teslaAudio=String(audio.isLooping('tesla-arc'));
-  if(extra.active||extra.animating){extra.step(t,extraHit);extraStatus();}
+  const motor=drill.held?'drill':saw.held?'saw':extra.state.held?extra.active:undefined;
+  const before=motor?materialAt(aimX,aimY):0;
+  const contacts=extra.state.hits;
+  if(extra.active||extra.animating){extraBug=0;extra.step(t,extraHit);extraStatus();}
   if(extra.state.held&&!document.hidden&&extra.active&&extra.active!=='shotgun'){
    if(extra.active==='laser'){
     const layer=extra.state.laserLayer;audio.loop('extra-weapon','laser-beam',.27);
@@ -256,6 +266,11 @@ try{
   game.dataset.sawMotorAudio=String(audio.isLooping('saw-motor'));
   // SMG damage has its own cached overlay; don't redraw the static WebGL desktop for every bullet/frame.
   surface.sync();coverage.sync(logicalH());
+  if(motor&&held!==undefined){
+   const mechanical=motor==='drill'?drill:motor==='saw'?saw:undefined;
+   const bug=mechanical?(mechanical.material===5?bugs.impactStrength||.5:0):extraBug;
+   if(mechanical||contacts!==extra.state.hits)feel(motor,{before,after:materialAt(aimX,aimY),bug,spin:mechanical?.spin});
+  }
   bugs.advance(ms,coverage);
   updateRound(t);
   if(import.meta.env.DEV)timing.logic=performance.now()-start;
@@ -265,12 +280,11 @@ try{
   game.dataset.sawShake='false';
   const blastShake=bomb.shake(t);
   if(blastShake>0){game.style.transform='translate('+Math.sin(t*TAU*19)*blastShake*10+'px,'+Math.cos(t*TAU*23)*blastShake*13+'px) scale('+(1+blastShake*.07)+')';game.dataset.drillShake='false';}
-  else if(saw.active&&saw.held&&saw.spin>.01){const j=sawShake(t,saw.spin,saw.material);game.style.transform='translate('+j.x.toFixed(2)+'px,'+j.y.toFixed(2)+'px) scale('+j.scale.toFixed(4)+')';game.dataset.sawShake='true';game.dataset.drillShake='false';if(t>=nextSawVibration){nextSawVibration=t+.12;vibrate(39);}}
+  else if(saw.active&&saw.held&&saw.spin>.01){const j=sawShake(t,saw.spin,saw.material);game.style.transform='translate('+j.x.toFixed(2)+'px,'+j.y.toFixed(2)+'px) scale('+j.scale.toFixed(4)+')';game.dataset.sawShake='true';game.dataset.drillShake='false';}
   else if(drill.active&&drill.held&&drill.spin>.01){
    const j=drillShake(t,drill.spin,drill.material);
    game.style.transform='translate('+j.x.toFixed(2)+'px,'+j.y.toFixed(2)+'px) scale('+j.scale.toFixed(4)+')';
    game.dataset.drillShake='true';
-   if(t>=nextDrillVibration){nextDrillVibration=t+.12;vibrate(32);}
   }else{game.dataset.drillShake='false';shake(t);}
   drawTool('smg',gun.state.revision,gun.active,gun.animating,t,gun.draw);drawTool('drill',drill.state.revision,drill.active,drill.animating,t,drill.draw);drawTool('saw',saw.state.revision,saw.active,saw.animating,t,saw.draw);drawTool('bomb',bomb.state.count,bomb.active,bomb.animating,t,bomb.draw);drawTool('tesla',tesla.state.revision,tesla.active,tesla.state.held,t,tesla.draw);extra.draw(t);surface.draw();const stage=surface.field.deepest;if(stage!==materialStage){materialStage=stage;update();}
   host.setRevision('fracture-overlay',d.revision,d.count>0);host.setRevision('internal-board',d.revision,d.count>0);host.setRevision('display-faults',d.faults.revision,d.faults.lines.length>0);host.setRevision('shot-damage',gun.state.revision,gun.state.holes.length>0);host.setRevision('drill-damage',drill.state.revision,drill.state.holes.length>0);host.setRevision('saw-damage',saw.state.revision,saw.state.count>0||saw.state.lines.length>0);host.setRevision('tesla-damage',tesla.state.revision,tesla.state.scars.size>0);host.setRevision('shotgun-damage',extra.state.pelletHoles.length,extra.state.pelletHoles.length>0);pcb.draw(t);host.present();
@@ -290,38 +304,38 @@ try{
   const [x,y]=coords(e);surface.sync();
   if(bugs.active&&world.manualAllowed){bugs.place(x*canvas.clientWidth,y*canvas.clientHeight);playMenuCue('bugs');return;}
   if(!nav.hidden){menu(false);return;}
-  if(extra.active){if(held!==undefined)return;resumeAudio();held=e.pointerId;canvas.setPointerCapture(e.pointerId);const previousPellets=extra.state.pelletHoles.length;extra.start(x,y,gameTime(),extraHit);if(extra.active==='shotgun'){const cue=shotgunCue(extra.state.pelletHoles.length>previousPellets);audio.play(cue,.85);game.dataset.shotgunCue=cue;shotTime=gameTime();vibrate(36);}extraStatus();render();return;}
-  if(bomb.active){resumeAudio();if(bomb.place(x,y,gameTime())){playMenuCue('bomb');render();}return;}
+  if(extra.active){if(held!==undefined)return;resumeAudio();held=e.pointerId;canvas.setPointerCapture(e.pointerId);aimX=x;aimY=y;volley={before:5};const previousPellets=extra.state.pelletHoles.length;extra.start(x,y,gameTime(),extraHit);if(extra.active==='shotgun'){const cue=shotgunCue(extra.state.pelletHoles.length>previousPellets);audio.play(cue,.85);game.dataset.shotgunCue=cue;shotTime=gameTime();feel('shotgun',volley);}extraStatus();render();return;}
+  if(bomb.active){resumeAudio();if(bomb.place(x,y,gameTime())){fuses.set(bomb.state.charges.at(-1)!,haptics.generation);playMenuCue('bomb');render();}return;}
   if(tesla.active){if(held!==undefined)return;resumeAudio();held=e.pointerId;canvas.setPointerCapture(e.pointerId);tesla.start(x,y,gameTime());render();return;}
-  if(saw.active){if(held!==undefined)return;resumeAudio();held=e.pointerId;canvas.setPointerCapture(e.pointerId);nextSawBug=0;nextSawVibration=0;sawOnBug=false;saw.start(x,y,gameTime());render();return;}
-  if(drill.active){if(held!==undefined)return;resumeAudio();held=e.pointerId;canvas.setPointerCapture(e.pointerId);nextDrillBug=0;nextDrillVibration=0;drillOnBug=false;drill.start(x,y,gameTime());render();return;}
+  if(saw.active){if(held!==undefined)return;resumeAudio();held=e.pointerId;canvas.setPointerCapture(e.pointerId);nextSawBug=0;sawOnBug=false;aimX=x;aimY=y;saw.start(x,y,gameTime());render();return;}
+  if(drill.active){if(held!==undefined)return;resumeAudio();held=e.pointerId;canvas.setPointerCapture(e.pointerId);nextDrillBug=0;drillOnBug=false;aimX=x;aimY=y;drill.start(x,y,gameTime());render();return;}
   if(gun.active){
    if(held!==undefined)return;
    resumeAudio();held=e.pointerId;canvas.setPointerCapture(e.pointerId);aimX=x;aimY=y;gun.aim(x,y);
    const t=gameTime();shoot(t);nextShot=t+SHOT_INTERVAL;render();return;
   }
-  d.swingAt=[x,y];const swingStart=d.swingTime=gameTime();d.swingContactTime=-10;
+  const token=haptics.generation;d.swingAt=[x,y];const swingStart=d.swingTime=gameTime();d.swingContactTime=-10;
   // Restore the original contact-only hammer sound, unlocked by the tap.
   resumeAudio();
   const timer=window.setTimeout(world.guard(()=>{
    pending.delete(timer);
    syncPortrait();if(gameClock.paused)return;
    const now=gameTime();if(d.swingTime===swingStart)d.swingContactTime=now;
-   if(extra.shatter(x,y)){audio.play('drill-shards',.8);extraStatus();}
+   const ice=!!extra.shatter(x,y);if(ice){audio.play('drill-shards',.8);extraStatus();}
    if(bugs.attack({source:'hammer',x:x*canvas.clientWidth,y:y*canvas.clientHeight}).blocked){
-    vibrate(15);
+    feel('hammer',{before:0,bug:bugs.impactStrength||.5,ice},token);
     audio.play('squash',.40+.43*bugs.impactStrength);
     render();return;
    }
    surface.sync();const depth=materialAt(x,y);
-   if(depth===LAYER.VOID){audio.play('hammer',.4);vibrate(15);render();return;}
+   if(depth===LAYER.VOID){audio.play('hammer',.4);feel('hammer',{before:depth,ice},token);render();return;}
    materialContact(x,y,'hammer',now,depth);const n=d.strike(x,y,canvas.clientWidth,canvas.clientHeight,now,false,depth,depth<2);
-   if(depth<2)play(n);else audio.play('hammer',.48);vibrate(n>=3?46:32);update();render();
+   if(depth<2)play(n);else audio.play('hammer',.48);surface.sync();feel('hammer',{before:depth,after:materialAt(x,y),ice},token);update();render();
   }),HAMMER_CONTACT_MS);
   pending.add(timer);render();
  });
  canvas.addEventListener('pointermove',e=>{if(gameClock.paused||isLandscape()||held!==e.pointerId)return;[aimX,aimY]=coords(e);if(extra.active)extra.aim(aimX,aimY);else if(tesla.active)tesla.aim(aimX,aimY);else if(saw.active)saw.aim(aimX,aimY);else if(drill.active)drill.aim(aimX,aimY);else gun.aim(aimX,aimY);});
- for(const name of ['pointerup','pointercancel','lostpointercapture'] as const)canvas.addEventListener(name,e=>{if(e.pointerId===held)stopFire();});
+ for(const name of ['pointerup','pointercancel','lostpointercapture'] as const)canvas.addEventListener(name,e=>{if(e.pointerId===held)stopFire(e);else if(name==='pointercancel'&&held===undefined)haptics.stopAll();});
  window.addEventListener("pagehide",stopFire);window.addEventListener("sd-haptics-interrupt",stopFire);window.addEventListener("blur",stopFire);document.addEventListener('visibilitychange',()=>{if(document.hidden){
  gameClock.pause(performance.now(),'background');if(frame){cancelAnimationFrame(frame);frame=0;}
  for(const timer of pending)clearTimeout(timer);pending.clear();d.swingTime=d.swingContactTime=-10;

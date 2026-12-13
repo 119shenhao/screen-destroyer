@@ -11,11 +11,11 @@ type Blast=Charge&{at:number};
 export class BombState{
  charges:Charge[]=[];blasts:Blast[]=[];count=0;
  place(x:number,y:number,t:number){if(this.charges.length>=24)return false;this.charges.push({x,y,born:t,seed:Math.random()*1000});return true;}
- step(t:number,explode:(x:number,y:number)=>void){
+ step(t:number,explode:(x:number,y:number,charge:Charge)=>void){
   this.blasts=this.blasts.filter(b=>t-b.at<.85);
   const due=this.charges.filter(b=>t-b.born>=FUSE-1e-9);
   this.charges=this.charges.filter(b=>t-b.born<FUSE-1e-9);
-  for(const b of due){this.count++;this.blasts.push({...b,at:t});explode(b.x,b.y);}
+  for(const b of due){this.count++;this.blasts.push({...b,at:t});explode(b.x,b.y,b);}
  }
  reset(){this.charges=[];this.blasts=[];this.count=0;}
  get animating(){return this.charges.length>0||this.blasts.length>0;}
@@ -40,7 +40,7 @@ export function createBomb(game:HTMLElement,nav:HTMLElement){
   });
   layer.dataset.pending=String(state.charges.length);layer.dataset.explosions=String(state.count);layer.dataset.blasts=String(state.blasts.length);dirty=false;
  }
- return {button,state,get active(){return active;},get animating(){return state.animating;},setActive(v:boolean){active=v;dirty=true;button.setAttribute('aria-pressed',String(v));},place(x:number,y:number,t:number){dirty=true;return state.place(x,y,t);},step(t:number,explode:(x:number,y:number)=>void){if(state.animating)dirty=true;state.step(t,explode);},shake:(t:number)=>state.shake(t),draw,reset(){state.reset();dirty=true;}};
+ return {button,state,get active(){return active;},get animating(){return state.animating;},setActive(v:boolean){active=v;dirty=true;button.setAttribute('aria-pressed',String(v));},place(x:number,y:number,t:number){dirty=true;return state.place(x,y,t);},step(t:number,explode:(x:number,y:number,charge:Charge)=>void){if(state.animating)dirty=true;state.step(t,explode);},shake:(t:number)=>state.shake(t),draw,reset(){state.reset();dirty=true;}};
 }
 export function bombSamples(rate:number,random:()=>number=Math.random){
  const out=new Float32Array(Math.floor(rate*.72));let low=0,mid=0;
