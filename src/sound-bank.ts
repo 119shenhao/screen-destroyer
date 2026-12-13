@@ -3,9 +3,10 @@ import type {MenuCue} from './menu-audio';
 import type {DrillSound} from './drill-audio';
 import type {SawSound} from './saw-audio';
 import type {LaserSound} from './laser-audio';
-export type SoundKind='shot'|'shot-glass'|'shotgun-blast'|'shotgun-glass'|'squash'|'hammer'|'hammer-glass'|'bomb-blast'|'tesla-arc'|MenuCue|DrillSound|SawSound|LaserSound;
+import type {GrowthSound} from './growth-audio';
+export type SoundKind='shot'|'shot-glass'|'shotgun-blast'|'shotgun-glass'|'squash'|'hammer'|'hammer-glass'|'bomb-blast'|'tesla-arc'|MenuCue|DrillSound|SawSound|LaserSound|GrowthSound;
 export type Samples=Record<SoundKind,Float32Array[]>;
-type Voice={source:AudioBufferSourceNode;gain:GainNode};
+type Voice={source:AudioBufferSourceNode;gain:GainNode;group?:object};
 export class SoundBank{
  private ctx?:AudioContext;
  private output?:GainNode;
@@ -52,20 +53,27 @@ export class SoundBank{
   // No backlog of shots after a blocked context resumes.
   if(p&&performance.now()-p.at<450)this.play(p.kind,p.volume);
  }
- play(kind:SoundKind,volume=1){
+ play(kind:SoundKind,volume=1,group?:object){
   if(!this.enabled)return;
   const ctx=this.ctx,output=this.output;
-  if(!ctx||!output||ctx.state!=='running'){this.pending={kind,volume,at:performance.now()};return;}
+  if(!ctx||!output||ctx.state!=='running'){if(!group)this.pending={kind,volume,at:performance.now()};return;}
   const options=this.buffers.get(kind);if(!options?.length)return;
   if(this.voices.size>=12){const old=this.voices.values().next().value;if(old){this.voices.delete(old);try{old.source.stop();}catch{}old.source.disconnect();old.gain.disconnect();}}
   try{
    const source=ctx.createBufferSource(),gain=ctx.createGain();
    source.buffer=options[Math.floor(Math.random()*options.length)];
    gain.gain.value=Math.max(0,Math.min(1,volume));source.connect(gain).connect(output);
-   const voice={source,gain};this.voices.add(voice);
+   const voice={source,gain,group};this.voices.add(voice);
    source.onended=()=>{this.voices.delete(voice);source.disconnect();gain.disconnect();};
    source.start();this.started++;
   }catch{this.report('error');}
+ }
+ // Event-synchronous cues are never queued or replayed after interruption.
+ stopTagged(group?:object){
+  for(const v of this.voices){
+   if(!v.group||(group&&v.group!==group))continue;
+   this.voices.delete(v);try{v.source.stop();}catch{}v.source.disconnect();v.gain.disconnect();
+  }
  }
  loop(slot:string,kind:SoundKind,volume:number,speed=1){
   const ctx=this.ctx,output=this.output;if(!this.enabled||!ctx||!output||ctx.state!=='running')return;

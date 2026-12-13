@@ -382,9 +382,9 @@ import {HoleGrowth} from '../src/hole-growth.ts';
 import {infestationConfig} from '../src/infestation-config.ts';
 function growthFixture(random=()=>.5){
   const {coverage,field,update}=fixture(),scene=new BugScene(),growth=new HoleGrowth();
-  let chips=0;
-  const tick=t=>growth.tick(t,coverage,1,random,{admit:(...args)=>scene.admit(...args),chip:()=>chips++});
-  return {coverage,field,scene,growth,tick,update,chips:()=>chips};
+  let chips=0;const cues=[];
+  const tick=t=>growth.tick(t,coverage,1,random,{admit:(...args)=>scene.admit(...args),chip:(x,y,angle,final,bug)=>{chips++;cues.push({kind:final?'break':'crack',t,bug});},strain:bug=>cues.push({kind:'strain',t,bug}),cancel:bug=>cues.push({kind:'cancel',t,bug})});
+  return {coverage,field,scene,growth,tick,update,chips:()=>chips,cues};
 }
 
 test('five exact widths across tile seams, downward compatibility and real body clearance',()=>{
@@ -453,4 +453,27 @@ test('player merge deduplicates, jumps allowed, five maximum holes latch until N
   assert.equal(coverage.count,2);assert(growth.locked);assert.equal(growth.pending,0);
   assert.ok(coverage.outlet(200,0,()=>.25,1,6));
   growth.reset();tick(201);assert(!growth.locked);assert.equal(growth.pending,1);
+});
+
+test('growth sounds follow the actual compression phase and committed cuts; death cancels only that insect',t=>{
+ t.mock.method(Math,'random',()=>.1);
+ const {coverage,update,scene,tick,cues}=growthFixture();
+ update(rect('a',100,100,106,106));tick(0);tick(17);
+ const bug=scene.bugs[0];assert(bug);
+ tick(17.2);assert.equal(cues.length,0);
+ tick(17.32);assert.deepEqual(cues.map(c=>c.kind),['strain']);
+ tick(17.4);assert.equal(cues.length,1);
+ const area=coverage.fraction;tick(17.61);
+ assert(coverage.fraction>area);assert.equal(cues.at(-1).kind,'crack');
+ assert(cues.every(c=>c.bug===bug));
+ killBug(bug);tick(17.62);assert.equal(cues.at(-1).kind,'cancel');
+ const count=cues.length;tick(18);assert.equal(cues.length,count);
+});
+test('successful final growth uses a distinct breakthrough cue without canceling its natural tail',t=>{
+ t.mock.method(Math,'random',()=>.1);
+ const {update,scene,tick,cues}=growthFixture();
+ update(rect('a',100,100,106,106));tick(0);tick(17);
+ const b=scene.bugs[0];for(let i=1;i<=5;i++)tick(17+i*.6+.0001);
+ assert.equal(cues.filter(c=>c.bug===b&&c.kind==='break').length,1);
+ assert.equal(cues.filter(c=>c.bug===b&&c.kind==='cancel').length,0);
 });

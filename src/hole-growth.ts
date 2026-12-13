@@ -5,11 +5,13 @@ import type {Mouth,Outlet,ThroughCoverage} from './through-coverage.ts';
 
 const {growth:c,minimumWidths:widths}=infestationConfig;
 const sample=([a,b]:readonly number[],random:()=>number)=>a+(b-a)*random();
-type Work={bug:Bug,lip:Outlet,x:number,y:number,started:number,revision:number,beat:number,span:number};
+type Work={bug:Bug,lip:Outlet,x:number,y:number,started:number,revision:number,beat:number,cycle:number,span:number};
 type Timer={level:number,due:number,duration:number,work?:Work};
 type Effects={
   admit(b:Bug,x:number,y:number,angle:number):void;
-  chip(x:number,y:number,angle:number):void;
+  chip(x:number,y:number,angle:number,final:boolean,bug:Bug):void;
+  strain?(bug:Bug):void;
+  cancel?(bug:Bug):void;
 };
 
 // Select the actual individual (including role, shape and flexibility)
@@ -53,7 +55,7 @@ export class HoleGrowth {
   get pending(){return this.timers.size;}
   reset(){this.locked=false;this.timers.clear();this.revision=-1;}
 
-  private reconcile(t:number,coverage:ThroughCoverage,scale:number,random:()=>number){
+  private reconcile(t:number,coverage:ThroughCoverage,scale:number,random:()=>number,fx:Effects,completed?:Work){
     if(this.revision===coverage.revision)return;
     this.revision=coverage.revision;
     const mouths=coverage.mouths;
@@ -63,7 +65,7 @@ export class HoleGrowth {
     for(const [id,timer] of this.timers){
       const m=current.get(id),w=timer.work;
       if(stop||!m||m.level!==timer.level||w&&coverage.mouthAt(w.x,w.y)!==m){
-        if(w)finish(w,coverage,scale,coverage.mouthAt(w.x,w.y));
+        if(w){if(w!==completed)fx.cancel?.(w.bug);finish(w,coverage,scale,coverage.mouthAt(w.x,w.y));}
         this.timers.delete(id);
       }
     }
@@ -77,7 +79,7 @@ export class HoleGrowth {
 
   tick(t:number,coverage:ThroughCoverage,scale:number,random:()=>number,fx:Effects){
     if(this.locked)return;
-    this.reconcile(t,coverage,scale,random);
+    this.reconcile(t,coverage,scale,random,fx);
     for(const [id,timer] of this.timers){
       if(!timer.work&&t<timer.due)continue;
       const target=timer.level+c.step,from=widths[timer.level-1],to=widths[target-1];
@@ -90,16 +92,19 @@ export class HoleGrowth {
         const x=lip.lipX!+Math.cos(lip.angle)*from/2,y=lip.lipY!+Math.sin(lip.angle)*from/2;
         body.bug.birth='expansion';
         fx.admit(body.bug,lip.lipX!*scale,lip.lipY!*scale,lip.angle);
-        timer.work={...body,x,y,lip,started:t,revision:coverage.revision,beat:0};
+        timer.work={...body,x,y,lip,started:t,revision:coverage.revision,beat:0,cycle:0};
       }
       const w=timer.work,b=w.bug;
       if(b.dead||!b.emergence||b.air||b.electric?.stun||(b.cold??0)>=.92){
+        fx.cancel?.(b);
         finish(w,coverage,scale);
         timer.work=undefined;timer.due=t+sample(c.stages[timer.level-1],random)-timer.duration;
         continue;
       }
       const age=t-w.started,u=Math.min(1,age/timer.duration);
-      const beat=Math.floor(u*c.beats);
+      const beat=Math.floor(u*c.beats),cycle=Math.floor(age*c.struggleHz);
+      const push=cycle>w.cycle;w.cycle=cycle;
+      let chipped=false;
       if(beat>w.beat){
         w.beat=beat;
         const final=beat===c.beats;
@@ -109,11 +114,12 @@ export class HoleGrowth {
           return [w.x+d*Math.cos(a),w.y+d*Math.sin(a)];
         });
         if(coverage.widen(w.x,w.y,points,target,final)){
-          fx.chip(w.lip.lipX!,w.lip.lipY!,w.lip.angle);
-          this.reconcile(t,coverage,scale,random);
+          chipped=true;fx.chip(w.lip.lipX!,w.lip.lipY!,w.lip.angle,final,b);
+          this.reconcile(t,coverage,scale,random,fx,final?w:undefined);
           if(this.locked)return;
           if(this.timers.get(id)!==timer)continue;
         }else if(final){
+          fx.cancel?.(b);
           finish(w,coverage,scale);
           timer.work=undefined;timer.due=t+c.retry;
           continue;
@@ -125,6 +131,8 @@ export class HoleGrowth {
         w.revision=coverage.revision;
       }
       squeezePose(b,w.lip.lipX!*scale,w.lip.lipY!*scale,w.lip.angle,u,age);
+      // Same phase as squeezePose's compression crest. Never catch up missed cycles.
+      if(push&&!chipped&&u<1)fx.strain?.(b);
     }
   }
 }

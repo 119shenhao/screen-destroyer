@@ -29,6 +29,7 @@ import {LASER_PROFILES} from './laser-feedback';
 import {menuCue,menuSamples} from './menu-audio';
 import {createDrill,drillShake} from './drill';
 import {drillSamples} from './drill-audio';
+import {growthSamples} from './growth-audio';
 import {createSaw,sawShake} from './saw';
 import {sawSamples} from './saw-audio';
 import {createBomb,bombSamples} from './bomb';
@@ -88,6 +89,9 @@ const audio=new SoundBank({
  'drill-motor':variants(1,()=>drillSamples(PCM_RATE,'drill-motor')),
  'drill-glass':variants(1,()=>drillSamples(PCM_RATE,'drill-glass')),
  'drill-board':variants(1,()=>drillSamples(PCM_RATE,'drill-board')),
+ 'growth-strain':variants(5,()=>growthSamples(PCM_RATE,'growth-strain')),
+ 'growth-crack':variants(5,()=>growthSamples(PCM_RATE,'growth-crack')),
+ 'growth-break':variants(5,()=>growthSamples(PCM_RATE,'growth-break')),
  'drill-bug':variants(1,()=>drillSamples(PCM_RATE,'drill-bug')),
  'drill-shards':variants(3,()=>drillSamples(PCM_RATE,'drill-shards')),
  'drill-fire':variants(1,()=>drillSamples(PCM_RATE,'drill-fire')),
@@ -287,10 +291,12 @@ try{
   bugs.advance(ms,coverage);
   world.growth.tick(t,coverage,canvas.clientWidth/390,world.random,{
    admit:bugs.admit,
-   chip(x,y,angle){
+   strain(b){if(!document.hidden)audio.play('growth-strain',infestationConfig.growth.strainGain,b);},
+   cancel(b){audio.stopTagged(b);},
+   chip(x,y,angle,final,b){
     const c=infestationConfig.growth;
     pcb.emit(x,y,t,"drill",angle,c.debris);
-    if(!document.hidden)audio.play("drill-board",c.gain);
+    if(!document.hidden)audio.play(final?'growth-break':'growth-crack',final?c.finalGain:c.gain,b);
    },
   });
   updateRound(t);
@@ -364,11 +370,11 @@ try{
  });
  canvas.addEventListener('pointermove',e=>{if(gameClock.paused||isLandscape()||held!==e.pointerId)return;[aimX,aimY]=coords(e);if(extra.active)extra.aim(aimX,aimY);else if(tesla.active)tesla.aim(aimX,aimY);else if(saw.active)saw.aim(aimX,aimY);else if(drill.active)drill.aim(aimX,aimY);else gun.aim(aimX,aimY);});
  for(const name of ['pointerup','pointercancel','lostpointercapture'] as const)canvas.addEventListener(name,e=>{if(e.pointerId===held)stopFire(e);else if(name==='pointercancel'&&held===undefined)haptics.stopAll();});
- window.addEventListener("pagehide",stopFire);window.addEventListener("sd-haptics-interrupt",stopFire);window.addEventListener("blur",stopFire);document.addEventListener('visibilitychange',()=>{if(document.hidden){
- gameClock.pause(performance.now(),'background');if(frame){cancelAnimationFrame(frame);frame=0;}
+ window.addEventListener("pagehide",stopFire);window.addEventListener("pagehide",()=>audio.stopTagged());window.addEventListener("sd-haptics-interrupt",stopFire);window.addEventListener("blur",stopFire);document.addEventListener('visibilitychange',()=>{if(document.hidden){
+ gameClock.pause(performance.now(),'background');audio.stopTagged();if(frame){cancelAnimationFrame(frame);frame=0;}
  for(const timer of pending)clearTimeout(timer);pending.clear();d.swingTime=d.swingContactTime=-10;
  stopFire();audio.stopLoop('drill-motor');audio.stopLoop('drill-fire');audio.stopLoop('saw-motor');audio.stopLoop('saw-fire');game.dataset.drillFireAudio='false';game.dataset.sawFireAudio='false';game.dataset.sawMotorAudio='false';}else{gameClock.resume(performance.now(),'background');resumeAudio();render();}});
- function resetRound(){toolPaintKeys.clear();toolWasAnimated.clear();stopFire();nextBurnContact=0;for(const timer of pending)clearTimeout(timer);pending.clear();d.reset();materialStage=0;surface.progress.reset();surface.resetGuarantee();
+ function resetRound(){audio.stopTagged();toolPaintKeys.clear();toolWasAnimated.clear();stopFire();nextBurnContact=0;for(const timer of pending)clearTimeout(timer);pending.clear();d.reset();materialStage=0;surface.progress.reset();surface.resetGuarantee();
  coverage=new ThroughCoverage(surface.field);world.reset();photoRequest++;
  if(import.meta.env.DEV)surface.field.replace('test-fixture',[]);
  completion.hidden=true;bugs.button.disabled=false;

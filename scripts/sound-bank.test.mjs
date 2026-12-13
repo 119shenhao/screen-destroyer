@@ -33,3 +33,36 @@ test('menu cues are distinct, short, bounded and assigned to every button',()=>{
  assert.notDeepEqual(pcm[0],pcm[1]);assert.notDeepEqual(pcm[2],pcm[3]);
 });
 
+
+import {growthSamples} from '../src/growth-audio.ts';
+test('growth cues are short, bounded, distinct and have silent edges',()=>{
+ const make=(kind,seed)=>growthSamples(24000,kind,()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;});
+ const kinds=['growth-strain','growth-crack','growth-break'];
+ for(const kind of kinds){
+  const a=make(kind,1),b=make(kind,2);
+  assert(a.length<=4560&&a.length>=2040);assert.equal(a[0],0);assert.equal(a.at(-1),0);
+  assert(a.every(v=>Number.isFinite(v)&&Math.abs(v)<=1));
+  assert(a.some(v=>Math.abs(v)>.05));assert.notDeepEqual(a,b);
+ }
+ assert(make('growth-strain',1).length<make('growth-crack',1).length);
+ assert(make('growth-crack',1).length<make('growth-break',1).length);
+});
+test('tagged growth voices cancel independently and never replay on unlock',()=>{
+ const nodes=[];const node=()=>({connect(){return this;},disconnect(){}});
+ class MockContext{
+  state='running';destination={};onstatechange=null;
+  createBuffer(){return {getChannelData:()=>new Float32Array(3)};}
+  createGain(){return {...node(),gain:{value:0}};}
+  createBufferSource(){const s={...node(),stopped:false,start(){},stop(){this.stopped=true;}};nodes.push(s);return s;}
+  resume(){return Promise.resolve();}
+ }
+ const old=globalThis.window;globalThis.window={AudioContext:MockContext};
+ try{
+  const bank=new SoundBank({'growth-strain':[new Float32Array(3)],'growth-crack':[new Float32Array(3)],shot:[new Float32Array(3)]},24000);
+  const a={},b={};
+  bank.play('growth-strain',.2,a);bank.unlock(true);assert.equal(nodes.length,0);
+  bank.play('growth-strain',.2,a);bank.play('growth-crack',.4,b);bank.play('shot');
+  bank.stopTagged(a);assert.deepEqual(nodes.map(n=>n.stopped),[true,false,false]);
+  bank.stopTagged();assert.deepEqual(nodes.map(n=>n.stopped),[true,true,false]);
+ }finally{if(old===undefined)delete globalThis.window;else globalThis.window=old;}
+});
