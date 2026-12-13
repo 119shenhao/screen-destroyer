@@ -473,12 +473,16 @@ d4b8d78 / 48998666393 通过 275 项，生产旋转校验发现命中次数先�
 - [x] iOS gameplay magnifier fix: owner accepted on actual iPhone playtesting on 2026-12-13; the magnifier issue is resolved. Fix SHA e30194fd8476dddb8cbdf2504b0a2349d5c6b86f, [Actions 49052172575](https://github.com/119shenhao/screen-destroyer/actions/runs/49052172575) succeeded. Centralized non-passive touchstart/touchmove cancellation and native callout/selection/gesture suppression restricted to #screen; Pointer Events, audio unlock, weapon dock native scrolling and controls retained. Native projects unchanged. Owner did not specify exact device/browser or separate Safari/WKWebView cases; do not infer them. Future affected changes must follow [long-term touch regression contract](DEVELOPMENT_VALIDATION.md#5-ios-游戏触控防回归长期强制). This acceptance does not close any unrelated Phase 6E hardware checks.
 
 
-## 2026-12-13 首发试玩优化：贯穿洞及自然扩洞（需求已确认，待开发）
+## 2026-12-13 首发试玩优化：贯穿洞及自然扩洞
 
-- [ ] A 武器保底击穿：默认少于5个真实贯穿洞，10–20秒线性0–100%，冰冻排除，集中配置、真实材料命中、同动作去重、真实新洞计时；实现并通过独立专项测试与完整CI/构建/生产浏览器验证。此前已核对现有材质及洞口入口，尚未提交此功能代码；不得视为已完成。
+- [x] A 武器保底击穿：默认少于5个真实贯穿洞，10–20秒线性0–100%，冰冻排除，集中配置、真实材料命中、同动作去重、真实新洞计时；实现并通过独立专项测试与完整CI/构建/生产浏览器验证。
 - [ ] B 五级洞口/虫子主动扩洞：6/9/12/15/18宽度，五级体型向下兼容，逐级自然扩张，单洞独立随机时间15–25/20–30/25–35/35–45秒（含2–4秒动作），平均约115秒，并发2；真实材质、受击取消、合并去重、五个五级洞本局永久封顶，只有NEW重置；配置集中、独立验收。
-- [ ] 综合验收：保持23物种、11武器、现有触觉接口、真实出入洞、首洞/繁殖/虫潮/清场、WebGL2画质及压力测试。记录精确SHA、CI结果、预览验证和未验证真机手感。两个功能均待代码实现；本次提交仅文档，不进入Phase 7，不修改原生工程，不上架。
+- [ ] 综合验收：保持23物种、11武器、现有触觉接口、真实出入洞、首洞/繁殖/虫潮/清场、WebGL2画质及压力测试。记录精确SHA、CI结果、预览验证和未验证真机手感。不进入Phase 7，不修改原生工程，不上架。
 
-需求：[REQUIREMENTS.md](REQUIREMENTS.md#2026-12-13-首发试玩优化--贯穿洞保底与虫子主动扩洞所有者已确认)；架构：[ARCHITECTURE_V2.md](ARCHITECTURE_V2.md#首发试玩优化补充--真实贯穿洞保底与主动扩洞2026-12-13)。按A、B顺序独立开发与验收，等待所有者发起后续开发。
+需求：[REQUIREMENTS.md](REQUIREMENTS.md#2026-12-13-首发试玩优化--贯穿洞保底与虫子主动扩洞所有者已确认)；架构：[ARCHITECTURE_V2.md](ARCHITECTURE_V2.md#首发试玩优化补充--真实贯穿洞保底与主动扩洞2026-12-13)。按A、B顺序独立开发与验收。
 
-A 候选基于 5ea7660。共享材质接触、连通域身份和独立保底孔已接入。首轮半径 5.5，持续工具各 0.5 秒窗口。Node 22.24 类型检查与 infestation、attack、game-world、physical-layers、haptics 共 45 项通过。等待同 SHA Actions 和 Pages，真机手感未验。
+A 候选基于 5ea7660。共享材质接触、连通域身份和独立保底孔已接入。首轮半径 5.5，持续工具各 0.5 秒窗口。Node 22.24 类型检查与 infestation、attack、game-world、physical-layers、haptics 共 45 项通过。真机手感未验。
+
+A 实现 3f964457e6af5769971fa52b4bdf3a032e4730e6 的运行被并发文档推送取消。实际验收提交 4caa912b9580ab014f9a3f6a2b70bdd46cc16953 仅追加触控规范，[Actions 49055220031](https://github.com/119shenhao/screen-destroyer/actions/runs/49055220031) 335 项通过，构建、成品、两套 Chromium、部署与线上 SHA 通过。SwiftShader 100/150/200 活虫 FPS 11.75/4.38/4.24，P95 毫秒 216.7/333.3/333.3。
+
+B 候选基于上述 A 验收点。真实几何净空、五档体型、定时与不可逆封顶已接入。先用蟑螂实体主动挤压，普通出虫保留全部物种。局部预演拒绝越级和意外并洞，失败延后。新增 growth-struggle / growth-emerged 截图。候选需同 SHA CI、部署与线上验证。真机触控、振动、音量、虫体遮挡观感和性能待试玩。

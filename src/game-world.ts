@@ -1,3 +1,5 @@
+import {HoleGrowth,prepareBody} from './hole-growth.ts';
+import type {Bug} from './bugs.ts';
 import {HoleAssist} from './hole-assist.ts';
 import {selectSpecies,roach,type Species,type BirthSource} from './creatures.ts';
 import { gameClock } from './game-clock.ts';
@@ -13,6 +15,7 @@ type Ports = {
   width: number; height: number;
   population: {total: number; hidden: number};
   open(x: number, y: number, radius: number): void;
+  admit?(b:Bug,x:number,y:number,angle:number,heading?:number):void;
   emerge(x: number, y: number, angle: number, band: number, palette?: number, species?:Species,source?:BirthSource, heading?:number): void;
 };
 export const ScreenDestructionRules = {
@@ -25,6 +28,7 @@ export const ScreenDestructionRules = {
 export type WorldEvent = {type: 'reset' | 'completed'; generation: number; kills: number};
 
 export class GameWorld {
+  readonly growth=new HoleGrowth();
   readonly assist=new HoleAssist();
   readonly round: Infestation;
   readonly clock: typeof gameClock;
@@ -63,6 +67,7 @@ export class GameWorld {
   reset(): WorldEvent {
     this.generation++;
     this.round.reset();
+    this.growth.reset();
     this.assist.reset(this.clock.now()/1000);
     this.first = undefined;
     this.broods.length = this.fatalities = this.kills = this.broodEvents = 0;
@@ -85,18 +90,21 @@ export class GameWorld {
     for (const b of this.broods) if (round.brood(t,b.children,b.palette)) this.broodEvents++;
     this.broods.length = 0;
     round.advance(t, population.total, birth => {
-      const size = birth.kind === 'first' || birth.kind === 'rescue' || birth.band !== undefined
-        ? 0 : chooseSize(fraction,random);
-      let def=selectSpecies(birth.kind,fraction,random);
-      let exit=coverage.outlet(t,size,random,def.width*def.flex);
-      if(!exit&&def!==roach){
-        def=roach;
-        exit=coverage.outlet(t,size,random,1);
+      const desired=birth.band??(birth.kind==='first'||birth.kind==='rescue'?0:chooseBand(chooseSize(fraction,random),random));
+      const selected=selectSpecies(birth.kind,fraction,random);
+      for(let band=desired;band>=(birth.band??0);band--){
+        for(const def of selected===roach?[roach]:[selected,roach]){
+          const {bug,span}=prepareBody(band,def,birth.palette);
+          const exit=coverage.outlet(t,band,random,def.width*def.flex,span);
+          if(!exit)continue;
+          const x=(exit.lipX??exit.x)*width/390,y=(exit.lipY??exit.y)*width/390;
+          bug.birth=birth.kind;
+          if(ports.admit)ports.admit(bug,x,y,exit.angle,exit.heading);
+          else ports.emerge(x,y,exit.angle,band,birth.palette,def,birth.kind,exit.heading);
+          return true;
+        }
       }
-      if (!exit) return false;
-      ports.emerge((exit.lipX??exit.x)*width/390, (exit.lipY??exit.y)*width/390, exit.angle,
-        birth.band ?? chooseBand(exit.size,random), birth.palette,def,birth.kind,exit.heading);
-      return true;
+      return false;
     }, population.total - population.hidden);
     if (this.rules.complete(round)) {
       this.completed = true;

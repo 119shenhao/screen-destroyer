@@ -377,3 +377,80 @@ test('normal new component wins, merge plus new counts, threshold recovers and N
   a.reset(91);assert.equal(strike(92,350),0);
   update(rect('full',0,0,390,844));assert.equal(strike(200),0);
 });
+
+import {HoleGrowth} from '../src/hole-growth.ts';
+import {infestationConfig} from '../src/infestation-config.ts';
+function growthFixture(random=()=>.5){
+  const {coverage,field,update}=fixture(),scene=new BugScene(),growth=new HoleGrowth();
+  let chips=0;
+  const tick=t=>growth.tick(t,coverage,1,random,{admit:(...args)=>scene.admit(...args),chip:()=>chips++});
+  return {coverage,field,scene,growth,tick,update,chips:()=>chips};
+}
+
+test('five exact widths across tile seams, downward compatibility and real body clearance',()=>{
+  for(const [band,w] of [6,9,12,15,18].entries()){
+    const {coverage,update}=fixture();update(rect('seam',61,125,61+w,125+w));
+    assert.equal(coverage.mouths[0].level,band+1);
+    for(let i=0;i<=band;i++)assert.equal(coverage.outlet(0,i,()=>.23,1,5)?.size,i);
+    assert.equal(coverage.outlet(0,band,()=>.23,1,w+.1),undefined);
+    if(band<4)assert.equal(coverage.outlet(0,band+1,()=>.23,1,3),undefined);
+  }
+});
+
+test('independent stage samples include struggle, next body only, 115 seconds and real chips',t=>{
+  t.mock.method(Math,'random',()=>.1);
+  const {coverage,update,scene,growth,tick,chips,field}=growthFixture();
+  update(rect('a',100,100,106,106));tick(0);
+  const areas=[coverage.fraction];
+  for(const [i,end] of [20,45,75,115].entries()){
+    tick(end-3.1);assert.equal(growth.active,0);
+    tick(end-3);assert.equal(growth.active,1);
+    const b=scene.bugs.at(-1);
+    assert(b.emergence.squeezing);assert.equal(b.birth,'expansion');
+    assert.ok(b.size>=[24,31,37,43][i]&&b.size<=[30,36,42,49][i]);
+    const first=b.x+b.y;
+    tick(end-1.5);assert.notEqual(first,b.x+b.y);
+    assert.equal(coverage.mouths[0].level,i+1);
+    const e=b.emergence;
+    assert(hitBug(b,e.x+e.nx*2,e.y+e.ny*2,5));
+    assert(!hitBug(b,e.x-e.nx*10,e.y-e.ny*10,2));
+    tick(end);
+    assert.equal(coverage.mouths[0].level,i+2);
+    assert.equal(b.emergence.squeezing,false);
+    assert(coverage.fraction>areas.at(-1));areas.push(coverage.fraction);
+    assert.equal(coverage.created,1);
+  }
+  assert.equal(growth.pending,0);assert.equal(scene.created,4);assert(chips()>=8);
+  assert(Math.abs(field.sheets.area('board',844)-coverage.fraction*390*844)<1e-5);
+  assert.equal(infestationConfig.growth.stages.reduce((s,[a,b])=>s+(a+b)/2,0),115);
+});
+test('independent random deadlines, two workers, lethal interruption preserves cuts and cleanup cancels',t=>{
+  t.mock.method(Math,'random',()=>.1);
+  const draws=[.5,0,.5,.10,.5,.15];
+  const {coverage,update,scene,growth,tick}=growthFixture(()=>draws.shift()??.5);
+  update(...[80,140,200].map(x=>rect(String(x),x,100,x+6,106)));tick(0);
+  tick(12);assert.equal(growth.active,1);tick(13);assert.equal(growth.active,2);
+  tick(13.7);assert.equal(growth.active,2);assert.equal(scene.created,2);
+  const b=scene.bugs[0],area=coverage.fraction;
+  killBug(b);tick(13.71);
+  assert.equal(scene.created,3);assert.equal(growth.active,2);assert.equal(coverage.fraction,area);
+  update(rect('all',0,0,390,844));tick(18);assert.equal(growth.pending,0);
+  assert.equal(scene.population.total,2);
+});
+test('player merge deduplicates, jumps allowed, five maximum holes latch until NEW',t=>{
+  t.mock.method(Math,'random',()=>.1);
+  const {coverage,update,scene,growth,tick}=growthFixture();
+  const pair=[rect('a',90,90,97,97),rect('b',120,90,127,97)];
+  update(...pair);tick(0);tick(17);assert.equal(growth.active,2);
+  const join=rect('join',94,92,122,94);
+  update(...pair,join);tick(17.2);
+  assert.equal(growth.pending,1);assert.equal(scene.population.total,2);
+  const large=[90,150,210,270,330].map(x=>rect('large'+x,x,84,x+24,108));
+  const small=rect('small',50,200,57,207);
+  update(...pair,join,...large,small);tick(18);
+  assert(growth.locked);assert.equal(growth.pending,0);
+  update(...pair,join,...large,small,rect('bridge',100,92,350,95));tick(200);
+  assert.equal(coverage.count,2);assert(growth.locked);assert.equal(growth.pending,0);
+  assert.ok(coverage.outlet(200,0,()=>.25,1,6));
+  growth.reset();tick(201);assert(!growth.locked);assert.equal(growth.pending,1);
+});

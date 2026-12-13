@@ -417,6 +417,35 @@ try {
   report.loads=await mixedLoads(page,reset);
   report.mixed=await mixedSoak(page,reset);
   checks('60s mixed ecology and restart');
+  // Isolated page. Accelerate only the wait before the first attempt.
+  const squeeze=await pageFor(390,844);
+  await squeeze.evaluate(async()=>{
+    const {infestationConfig}=await import('/src/infestation-config.ts');
+    infestationConfig.growth.stages[0]=[4,4];
+    infestationConfig.growth.action=[4,4];
+    const f=window.infestationTest;
+    f.setMaterial([{id:'squeeze',depth:5,signature:'squeeze',bounds:[180,370,186,376],
+      points:[[180,370],[186,370],[186,376],[180,376]]}]);
+  });
+  await squeeze.waitForFunction(()=>{
+    const f=window.infestationTest;
+    const b=f.getScene().bugs.find(b=>b.birth==='expansion');
+    return b?.emergence?.squeezing&&b.emergence.age/b.emergence.duration>.2&&
+      f.coverage().fraction*390*844>36.1&&Number(document.querySelector('#game').dataset.boardDebrisEmitted)>0;
+  },undefined,{timeout:12000});
+  const mid=await squeeze.evaluate(()=>{
+    const f=window.infestationTest,b=f.getScene().bugs.find(b=>b.birth==='expansion'),e=b.emergence;
+    return {id:b.id,level:f.coverage().mouths[0].level,behind:(b.x-e.x)*e.nx+(b.y-e.y)*e.ny<0};
+  });
+  assert(mid.behind&&mid.level===1);
+  await squeeze.screenshot({path:'native-game-results/growth-struggle.png'});
+  await squeeze.waitForFunction(id=>{
+    const f=window.infestationTest,b=f.getScene().bugs.find(b=>b.id===id);
+    return b&&!b.emergence&&f.coverage().mouths[0].level===2&&f.growth.active===0;
+  },mid.id,{timeout:12000});
+  await squeeze.screenshot({path:'native-game-results/growth-emerged.png'});
+  await squeeze.close();
+  checks('Live expansion, clipped struggle, physical edge debris and same insect release');
   assert.deepEqual(errors, []);
 } finally {
   report.errors=errors;

@@ -29,7 +29,7 @@ function rng(seed:number){let n=seed>>>0;return()=>{n=(Math.imul(n,1664525)+1013
 function radial(x:number,y:number,n:number,r:(a:number)=>number,stretch=1,shift=0):Point[]{
  return Array.from({length:n},(_,i)=>{const a=i*TAU/n+shift,d=r(a);return [x+Math.cos(a)*d,y+Math.sin(a)*d*stretch];});
 }
-function patch(id:string,depth:CoreLayer,points:Point[],color?:string,style?:'blast'):MaterialPatch{
+export function patch(id:string,depth:CoreLayer,points:Point[],color?:string,style?:'blast'):MaterialPatch{
  const xs=points.map(p=>p[0]),ys=points.map(p=>p[1]);
  // Include the inward shadow sample even across tile seams.
  const pad=3;return {id,depth,points,color,style,bounds:[Math.min(...xs)-pad,Math.min(...ys)-pad,Math.max(...xs)+pad,Math.max(...ys)+pad],signature:depth+':'+(color??'')+':'+(style??'')+':'+points.map(p=>p.map(v=>v.toFixed(3)).join(',')).join(';')};

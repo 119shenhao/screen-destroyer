@@ -26,7 +26,7 @@ export const palettes=[
  {name:'near-black',light:'#504139',mid:'#352822',dark:'#211916',edge:'#140f0d',shield:'#74604f',leg:'#634c38'},
  {name:'reddish',light:'#b26a41',mid:'#803c24',dark:'#4b2318',edge:'#2b170e',shield:'#c78b56',leg:'#a76039'}
 ] as const;
-type Emergence={reverse?:boolean;x:number;y:number;nx:number;ny:number;age:number;duration:number};
+type Emergence={compression?:number;squeezing?:boolean;reverse?:boolean;x:number;y:number;nx:number;ny:number;age:number;duration:number};
 export type BugEvents={
  generation?:number;
  death:(x:number,y:number,event?:Fatality)=>void;
@@ -163,6 +163,18 @@ function emergencePosition(b:Bug,e:Emergence){
  const travel=(progress*(nose+tail)-nose)*b.size;
  b.x=e.x+e.nx*travel;b.y=e.y+e.ny*travel;
 }
+const bodyShape=(b:Bug)=>b.shape*(1-(b.emergence?.compression??0));
+export function squeezePose(b:Bug,x:number,y:number,angle:number,u:number,age:number){
+ const e=b.emergence!,c=infestationConfig.growth;
+ const wave=age*c.struggleHz*Math.PI*2;
+ e.x=x;e.y=y;e.nx=Math.cos(angle);e.ny=Math.sin(angle);e.squeezing=true;
+ b.angle=angle+Math.sin(wave)*c.twist;
+ e.compression=c.compression*Math.sin(Math.PI*u)*(.75+.25*Math.cos(wave));
+ // Approach the clip plane antennae first. Keep the abdomen below the lip.
+ const push=Math.min(1,u*2)*(b.antenna-c.reveal+c.push*Math.sin(wave*2));
+ e.age=e.duration*push/(b.antenna+trailingReach(b));
+ emergencePosition(b,e);
+}
 export function impactCoverage(b:Bug,x:number,y:number,radius=13){
  const c=Math.cos(b.angle),s=Math.sin(b.angle),scale=b.size/36*liftScale(b);
  return traits(b).zones.map((z,k)=>{
@@ -173,14 +185,14 @@ export function impactCoverage(b:Bug,x:number,y:number,radius=13){
   for(let ix=-4;ix<=4;ix++)for(let iy=-4;iy<=4;iy++){
    if(ix*ix+iy*iy>16)continue;
    all++;
-   const px=(cx+rx*ix/4)*scale,py=(cy+ry*iy/4)*scale*b.shape;
+   const px=(cx+rx*ix/4)*scale,py=(cy+ry*iy/4)*scale*bodyShape(b);
    const X=b.x+px*c-py*s,Y=visualY(b)+px*s+py*c;
    if(visibleAt(b,X,Y)&&Math.hypot(X-x,Y-y)<=radius)covered++;
   }
   if(b.emergence&&k===0&&!covered&&traits(b).antenna){
    // The antennae are the first visible, damageable part of the insect.
    for(const side of [-1,1]){
-    const px=36*b.antenna*scale,py=side*12*scale*b.shape;
+    const px=36*b.antenna*scale,py=side*12*scale*bodyShape(b);
     const X=b.x+px*c-py*s,Y=visualY(b)+px*s+py*c;
     if(visibleAt(b,X,Y)&&Math.hypot(X-x,Y-y)<=radius)return .12;
    }
@@ -269,7 +281,7 @@ export function blastBug(b:Bug,x:number,y:number,scale=1,random:()=>number=Math.
  const coverage=traits(b).zones.map((z,k)=>{
   const [px,py]=hitPose(b,k,z);
   if(lost(b,k)&&(k===0||k>=3))return 0;
-  const dx=b.x+(px*c-py*b.shape*s)*size-x,dy=visualY(b)+(px*s+py*b.shape*c)*size-y;
+  const dx=b.x+(px*c-py*bodyShape(b)*s)*size-x,dy=visualY(b)+(px*s+py*bodyShape(b)*c)*size-y;
   const d=Math.hypot(dx,dy)/scale;
   const pressure=Math.max(0,1-d/102);
   return clamp(Math.pow(pressure,1.2)*1.65*mass*(k>=3?1.25:1)*(.82+random()*.36),0,1);
@@ -604,14 +616,14 @@ class BugDraw {
  private paintShadow(b:Bug){
   this.clipBug(b);
   const z=(b.air?.z??0)+(b.hover??0),s=b.size/36*this.s;
-  this.pose((b.x+1.5+z*.20)*this.s,(b.y+2.5+z*.16)*this.s,b.angle,s*(1+z*.006),s*b.shape*(1+z*.006),.29/(1+z*.017));
+  this.pose((b.x+1.5+z*.20)*this.s,(b.y+2.5+z*.16)*this.s,b.angle,s*(1+z*.006),s*bodyShape(b)*(1+z*.006),.29/(1+z*.017));
   this.stamp('bug-shadow',()=>bakeArt(48,28,24,14,c=>{c.shadowColor='rgba(0,0,0,.4)';c.shadowBlur=2;ellipse(c,0,0,17,8,'#000');}),0,0,48,28);
  }
  private livePose(b:Bug){
   this.clipBug(b);
   const z=(b.air?.z??0)+(b.hover??0),s=b.size/36*this.s;
   const a=b.angle+((b.electric?.stun??0)>0?Math.sin((b.electric?.clock??0)*72)*.045:0)+(b.injury&&!b.dead&&!b.air?.blast?Math.sin(b.phase*1.3)*.09*limbMotion(b):0),tilt=b.air?1-.30*Math.abs(Math.sin(b.air.blast?b.air.roll:b.phase*.23+b.air.roll))*Math.min(1,z/8):1,cold=b.cold??0,lift=liftScale(b);
-  this.pose(b.x*this.s,visualY(b)*this.s,a,s*lift,s*b.shape*lift*tilt);
+  this.pose(b.x*this.s,visualY(b)*this.s,a,s*lift,s*bodyShape(b)*lift*tilt);
   return cold;
  }
  private paintLimbs(b:Bug,p:Skin,cold:number,ms:number){
@@ -801,6 +813,10 @@ export class BugScene{
   this.exit(b,x,y,angle,heading);
   return b;
  }
+ admit(b:Bug,x:number,y:number,angle:number,heading=angle){
+  this.register(b);
+  this.exit(b,x,y,angle,heading);
+ }
  private exit(b:Bug,x:number,y:number,angle:number,heading=angle){
   const {duration}=infestationConfig.emergence;
   b.angle=angle;panic(b,heading);
@@ -979,7 +995,7 @@ export class BugScene{
     else if(e.reverse){
      enterBackwards(b,e,dt*coldMotion(b.cold??0));
     }else{
-    e.age+=dt*coldMotion(b.cold??0);
+    if(!e.squeezing)e.age+=dt*coldMotion(b.cold??0);
     b.angle=angle;emergencePosition(b,e);
     if(e.age>=e.duration)leaveOutlet(b);
     }
@@ -1036,6 +1052,7 @@ export function createBugMode(game:HTMLElement,nav:HTMLElement,events:BugEvents)
  report();return {button,hammer,engine:scene.damageEngine,testScene:import.meta.env.DEV?scene:undefined,
   get population(){return scene.population;},get created(){return scene.created;},
   emerge(x:number,y:number,angle:number,band:number,palette?:number,species?:Species,source?:BirthSource,heading?:number){resize();scene.emerge(w,h,x,y,angle,band,palette,species,source,heading);wake();},
+  admit(b:Bug,x:number,y:number,angle:number,heading=angle){resize();scene.admit(b,x,y,angle,heading);wake();},
   // Publish poses and counters together after this frame’s queued births.
   broodReport(events:number,born:number,pending:number){report();overlay.dataset.broodEvents=String(events);overlay.dataset.broodBorn=String(born);overlay.dataset.broodPending=String(pending);},
   setWake(fn:()=>void){wakeMain=fn;},advance(ms:number,coverage:ThroughCoverage){if(frame)tick(ms,coverage);},get animating(){return !!frame;},setActive,place,placeRandom,attack,releaseElectric(){scene.releaseElectric();},reset,get active(){return selected;},get impactStrength(){return scene.lastImpact;}};

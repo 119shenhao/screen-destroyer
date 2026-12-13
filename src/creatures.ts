@@ -33,7 +33,7 @@ export function registerSpecies(def:Species){
 }
 export function traits(b:{species?:Species}){return b.species??roach;}
 
-export type BirthSource='initial'|'manual'|'zone'|'scene'|'first'|'ordinary'|'rescue'|'wave'|'brood';
+export type BirthSource='expansion'|'initial'|'manual'|'zone'|'scene'|'first'|'ordinary'|'rescue'|'wave'|'brood';
 export function selectSpecies(source:BirthSource,progress:number,random:()=>number){
  if(source==='initial'||source==='brood'||species.size===1)return roach;
  let total=0;

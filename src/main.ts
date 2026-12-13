@@ -1,3 +1,4 @@
+import {infestationConfig} from './infestation-config.ts';
 import './fauna.ts';
 import {gameClock,gameTime,portraitBlocked} from './game-clock.ts';
 import {LAYER,type Layer} from './material-layers.ts';
@@ -171,6 +172,7 @@ try{
   const event=world.settle(t,{
    width:w,height:h,coverage,population:bugs.population,
    open(x,y,radius){surface.guarantee(x,y,radius);coverage.sync(logicalH());},
+   admit:bugs.admit,
    emerge:(...args)=>bugs.emerge(...args),
   });
   // Observe a death-created first hole at its settlement time.
@@ -282,6 +284,14 @@ try{
    surface.guarantee(x/390,y/logicalH(),r);coverage.sync(logicalH());
   });
   bugs.advance(ms,coverage);
+  world.growth.tick(t,coverage,canvas.clientWidth/390,world.random,{
+   admit:bugs.admit,
+   chip(x,y,angle){
+    const c=infestationConfig.growth;
+    pcb.emit(x,y,t,"drill",angle,c.debris);
+    if(!document.hidden)audio.play("drill-board",c.gain);
+   },
+  });
   updateRound(t);
   if(import.meta.env.DEV)timing.logic=performance.now()-start;
   const hammerAnimated=t-Math.max(d.time,d.swingTime)<2.12,w=canvas.clientWidth,h=canvas.clientHeight,ratio=devicePixelRatio||1;
@@ -420,6 +430,7 @@ try{
    setMaterial(patches:MaterialPatch[]){surface.field.replace('test-fixture',patches);render();},
    getScene:()=>bugs.testScene,
    coverage:()=>coverage,
+   growth:world.growth,
    placeBomb(x:number,y:number){bomb.place(x/canvas.clientWidth,y/canvas.clientHeight,gameTime());render();},
   }});
  }
