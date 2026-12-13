@@ -471,3 +471,12 @@ d4b8d78 / 48998666393 通过 275 项，生产旋转校验发现命中次数先�
 - [ ] 真机连续 30 分钟与 100/150/200 活虫混合压力，记录延迟、卡顿、帧率、温升、耗电、疲劳及漏震。只改 H5 profiles.ts 调校，复测并经所有者确认。无 Phase 7 或商店操作。
 
 - [ ] iOS gameplay magnifier fix: non-passive touchstart/touchmove cancellation and native callout/selection/gesture suppression restricted to #screen; existing Pointer Events, audio unlock, weapon dock native scrolling and controls retained. Production Chromium regression verifies cancellation, rapid taps and held touch/drag release. Exact-SHA CI and iPhone WKWebView/Safari double-tap, long-press, continuous fire/drag and dock usability require verification. Native projects unchanged.
+
+
+## 2026-12-13 首发试玩优化：贯穿洞及自然扩洞（需求已确认，待开发）
+
+- [ ] A 武器保底击穿：默认少于5个真实贯穿洞，10–20秒线性0–100%，冰冻排除，集中配置、真实材料命中、同动作去重、真实新洞计时；实现并通过独立专项测试与完整CI/构建/生产浏览器验证。此前已核对现有材质及洞口入口，尚未提交此功能代码；不得视为已完成。
+- [ ] B 五级洞口/虫子主动扩洞：6/9/12/15/18宽度，五级体型向下兼容，逐级自然扩张，单洞独立随机时间15–25/20–30/25–35/35–45秒（含2–4秒动作），平均约115秒，并发2；真实材质、受击取消、合并去重、五个五级洞本局永久封顶，只有NEW重置；配置集中、独立验收。
+- [ ] 综合验收：保持23物种、11武器、现有触觉接口、真实出入洞、首洞/繁殖/虫潮/清场、WebGL2画质及压力测试。记录精确SHA、CI结果、预览验证和未验证真机手感。两个功能均待代码实现；本次提交仅文档，不进入Phase 7，不修改原生工程，不上架。
+
+需求：[REQUIREMENTS.md](REQUIREMENTS.md#2026-12-13-首发试玩优化--贯穿洞保底与虫子主动扩洞所有者已确认)；架构：[ARCHITECTURE_V2.md](ARCHITECTURE_V2.md#首发试玩优化补充--真实贯穿洞保底与主动扩洞2026-12-13)。按A、B顺序独立开发与验收，等待所有者发起后续开发。
