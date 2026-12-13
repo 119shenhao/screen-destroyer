@@ -139,7 +139,7 @@ function tileKeys(p:MaterialPatch){
  for(let a=Math.floor(x/TILE);a<=Math.floor(X/TILE);a++)for(let b=Math.floor(y/TILE);b<=Math.floor(Y/TILE);b++)keys.push(a+':'+b);
  return keys;
 }
-function contains(p:MaterialPatch,x:number,y:number){
+export function contains(p:MaterialPatch,x:number,y:number){
  const [a,b,A,B]=p.bounds;if(x<a||x>A||y<b||y>B)return false;
  let inside=false;
  for(let i=0,j=p.points.length-1;i<p.points.length;j=i++){

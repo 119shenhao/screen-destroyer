@@ -1,7 +1,7 @@
 import clipping from './clip.ts';
 import type { MultiPolygon, Pair, Polygon, Ring } from 'polygon-clipping';
 import { LAYER } from './material-layers.ts';
-import { patch, MATERIAL_TILE, MaterialField, type MaterialPatch } from './material-surface.ts';
+import { contains, patch, MATERIAL_TILE, MaterialField, type MaterialPatch } from './material-surface.ts';
 import { infestationConfig as config } from './infestation-config.ts';
 
 const TILE = MATERIAL_TILE;
@@ -52,6 +52,31 @@ function includesPoint(poly:Polygon,x:number,y:number){
 }
 export type Mouth={id:number,edges:Outlet[],level:number,best?:Outlet};
 type Segment={a:Pair,b:Pair};
+type Part={
+  rings:Polygon; edges:Outlet[]; segments:Segment[];
+  seams:{key:string;from:number;to:number}[];
+};
+type Region={part:Part;mouth:Mouth;rings:Polygon};
+function sameShape(a:Polygon,b:Polygon){
+  return a===b||a.length===b.length&&a.every((ring,r)=>ring.length===b[r].length&&
+    ring.every(([x,y],i)=>x===b[r][i][0]&&y===b[r][i][1]));
+}
+type Box=[number,number,number,number];
+const boxes=new WeakMap<Polygon,Box>();
+function box(poly:Polygon){
+  let result=boxes.get(poly);
+  if(!result){
+    let l=Infinity,t=Infinity,r=-Infinity,b=-Infinity;
+    for(const [x,y] of poly[0]){l=Math.min(l,x);r=Math.max(r,x);t=Math.min(t,y);b=Math.max(b,y);}
+    result=[l,t,r,b];boxes.set(poly,result);
+  }
+  return result;
+}
+const overlaps=([x,y,X,Y]:Box,[l,t,r,b]:Box)=>l<=X&&x<=r&&t<=Y&&y<=b;
+const areaOf=([outer,...holes]:Polygon)=>area(outer)-holes.reduce((a,ring)=>a+area(ring),0);
+const BIN=12;
+const bin=(x:number,y:number)=>x+y*64;
+
 function nearSegment({a,b}:Segment,x:number,y:number,r:number){
   const dx=b[0]-a[0],dy=b[1]-a[1];
   const k=Math.max(0,Math.min(1,((x-a[0])*dx+(y-a[1])*dy)/(dx*dx+dy*dy)));
@@ -59,10 +84,14 @@ function nearSegment({a,b}:Segment,x:number,y:number,r:number){
 }
 export class ThroughCoverage {
   created=0;
-  private boundaries=new Map<string,Segment[]>();
+  private boundaries=new Map<number,Segment[]>();
+  private localOutlets=new Map<string,Outlet[]>();
+  private changedTiles=new Set<string>();
+  private changedBounds:Box[]=[];
+  rebuiltMouths=0;
   private cuts=0;
   private extents=new WeakMap<Outlet,Segment>();
-  private regions=new Map<string,{rings:Polygon,mouth:Mouth}[]>();
+  private regions=new Map<string,Region[]>();
   mouthAt(x:number,y:number){
     return this.regions.get(key(Math.floor(x/TILE),Math.floor(y/TILE)))?.find(p=>includesPoint(p.rings,x,y))?.mouth;
   }
@@ -97,8 +126,17 @@ export class ThroughCoverage {
   get count() { return this.holes; }
 
   sync(height: number) {
+    this.update(height);
+  }
+
+  private update(height:number,trial?:MaterialPatch) {
     const changed = height !== this.height;
-    const dirty = this.field.throughDirty;
+    const dirty = trial?new Set<string>():this.field.throughDirty;
+    if(trial){
+      const [x,y,X,Y]=trial.bounds;
+      for(let i=Math.floor(x/TILE);i<=Math.floor(X/TILE);i++)
+        for(let j=Math.floor(y/TILE);j<=Math.floor(Y/TILE);j++)dirty.add(key(i,j));
+    }
     if (!changed && !dirty.size) return;
     if (changed) {
       this.height = height;
@@ -110,34 +148,55 @@ export class ThroughCoverage {
     }
     const keys = changed ? this.field.keys() : dirty;
     let rebuilt = changed;
+    this.changedTiles.clear();this.changedBounds=[];
     for (const id of keys) {
       const [col, row] = id.split(':').map(Number);
       if (col < 0 || row < 0 || col >= this.columns || row >= this.rows) continue;
-      const patches = [...this.field.inTile(id)].filter(p => this.field.sheets.through(p));
       const old = this.tiles.get(id);
+      const patches = trial?[...old?.patches??[],trial]:[...this.field.inTile(id)].filter(p => this.field.sheets.through(p));
       if (!patches.length && !old) continue;
       if (old && patches.length === old.patches.size && patches.every(p => old.patches.has(p))) continue;
       const x = col * TILE, y = row * TILE, X = Math.min(W, x + TILE), Y = Math.min(height, y + TILE);
       const whole = (X - x) * (Y - y);
-      if (old?.complete) this.fullTiles--;
+
       const bounds = rectangle(x, y, X, Y);
-      const grows = old && [...old.patches].every(p => patches.includes(p));
-      const parts = (grows ? patches.filter(p => !old.patches.has(p)) : patches)
-        .map(p => clipping.intersection(bounds, polygon(p))).filter(p => p.length);
-      if (grows) parts.unshift(old.covered);
-      const covered = parts.length ? clipping.union(parts[0], ...parts.slice(1)) : [];
+      const next=new Set(patches);
+      const grows = old && [...old.patches].every(p => next.has(p));
+      const added=grows?patches.filter(p=>!old.patches.has(p)):patches;
+      const parts=added.map(p=>clipping.intersection(bounds,polygon(p))).filter(p=>p.length);
+      if(grows&&!parts.length)continue;
+      for(const p of added)this.changedBounds.push(box(polygon(p)));
+      if(!grows&&old)for(const p of old.patches)if(!next.has(p))this.changedBounds.push(box(polygon(p)));
+      // A cut cannot merge disconnected components whose boxes it never
+      // touches. Keep their original coordinates and object identities.
+      const untouched:MultiPolygon=[];
+      if(grows){
+        const extents=parts.flat().map(box),affected:MultiPolygon=[];
+        for(const poly of old.covered){
+          (extents.some(b=>overlaps(b,box(poly)))?affected:untouched).push(poly);
+        }
+        if(affected.length)parts.unshift(affected);
+      }
+      const delta=parts.length>1?clipping.union(parts[0],...parts.slice(1)):parts[0]??[];
+      const covered=untouched.concat(delta);
       if (covered.length) {
-        const remaining = clipping.difference(bounds, covered);
-        const solidArea = remaining.reduce((sum, [outer, ...holes]) =>
-          sum + area(outer) - holes.reduce((a, ring) => a + area(ring), 0), 0);
-        if (!remaining.length) this.fullTiles++;
+        let solidArea=whole-covered.reduce((sum,p)=>sum+areaOf(p),0),complete=false;
+        // Never grant completion on a rounded area. Prove the last sliver
+        // is gone using the actual set difference, including inner islands.
+        if(solidArea<1e-5){
+          const remaining=clipping.difference(bounds,covered);
+          complete=!remaining.length;solidArea=remaining.reduce((sum,p)=>sum+areaOf(p),0);
+        }
+        if(old?.complete)this.fullTiles--;
+        if (complete) this.fullTiles++;
         this.solidArea += solidArea - (old?.solidArea ?? whole);
-        this.tiles.set(id, { covered, solidArea, complete: !remaining.length, patches: new Set(patches) });
+        this.tiles.set(id, { covered, solidArea, complete, patches: next });
       } else {
+        if(old?.complete)this.fullTiles--;
         this.solidArea += whole - (old?.solidArea ?? whole);
         this.tiles.delete(id);
       }
-      rebuilt = true;
+      this.changedTiles.add(id);rebuilt = true;
     }
     dirty.clear();
     if (rebuilt) {
@@ -147,19 +206,51 @@ export class ThroughCoverage {
   }
 
   private inside(x: number, y: number) { return x > 0 && x < W && y > 0 && y < this.height; }
-  private isVoid(x: number, y: number) { return this.inside(x, y) && this.field.at(x, y) === LAYER.VOID; }
+  private isVoid(x:number,y:number){
+    if(!this.inside(x,y))return false;
+    const tile=this.tiles.get(key(Math.floor(x/TILE),Math.floor(y/TILE)));
+    if(tile)for(const p of tile.patches)if(contains(p,x,y))return true;
+    return false;
+  }
+
+  private buildPart(rings:Polygon,col:number,row:number){
+    const part:Part={rings,edges:[],segments:[],seams:[]};
+    const left=col*TILE,top=row*TILE;
+    for(const ring of rings)for(let i=1;i<ring.length;i++){
+      const a=ring[i-1],b=ring[i];
+      if(a[0]===b[0]&&(a[0]===left||a[0]===left+TILE)){
+        part.seams.push({key:'x:'+key(a[0],row),from:Math.min(a[1],b[1]),to:Math.max(a[1],b[1])});
+      }else if(a[1]===b[1]&&(a[1]===top||a[1]===top+TILE)){
+        part.seams.push({key:'y:'+key(col,a[1]),from:Math.min(a[0],b[0]),to:Math.max(a[0],b[0])});
+      }
+      this.addOutlet(a,b,part);
+    }
+    return part;
+  }
+
+  private indexBoundary(s:Segment){
+    const {a,b}=s;
+    for(let i=Math.floor(Math.min(a[0],b[0])/BIN);i<=Math.floor(Math.max(a[0],b[0])/BIN);i++)
+      for(let j=Math.floor(Math.min(a[1],b[1])/BIN);j<=Math.floor(Math.max(a[1],b[1])/BIN);j++){
+        const k=bin(i,j),list=this.boundaries.get(k);
+        if(list)list.push(s);else this.boundaries.set(k,[s]);
+      }
+  }
+
 
   private rebuildOutlets(resized:boolean) {
     const previous=this.mouths;
-    this.mouths=[];this.regions.clear();
+    const prior=this.regions;
+    this.regions=new Map();this.mouths=[];this.rebuiltMouths=0;
+    this.localOutlets.clear();
     const probes=new Map<string,Mouth[]>();
     for(const m of previous){
       const p=m.edges[0];if(!p)continue;
       const id=key(Math.floor(p.x/TILE),Math.floor(p.y/TILE));
       const list=probes.get(id)??[];list.push(m);probes.set(id,list);
     }
-    const owners:{tile:string,rings:Polygon}[]=[];
-    const parts:{edges:Outlet[],ids:number[]}[]=[];
+    const owners:{tile:string,part:Part,old?:Mouth}[]=[];
+    const parts:{members:number[],ids:number[]}[]=[];
     this.lastEdges = this.complete ? this.outlets : [];
     this.apertures.clear();
     this.boundaries.clear();
@@ -186,36 +277,53 @@ export class ThroughCoverage {
     };
     for (const [id, tile] of this.tiles) {
       const [col, row] = id.split(':').map(Number);
-      const left = col * TILE, top = row * TILE, right = left + TILE, bottom = top + TILE;
-      for (const rings of tile.covered) {
-        const component = parents.length;
+      const local=prior.get(id);
+      const adjacent=this.changedTiles.has(key(col-1,row))||this.changedTiles.has(key(col+1,row))||
+        this.changedTiles.has(key(col,row-1))||this.changedTiles.has(key(col,row+1));
+      const unchanged=!resized&&!this.changedTiles.has(id);
+      for(const [index,rings] of tile.covered.entries()){
+        const component=parents.length;
         parents.push(component);
-        const ids=(probes.get(id)??[]).filter(m=>includesPoint(rings,m.edges[0].x,m.edges[0].y)).map(m=>m.id);
-        const start=this.outlets.length;
-        for (const ring of rings) for (let i = 1; i < ring.length; i++) {
-          const a = ring[i - 1], b = ring[i];
-          if (a[0] === b[0] && (a[0] === left || a[0] === right)) {
-            join('x:' + key(a[0], row), component, Math.min(a[1], b[1]), Math.max(a[1], b[1]));
-          } else if (a[1] === b[1] && (a[1] === top || a[1] === bottom)) {
-            join('y:' + key(col, a[1]), component, Math.min(a[0], b[0]), Math.max(a[0], b[0]));
-          }
-          this.addOutlet(a, b);
-        }
-        owners.push({tile:id,rings});
-        parts.push({edges:this.outlets.slice(start),ids});
+        // Reuse untouched contours even inside a modified tile. Both sides of
+        // an artificial seam must be re-probed when its neighbor changes.
+        const cached=resized?undefined:unchanged?local?.[index]:local?.find(q=>sameShape(q.rings,rings));
+        const reuse=cached&&!(cached.part.seams.length&&adjacent&&
+          this.changedBounds.some(b=>overlaps(b,box(rings))));
+        const part=reuse?cached.part:this.buildPart(rings,col,row);
+        for(const seam of part.seams)join(seam.key,component,seam.from,seam.to);
+        for(const segment of part.segments)this.indexBoundary(segment);
+        const ids=reuse?[cached.mouth.id]:(probes.get(id)??[])
+          .filter(m=>includesPoint(rings,m.edges[0].x,m.edges[0].y)).map(m=>m.id);
+        owners.push({tile:id,part,old:reuse?cached.mouth:undefined});
+        parts.push({members:[component],ids});
+        for(const p of part.edges)this.outlets.push(p);
       }
     }
     const groups=new Map<number,typeof parts[number]>();
     parts.forEach((part,i)=>{
-      const k=root(i),group=groups.get(k)??{edges:[],ids:[]};
-      group.edges.push(...part.edges);group.ids.push(...part.ids);groups.set(k,group);
+      const k=root(i),group=groups.get(k);
+      if(group){group.members.push(i);for(const id of part.ids)group.ids.push(id);}
+      else groups.set(k,part);
     });
     this.holes=groups.size;
     const used=new Set(parts.flatMap(p=>p.ids));
     const spare=resized?previous.filter(m=>!used.has(m.id)):[];
     const byRoot=new Map<number,Mouth>();
-    for(const [k,{edges,ids}] of groups){
-      const id=ids.length?Math.min(...ids):spare.pop()?.id??++this.created;
+    const changed:Mouth[]=[];
+    const sizes=new Map<Mouth,number>();
+    for(const regions of prior.values())for(const {mouth} of regions)sizes.set(mouth,(sizes.get(mouth)??0)+1);
+    for(const [k,{members,ids}] of groups){
+      const old=owners[members[0]].old;
+      if(old&&sizes.get(old)===members.length&&members.every(i=>owners[i].old===old)){
+        // Same connected component including every island. Preserve the lip,
+        // grade and optional center witness without testing any disks again.
+        this.mouths.push(old);byRoot.set(k,old);
+        const witness=old.edges.at(-1);
+        if(witness&&!this.extents.has(witness))this.outlets.push(witness);
+        continue;
+      }
+      const edges=members.flatMap(i=>owners[i].part.edges);
+      const id=ids.length?ids.reduce((a,b)=>Math.min(a,b)):spare.pop()?.id??++this.created;
       const m:Mouth={id,edges,level:0};
       for(const p of edges){
         for(let i=config.minimumWidths.length-1;i>=m.level;i--){
@@ -223,17 +331,18 @@ export class ThroughCoverage {
         }
         if(m.level===config.minimumWidths.length)break;
       }
-      this.mouths.push(m);byRoot.set(k,m);
+      this.mouths.push(m);byRoot.set(k,m);changed.push(m);
     }
-    owners.forEach(({tile,rings},i)=>{
+    this.rebuiltMouths=changed.length;
+    owners.forEach(({tile,part},i)=>{
       const list=this.regions.get(tile)??[];
-      list.push({rings,mouth:byRoot.get(root(i))!});this.regions.set(tile,list);
+      list.push({part,rings:part.rings,mouth:byRoot.get(root(i))!});this.regions.set(tile,list);
     });
     // Split straight sides and jagged cuts can lose the midpoint that
     // proved clearance before. Re-project interior centers onto the new
     // physical boundary and verify the entire disk again.
     const oldById=new Map(previous.map(m=>[m.id,m]));
-    for(const m of this.mouths){
+    for(const m of changed){
       if(m.level===config.minimumWidths.length||!m.edges.length)continue;
       const old=oldById.get(m.id);
       if(old?.best&&old.level>m.level){
@@ -250,7 +359,12 @@ export class ThroughCoverage {
       this.checkCenter(m,(l+r)/2,(t+b)/2);
     }
     let length = 0;
-    this.outletWeights = this.outlets.map(outlet => length += outlet.length);
+    this.outletWeights = this.outlets.map(outlet =>{
+      const k=key(Math.floor(outlet.x/TILE),Math.floor(outlet.y/TILE));
+      const list=this.localOutlets.get(k);
+      if(list)list.push(outlet);else this.localOutlets.set(k,[outlet]);
+      return length+=outlet.length;
+    });
   }
 
   private checkCenter(m:Mouth,x:number,y:number){
@@ -273,7 +387,7 @@ export class ThroughCoverage {
     }
   }
 
-  private addOutlet(a: Pair, b: Pair) {
+  private addOutlet(a: Pair, b: Pair,part:Part) {
     const length = distance(a, b);
     if (!length) return;
     const dx = (b[0] - a[0]) / length, dy = (b[1] - a[1]) / length;
@@ -289,13 +403,9 @@ export class ThroughCoverage {
         const hx = x - dy * probe, hy = y + dx * probe;
         const sx = x + dy * probe, sy = y - dx * probe;
         if (this.isVoid(hx, hy) && this.inside(sx, sy) && !this.isVoid(sx, sy)) {
-          if(!indexed){
-            const id=key(Math.floor(hx/TILE),Math.floor(hy/TILE));
-            const list=this.boundaries.get(id)??[];
-            list.push({a,b});this.boundaries.set(id,list);indexed=true;
-          }
+          if(!indexed){part.segments.push({a,b});indexed=true;}
           const p={ x: hx, y: hy, lipX:x, lipY:y, angle: Math.atan2(dx, -dy), length: length / pieces };
-          this.extents.set(p,{a,b});this.outlets.push(p);
+          this.extents.set(p,{a,b});part.edges.push(p);
           break;
         }
       }
@@ -307,9 +417,9 @@ export class ThroughCoverage {
   admits(p:Outlet,width:number){
     const r=width/2,x=(p.lipX??p.x)+Math.cos(p.angle)*r,y=(p.lipY??p.y)+Math.sin(p.angle)*r;
     if(x<r-1e-8||x>W-r+1e-8||y<r-1e-8||y>this.height-r+1e-8)return false;
-    for(let i=Math.floor((x-r-1)/TILE);i<=Math.floor((x+r+1)/TILE);i++)
-      for(let j=Math.floor((y-r-1)/TILE);j<=Math.floor((y+r+1)/TILE);j++)
-        for(const s of this.boundaries.get(key(i,j))??[])if(nearSegment(s,x,y,r))return false;
+    for(let i=Math.floor((x-r-1)/BIN);i<=Math.floor((x+r+1)/BIN);i++)
+      for(let j=Math.floor((y-r-1)/BIN);j<=Math.floor((y+r+1)/BIN);j++)
+        for(const s of this.boundaries.get(bin(i,j))??[])if(nearSegment(s,x,y,r))return false;
     return true;
   }
 
@@ -333,6 +443,13 @@ export class ThroughCoverage {
     return aperture >= width;
   }
 
+  private *nearby(x:number,y:number,r:number){
+    for(let i=Math.max(0,Math.floor((x-r)/TILE));i<=Math.min(this.columns-1,Math.floor((x+r)/TILE));i++)
+      for(let j=Math.max(0,Math.floor((y-r)/TILE));j<=Math.min(this.rows-1,Math.floor((y+r)/TILE));j++){
+        const list=this.localOutlets.get(key(i,j));if(list)yield* list;
+      }
+  }
+
   refuge(x: number, y: number, width: number, occupied: Outlet[], random: () => number,
     returning = false, original?: Outlet, approach = 0) {
     const c = config.escape, nest = this.fraction >= config.nestFrom;
@@ -346,7 +463,7 @@ export class ThroughCoverage {
       const id = Math.floor(q.x/cell)+stride*Math.floor(q.y/cell);
       for (let i=-1;i<=1;i++) for (let j=-1;j<=1;j++) occupiedCells.add(id+i+j*stride);
     }
-    for (const p of this.outlets) {
+    for (const p of returning||nest?this.outlets:this.nearby(x,y,c.radius)) {
       const d = Math.hypot(x-p.x,y-p.y);
       if (!returning && !nest && d > c.radius) continue;
       if (approach) {
@@ -365,8 +482,9 @@ export class ThroughCoverage {
   }
 
   validRefuge(target: Outlet, width: number) {
-    return this.outlets.some(p => Math.hypot(target.x-p.x,target.y-p.y)<1 &&
-      Math.cos(target.angle-p.angle)>.9999 && this.fits(p,width));
+    for(const p of this.nearby(target.x,target.y,1))if(Math.hypot(target.x-p.x,target.y-p.y)<1 &&
+      Math.cos(target.angle-p.angle)>.9999 && this.fits(p,width))return true;
+    return false;
   }
 
   lastRefuge(random: () => number) {
@@ -418,25 +536,32 @@ export class ThroughCoverage {
   // Trial cuts use only adjacent material tiles. Reject a merge or an
   // accidental two-level jump BEFORE any irreversible material write.
   widen(x:number,y:number,points:Pair[],target:number,final:boolean){
-    const trial=new MaterialField(),preview=new ThroughCoverage(trial);
-    const patches=new Set<MaterialPatch>();
-    const col=Math.floor(x/TILE),row=Math.floor(y/TILE);
-    for(let i=col-1;i<=col+1;i++)for(let j=row-1;j<=row+1;j++)
-      for(const p of this.field.inTile(key(i,j)))if(this.field.sheets.through(p))patches.add(p);
-    let n=0;
-    for(const p of patches)trial.commit('local'+n++,[p]);
-    preview.sync(this.height);
-    const before=preview.count,initial=preview.fraction;
-    const cut=patch(String(this.cuts),LAYER.VOID,points);
-    trial.commit('growth',[cut]);preview.sync(this.height);
-    if(preview.count!==before)return false;
+    if(this.field.throughDirty.size)this.sync(this.height);
+    const preview=new ThroughCoverage(this.field);
+    // Copy-on-write speculative geometry. Unaffected polygons and completed
+    // mouths are immutable. A rejected cut cannot mutate the live indexes.
+    preview.height=this.height;preview.rows=this.rows;preview.fullTiles=this.fullTiles;
+    preview.solidArea=this.solidArea;preview.tiles=new Map(this.tiles);
+    preview.regions=this.regions;preview.mouths=this.mouths;preview.holes=this.holes;
+    preview.created=this.created;preview.extents=this.extents;
+    const initial=this.fraction,cut=patch(String(this.cuts),LAYER.VOID,points);
+    preview.update(this.height,cut);
+    if(preview.count!==this.count)return false;
     const affected=preview.mouthAt(x,y);
     if(!affected||affected.level!==(final?target:target-1))return false;
     if(preview.fraction<=initial)return false;
     this.cuts++;
     const rim=config.growth.rim;
     const board=patch('rim'+cut.id,LAYER.BOARD,points.map(([u,v])=>[x+(u-x)*rim,y+(v-y)*rim]));
-    this.field.commit('growth',[board,cut]);this.sync(this.height);
+    this.field.commit('growth',[board,cut]);
+    // Promote the already validated geometry, retaining this round's timers
+    // and outlet history. No second union or second global trial needed.
+    this.tiles=preview.tiles;this.solidArea=preview.solidArea;this.fullTiles=preview.fullTiles;
+    this.regions=preview.regions;this.mouths=preview.mouths;this.created=preview.created;
+    this.boundaries=preview.boundaries;this.outlets=preview.outlets;this.outletWeights=preview.outletWeights;
+    this.localOutlets=preview.localOutlets;this.apertures.clear();
+    this.rebuiltMouths=preview.rebuiltMouths;
+    this.field.throughDirty.clear();this.revision++;
     return true;
   }
 

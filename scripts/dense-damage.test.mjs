@@ -57,3 +57,34 @@ test('bad frames cannot strand the RAF handle or spin on permanent failures',()=
  assert.deepEqual(calls,[true,true,true,false]);
  assert.equal(guard.failures,4);guard.reset();fail();assert.equal(calls.at(-1),true);
 });
+
+test('dense corrosion reuses unchanged outlet grades and stable identities across seams',t=>{
+ const {e,c,flush}=fixture(t,1337);
+ for(let i=0;i<200;i++)e.dose('acid',100+i%16*10,200+Math.floor(i/16)*10,1,1);
+ flush();
+ const old=new Set(c.mouths);assert.equal(c.count,200);
+ e.dose('acid',180,320,1,1);flush();
+ assert.equal(c.count,201);assert.equal(c.mouths.filter(m=>old.has(m)).length,200);
+ assert.equal(c.rebuiltMouths,1);
+ const a=c.mouthAt(100,200),revision=c.revision;
+ assert.equal(c.widen(100,200,[[99,198],[112,198],[112,203],[99,203]],2,false),false);
+ assert.equal(c.mouthAt(100,200),a);assert.equal(c.revision,revision);
+});
+
+test('incremental unions match rebuilding with seams, bridges, removals and resize',()=>{
+ const f=new MaterialField(),c=new ThroughCoverage(f),list=[];
+ for(let i=0;i<30;i++){
+  const x=53+i%5*7,y=49+(i*13)%42;
+  list.push(patch(String(i),5,[[x,y],[x+8,y],[x+8,y+9],[x,y+9]]));
+  if(i===21)list.splice(0,11);
+  const height=i<18?844:780;
+  f.replace('cuts',list);c.sync(height);
+  const fresh=new ThroughCoverage(f);fresh.sync(height);
+  assert.equal(c.count,fresh.count);
+  assert.ok(Math.abs(c.fraction-fresh.fraction)<1e-9);
+  for(const p of list){
+   const [u,v]=p.points[0];
+   assert.equal(c.mouthAt(u+1,v+1)?.level,fresh.mouthAt(u+1,v+1)?.level);
+  }
+ }
+});
