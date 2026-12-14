@@ -34,7 +34,7 @@ export type BugEvents={
  brood:(children:readonly BroodChild[],palette:number,x:number,y:number,parentSize:number)=>void;
 };
 type Flight={jump?:boolean;z:number;vz:number;vx:number;vy:number;spin:number;roll:number;bounces:number;blast?:boolean;limbTime?:number;limbSeed?:number};
-export type Bug={repellent?:boolean;scentWait?:number;repelled?:number;flightTime?:number;curl?:number;jumpWait?:number;rollSpeed?:number;trail?:{x:number;y:number;life:number}[];held?:{by:Bug;left:number};strike?:number;doses?:{amount:number;by:Bug;origin?:Origin;competition?:boolean}[];hover?:number;mind?:Mind;venom?:number;birth?:BirthSource;species?:Species;team?:string;fatalOrigin?:Origin;fireOrigin?:Origin;acidOrigin?:Origin;wounds?:number;id?:number;escape?:Escape;alarm?:boolean;rest?:number;decision?:number;x:number;y:number;angle:number;turn:number;speed:number;size:number;phase:number;flee:number;fear?:number;escapeAngle?:number;palette:number;pause:number;untilPause:number;shape:number;antenna:number;dead?:boolean;deathAt?:{x:number;y:number};emergence?:Emergence;deathCause?:DeathCause;cold?:number;thermal?:number;laserSmokeHeat?:number;burn?:BodyBurn;acidCoat?:number;acidTime?:number;acidDamage?:number;electric?:ElectricState;electricalDeath?:boolean;thermalDeath?:boolean;air?:Flight;damage?:number[];injury?:{remaining:number;total:number;headless:boolean;steer:number;nextTurn:number}};
+export type Bug={band?:number;repellent?:boolean;scentWait?:number;repelled?:number;flightTime?:number;curl?:number;jumpWait?:number;rollSpeed?:number;trail?:{x:number;y:number;life:number}[];held?:{by:Bug;left:number};strike?:number;doses?:{amount:number;by:Bug;origin?:Origin;competition?:boolean}[];hover?:number;mind?:Mind;venom?:number;birth?:BirthSource;species?:Species;team?:string;fatalOrigin?:Origin;fireOrigin?:Origin;acidOrigin?:Origin;wounds?:number;id?:number;escape?:Escape;alarm?:boolean;rest?:number;decision?:number;x:number;y:number;angle:number;turn:number;speed:number;size:number;phase:number;flee:number;fear?:number;escapeAngle?:number;palette:number;pause:number;untilPause:number;shape:number;antenna:number;dead?:boolean;deathAt?:{x:number;y:number};emergence?:Emergence;deathCause?:DeathCause;cold?:number;thermal?:number;laserSmokeHeat?:number;burn?:BodyBurn;acidCoat?:number;acidTime?:number;acidDamage?:number;electric?:ElectricState;electricalDeath?:boolean;thermalDeath?:boolean;air?:Flight;damage?:number[];injury?:{remaining:number;total:number;headless:boolean;steer:number;nextTurn:number}};
 type Spray={angle:number;distance:number;radius:number;stretch:number;duration:number;spin:number;rotation:number;kind:'drop'|'shell'|'leg';tone:number;ballistic?:boolean;startHeight?:number};
 type Mark={species?:Species;x:number;y:number;angle:number;size:number;age:number;palette:number;pattern:number;spray:Spray[];rim:number[];flatten:number;shift:number;body:'full'|'head'|'stain'|'collapse';headless:boolean;lostLegs:number[];electricalSmoke?:boolean;thermalSmoke?:boolean;burn?:BodyBurn;death?:DeathAnimation;cold?:number};
 const TAU=Math.PI*2;
@@ -65,7 +65,7 @@ export function spawnBug(w:number,h:number,band=Math.floor(rand(0,bands.length))
  const [lo,hi]=bands[band],size=rand(lo,hi)*species.length,m=size*.65;
  const x=point?clamp(point.x,0,w):rand(Math.min(m,w/2),Math.max(w/2,w-m));
  const y=point?clamp(point.y,0,h):rand(Math.min(m,h/2),Math.max(h/2,h-m));
- return {species,repellent:species.spiral&&Math.random()<.30,x,y,angle:rand(-Math.PI,Math.PI),turn:rand(-1,1),speed:rand(36,79)*(1.15-size/150)*species.speed,size,phase:rand(0,TAU),flee:0,palette,pause:0,untilPause:rand(.8,4),shape:rand(.85,1.12),antenna:species.id==='bed_bug' ? .59:species.antenna?rand(.85,1.2):species.id==='scorpion'?.78:.53};
+ return {band,species,repellent:species.spiral&&Math.random()<.30,x,y,angle:rand(-Math.PI,Math.PI),turn:rand(-1,1),speed:rand(36,79)*(1.15-size/150)*species.speed,size,phase:rand(0,TAU),flee:0,palette,pause:0,untilPause:rand(.8,4),shape:rand(.85,1.12),antenna:species.id==='bed_bug' ? .59:species.antenna?rand(.85,1.2):species.id==='scorpion'?.78:.53};
 }
 function shuffleFive(){
  const order=[0,1,2,3,4];for(let i=order.length-1;i>0;i--){const j=Math.floor(rand(0,i+1));[order[i],order[j]]=[order[j],order[i]];}
@@ -809,7 +809,8 @@ export class BugScene{
  bugs:Bug[]=[];marks:Mark[]=[];readonly electricSmoke=new ElectricSmokeField();squashed=0;lastImpact=1;strikes=0;shocks=0;
  created=0;
  get population(){return population(this.bugs);}
- private register(b:Bug){b.id=++this.created;this.bugs.push(b);return b;}
+ rewards?:ReturnType<typeof import("./economy/rewards.ts").rewardScene>;
+ private register(b:Bug){b.id=++this.created;this.bugs.push(b);this.rewards?.birth(b);return b;}
  private sizes:number[]=[];private colors:number[]=[];
  private started=false;
  private deaths=new WeakSet<Bug>();
@@ -825,6 +826,7 @@ export class BugScene{
   const origin=cause==='fire'?b.fireOrigin:cause==='acid'?b.acidOrigin:this.origin()??b.fatalOrigin;
   const event={target:b.id,cause,origin};
   this.resolving?.deaths.push(event);
+  this.rewards?.death(b,event,point.x,point.y);
   this.events?.death(point.x,point.y,event);
  }
  private groundDeath(b:Bug,mark:Mark){
@@ -835,7 +837,7 @@ export class BugScene{
   if(children.length)this.events?.brood(children,b.palette,b.x,b.y,b.size);
  }
  spawn(w:number,h:number,request:{source:BirthSource;band:number;palette?:number;species:Species;role?:Species['role'];team?:string;point?:{x:number;y:number}}){
-  const b=spawnBug(w,h,request.band,request.palette,request.point,request.species,request.role);
+  const b=spawnBug(w,h,request.source==='manual'?Math.min(3,request.band):request.band,request.palette,request.point,request.species,request.role);
   b.birth=request.source;b.team=request.team;
   if(this.bottomInset>0&&(request.source==='manual'||request.source==='initial'))b.y=Math.min(b.y,bugBottomLimit(b,h,this.bottomInset));
   return this.register(b);
@@ -884,7 +886,7 @@ export class BugScene{
   }
  }
  private add(w:number,h:number,point?:{x:number;y:number}){
-  if(!this.sizes.length)this.sizes=shuffleFive();
+  if(!this.sizes.length)this.sizes=shuffleFive().filter(i=>i<4);
   if(!this.colors.length)this.colors=shuffleFive();
   return this.spawn(w,h,{source:'manual',band:this.sizes.pop()!,palette:this.colors.pop()!,point,species:selectSpecies('manual',1,Math.random)});
  }
@@ -1054,9 +1056,9 @@ export class BugScene{
   // Avoid a one-frame overstay at the exact five-second boundary (100 × .05).
   this.marks=this.marks.filter(m=>m.age<5-1e-8);
  }
- reset(){for(const b of this.bugs)b.held=undefined;this.ecology.reset();this.created=0;this.bugs=[];this.marks=[];this.electricSmoke.reset();this.squashed=0;this.strikes=0;this.shocks=0;this.lastImpact=1;this.sizes=[];this.colors=[];this.fireContacts=new WeakMap();this.fireTransfers=0;this.started=false;this.deaths=new WeakSet();}
+ reset(){this.rewards?.reset();for(const b of this.bugs)b.held=undefined;this.ecology.reset();this.created=0;this.bugs=[];this.marks=[];this.electricSmoke.reset();this.squashed=0;this.strikes=0;this.shocks=0;this.lastImpact=1;this.sizes=[];this.colors=[];this.fireContacts=new WeakMap();this.fireTransfers=0;this.started=false;this.deaths=new WeakSet();}
 }
-export function createBugMode(game:HTMLElement,nav:HTMLElement,events:BugEvents){
+export function createBugMode(game:HTMLElement,nav:HTMLElement,events:BugEvents,rewards?:BugScene['rewards']){
  const overlay=document.createElement('canvas');overlay.id='bug-overlay';overlay.hidden=true;overlay.style.display='none';overlay.setAttribute('aria-hidden','true');
  Object.assign(overlay.style,{pointerEvents:'none',zIndex:'1',position:'absolute',inset:'0'});
  const impact=game.querySelector<HTMLElement>('#impact-overlay');
@@ -1068,6 +1070,7 @@ export function createBugMode(game:HTMLElement,nav:HTMLElement,events:BugEvents)
  let selected=false,frame=0,last=0,w=0,h=0,wakeMain:(()=>void)|undefined;
  const isIOS=!!(window as Window & {jsbridge_ios?:unknown}).jsbridge_ios;
  const scene=new BugScene(undefined,events,isIOS?IOS_BUG_BOTTOM_INSET:0);
+ scene.rewards=rewards;
  function resize(){
   const nw=game.clientWidth,nh=game.clientHeight;
   if(nw!==w||nh!==h){for(const b of [...scene.bugs,...scene.marks]){b.x*=nw/Math.max(1,w);b.y*=nh/Math.max(1,h);if('emergence' in b&&b.emergence){b.emergence.x*=nw/Math.max(1,w);b.emergence.y*=nh/Math.max(1,h);}}scene.electricSmoke.resize(nw/Math.max(1,w),nh/Math.max(1,h));w=nw;h=nh;}
@@ -1079,7 +1082,7 @@ export function createBugMode(game:HTMLElement,nav:HTMLElement,events:BugEvents)
  function reset(){frame=0;last=0;scene.reset();resize();scene.start(w,h);host.setBugs(undefined);visibility(false);report();wake();}
  function tick(ms:number,coverage:ThroughCoverage){
   resize();const dt=last?Math.max(0,Math.min(.05,(ms-last)/1000)):0;last=ms;
-  scene.advance(dt,w,h,coverage);
+  scene.advance(dt,w,h,coverage);rewards?.draw();
   visibility(false);overlay.dataset.renderer='native-skeleton';host.setBugs(()=>{nativeDraw??=new BugDraw(host);nativeDraw.draw(scene,w,ms);});
   if(scene.bugs.length||scene.marks.length||scene.electricSmoke.puffs.length)frame=1;else{frame=0;visibility(false);host.setBugs(undefined);}
  }

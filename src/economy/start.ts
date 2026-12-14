@@ -9,7 +9,7 @@ async function start(){
   const wallet=await openWallet(simulated?await previewVault(indexedDB):nativeVault(host));
   const clock=trustedTime(wallet.snapshot().lastTime,wallet.checkpoint);
   const stop=clock.start(document);
-  return {wallet,now:clock.now,stop};
+  return {wallet,now:clock.now,stop,firstSync:document.hidden?Promise.resolve():clock.sync()};
 }
 // Ordinary play does not wait for the vault or time service.
 export const economy=start().catch(()=>{

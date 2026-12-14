@@ -184,3 +184,7 @@ html[data-portrait-blocked=true] #game,html[data-portrait-blocked=true] #tool-do
 .restart-actions button{flex:1;min-width:0;min-height:48px;padding:8px 6px;border:1px solid #c1ceff65;border-radius:12px;background:linear-gradient(150deg,#bcb0ff3d,#6d9cff14 72%,#77c7ff1f);box-shadow:inset 0 1px 2px #d0dbff19;color:#fff;font:600 15px/1.25 system-ui,sans-serif;letter-spacing:0;overflow-wrap:anywhere;touch-action:manipulation}
 #restart-accept{border-color:#bcefff;background:linear-gradient(145deg,#5c4fc4c0,#166ba9b0);box-shadow:inset 0 0 3px #d2f9ffcb,inset 0 0 13px #26ccff77,0 0 5px #51ccff66}
 .restart-actions button:active{filter:brightness(1.2)}
+.reward-coin{position:absolute;pointer-events:none;left:0;top:0;width:18px;height:18px;z-index:4;border-radius:50%;box-sizing:border-box;border:2px solid #fff09f;background:linear-gradient(140deg,#fff387,#ffb216 50%,#ec7005);box-shadow:0 0 0 1px #a54b05,0 1px 7px #ffbf00;animation:coin-shine .68s ease-in-out infinite alternate}
+.reward-coin::after{content:'★';display:block;text-align:center;font:12px/14px sans-serif;color:#fff9ab;text-shadow:0 1px #b14c00}
+.reward-coin.flying{position:fixed;animation:none;z-index:9}
+@keyframes coin-shine{to{filter:brightness(1.35);opacity:.72}}

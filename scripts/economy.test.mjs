@@ -97,3 +97,49 @@ test('preview uses a separate vault and no wall clock enters trusted time',()=>{
   assert.doesNotMatch(read('time'),/Date\.|new Date/);
   assert.doesNotMatch(read('vault'),/localStorage|sessionStorage/);
 });
+
+import {eligible,playerKill,rewardScene,coinSamples} from '../src/economy/rewards.ts';
+import {BugScene} from '../src/bugs.ts';
+test('only natural fifth band at registration, never measured by scaled size',()=>{
+ for(const birth of ['initial','ordinary','expansion','first','wave','rescue','brood','manual','scene','zone',null]){
+  for(let band=0;band<=4;band++)assert.equal(eligible({birth,band,size:100}),band===4&&['initial','ordinary','expansion','first','wave','rescue'].includes(birth));
+ }
+ const s=new BugScene();for(let i=0;i<40;i++)assert(s.place(50,70,390,844).band<4);
+});
+test('origin, not equipped weapon, determines every actual fatality',()=>{
+ for(const [cause,sources] of Object.entries({fire:['fire','flamethrower'],acid:['acid'],laser:['laser'],blast:['bomb'],mechanical:['saw','drill'],hammer:['hammer'],gun:['shotgun','smg'],electric:['tesla'],predation:[],competition:[],unknown:[]})){
+  for(const source of ['fire','flamethrower','acid','laser','bomb','saw','drill','hammer','shotgun','smg','tesla','freeze','creature',undefined]){
+   assert.equal(playerKill({cause,origin:{source}}),sources.includes(source));
+  }
+ }
+});
+test('independent rolling quota, simultaneous cap, hidden identity, restart and offline payout',async()=>{
+ const v=store(),w=await openWallet(v),a={},b={},c={};
+ assert.equal(await w.mark({},null),false);
+ assert.deepEqual(await Promise.all([w.mark(a,1000),w.mark(b,1001),w.mark({},1002)]),[true,true,false]);
+ assert.equal(await w.mark(a,2000),false);
+ w.release(b);assert.equal(await w.mark(c,3000),true);
+ assert.deepEqual(await Promise.all([w.collect(a),w.collect(a),w.collect(b)]),[true,false,false]);
+ w.release(c);
+ assert.equal(await w.mark({},5000),false);
+ const load=await openWallet(v);assert.equal(load.snapshot().balance,105);
+ assert.equal(await load.mark({},999),false);assert.equal(await load.mark({},60999),false);
+ assert.equal(await load.mark({},61000),true);
+});
+test('real BugScene death before NEW commits exactly once even when visual is cancelled',async()=>{
+ const v=store(),wallet=await openWallet(v),s=new BugScene();
+ const account=Promise.resolve({wallet,now:()=>1000,firstSync:Promise.resolve()});
+ const old=globalThis.document;
+ let celebrations=0;
+ try{
+  globalThis.document={createElement:()=>({setAttribute(){},remove(){},style:{}}),querySelector:()=>({append(){}})};
+  s.rewards=rewardScene(account,()=>celebrations++);s.start(390,844);
+  await new Promise(r=>setImmediate(r));
+  const b=s.bugs[0];b.escape={state:'hidden'};s.rewards.draw();b.escape=undefined;s.rewards.birth(b);
+  s.damageEngine.resolve({source:'laser',x:b.x,y:b.y,radius:45,amount:5});
+  s.reset();await new Promise(r=>setImmediate(r));
+  assert.equal((await openWallet(v)).snapshot().balance,105);
+  assert.equal(JSON.parse(v.data).marks.length,1);assert.equal(celebrations,0);
+  assert(coinSamples(24000).some(x=>x>.3));
+ }finally{globalThis.document=old;}
+});

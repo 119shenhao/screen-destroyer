@@ -33,7 +33,7 @@ test('starts empty and each placement adds exactly one insect at the requested p
  for(let j=0;j<5;j++){const b=scene.place(80+j*50,300,390,844);assert.equal(b.x,80+j*50);assert.equal(b.y,300);assert.equal(scene.bugs.length,j+1);}
  assert.equal(new Set(scene.bugs.map(b=>b.palette)).size,5);
  assert.equal(new Set(palettes.map(p=>p.mid)).size,5);
- assert(Math.min(...scene.bugs.map(b=>b.size))<=23&&Math.max(...scene.bugs.map(b=>b.size))>=43);
+ assert.deepEqual(new Set(scene.bugs.map(b=>b.band)),new Set([0,1,2,3]));
 });
 test('a strike removes only the nearest hit, never respawns, and reset clears everything',()=>{
  const scene=new BugScene();const b=scene.place(100,200,390,844);b.size=22;scene.place(300,650,390,844);

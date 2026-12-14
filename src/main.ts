@@ -1,4 +1,5 @@
-import './economy/start';
+import {economy} from './economy/start';
+import {rewardScene,coinBurst,coinSamples} from './economy/rewards';
 import {mountPerformance} from './performance-panel';
 import {FrameGuard} from './frame-guard.ts';
 import {infestationConfig} from './infestation-config.ts';
@@ -77,6 +78,7 @@ function hammerSamples(rate:number,n:number){
 // Synthesize once during loading, never on the firing hot path.
 const variants=(count:number,make:()=>Float32Array)=>Array.from({length:count},make);
 const audio=new SoundBank({
+ 'coin':[coinSamples(PCM_RATE)],
  'shot':variants(4,()=>shotSamples(PCM_RATE,Math.random,false)),
  'shot-glass':variants(4,()=>shotSamples(PCM_RATE,Math.random,true)),
  'shotgun-blast':variants(4,()=>shotgunSamples(PCM_RATE,Math.random,false)),
@@ -150,7 +152,7 @@ try{
  const world=new GameWorld();
  const {round}=world;
  let photoRequest=0;
- const bugs=createBugMode(game,nav,world),gun=createSMG(game,nav),drill=createDrill(game,nav),saw=createSaw(game,nav),bomb=createBomb(game,nav),tesla=createTesla(game,nav),extra=createExtras(game,nav);
+ const bugs=createBugMode(game,nav,world,rewardScene(economy,(x,y)=>{audio.play('coin',.48);coinBurst(x,y);})),gun=createSMG(game,nav),drill=createDrill(game,nav),saw=createSaw(game,nav),bomb=createBomb(game,nav),tesla=createTesla(game,nav),extra=createExtras(game,nav);
  const surface=createMaterialSurface(game,d,drill.state,saw.state,extra.state);
  surface.field.dose.engine=bugs.engine;
  applySceneLayers(game);const host=nativeScene(canvas);host.hideSources();host.setMaterial(surface.field);

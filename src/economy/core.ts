@@ -60,12 +60,31 @@ export async function openWallet(vault:Vault){
       try {await vault.replace(expected,JSON.stringify(s));}
       catch(e){blocked=true;throw e;} // Unknown commit outcome. Never retry from stale state.
       read=next;
+      for(const fn of listeners){try{fn();}catch{/* UI cannot undo a commit */}}
       return true;
     });
     tail=job.then(()=>{},()=>{});
     return job;
   }
+  const live=new Set<object>(),seen=new WeakSet<object>(),listeners=new Set<()=>void>();
   return Object.freeze({
+    subscribe(fn:()=>void){listeners.add(fn);return ()=>listeners.delete(fn);},
+    mark(entity:object,time:number|null){
+      if(time===null||!natural(time)||seen.has(entity))return Promise.resolve(false);
+      seen.add(entity);
+      return transact(s=>{
+        const c=rules();
+        if(time<s.lastTime||live.size>=c.live)return false;
+        s.marks=s.marks.filter(t=>time-t<c.window);
+        if(s.marks.length>=c.quota)return false;
+        s.lastTime=time;s.marks.push(time);live.add(entity);return true;
+      }).catch(e=>{live.delete(entity);throw e;});
+    },
+    release(entity:object){live.delete(entity);},
+    collect(entity:object){
+      if(!live.delete(entity))return Promise.resolve(false);
+      return transact(s=>{s.balance+=rules().bug;return true;});
+    },
     snapshot(){const {balance,owned,lastTime}=read();return {balance,owned,lastTime};},
     checkpoint(time:number){return transact(s=>{
       if(!natural(time)||time<=s.lastTime)return false;
