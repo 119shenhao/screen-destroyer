@@ -5,18 +5,40 @@ const {chromium}=require(process.env.SCREEN_DESTROYER_PLAYWRIGHT??process.env.RU
 const url='http://127.0.0.1:4173/';
 let ready=false;for(let i=0;i<60;i++){try{if((await fetch(url)).ok){ready=true;break;}}catch{}await new Promise(r=>setTimeout(r,500));}assert(ready);
 const browser=await chromium.launch({executablePath:process.env.SCREEN_DESTROYER_CHROMIUM,args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+async function shopTest(p){
+ const ad=p.locator('dialog [data-action=ad]'),buy=p.locator('dialog [data-action=buy]');
+ const tap=async action=>p.locator('dialog [data-action='+action+']').click();
+ await p.waitForFunction(()=>document.querySelector('#wallet').textContent.includes('100'));
+ assert(await buy.isDisabled());
+ await ad.click();
+ await p.waitForFunction(()=>document.querySelector('#wallet').textContent.includes('150'));
+ assert(await buy.isDisabled());assert.equal(await p.locator('#bomb').getAttribute('data-locked'),'true');
+ await tap('shop');
+ assert.equal(await p.locator('[data-sku]').count(),4);
+ await ad.click();await p.waitForSelector('dialog[data-mode=wait]');
+ assert.match(await p.locator('.wait strong').innerText(),/^(10:00|09:\d{2})$/);
+ await tap('ok');
+ await p.locator('[data-sku$=".handful"]').click();
+ await p.waitForFunction(()=>document.querySelector('#wallet').textContent.includes('350'));
+ await tap('close');assert.equal(await p.locator('#bomb').getAttribute('data-locked'),'true');
+ await buy.click();await p.waitForFunction(()=>document.querySelector('#game').dataset.mode==='bomb');
+ assert.equal((await p.locator('#wallet').textContent()).trim(),'★ 0');
+}
+async function timeFixture(p){
+ await p.route('https://idcenter.nbn369.com/api/time',r=>r.fulfill({status:200,contentType:'text/plain',headers:{'access-control-allow-origin':'*'},body:'1800000000000'}));
+}
 try{
  const page=await browser.newPage({viewport:{width:390,height:844},locale:'en-US'});const errors=[];page.on('pageerror',e=>errors.push(e.message));
- await page.goto(url);await page.waitForSelector('#game[data-ready=true]');
+ await timeFixture(page);await page.goto(url);await page.waitForSelector('#game[data-ready=true]');
  const locked=()=>page.locator('.weapon-row button[data-locked=true]').count();
  assert.equal(await locked(),0);
  const settings=async()=>{if(!await page.locator('#tool-menu').isVisible())await page.locator('#tools').click();if(!await page.locator('#settings-panel').isVisible())await page.locator('#settings').click();};
  await settings();assert.equal(await page.locator('#settings-panel > :last-child').getAttribute('id'),'developer-panel');
- await page.locator('#developer-reset-unlocks').click();assert.equal(await locked(),9);
+ await page.locator('#developer-reset-unlocks').click();await page.waitForFunction(()=>document.querySelectorAll('.weapon-row button[data-locked=true]').length===9);assert.equal(await locked(),9);
  await page.locator('#settings-close').click();await page.locator('#bomb').click();await page.waitForSelector('dialog.weapon-unlock[open]');
- await page.locator('dialog [data-action=ad]').click();await page.waitForFunction(()=>document.querySelector('#game').dataset.mode==='bomb');
+  await shopTest(page);
  assert.equal(await locked(),8);
- await settings();await page.locator('#developer-reset-unlocks').click();assert.equal(await locked(),9);assert.equal(await page.locator('#game').getAttribute('data-mode'),'hammer');
+ await settings();await page.locator('#developer-reset-unlocks').click();await page.waitForFunction(()=>document.querySelectorAll('.weapon-row button[data-locked=true]').length===9);assert.equal(await locked(),9);assert.equal(await page.locator('#game').getAttribute('data-mode'),'hammer');
  await settings();await page.locator('#developer-unlock-all').click();assert.equal(await locked(),0);
  assert.deepEqual(errors,[]);
  if(!process.argv.includes('--smoke')) for(const platform of ['ios','android']){
@@ -30,14 +52,14 @@ try{
    }
    window['jsbridge_'+platform]=bridge;
   },platform);
-  await native.goto(url);await native.waitForSelector('#game[data-ready=true]');
+  await timeFixture(native);await native.goto(url);await native.waitForSelector('#game[data-ready=true]');
   const countLocked=()=>native.locator('.weapon-row button[data-locked=true]').count();
   const openSettings=async()=>{if(!await native.locator('#tool-menu').isVisible())await native.locator('#tools').tap();if(!await native.locator('#settings-panel').isVisible())await native.locator('#settings').tap();};
   assert.equal(await countLocked(),0,platform+' starts with simulated ownership');
   await openSettings();
   assert.equal(await native.locator('#settings-panel > :last-child').getAttribute('id'),'developer-panel');
   await native.locator('#developer-reset-unlocks').scrollIntoViewIfNeeded();
-  await native.locator('#developer-reset-unlocks').tap();
+  await native.locator('#developer-reset-unlocks').tap();await native.waitForFunction(()=>document.querySelectorAll('.weapon-row button[data-locked=true]').length===9);
   assert.equal(await countLocked(),9);
   await native.evaluate(()=>{
    window.fromiOS_BillingReady();window.fromAndroid_BillingReady();
@@ -46,10 +68,10 @@ try{
   assert.equal(await countLocked(),9,'native callbacks must not grant simulated access');
   await native.locator('#settings-close').scrollIntoViewIfNeeded();await native.locator('#settings-close').tap();
   await native.locator('#bomb').tap();await native.waitForSelector('dialog.weapon-unlock[open]');
-  await native.locator('dialog [data-action=ad]').tap();
+  await shopTest(native);
   await native.waitForFunction(()=>document.querySelector('#game').dataset.mode==='bomb');
   assert.equal(await countLocked(),8);
-  await openSettings();await native.locator('#developer-reset-unlocks').scrollIntoViewIfNeeded();await native.locator('#developer-reset-unlocks').tap();
+  await openSettings();await native.locator('#developer-reset-unlocks').scrollIntoViewIfNeeded();await native.locator('#developer-reset-unlocks').tap();await native.waitForFunction(()=>document.querySelectorAll('.weapon-row button[data-locked=true]').length===9);
   assert.equal(await countLocked(),9);assert.equal(await native.locator('#game').getAttribute('data-mode'),'hammer');
   await openSettings();await native.locator('#developer-unlock-all').scrollIntoViewIfNeeded();await native.locator('#developer-unlock-all').tap();
   assert.equal(await countLocked(),0);

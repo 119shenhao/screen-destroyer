@@ -33,7 +33,7 @@ export interface Vault {
   read():Promise<string|null>;
   replace(expected:number,record:string):Promise<void>;
 }
-type RecordV1={version:1,revision:number,balance:number,owned:Weapon[],lastTime:number,marks:number[],adUntil:number};
+type RecordV1={version:1,revision:number,balance:number,owned:Weapon[],lastTime:number,marks:number[],adUntil:number,adRequest?:string,adPaid?:string};
 function natural(n:number){return Number.isSafeInteger(n)&&n>=0;}
 function validate(s:RecordV1) {
   if(s.version!==1||!natural(s.revision)||!s.revision||!natural(s.balance)||
@@ -41,9 +41,10 @@ function validate(s:RecordV1) {
      new Set(s.owned).size!==s.owned.length||!natural(s.lastTime)||!natural(s.adUntil)||
      !Array.isArray(s.marks)||s.marks.length>rules().quota||
      !s.marks.every((x,i)=>natural(x)&&x<=s.lastTime&&(!i||x>=s.marks[i-1]))||
-     Object.keys(s).length!==7) throw Error('Invalid or unsupported economy record');
+     !['adRequest','adPaid'].every(k=>!(k in s)||/^[a-f0-9]{32}$/.test(String(s[k as 'adRequest'])))||
+     Object.keys(s).some(k=>!['version','revision','balance','owned','lastTime','marks','adUntil','adRequest','adPaid'].includes(k))) throw Error('Invalid or unsupported economy record');
 }
-export async function openWallet(vault:Vault){
+export async function openWallet(vault:Vault,preview=false){
   const data=await vault.read();
   const initial:RecordV1=data===null?{version:1,revision:1,balance:rules().initial,owned:[],lastTime:0,marks:[],adUntil:0}:JSON.parse(data);
   validate(initial);
@@ -90,6 +91,32 @@ export async function openWallet(vault:Vault){
       if(!natural(time)||time<=s.lastTime)return false;
       s.lastTime=time;return true;
     });},
+    adState(){const {adRequest,adPaid,adUntil}=read();return {adRequest,adPaid,adUntil};},
+    requestAd(time:number|null){
+      const id=Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');
+      return transact(s=>{
+        if(!time||!natural(time)||time<s.lastTime||time<s.adUntil||s.adRequest)return false;
+        s.lastTime=time;s.adRequest=id;return true;
+      }).then(ok=>ok?id:null);
+    },
+    settleAd(id:string,earned:boolean,time:number|null){
+      return transact(s=>{
+        if(!id||s.adRequest!==id||s.adPaid===id)return false;
+        if(earned===true){
+          if(!time||!natural(time)||time<s.lastTime||time<s.adUntil)return false;
+          const c=rules();s.lastTime=time;s.balance+=c.ad;s.adUntil=time+c.cooldown;s.adPaid=id;
+        }
+        delete s.adRequest;return true;
+      });
+    },
+    resetPreviewOwnership(){return transact(s=>{if(!preview)return false;s.owned=[];return true;});},
+    previewPack(id:string){
+      return transact(s=>{
+        const p=rules().packs.find(p=>p.productId===id);
+        if(!preview||!p)return false;
+        s.balance+=p.coins;return true;
+      });
+    },
     buy(id:string){return transact(s=>{
       if(!paid(id)||s.owned.includes(id))return false;
       const price=rules().prices[id];

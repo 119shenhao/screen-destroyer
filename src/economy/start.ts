@@ -6,7 +6,7 @@ async function start(){
   const host=window as Window & Parameters<typeof nativeVault>[0];
   const simulated=import.meta.env.DEV||import.meta.env.MODE==='developer-preview';
   if(!simulated&&!host.jsbridge_android&&!host.jsbridge_ios)return null;
-  const wallet=await openWallet(simulated?await previewVault(indexedDB):nativeVault(host));
+  const wallet=await openWallet(simulated?await previewVault(indexedDB):nativeVault(host),simulated);
   const clock=trustedTime(wallet.snapshot().lastTime,wallet.checkpoint);
   const stop=clock.start(document);
   return {wallet,now:clock.now,stop,firstSync:document.hidden?Promise.resolve():clock.sync()};

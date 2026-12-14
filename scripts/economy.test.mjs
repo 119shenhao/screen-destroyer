@@ -143,3 +143,53 @@ test('real BugScene death before NEW commits exactly once even when visual is ca
   assert(coinSamples(24000).some(x=>x>.3));
  }finally{globalThis.document=old;}
 });
+
+import {shopCopy} from '../src/locales/shop.ts';
+import {listing} from './store-copy.mjs';
+import {prices} from '../src/economy/products.ts';
+test('all UI locales and official 120 store entries, no ambiguous price fallback',()=>{
+ assert.equal(listing().length,120);
+ assert.equal(Object.keys(shopCopy).length,30);
+ for(const row of listing())assert.equal(shopCopy[row.locale].filter(Boolean).length,12);
+ const products=catalog().packs.map((p,i)=>({...p,localizedPrice:'¥'+i}));
+ assert.equal(prices({products}).size,4);
+ assert.equal(prices({products:[...products,products[0]]}).size,3);
+ assert.equal(prices({products:[{productId:products[0].productId,price:12}]}).size,0);
+});
+test('ad rewards require a durable request, trusted time, exact correlation and atomic cooldown',async()=>{
+ const v=store(),a=await openWallet(v);
+ assert.equal(await a.requestAd(null),null);
+ const cancel=await a.requestAd(100);
+ assert(await a.settleAd(cancel,false,null));
+ const id=await a.requestAd(101);
+ assert.equal(await a.requestAd(200),null);
+ assert.equal(await a.settleAd(cancel,true,210),false);
+ const b=await openWallet(v);
+ assert.equal(await b.settleAd(id,true,null),false);
+ assert.deepEqual(await Promise.all([b.settleAd(id,true,210),b.settleAd(id,true,210)]),[true,false]);
+ const c=await openWallet(v);
+ assert.equal(c.snapshot().balance,150);
+ assert.equal(await c.requestAd(600209),null);
+ assert(await c.requestAd(600210));
+ assert.equal(await c.previewPack(catalog().packs[0].productId),false);
+ assert.equal(await c.resetPreviewOwnership(),false);
+});
+import {adSession} from '../src/economy/ads.ts';
+test('restart replays only durable earned id, never dismissal or stale journal',async()=>{
+ for(const earned of [false,true]){
+  const v=store(),w=await openWallet(v),id=await w.requestAd(1000);
+  const wallet=await openWallet(v),ack=[];
+  const session=adSession({wallet,now:()=>2000,firstSync:Promise.resolve()},
+   {earned:async()=>earned?id:'other',acknowledge:async key=>ack.push(key)},()=>{});
+  await new Promise(r=>setImmediate(r));
+  session.result({weapon:'coins',requestId:id,earned:true});
+  assert.equal(wallet.snapshot().balance,earned?150:100);
+  assert.deepEqual(ack,earned?[id]:[]);
+  assert.equal(wallet.adState().adRequest,undefined);
+ }
+});
+test('production entry excludes retired offers and preserves legacy entitlement and restore',()=>{
+ const src=readFileSync(new URL('../src/monetization.ts',import.meta.url),'utf8');
+ assert.doesNotMatch(src,/purchaseUnlockAll|queryProductPrices|\.reward\(/);
+ assert.match(src,/restoreUnlockAll/);assert.match(src,/isAllWeaponsOwned/);
+});

@@ -1,76 +1,189 @@
-import {createDebugBridge} from './native-debug';
-import {createDeveloperPreview,mountDeveloperPanel} from './developer-preview';
 import {getLocale,t,type Key} from './i18n';
+import {shopCopy} from './locales/shop';
 import {monetizationText} from './locales/monetization';
-import {WeaponAccess,readPrice} from './weapon-access';
-type Bridge={isAllWeaponsOwned():boolean;isBillingReady():boolean;queryProductPrices():void;purchaseUnlockAll():void;restoreUnlockAll():void;showRewardedAd(weapon:string,requestId:string):void;prepareRewardedAd():void};
-type NativeWindow=Window & {jsbridge_android?:Bridge;jsbridge_ios?:Bridge;fromiOS_ProductPrice?:(s:string)=>void;fromiOS_PurchaseResult?:(s:string)=>void;fromiOS_RestoreResult?:(s:string)=>void;fromiOS_RewardedResult?:(s:string)=>void;fromiOS_BillingReady?:()=>void;fromAndroid_GooglePlayProductsInfo?:(s:string)=>void;fromAndroid_GooglePlayResult?:(s:string)=>void;fromAndroid_UnlockAllRestoreResult?:(s:string)=>void;fromAndroid_RewardedResult?:(s:string)=>void;fromAndroid_BillingReady?:()=>void};
+import {mountDeveloperPanel} from './developer-preview';
+import {economy} from './economy/start';
+import {catalog} from './economy/core';
+import {adSession,type AdBridge} from './economy/ads';
+import {prices} from './economy/products';
+import {FREE_TOOLS} from './weapon-access';
+import './shop.css';
+
+// Legacy sales are disconnected at the entry point. See legacy-unlock.ts for the retired flow.
+type Native=Pick<AdBridge,'prepareRewardedAd'|'showRewardedAd'>&{
+ isAllWeaponsOwned():boolean;restoreUnlockAll():void;
+ economy?(key:string,value:string):Promise<string>|string;
+ storage?(op:string,key:string,value:string):Promise<string>;
+ queryCoinPrices?():void;
+};
+const simulated=import.meta.env.DEV||import.meta.env.MODE==='developer-preview';
+const parse=(s:string)=>{try{return JSON.parse(s);}catch{return undefined;}};
+const coin='<i class="gold" aria-hidden="true">★</i>';
 export function setupMonetization(select:(id:string)=>void,stop:()=>void){
- const w=window as NativeWindow,nativeBridge=w.jsbridge_android??w.jsbridge_ios;
- const debugBridge=nativeBridge?undefined:(import.meta.env.DEV?createDebugBridge():undefined);
- // Explicit preview builds use session-only simulated billing even in a native test shell.
- // Official builds exclude the preview code and retain the real native bridge.
- const preview=(import.meta.env.DEV||import.meta.env.MODE==='developer-preview')&&!debugBridge?createDeveloperPreview():undefined;
- const bridge=preview?.bridge??nativeBridge??debugBridge;
- if(!bridge)return {choose:select};
- let access=new WeaponAccess(true);
- const readOwned=()=>{try{return bridge.isAllWeaponsOwned()===true;}catch{return false;}};
- access.owned=readOwned();
- const buttons=Array.from(document.querySelectorAll<HTMLButtonElement>('.weapon-row button'));
+ const w=window as Window & {jsbridge_android?:Native;jsbridge_ios?:Native};
+ const native=simulated?undefined:w.jsbridge_android??w.jsbridge_ios;
+ if(!simulated&&!native)return {choose:select};
+ let account:Awaited<typeof economy>=null,ads:ReturnType<typeof adSession>|undefined;
+ let previewOwned=simulated,legacy=false,dialogMode='weapon',target='',busy=false,notice=-1,interval=0;
+ let quotes=new Map<string,string>(),retry=0,attempt=0;
+ const locks=Array.from(document.querySelectorAll<HTMLButtonElement>('.weapon-row button'));
  const settings=document.querySelector('#settings-panel')!;
- const entry=document.createElement('button'),restore=document.createElement('button');
- entry.type=restore.type='button';settings.insertBefore(entry,settings.querySelector('#settings-close'));settings.insertBefore(restore,settings.querySelector('#settings-close'));
- const dialog=document.createElement('dialog');dialog.className='weapon-unlock';dialog.setAttribute('aria-labelledby','weapon-unlock-title');
- dialog.innerHTML='<h2 id="weapon-unlock-title"></h2><button type="button" data-action="ad"></button><button type="button" data-action="buy"></button><button type="button" data-action="retry"></button><button type="button" data-action="restore"></button><p role="status" aria-live="polite"></p><button type="button" data-action="cancel"></button>';document.body.append(dialog);
- const title=dialog.querySelector('h2')!,msg=dialog.querySelector('p')!;
- const button=(a:string)=>dialog.querySelector<HTMLButtonElement>('[data-action='+a+']')!;
- const ad=button('ad'),buy=button('buy'),retry=button('retry'),recover=button('restore'),cancel=button('cancel');
- let target='',price='',fetching=false,priceFailed=false,priceTimer=0,retries=0,retryTimer=0,busy:'ad'|'buy'|'restore'|' ' =' ',busyTimer=0,requestId='',seq=0,notice=-1;
- const isBusy=()=>busy!==' ';
- const refresh=()=>{const l=monetizationText[getLocale()];for(const b of buttons){const locked=!access.canUse(b.id);b.classList.toggle('weapon-locked',locked);b.dataset.locked=String(locked);const name=t(b.id as Key);b.setAttribute('aria-label',locked?name+' · '+l[0]:name);}
- title.textContent=target?l[0]+' · '+t(target as Key):l[2];entry.textContent=access.owned?l[7]:l[2]+(price?' · '+price:'');entry.disabled=access.owned;restore.textContent=recover.textContent=l[4];
- ad.textContent=l[1];ad.hidden=!target||access.canUse(target);buy.textContent=l[2]+' · '+(price||(priceFailed?l[6]:l[5]));buy.hidden=access.owned;buy.disabled=isBusy()||!price;retry.textContent=l[10];retry.hidden=!!price||fetching||access.owned;retry.disabled=isBusy();ad.disabled=isBusy();recover.disabled=restore.disabled=isBusy();cancel.textContent=l[3];cancel.disabled=isBusy();msg.textContent=isBusy()?l[8]:notice>=0?l[notice]:'';};
- const parse=(s:string)=>{try{return JSON.parse(s);}catch{return null;}};
- function scheduleRetry(){if(retries>=5){priceFailed=true;refresh();return;}clearTimeout(retryTimer);retryTimer=window.setTimeout(()=>{retries++;fetchPrice();},Math.min(8000,1000*2**retries));}
- function fetchPrice(){if(access.owned||fetching)return;clearTimeout(retryTimer);try{if(!bridge!.isBillingReady()){scheduleRetry();return;}}catch{priceFailed=true;refresh();return;}fetching=true;priceFailed=false;refresh();priceTimer=window.setTimeout(()=>{fetching=false;priceFailed=true;refresh();scheduleRetry();},12000);try{bridge!.queryProductPrices();}catch{clearTimeout(priceTimer);fetching=false;priceFailed=true;refresh();scheduleRetry();}}
- function open(id=''){stop();target=id;notice=-1;if(!dialog.open)dialog.showModal();refresh();if(!price){retries=0;fetchPrice();}}
- function clearBusy(){clearTimeout(busyTimer);busy=' ';}
- function startBusy(kind:'ad'|'buy'|'restore'){busy=kind;notice=-1;refresh();busyTimer=window.setTimeout(()=>{clearBusy();notice=6;refresh();},kind==='restore'?20000:300000);}
- function finishOwned(){const before=access.owned;access.owned=readOwned();if(before&&!access.owned)select('hammer');if(access.owned&&dialog.open&&!isBusy()){const id=target;dialog.close();target='';if(id)select(id);}refresh();}
- const onBillingReady=()=>{retries=0;fetchPrice();finishOwned();};
- const onProductPrice=(s:string)=>{if(!fetching)return;clearTimeout(priceTimer);fetching=false;price=readPrice(parse(s));priceFailed=!price;if(!price)scheduleRetry();refresh();};
- const onPurchaseResult=(s:string)=>{if(busy==='buy'){clearBusy();const r=parse(s);notice=r?.code===0&&readOwned()?7:r?.code===1?-1:6;}finishOwned();};
- const onRestoreResult=(s:string)=>{if(busy==='restore'){clearBusy();const r=parse(s);notice=r?.success==='1'||r?.success===true?7:r?.code==='not_found'?9:6;}finishOwned();};
- const onRewardedResult=(s:string)=>{const r=parse(s);if(busy!=='ad'||r?.requestId!==requestId||r?.weapon!==target)return;clearBusy();if(r.earned===true){const id=target;access.reward(id);dialog.close();target='';refresh();select(id);}else{notice=6;refresh();}try{bridge.prepareRewardedAd();}catch{}};
- // Simulated callbacks are private to the preview; unsolicited native callbacks cannot change QA state.
- if((import.meta.env.DEV||import.meta.env.MODE==='developer-preview')&&preview)preview.setCallbacks({
-  fromAndroid_GooglePlayProductsInfo:onProductPrice,fromAndroid_GooglePlayResult:onPurchaseResult,
-  fromAndroid_UnlockAllRestoreResult:onRestoreResult,fromAndroid_RewardedResult:onRewardedResult
+ const restore=document.createElement('button'),balance=document.createElement('button');
+ restore.id='restore-purchases';settings.insertBefore(restore,settings.querySelector('#settings-close'));
+ balance.id='wallet';document.querySelector('#tool-menu')!.prepend(balance);
+ const panel=document.createElement('dialog');panel.className='weapon-unlock coins';panel.setAttribute('aria-labelledby','coin-title');
+ panel.innerHTML=`<header><span class="coin-sum"></span><h2 id="coin-title"></h2><button data-action="close">×</button></header>
+ <section class="product"><img alt=""><h3></h3><div class="quote"></div><button data-action="buy"></button></section>
+ <button data-action="ad"><b aria-hidden="true">▶</b><span></span><strong></strong><em></em></button>
+ <button data-action="shop"></button><section class="offers"><h3></h3><div class="packs"></div><button data-action="retry"></button></section>
+ <section class="wait"><b>▶</b><h3></h3><strong></strong><button data-action="ok"></button></section>
+ <p role="status"></p><button data-action="cancel"></button>`;
+ document.body.append(panel);
+ const el=(s:string)=>panel.querySelector<HTMLElement>(s)!;
+ const button=(s:string)=>panel.querySelector<HTMLButtonElement>('[data-action='+s+']')!;
+ const packs=catalog().packs;
+ for(const [i,p] of packs.entries()){
+  const card=document.createElement('button');card.dataset.sku=p.productId;
+  card.innerHTML='<div aria-hidden="true" class="stack stack'+i+'">'+coin.repeat([2,4,6,9][i])+'</div><strong></strong><span dir="auto"></span>';
+  card.onclick=()=>void purchase(p.productId);
+  el('.packs').append(card);
+ }
+ const offers=Array.from(panel.querySelectorAll<HTMLButtonElement>('[data-sku]'));
+ const readOwned=()=>{try{legacy=native?.isAllWeaponsOwned()===true;}catch{/* Preserve confirmed ownership on transient bridge failures. */}};
+ const allowed=(id:string)=>FREE_TOOLS.has(id)||legacy||previewOwned||account?.wallet.snapshot().owned.some(k=>k===id);
+ const remaining=()=>{const now=account?.now();return now?Math.max(0,(account?.wallet.adState().adUntil??0)-now):null;};
+ function countdown(){
+  const c=shopCopy[getLocale()],left=remaining(),secs=Math.ceil((left??0)/1000);
+  const text=[Math.floor(secs/60),secs%60].map(n=>String(n).padStart(2,'0')).join(':');
+  const ad=button('ad');ad.classList.toggle('cool',secs>0);
+  ad.disabled=busy||left===null||!ads||ads.busy;
+  el('[data-action=ad] em').textContent=left===null?c[8]:secs?c[9]+' '+text:dialogMode==='shop'?c[7]:'';
+  el('.wait strong').textContent=left===null?'—':text;
+  if(dialogMode==='wait'&&left===0){dialogMode=back;refresh();}
+ }
+ function refresh(){
+  const l=monetizationText[getLocale()],c=shopCopy[getLocale()],state=account?.wallet.snapshot();
+  const sum=coin+' '+(state?.balance??'—');
+  balance.innerHTML=sum;balance.setAttribute('aria-label',c[0]+' '+(state?.balance??'—'));
+  restore.textContent=l[4];restore.disabled=busy;
+  for(const b of locks){
+   const locked=!allowed(b.id);
+   b.classList.toggle('weapon-locked',locked);b.dataset.locked=String(locked);
+   b.setAttribute('aria-label',t(b.id as Key)+(locked?' · '+l[0]:''));
+  }
+  if(!panel.open)return;
+  const weapon=dialogMode==='weapon',shop=dialogMode==='shop';
+  panel.dataset.mode=dialogMode;panel.dir=document.documentElement.dir||'ltr';
+  el('#coin-title').textContent=weapon?l[0]:shop?c[0]:c[8];
+  el('.coin-sum').innerHTML=sum;el('.coin-sum').hidden=!shop;
+  el('.product').hidden=!weapon;el('.offers').hidden=!shop;el('.wait').hidden=dialogMode!=='wait';
+  button('ad').hidden=!weapon&&!shop;button('shop').hidden=button('cancel').hidden=!weapon;
+  button('close').hidden=weapon;button('close').setAttribute('aria-label',l[3]);
+  if(weapon){
+   const price=catalog().prices[target as keyof ReturnType<typeof catalog>['prices']];
+   const img=document.querySelector<HTMLImageElement>('#'+target+' img');
+   (el('.product img') as HTMLImageElement).src=img?.src??'';
+   el('.product h3').textContent=t(target as Key);
+   el('.quote').innerHTML='<span>'+c[1]+'</span><b>'+coin+' '+price+'</b><span>'+c[2]+'</span><b>'+sum+'</b>';
+   button('buy').disabled=busy||!state||state.balance<price||!!allowed(target);
+  }
+  button('buy').textContent=c[3];button('shop').textContent=el('.offers h3').textContent=c[4];
+  button('cancel').textContent=l[3];button('ok').textContent=c[10];
+  el('.wait h3').textContent=c[9];
+  el('[data-action=ad] span').textContent=shop?c[6]:c[5];
+  el('[data-action=ad] strong').innerHTML=coin+' +'+catalog().ad;
+  offers.forEach((card,i)=>{
+   const p=packs[i],label=quotes.get(p.productId);
+   card.querySelector('strong')!.textContent=p.coins.toLocaleString(getLocale())+' '+c[11];
+   card.querySelector('span')!.textContent=label??(attempt>1?l[6]:l[5]);
+   card.disabled=busy||!label||!state;
+  });
+  button('retry').textContent=l[10];button('retry').hidden=quotes.size===packs.length;
+  el('p').textContent=busy?l[8]:notice<0?'':l[notice];countdown();
+ }
+ let back='shop';
+ function open(mode:string){
+  stop();dialogMode=mode;notice=-1;
+  if(!panel.open){panel.showModal();interval=window.setInterval(countdown,500);}
+  refresh();panel.scrollTop=0;
+ }
+ function close(){
+  if(dialogMode==='wait')open(back);
+  else if(dialogMode==='shop'&&target)open('weapon');
+  else {panel.close();target='';clearInterval(interval);}
+ }
+ panel.oncancel=e=>{e.preventDefault();close();};
+ button('close').onclick=button('ok').onclick=button('cancel').onclick=close;
+ balance.onclick=()=>{target='';open('shop');};button('shop').onclick=()=>open('shop');
+ button('buy').onclick=async()=>{
+  if(!account||busy||allowed(target))return;
+  const id=target;busy=true;refresh();
+  try{if(await account.wallet.buy(id)&&target===id&&panel.open){close();select(id);}}
+  catch{notice=6;}finally{busy=false;refresh();}
+ };
+ button('ad').onclick=async()=>{
+  if(remaining()){back=dialogMode;open('wait');return;}
+  notice=-1;const done=ads?.watch();countdown();await done;countdown();
+ };
+ function gotPrices(data:unknown){
+  quotes=prices(data);
+  if(quotes.size===4)clearTimeout(retry);
+  refresh();
+ }
+ function query(){
+  clearTimeout(retry);attempt++;quotes.clear();
+  if(simulated){gotPrices({products:packs.map(p=>({...p,localizedPrice:'TEST'}))});return;}
+  if(attempt<=5)retry=window.setTimeout(query,Math.min(60000,5000*2**attempt));
+  try{native?.queryCoinPrices?.();}catch{notice=6;}
+  refresh();
+ }
+ const reload=()=>{attempt=0;readOwned();query();refresh();};
+ button('retry').onclick=reload;
+ async function purchase(id:string){
+  if(!account||busy||!quotes.has(id))return;
+  busy=true;notice=-1;refresh();
+  try{
+   if(simulated)await account.wallet.previewPack(id);
+   else throw Error('Store unavailable');
+  }catch{notice=6;}finally{busy=false;refresh();}
+ }
+ restore.onclick=()=>{
+  if(busy)return;
+  try{native?.restoreUnlockAll();}catch{notice=6;}
+  readOwned();refresh();
+ };
+ for(const prefix of ['fromAndroid_','fromiOS_']){
+  const bind=(name:string,callback:(data:any)=>void)=>Object.assign(w,{[prefix+name]:(raw:string)=>{if(!simulated)callback(parse(raw));}});
+  bind('BillingReady',reload);bind('RewardedResult',r=>ads?.result(r));bind('CoinPrices',gotPrices);
+  for(const name of ['GooglePlayResult','UnlockAllRestoreResult','RestoreResult','PurchaseResult'])bind(name,()=>{readOwned();refresh();});
+ }
+ if(simulated)mountDeveloperPanel(settings,async owned=>{
+   stop();if(!owned&&account)await account.wallet.resetPreviewOwnership();previewOwned=owned;
+   if(!allowed(document.querySelector<HTMLElement>('#game')?.dataset.mode??''))select('hammer');
+   refresh();
  });
- const ignoreNativeCallback=()=>{};
- w.fromAndroid_BillingReady=preview?ignoreNativeCallback:onBillingReady;
- w.fromAndroid_GooglePlayProductsInfo=preview?ignoreNativeCallback:onProductPrice;
- w.fromAndroid_GooglePlayResult=preview?ignoreNativeCallback:onPurchaseResult;
- w.fromAndroid_UnlockAllRestoreResult=preview?ignoreNativeCallback:onRestoreResult;
- w.fromAndroid_RewardedResult=preview?ignoreNativeCallback:onRewardedResult;
- w.fromiOS_ProductPrice=w.fromAndroid_GooglePlayProductsInfo;
- w.fromiOS_PurchaseResult=w.fromAndroid_GooglePlayResult;
- w.fromiOS_RestoreResult=w.fromAndroid_UnlockAllRestoreResult;
- w.fromiOS_RewardedResult=w.fromAndroid_RewardedResult;
- w.fromiOS_BillingReady=w.fromAndroid_BillingReady;
- ad.onclick=()=>{if(isBusy()||!target||access.canUse(target))return;startBusy('ad');requestId=String(++seq)+'-'+Date.now();try{bridge.showRewardedAd(target,requestId);}catch{clearBusy();notice=6;refresh();}};
- buy.onclick=()=>{if(isBusy()||access.owned||!price)return;startBusy('buy');try{bridge.purchaseUnlockAll();}catch{clearBusy();notice=6;refresh();}};
- retry.onclick=()=>{retries=0;fetchPrice();};
- const restorePurchase=()=>{if(isBusy())return;if(!dialog.open)open();startBusy('restore');try{bridge.restoreUnlockAll();}catch{clearBusy();notice=6;refresh();}};
- recover.onclick=restore.onclick=restorePurchase;entry.onclick=()=>open();cancel.onclick=()=>{if(!isBusy()){dialog.close();target='';}};
- dialog.addEventListener('cancel',e=>{if(isBusy())e.preventDefault();else target='';});
- document.addEventListener('game-language-change',refresh);window.addEventListener('online',()=>{retries=0;fetchPrice();});
- document.addEventListener('visibilitychange',()=>{if(!document.hidden){if(!price){retries=0;fetchPrice();}finishOwned();}});
- if((import.meta.env.DEV||import.meta.env.MODE==='developer-preview')&&preview)mountDeveloperPanel(settings,owned=>{
-  stop();preview.setOwned(owned);access=new WeaponAccess(true,owned);
-  if(!access.canUse(document.querySelector<HTMLElement>('#game')?.dataset.mode??''))select('hammer');
-  notice=-1;refresh();if(!owned){retries=0;fetchPrice();}
+ void economy.then(a=>{
+  if(!a)return;
+  account=a;
+  a.wallet.subscribe(refresh);
+  const journal=async(op:string,id='')=>{
+   if(simulated)return '';
+   const result=await (native?.economy?native.economy(op,id):native?.storage?.('economy',op,id));
+   if(!result)throw Error('Reward journal unavailable');
+   return result==='none'?'':result;
+  };
+  ads=adSession(a,{
+   prepareRewardedAd:()=>native?.prepareRewardedAd(),
+   showRewardedAd:(weapon,requestId)=>{
+    if(simulated)queueMicrotask(()=>ads?.result({weapon,requestId,earned:true}));
+    else native!.showRewardedAd(weapon,requestId);
+   },
+   earned:()=>journal('-2'),acknowledge:id=>journal('-3',id)
+  },error=>{notice=error?6:-1;refresh();});
+  refresh();
  });
- refresh();fetchPrice();try{bridge.prepareRewardedAd();}catch{}
- return {choose:(id:string)=>{if(access.canUse(id))select(id);else open(id);}};
+ document.addEventListener('game-language-change',refresh);window.addEventListener('online',reload);
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden)reload();});
+ reload();try{native?.prepareRewardedAd();}catch{}
+ return {choose:(id:string)=>{if(allowed(id))select(id);else {target=id;open('weapon');}}};
 }

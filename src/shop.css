@@ -1,0 +1,49 @@
+#tool-menu #wallet,.coins .coin-sum{align-self:flex-start;display:inline-flex;align-items:center;gap:7px;padding:3px 11px;width:auto;height:32px;min-width:68px;border:1px solid #cbb7ff73;border-radius:30px;background:#150b5480;box-shadow:inset 0 0 9px #d283ff61;color:white;font:750 17px/1 system-ui}
+.gold{vertical-align:middle;display:inline-grid;place-items:center;color:#fff7a2;text-shadow:0 1px 1px #9e4700;font:900 14px/1 system-ui;width:22px;height:22px;border-radius:50%;background:linear-gradient(140deg,#ffef83,#ffbb0f 43%,#ed7700);border:2px solid #ffe380;box-shadow:inset 0 0 0 1px #dd7c00,0 2px #cd6000,0 0 10px #ffb40099}
+dialog.coins.weapon-unlock{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;overscroll-behavior:contain;touch-action:pan-y;padding:clamp(12px,4vw,24px);width:min(86vw,386px);max-height:calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 26px);color:#fff;overflow:auto;border:2px solid transparent;background:linear-gradient(130deg,#35167afa,#151754fa 42%,#0b376bfa) padding-box,linear-gradient(120deg,#ffc2ff,#be60ff,#65faff,#a786ff,#ff94ec) border-box;border-radius:23px;box-shadow:0 0 16px #a450ff99,inset 0 0 23px #7a70ff9c,0 22px 50px #09073799;text-shadow:0 2px 3px #0a114f}
+dialog.coins::backdrop{background:#07042960}
+dialog.coins[data-mode=shop]{width:min(95vw,530px)}
+dialog.coins [hidden]{display:none!important}
+dialog.coins header{position:static;pointer-events:auto;display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:6px;border-bottom:1px solid #ae92ff70;padding-bottom:11px;margin-bottom:10px;box-shadow:0 9px 12px -12px #c6bfff}
+dialog.coins header h2{font:800 clamp(18px,5vw,25px)/1.15 system-ui;text-align:center;overflow-wrap:anywhere;margin:0;grid-column:2}
+dialog.coins header .coin-sum{direction:ltr;align-self:center;padding:4px 6px;font-size:14px;min-width:0;gap:4px}
+dialog.coins button{border:1px solid #b5d7ffb8;border-radius:15px;color:#fff;text-shadow:0 1px 4px #140944;background:linear-gradient(#624aa8,#232c70 53%,#42368c);box-shadow:inset 0 0 12px #927aff80,0 2px 6px #0004;min-height:43px;font:700 16px/1.2 system-ui;margin:4px 0;white-space:normal;overflow-wrap:anywhere;touch-action:manipulation}
+dialog.coins button:active{filter:brightness(1.3)}
+dialog.coins button:disabled{opacity:.62;filter:grayscale(.75)}
+dialog.coins button[data-action=close]{width:36px;min-height:36px;height:36px;line-height:26px;padding:0;font-size:26px;margin:0;border-radius:12px}
+dialog.coins button:is([data-action=ad],[data-action=buy],[data-action=ok]),.coins .packs span{background:linear-gradient(#247cd5,#102762 60%,#0c418a);border:1.5px solid #91fcff;box-shadow:0 0 8px #24deff77,inset 0 0 9px #61e2ff80}
+dialog.coins .product img{display:block;width:min(115px,16dvh);aspect-ratio:1;object-fit:contain;margin:0 auto;filter:drop-shadow(0 6px 12px #9279ff85)}
+dialog.coins h3{font:750 19px/1.24 system-ui;margin:7px 0}
+.coins .quote{display:grid;grid-template-columns:1fr 1fr;align-items:center;font-size:16px;gap:1px;margin:9px 0;border:1px solid #a4bdff63;border-radius:13px;overflow:hidden;background:#a8adff4a}
+.coins .quote>*{background:#161956dc;padding:8px 2px}
+dialog.coins [data-action=cancel]{border:none;background:none;box-shadow:none;margin-bottom:0;color:#d0d8ff}
+dialog.coins [data-action=ad]{display:flex;justify-content:center;align-items:center;gap:8px}
+.coins [data-action=ad] em{font:700 14px/1.3 system-ui}
+.coins [data-action=ad] em:empty{display:none}
+.coins [data-action=ad] strong{white-space:nowrap;color:#ffe676}
+dialog.coins[data-mode=shop] [data-action=ad]{background:radial-gradient(circle at 82% 34%,#f6982561,transparent 22%),#261e61;border-color:#ffda88;box-shadow:0 0 10px #ffaa5377,inset 0 0 16px #ffa93f75;display:grid;grid-template-columns:auto 1fr auto;padding:12px;font-size:14px}
+.coins[data-mode=shop] [data-action=ad] span{text-align:start}
+.coins[data-mode=shop] [data-action=ad] em{grid-column:1/-1;justify-self:center;padding:5px 16px;border:1px solid #b4deff;border-radius:25px;background:#352892}
+dialog.coins [data-action=ad].cool{filter:grayscale(.82);opacity:.85;flex-wrap:wrap}
+.coins .packs{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+dialog.coins .packs button{display:flex;flex-direction:column;gap:6px;align-items:center;justify-content:space-between;background:linear-gradient(150deg,#6340b0,#211557 65%,#3d3180);border-color:#be95ff;margin:0;padding:9px 6px;min-width:0;font-size:15px}
+.coins .packs span{border-radius:19px;padding:6px 3px;width:94%;font-size:14px}
+.coins .stack{height:60px;width:94px;position:relative;direction:ltr;filter:drop-shadow(0 4px 3px #1c003d)}
+.coins .stack .gold{position:absolute;width:34px;height:34px;font-size:21px;bottom:7px;left:30px;transform:rotate(-17deg);box-shadow:0 4px #d87204,0 6px #ffac04,inset 0 0 2px 1px #d87902,0 0 9px #ffb000}
+.coins .stack .gold:nth-child(1){transform:translate(12px,0) scaleY(.48)}
+.coins .stack .gold:nth-child(2){left:17px}
+.coins .stack .gold:nth-child(3){transform:translate(13px,-8px) scaleY(.48)}
+.coins .stack .gold:nth-child(4){transform:translate(13px,-16px) scaleY(.48)}
+.coins .stack .gold:nth-child(5){transform:translate(13px,-24px) scaleY(.48)}
+.coins .stack .gold:nth-child(6){transform:translate(23px,5px) rotate(20deg)}
+.coins .stack .gold:nth-child(7){transform:translate(-21px,-18px) scaleY(.49)}
+.coins .stack .gold:nth-child(8){transform:translate(-21px,-26px) scaleY(.49)}
+.coins .stack .gold:nth-child(9){transform:translate(0,6px) rotate(15deg)}
+.coins .wait strong,.coins .wait>b{display:block;color:#ffe066;font-size:31px;margin:18px 0}
+@media(max-height:660px){dialog.coins .stack{transform:scale(.75);margin:-8px 0}dialog.coins button{font-size:14px;margin:2px 0}}
+@media(min-width:600px){.coins .packs{gap:16px}dialog.coins .packs button{padding:20px 12px;font-size:19px}.coins .stack{transform:scale(1.25);margin:12px 0}}
+#tool-menu button#wallet,dialog.coins button[data-action=ad]{flex-direction:row;align-items:center;justify-content:center}
+#tool-menu button#wallet{height:32px;min-height:32px;min-width:80px}
+dialog.coins[data-mode=weapon]{margin-block-start:max(calc(env(safe-area-inset-top) + 10px),calc((100dvh - 730px)/2));max-height:calc(100dvh - max(24px,env(safe-area-inset-top)) - max(20px,env(safe-area-inset-bottom)))}
+dialog.coins [data-action=ad] b{padding:3px 6px;border-inline:3px dotted #d8ecff;border-block:2px solid #d8ecff;border-radius:3px;font:700 14px/1 system-ui}
+dialog.coins .packs span{display:block}
