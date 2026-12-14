@@ -1,0 +1,99 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {catalog,openWallet} from '../src/economy/core.ts';
+import {nativeVault} from '../src/economy/vault.ts';
+import {trustedTime} from '../src/economy/time.ts';
+import {PAID_TOOLS} from '../src/weapon-access.ts';
+import {readFileSync} from 'node:fs';
+
+function store(){
+  return {data:null,writes:0,async read(){return this.data;},
+    async replace(expected,data){
+      assert.equal(JSON.parse(this.data)?.revision??0,expected);
+      this.data=data;this.writes++;
+    }};
+}
+async function funded(){
+  const vault=store();await openWallet(vault);
+  vault.data=JSON.stringify({...JSON.parse(vault.data),balance:2600});
+  return vault;
+}
+
+test('all confirmed ids, prices, rewards and pack amounts are detached',async()=>{
+  const c=catalog();
+  assert.deepEqual(new Set(Object.keys(c.prices)),PAID_TOOLS);
+  assert.deepEqual(c.prices,{drill:180,bomb:350,freeze:150,saw:200,shotgun:450,flamethrower:500,acid:220,laser:250,tesla:300});
+  assert.equal(Object.values(c.prices).reduce((a,b)=>a+b),2600);
+  assert.deepEqual([c.initial,c.bug,c.window,c.quota,c.live,c.ad,c.cooldown],[100,5,60000,3,2,50,600000]);
+  assert.deepEqual(c.packs.map(p=>p.coins),[200,650,1200,2600]);
+  assert.deepEqual(c.packs.map(p=>p.productId),['handful','small_bag','large_bag','chest'].map(x=>'com.hao.screendestroyer.coins.'+x));
+  c.initial=c.bug=c.ad=c.packs[0].coins=c.prices.bomb=0;
+  assert.deepEqual([catalog().initial,catalog().bug,catalog().ad,catalog().packs[0].coins,catalog().prices.bomb],[100,5,50,200,350]);
+});
+test('first grant once, insufficient funds, free/unknown tools and detached UI',async()=>{
+  const v=store(),w=await openWallet(v);
+  w.snapshot().owned.push('bomb');
+  for(const id of [...PAID_TOOLS,'bugs','smg','hammer','__proto__','constructor'])assert.equal(await w.buy(id),false);
+  assert.deepEqual((await openWallet(v)).snapshot(),{balance:100,owned:[],lastTime:0});
+  assert.equal(v.writes,1);
+});
+test('serialized double tap, no repeat charge across restart and concurrent sessions',async()=>{
+  const v=await funded(),w=await openWallet(v),stale=await openWallet(v);
+  assert.deepEqual(await Promise.all([w.buy('bomb'),w.buy('bomb')]),[true,false]);
+  await assert.rejects(stale.buy('laser'));
+  const fresh=await openWallet(v);
+  assert.equal(await fresh.buy('bomb'),false);
+  assert.equal(fresh.snapshot().balance,2250);
+  for(const id of PAID_TOOLS)await fresh.buy(id);
+  assert.equal(fresh.snapshot().balance,0);
+  assert.equal(fresh.snapshot().owned.length,9);
+});
+test('corrupt, future, negative and overflowing records never reinitialize',async()=>{
+  const v=await funded(),record=JSON.parse(v.data);
+  for(const bad of [{balance:-1},{balance:0.1},{balance:2**53},{version:2},{owned:['smg']},{marks:[1]},{revision:0},{lastTime:-1},{adUntil:null}]){
+    v.data=JSON.stringify({...record,...bad});await assert.rejects(openWallet(v));
+  }
+  for(v.data of ['','{','null','{}'])await assert.rejects(openWallet(v));
+  assert.equal(v.writes,1);
+});
+test('interruptions before or after commit never expose partial ownership or permit stale writes',async()=>{
+  for(const committed of [true,false]){
+    const v=await funded(),w=await openWallet(v);
+    v.replace=async(_,s)=>{if(committed)v.data=s;throw Error('lost reply');};
+    await assert.rejects(w.buy('bomb'));await assert.rejects(w.buy('acid'),/Reopen/);
+    const state=(await openWallet(v)).snapshot();
+    assert.deepEqual([state.balance,state.owned],committed?[2250,['bomb']]:[2600,[]]);
+  }
+});
+test('both native transports require explicit fresh state and commit acknowledgement',async()=>{
+  for(const ios of [true,false]){
+    let data='new';
+    const exchange=(rev,value)=>{if(rev==='-1')return data;assert.equal(rev,'0');data=value;return 'ok';};
+    const host=ios?{jsbridge_ios:{storage:async(op,...args)=>{assert.equal(op,'economy');return exchange(...args);}}}:{jsbridge_android:{economy:exchange}};
+    await openWallet(nativeVault(host));
+    assert.equal((await openWallet(nativeVault(host))).snapshot().balance,100);
+    data='';await assert.rejects(openWallet(nativeVault(host)));
+  }
+  await assert.rejects(openWallet(nativeVault({})));
+  await assert.rejects(openWallet(nativeVault({jsbridge_android:{economy:r=>r==='-1'?'new':'failed'}})));
+});
+test('time is monotonic, shared, bounded, rollback resistant and never restored as live',async()=>{
+  const v=store(),w=await openWallet(v),epoch=1800000000000;
+  let tick=0,calls=0,result=String(epoch);
+  const clock=trustedTime(0,w.checkpoint,async()=>{calls++;return result;},()=>tick);
+  assert.equal(clock.now(),null);await Promise.all([clock.sync(),clock.sync()]);assert.equal(calls,1);
+  tick=600000;result=String(epoch-1);await clock.sync();await clock.sync();assert.equal(calls,2);
+  assert.equal(clock.now(),epoch+tick);
+  tick=1200000;assert.equal(clock.now(),null);
+  const next=trustedTime((await openWallet(v)).snapshot().lastTime,w.checkpoint,async()=>result,()=>tick);
+  await next.sync();assert.equal(next.now(),null);
+  tick+=15000;result='bad';await next.sync();assert.equal(next.now(),null);
+  tick+=30000;result=String(epoch+tick);await next.sync();assert.equal(next.now(),epoch+tick);
+  tick--;assert.equal(next.now(),null);
+});
+test('preview uses a separate vault and no wall clock enters trusted time',()=>{
+  const read=p=>readFileSync(new URL('../src/economy/'+p+'.ts',import.meta.url),'utf8');
+  assert.match(read('start'),/simulated\?await previewVault\(indexedDB\):nativeVault\(host\)/);
+  assert.doesNotMatch(read('time'),/Date\.|new Date/);
+  assert.doesNotMatch(read('vault'),/localStorage|sessionStorage/);
+});

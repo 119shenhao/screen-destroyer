@@ -1,0 +1,81 @@
+// In-memory obfuscation with a keyed integrity check. Durable authentication belongs to the vault.
+const encoder = new TextEncoder(), decoder = new TextDecoder('utf-8',{fatal:true});
+function digest(bytes:Uint8Array, seed:number) {
+  let n=seed;
+  for (const b of bytes) n=Math.imul(n^b,16777619);
+  return n;
+}
+export function protect<T>(value:T):()=>T {
+  const box=encoder.encode(JSON.stringify(value)), pad=new Uint8Array(box.length);
+  for(let i=0;i<pad.length;i+=65536) crypto.getRandomValues(pad.subarray(i,i+65536));
+  const seed=crypto.getRandomValues(new Uint32Array(1))[0], tag=digest(box,seed);
+  for(let i=0;i<box.length;i++) box[i]^=pad[i];
+  return ()=>{
+    const bytes=box.map((b,i)=>b^pad[i]);
+    try {
+      if(digest(bytes,seed)!==tag) throw Error('Invalid memory');
+      return JSON.parse(decoder.decode(bytes)) as T;
+    } finally { bytes.fill(0); }
+  };
+}
+const rules=protect({
+  version:1, initial:100, ad:50, cooldown:600000, bug:5, window:60000, quota:3, live:2,
+  prices:{drill:180,bomb:350,freeze:150,saw:200,shotgun:450,flamethrower:500,acid:220,laser:250,tesla:300},
+  packs:Object.entries({handful:200,small_bag:650,large_bag:1200,chest:2600})
+    .map(([key,coins])=>({productId:'com.hao.screendestroyer.coins.'+key,coins}))
+});
+// Each caller gets a detached copy, never an authority for settlement.
+export function catalog(){return rules();}
+type Weapon=keyof ReturnType<typeof rules>['prices'];
+function paid(id:string):id is Weapon {return Object.hasOwn(rules().prices,id);}
+export interface Vault {
+  // Only a positively identified new installation may return null.
+  read():Promise<string|null>;
+  replace(expected:number,record:string):Promise<void>;
+}
+type RecordV1={version:1,revision:number,balance:number,owned:Weapon[],lastTime:number,marks:number[],adUntil:number};
+function natural(n:number){return Number.isSafeInteger(n)&&n>=0;}
+function validate(s:RecordV1) {
+  if(s.version!==1||!natural(s.revision)||!s.revision||!natural(s.balance)||
+     !Array.isArray(s.owned)||!s.owned.every(x=>typeof x==='string'&&paid(x))||
+     new Set(s.owned).size!==s.owned.length||!natural(s.lastTime)||!natural(s.adUntil)||
+     !Array.isArray(s.marks)||s.marks.length>rules().quota||
+     !s.marks.every((x,i)=>natural(x)&&x<=s.lastTime&&(!i||x>=s.marks[i-1]))||
+     Object.keys(s).length!==7) throw Error('Invalid or unsupported economy record');
+}
+export async function openWallet(vault:Vault){
+  const data=await vault.read();
+  const initial:RecordV1=data===null?{version:1,revision:1,balance:rules().initial,owned:[],lastTime:0,marks:[],adUntil:0}:JSON.parse(data);
+  validate(initial);
+  if(data===null) await vault.replace(0,JSON.stringify(initial));
+  let read=protect(initial),tail=Promise.resolve(),blocked=false;
+  function transact(change:(s:RecordV1)=>boolean){
+    const job=tail.then(async()=>{
+      if(blocked) throw Error('Reopen vault');
+      const s=read(), expected=s.revision;
+      if(!change(s)) return false;
+      s.revision++;
+      validate(s);
+      const next=protect(s);
+      try {await vault.replace(expected,JSON.stringify(s));}
+      catch(e){blocked=true;throw e;} // Unknown commit outcome. Never retry from stale state.
+      read=next;
+      return true;
+    });
+    tail=job.then(()=>{},()=>{});
+    return job;
+  }
+  return Object.freeze({
+    snapshot(){const {balance,owned,lastTime}=read();return {balance,owned,lastTime};},
+    checkpoint(time:number){return transact(s=>{
+      if(!natural(time)||time<=s.lastTime)return false;
+      s.lastTime=time;return true;
+    });},
+    buy(id:string){return transact(s=>{
+      if(!paid(id)||s.owned.includes(id))return false;
+      const price=rules().prices[id];
+      if(s.balance<price)return false;
+      s.balance-=price;s.owned.push(id);return true;
+    });}
+  });
+}

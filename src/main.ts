@@ -1,3 +1,4 @@
+import './economy/start';
 import {mountPerformance} from './performance-panel';
 import {FrameGuard} from './frame-guard.ts';
 import {infestationConfig} from './infestation-config.ts';
