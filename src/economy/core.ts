@@ -1,3 +1,4 @@
+import {ownerId,validOrder,validProof,orderKey,matches,type Proof,type Order} from './orders.ts';
 // In-memory obfuscation with a keyed integrity check. Durable authentication belongs to the vault.
 const encoder = new TextEncoder(), decoder = new TextDecoder('utf-8',{fatal:true});
 function digest(bytes:Uint8Array, seed:number) {
@@ -33,7 +34,7 @@ export interface Vault {
   read():Promise<string|null>;
   replace(expected:number,record:string):Promise<void>;
 }
-type RecordV1={version:1,revision:number,balance:number,owned:Weapon[],lastTime:number,marks:number[],adUntil:number,adRequest?:string,adPaid?:string};
+type RecordV1={version:1,revision:number,balance:number,owned:Weapon[],lastTime:number,marks:number[],adUntil:number,adRequest?:string,adPaid?:string,owner?:string,orders?:Order[]};
 function natural(n:number){return Number.isSafeInteger(n)&&n>=0;}
 function validate(s:RecordV1) {
   if(s.version!==1||!natural(s.revision)||!s.revision||!natural(s.balance)||
@@ -42,7 +43,9 @@ function validate(s:RecordV1) {
      !Array.isArray(s.marks)||s.marks.length>rules().quota||
      !s.marks.every((x,i)=>natural(x)&&x<=s.lastTime&&(!i||x>=s.marks[i-1]))||
      !['adRequest','adPaid'].every(k=>!(k in s)||/^[a-f0-9]{32}$/.test(String(s[k as 'adRequest'])))||
-     Object.keys(s).some(k=>!['version','revision','balance','owned','lastTime','marks','adUntil','adRequest','adPaid'].includes(k))) throw Error('Invalid or unsupported economy record');
+     (s.owner!==undefined&&!/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(s.owner))||
+     (s.orders!==undefined&&(!s.owner||!Array.isArray(s.orders)||!s.orders.every(validOrder)||new Set(s.orders.map(orderKey)).size!==s.orders.length))||
+     Object.keys(s).some(k=>!['version','revision','balance','owned','lastTime','marks','adUntil','adRequest','adPaid','owner','orders'].includes(k))) throw Error('Invalid or unsupported economy record');
 }
 export async function openWallet(vault:Vault,preview=false){
   const data=await vault.read();
@@ -109,6 +112,42 @@ export async function openWallet(vault:Vault,preview=false){
         delete s.adRequest;return true;
       });
     },
+    async ensureOwner(){
+      await transact(s=>{if(s.owner)return false;s.owner=ownerId();return true;});
+      return read().owner!;
+    },
+    orders(){return read().orders??[];},
+    queueOrder(p:Proof){return transact(s=>{
+      if(preview||!validProof(p))return false;
+      s.owner??=ownerId();s.orders??=[];
+      if(s.orders.some(x=>orderKey(x)===orderKey(p)))return false;
+      const {env,platform,productId,proof}=p;
+      s.orders.push({env,platform,productId,proof,state:'pending'});return true;
+    });},
+    applyOrder(p:Proof,r:Parameters<typeof matches>[1],time:number|null){return transact(s=>{
+      const order=s.orders?.find(x=>orderKey(x)===orderKey(p));
+      if(!order||!s.owner||!matches(order,r,s.owner)||order.state==='revoked'||order.state==='review'||
+         (order.id&&order.id!==r.id)||s.orders!.some(x=>x!==order&&x.id===r.id))return false;
+      order.id=r.id;
+      if(time&&natural(time))order.checked=time;
+      if(r.status==='revoked'){
+        if(order.state!=='pending'){
+          if(s.balance<r.coins){order.state='review';return true;}
+          s.balance-=r.coins;
+        }
+        order.state='revoked';return true;
+      }
+      if(order.state==='pending'){
+        if(r.consumed)return false;
+        s.balance+=r.coins;order.state='credited';
+      }
+      return true;
+    });},
+    finalized(p:Proof){return transact(s=>{
+      const order=s.orders?.find(x=>orderKey(x)===orderKey(p)&&x.productId===p.productId);
+      if(!order||order.state!=='credited')return false;
+      order.state='finished';return true;
+    });},
     resetPreviewOwnership(){return transact(s=>{if(!preview)return false;s.owned=[];return true;});},
     previewPack(id:string){
       return transact(s=>{

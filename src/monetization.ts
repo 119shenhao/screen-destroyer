@@ -8,13 +8,15 @@ import {adSession,type AdBridge} from './economy/ads';
 import {prices} from './economy/products';
 import {FREE_TOOLS} from './weapon-access';
 import './shop.css';
+import {orders,endpoint,type Proof,type StoreConfig} from './economy/orders';
+import {privacyText} from './locales/privacy';
 
 // Legacy sales are disconnected at the entry point. See legacy-unlock.ts for the retired flow.
 type Native=Pick<AdBridge,'prepareRewardedAd'|'showRewardedAd'>&{
  isAllWeaponsOwned():boolean;restoreUnlockAll():void;
  economy?(key:string,value:string):Promise<string>|string;
  storage?(op:string,key:string,value:string):Promise<string>;
- queryCoinPrices?():void;
+ coinCommand?(op:string,value:string):void;privacyOptions?():void;
 };
 const simulated=import.meta.env.DEV||import.meta.env.MODE==='developer-preview';
 const parse=(s:string)=>{try{return JSON.parse(s);}catch{return undefined;}};
@@ -25,9 +27,37 @@ export function setupMonetization(select:(id:string)=>void,stop:()=>void){
  if(!simulated&&!native)return {choose:select};
  let account:Awaited<typeof economy>=null,ads:ReturnType<typeof adSession>|undefined;
  let previewOwned=simulated,legacy=false,dialogMode='weapon',target='',busy=false,notice=-1,interval=0;
+ let store:ReturnType<typeof orders>|undefined,config:StoreConfig|undefined,timeout=0;
+ const command=(op:string,data:object={})=>native?.coinCommand?.(op,JSON.stringify(data));
+ function complete(error:boolean){busy=false;clearTimeout(timeout);notice=error?6:-1;refresh();}
+ function restoreState(){
+  const prior=legacy;readOwned();
+  const current=document.querySelector<HTMLElement>('#game')?.dataset.mode;
+  if(prior&&!legacy&&current&&!allowed(current))select('hammer');
+  if(legacy&&target&&panel.open){panel.close();target='';clearInterval(interval);}
+  refresh();
+ }
+ function configured(cfg:StoreConfig){
+  if(!account||!cfg||!endpoint(cfg.endpoint)||!['production','test'].includes(cfg.env)||
+    cfg.platform!==(w.jsbridge_android?'android':'ios'))return;
+  if(!config){
+   config=cfg;
+   store=orders(account.wallet,cfg,p=>command('finish',{proof:p.proof,productId:p.productId}),account.now,complete);
+   store.resume(false);
+   void account.firstSync.then(()=>store?.resume());
+  }
+ }
+ function transaction(data:Proof&{status:string}){
+  if(!data||!store)return;
+  if(data.status==='purchased')void store.receive(data);
+  else if(data.status==='finished')void store.finalized(data).catch(()=>complete(true));
+  else complete(data.status!=='cancelled');
+ }
  let quotes=new Map<string,string>(),retry=0,attempt=0;
  const locks=Array.from(document.querySelectorAll<HTMLButtonElement>('.weapon-row button'));
  const settings=document.querySelector('#settings-panel')!;
+ const privacy=document.createElement('button');privacy.hidden=true;
+ privacy.onclick=()=>native?.privacyOptions?.();settings.insertBefore(privacy,settings.querySelector('#settings-close'));
  const restore=document.createElement('button'),balance=document.createElement('button');
  restore.id='restore-purchases';settings.insertBefore(restore,settings.querySelector('#settings-close'));
  balance.id='wallet';document.querySelector('#tool-menu')!.prepend(balance);
@@ -65,7 +95,7 @@ export function setupMonetization(select:(id:string)=>void,stop:()=>void){
   const l=monetizationText[getLocale()],c=shopCopy[getLocale()],state=account?.wallet.snapshot();
   const sum=coin+' '+(state?.balance??'—');
   balance.innerHTML=sum;balance.setAttribute('aria-label',c[0]+' '+(state?.balance??'—'));
-  restore.textContent=l[4];restore.disabled=busy;
+  privacy.textContent=privacyText[getLocale()];restore.textContent=l[4];restore.disabled=busy;
   for(const b of locks){
    const locked=!allowed(b.id);
    b.classList.toggle('weapon-locked',locked);b.dataset.locked=String(locked);
@@ -134,18 +164,25 @@ export function setupMonetization(select:(id:string)=>void,stop:()=>void){
   clearTimeout(retry);attempt++;quotes.clear();
   if(simulated){gotPrices({products:packs.map(p=>({...p,localizedPrice:'TEST'}))});return;}
   if(attempt<=5)retry=window.setTimeout(query,Math.min(60000,5000*2**attempt));
-  try{native?.queryCoinPrices?.();}catch{notice=6;}
+  try{if(account)command('query');}catch{notice=6;}
   refresh();
  }
- const reload=()=>{attempt=0;readOwned();query();refresh();};
+ const reload=()=>{attempt=0;restoreState();query();store?.resume();};
  button('retry').onclick=reload;
  async function purchase(id:string){
   if(!account||busy||!quotes.has(id))return;
   busy=true;notice=-1;refresh();
   try{
    if(simulated)await account.wallet.previewPack(id);
-   else throw Error('Store unavailable');
-  }catch{notice=6;}finally{busy=false;refresh();}
+   else if(store&&native?.coinCommand){
+    const owner=await account.wallet.ensureOwner();
+    const price=quotes.get(id);if(!price)throw Error('Quote expired');
+    timeout=window.setTimeout(()=>{complete(true);store?.resume(false);},120000);
+    command('buy',{productId:id,owner,price});
+    return;
+   }else throw Error('Store unavailable');
+  }catch{notice=6;}
+  busy=false;refresh();
  }
  restore.onclick=()=>{
   if(busy)return;
@@ -154,8 +191,9 @@ export function setupMonetization(select:(id:string)=>void,stop:()=>void){
  };
  for(const prefix of ['fromAndroid_','fromiOS_']){
   const bind=(name:string,callback:(data:any)=>void)=>Object.assign(w,{[prefix+name]:(raw:string)=>{if(!simulated)callback(parse(raw));}});
-  bind('BillingReady',reload);bind('RewardedResult',r=>ads?.result(r));bind('CoinPrices',gotPrices);
-  for(const name of ['GooglePlayResult','UnlockAllRestoreResult','RestoreResult','PurchaseResult'])bind(name,()=>{readOwned();refresh();});
+  bind('BillingReady',reload);bind('RewardedResult',r=>ads?.result(r));bind('CoinPrices',r=>{configured(r);if(config&&r?.endpoint===config.endpoint&&r?.env===config.env&&r?.platform===config.platform)gotPrices(r);});
+  bind('CoinResult',transaction);bind('Privacy',r=>{privacy.hidden=!(r===true||r?.required===true);});
+  for(const name of ['GooglePlayResult','UnlockAllRestoreResult','RestoreResult','PurchaseResult'])bind(name,restoreState);
  }
  if(simulated)mountDeveloperPanel(settings,async owned=>{
    stop();if(!owned&&account)await account.wallet.resetPreviewOwnership();previewOwned=owned;
@@ -164,7 +202,7 @@ export function setupMonetization(select:(id:string)=>void,stop:()=>void){
  });
  void economy.then(a=>{
   if(!a)return;
-  account=a;
+  account=a;if(!simulated)reload();
   a.wallet.subscribe(refresh);
   const journal=async(op:string,id='')=>{
    if(simulated)return '';

@@ -47,3 +47,8 @@ dialog.coins .packs button{display:flex;flex-direction:column;gap:6px;align-item
 dialog.coins[data-mode=weapon]{margin-block-start:max(calc(env(safe-area-inset-top) + 10px),calc((100dvh - 730px)/2));max-height:calc(100dvh - max(24px,env(safe-area-inset-top)) - max(20px,env(safe-area-inset-bottom)))}
 dialog.coins [data-action=ad] b{padding:3px 6px;border-inline:3px dotted #d8ecff;border-block:2px solid #d8ecff;border-radius:3px;font:700 14px/1 system-ui}
 dialog.coins .packs span{display:block}
+#settings-panel button[hidden]{display:none!important}
+dialog.coins button[data-action=ad] em:not(:empty){overflow-wrap:anywhere}
+dialog.coins[data-mode=weapon] button[data-action=ad]:disabled{flex-wrap:wrap}
+dialog.coins .quote span{overflow-wrap:anywhere}
+dialog.coins .packs{grid-template-columns:repeat(2,minmax(0,1fr))}

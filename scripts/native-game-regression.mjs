@@ -1,3 +1,4 @@
+import {verifyCommerce} from './coin-browser.mjs';
 import {verifyHaptics} from './haptic-browser.mjs';
 import {createRequire} from 'node:module';
 import assert from 'node:assert/strict';
@@ -349,6 +350,7 @@ try{
  }finally{await page.evaluate(()=>{Math.random=window.__originalBroodRandom;});}
  await choose('repair');await page.waitForFunction(()=>{const d=document.querySelector('#bug-overlay').dataset;return d.broodBorn==='0'&&d.broodPending==='0'&&d.active==='2';});
  report.haptics=await verifyHaptics(page,choose);
+ await verifyCommerce(browser,url);
  console.log('HAPTICS_V1',JSON.stringify(report.haptics));
  assert.deepEqual(report.errors,[]);
  }

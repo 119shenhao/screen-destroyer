@@ -193,3 +193,54 @@ test('production entry excludes retired offers and preserves legacy entitlement 
  assert.doesNotMatch(src,/purchaseUnlockAll|queryProductPrices|\.reward\(/);
  assert.match(src,/restoreUnlockAll/);assert.match(src,/isAllWeaponsOwned/);
 });
+
+import {orders,endpoint,validProof} from '../src/economy/orders.ts';
+const payment=(i=0)=>({env:'test',platform:'android',proof:'sample-token-'+i,productId:catalog().packs[i].productId});
+const receipt=(owner,i=0)=>({...payment(i),owner,id:String(i).repeat(64),version:1,coins:catalog().packs[i].coins,status:'verified',consumed:false});
+test('exact four signed grants, persistent pending, double notification and finalization',async()=>{
+ const v=store();let w=await openWallet(v);const owner=await w.ensureOwner();
+ for(let i=0;i<4;i++){
+  const p=payment(i),r=receipt(owner,i);
+  assert(await w.queueOrder(p));
+  w=await openWallet(v);
+  assert.equal(w.orders()[i].state,'pending');
+  assert.equal(await w.finalized(p),false);
+  for(const patch of [{owner:'other'},{env:'production'},{version:2},{coins:0},{consumed:true},{productId:'wrong'},{status:'pending'},{id:'bad'}]){
+   assert.equal(await w.applyOrder(p,{...r,...patch},null),false);
+  }
+  await Promise.all([w.applyOrder(p,r,null),w.applyOrder(p,r,null)]);
+  w=await openWallet(v);assert.equal(w.orders()[i].state,'credited');
+  assert(await w.finalized(p));assert.equal(await w.finalized(p),false);
+  await w.applyOrder(p,r,300);
+ }
+ assert.equal(w.snapshot().balance,4750);
+ assert.equal(await w.ensureOwner(),owner);
+ assert.equal(w.orders().length,4);
+});
+test('revoked grant never replays or makes balance negative',async()=>{
+ for(const spend of [true,false]){
+  const w=await openWallet(store()),p=payment(),r=receipt(await w.ensureOwner());
+  await w.queueOrder(p);await w.applyOrder(p,r,null);
+  if(spend)await w.buy('tesla');
+  await w.applyOrder(p,{...r,status:'revoked'},null);
+  await w.applyOrder(p,r,null);
+  assert.equal(w.orders()[0].state,spend?'review':'revoked');
+  assert.equal(w.snapshot().balance,spend?0:100);
+ }
+});
+test('order transport only finalizes after durable credit and recovers consumed confirmations',async()=>{
+ const old=globalThis.window;
+ globalThis.window={setTimeout:()=>1};
+ try{
+  const v=store(),wallet=await openWallet(v),owner=await wallet.ensureOwner();
+  let finish=0,consumed=false;
+  const p=payment(),session=orders(wallet,{...p,endpoint:'https://example.org/v1/verify'},()=>{
+   assert.equal(JSON.parse(v.data).balance,300);finish++;
+  },()=>2000,()=>{},async()=>({...receipt(owner),consumed}));
+  await Promise.all([session.receive(p),session.receive(p)]);assert.equal(finish,1);
+  consumed=true;await session.receive(p);
+  assert.equal(wallet.orders()[0].state,'finished');assert.equal(wallet.snapshot().balance,300);
+  assert(!endpoint('http://example.org/v1/verify'));assert(endpoint('https://example.org/v1/verify'));
+  assert(!validProof({...p,platform:'ios'}));assert(validProof({...p,platform:'ios',proof:'4321'}));
+ }finally{globalThis.window=old;}
+});
