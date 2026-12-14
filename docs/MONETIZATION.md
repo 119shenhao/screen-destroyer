@@ -43,10 +43,10 @@
 
 - 不在主战场右上角或其他区域常驻显示余额，避免遮挡虫子、影响攻击。点击底部小箭头展开现有武器及功能工具菜单后，在该菜单左上角显示金币图标及当前余额；收起菜单时一同隐藏。
 - 直接点击金币余额区域打开独立的金币购买界面（付费墙），无需另设加号。金币余额随真实结算刷新，菜单收起不影响奖励入账。
-- 付费墙提供多个真实货币内购金币包，清晰展示每档金币数量和商店本地化价格；具体档位、价格及商品 ID 待定。此项替代此前首发不设金币充值的规划；钻石充值及武器升级仍不在首发范围。内购凭证校验、幂等发币与持久化在实施阶段设计。
+- 付费墙提供多个真实货币内购金币包，清晰展示每档金币数量和商店本地化价格；具体档位及价格见第四节；商品 ID 候选待创建前核实。此项替代此前首发不设金币充值的规划；钻石充值及武器升级仍不在首发范围。内购凭证校验、幂等发币与持久化在实施阶段设计。
 - 付费墙左上角提供玩家主动点击的“免费看广告拿金币”入口，明确显示本次奖励金币数。可观看时点击才展示激励广告；冷却未结束时显示下一次可观看的倒计时，点击提示还需等待多久，不播放广告。
 - 冷却时长为 10 分钟，每次有效广告奖励 50 金币，两项集中配置。服务端维护每个玩家的广告奖励记录、服务器当前时间与下次可观看时间，权威判定广告资格、请求防重及奖励结算；客户端根据服务器时间基准展示倒计时，并在广告请求时核验；回前台按时间基准有效性决定是否重新同步，不允许修改本机日期时间绕过冷却。所有广告入口共享同一冷却及奖励规则；服务器不可用时不得绕过校验发放广告金币，正常离线玩法不受影响。玩家身份与服务端持久化方案待技术设计。
-- 金币充值档位、价格及商品 ID 尚待确认。
+- 金币充值档位与价格已确认，商品 ID 候选待创建前核实。
 
 ## 三、金币商品与武器权益
 
@@ -93,13 +93,60 @@
 - 时间同步只获取时间。启动时异步获取一次，持续前台游戏每 10 分钟同步一次，回前台仅在时间基准过期或失效时重新获取；共享在途请求，失败退避，不轮询每秒、不因 NEW 重置。客户端以服务器时间加单调时钟经过时间推算，禁用设备墙钟作为奖励计时依据。
 - 广告冷却与奖励虫滚动窗口独立计时，共享上述时间基准。广告保留既有服务端奖励资格及防重复校验要求；内购凭证单独校验；公共时间接口本身不承担广告或支付验单。具体身份、广告验证及内购桥接仍待实施设计。
 - 缺乏有效可信时间基准时不新增奖励虫、不绕过广告资格；普通游戏照常运行，已有奖励和余额保留。有效基准在短时断网情况下可用多久、异常恢复细节在实现阶段确认。客户端防篡改不是绝对安全，不为单机灭虫行为增设高频服务器校验。
-- 武器购买弹窗显示武器、价格、现有余额、购买武器、看广告赚金币、购买金币及取消；余额不足时禁用购买，不另显示差额；奖励到账后刷新余额，由玩家主动确认购买，不自动扣款。金币商店沿用已确认的紫蓝霓虹玻璃风格，无底部说明区；广告可用时正常显示观看入口，不显示冷却倒计时，冷却时整块灰显但仍可点，显示倒计时并弹出实时剩余等待时间提示，不播放广告。具体充值档位尚待确认；此前示意图中数值不作为商品配置。
+- 武器购买弹窗显示武器、价格、现有余额、购买武器、看广告赚金币、购买金币及取消；余额不足时禁用购买，不另显示差额；奖励到账后刷新余额，由玩家主动确认购买，不自动扣款。金币商店沿用已确认的紫蓝霓虹玻璃风格，无底部说明区；广告可用时正常显示观看入口，不显示冷却倒计时，冷却时整块灰显但仍可点，显示倒计时并弹出实时剩余等待时间提示，不播放广告。具体充值档位见本节下方；此前示意图中数值不作为商品配置。
 
 ### Cloudflare 请求量与成本说明（非游戏逻辑）
 
 - 正常连续游戏每小时约 6–7 次时间请求；额外启动、恢复、失败重试等另计。按每人每天连续游戏一小时、7 次估算，1000 / 5000 / 10000 日活分别约 7000 / 35000 / 70000 次时间请求/日；不是全账号总用量。
 - 按 2026-12-14 核对的 [Cloudflare 官方 Workers 定价](https://developers.cloudflare.com/workers/platform/pricing/)：免费版每日 100000 次请求，账号共享；付费 Standard 每月最低 5 美元，包含 1000 万次请求，超出每百万次 0.30 美元，通常无每日请求数量上限；CPU 及其他服务费用按官方规则另计。
 - 首发保持免费套餐及 10 分钟同步周期，观察整个账号实际用量后再决定是否升级，不自动开通付费。时间接口不消耗 D1 读写额度，但消耗 Workers 请求额度。此处仅为容量规划说明，不硬编码套餐额度或价格，不修改游戏逻辑。
+
+### 四档消耗型金币商品（所有者确认）
+
+| 档位 | 中文显示名称 | 内部参考名称（建议） | 固定商品 ID（候选，创建前核实） | 当前发放金币 | 美国区目标价 |
+| --- | --- | --- | --- | ---: | ---: |
+| handful | 一把金币 | Handful of Coins | com.hao.screendestroyer.coins.handful | 200 | USD 0.99 |
+| small_bag | 一小袋金币 | Small Bag of Coins | com.hao.screendestroyer.coins.small_bag | 650 | USD 2.99 |
+| large_bag | 一大袋金币 | Large Bag of Coins | com.hao.screendestroyer.coins.large_bag | 1200 | USD 4.99 |
+| chest | 一箱金币 | Chest of Coins | com.hao.screendestroyer.coins.chest | 2600 | USD 9.99 |
+
+- 首发仅四档，均为可重复购买的 CONSUMABLE。金币发放数量由统一版本化配置管理，商品 ID、商店显示名称及说明均不含金币数量或价格；实际购买前游戏必须明确显示本次准确发放数量和平台返回的本地化价格。数量变化不得误导消费者或绕过平台审核要求；已支付及待处理交易的发放规则需要保持一致并幂等。商品 ID 为建议，创建前核对 iOS/Android 私有工程、已有商品及命名约定，创建后不可随意变更。
+- App Store Connect API：创建时关联真实 App Apple ID（不是 Bundle ID），提供内部参考名称、productId、CONSUMABLE；随后按当前 API 配置商品版本、本地化 name/description/locale、美国区基准价格与实际 pricePoint ID、销售地区与新增地区策略、审核截图、必要审核备注；推广图片可选。首次内购按苹果要求与适用 App 版本一起提交。价格、地区和审核素材以真实后台及游戏为准，暂不调用写入接口。建议覆盖应用可合法销售地区、新增地区自动销售；具体可售范围待确认。截图须为真实完成后的金币商店/购买流程；审核备注说明金币用途、进入商店方法及交易流程，不包含虚构信息。
+- 以现有 src/locales/ui.ts 的 30 个语言为唯一覆盖基准；四档各提供 30 组 name 和 description，共 120 组。下表每个商品单元为“显示名称 / 描述”，不是要将斜线合并上传的单一字段。同一语言的通用用途说明允许四档复用；所有文案均不含实际发放量或价格。英文用 en-US，挪威语 nb 映射 no；其他地域映射见表。使用 API 前核对当前 IAP 版本接口接受的 locale 枚举、字段长度及后台现有记录，遇不支持的代码或冲突应停止报告，不默默跳过语言。显示名称 2–30 字符、说明最多 45 字符，须逐项检查。以下为供后续配置的本地化初稿，提交前进行语言与真机审核；未进行母语人工审校。
+- 官方参考：[内购信息及字段限制](https://developer.apple.com/help/app-store-connect/reference/in-app-purchases-and-subscriptions/in-app-purchase-information/)；[支持语言](https://developer.apple.com/help/app-store-connect/reference/app-information/app-store-localizations/)；[内购版本 API](https://developer.apple.com/documentation/appstoreconnectapi/working-with-in-app-purchase-versions)。
+
+| 游戏 locale | App Store locale（待 API 最终核验） | 一把金币 | 一小袋金币 | 一大袋金币 | 一箱金币 |
+| --- | --- | --- | --- | --- | --- |
+| en | en-US | Handful of Coins / A handful of coins to unlock weapons. | Small Bag of Coins / A small bag of coins to unlock weapons. | Large Bag of Coins / A large bag of coins to unlock weapons. | Chest of Coins / A chest of coins to unlock weapons. |
+| zh-Hans | zh-Hans | 一把金币 / 一把用于解锁武器的金币。 | 一小袋金币 / 一小袋用于解锁武器的金币。 | 一大袋金币 / 一大袋用于解锁武器的金币。 | 一箱金币 / 一箱用于解锁武器的金币。 |
+| zh-Hant | zh-Hant | 一把金幣 / 一把用於解鎖武器的金幣。 | 一小袋金幣 / 一小袋用於解鎖武器的金幣。 | 一大袋金幣 / 一大袋用於解鎖武器的金幣。 | 一箱金幣 / 一箱用於解鎖武器的金幣。 |
+| ja | ja | ひと握りのコイン / 武器のアンロックに使えるコイン。 | 小袋のコイン / 武器のアンロックに使えるコイン。 | 大袋のコイン / 武器のアンロックに使えるコイン。 | 宝箱のコイン / 武器のアンロックに使えるコイン。 |
+| ko | ko | 한 줌의 코인 / 무기 잠금 해제에 사용하는 코인입니다. | 작은 코인 주머니 / 무기 잠금 해제에 사용하는 코인입니다. | 큰 코인 주머니 / 무기 잠금 해제에 사용하는 코인입니다. | 코인 상자 / 무기 잠금 해제에 사용하는 코인입니다. |
+| es-MX | es-MX | Puñado de monedas / Monedas para desbloquear armas. | Bolsa pequeña de monedas / Monedas para desbloquear armas. | Bolsa grande de monedas / Monedas para desbloquear armas. | Cofre de monedas / Monedas para desbloquear armas. |
+| pt-BR | pt-BR | Punhado de moedas / Moedas para desbloquear armas. | Saco pequeno de moedas / Moedas para desbloquear armas. | Saco grande de moedas / Moedas para desbloquear armas. | Baú de moedas / Moedas para desbloquear armas. |
+| fr | fr-FR | Poignée de pièces / Pièces pour débloquer des armes. | Petit sac de pièces / Pièces pour débloquer des armes. | Grand sac de pièces / Pièces pour débloquer des armes. | Coffre de pièces / Pièces pour débloquer des armes. |
+| de | de-DE | Handvoll Münzen / Münzen zum Freischalten von Waffen. | Kleiner Münzbeutel / Münzen zum Freischalten von Waffen. | Großer Münzbeutel / Münzen zum Freischalten von Waffen. | Münztruhe / Münzen zum Freischalten von Waffen. |
+| ru | ru | Горсть монет / Монеты для разблокировки оружия. | Малый мешок монет / Монеты для разблокировки оружия. | Большой мешок монет / Монеты для разблокировки оружия. | Сундук монет / Монеты для разблокировки оружия. |
+| it | it | Manciata di monete / Monete per sbloccare armi. | Sacchetto di monete / Monete per sbloccare armi. | Sacco grande di monete / Monete per sbloccare armi. | Forziere di monete / Monete per sbloccare armi. |
+| tr | tr | Bir avuç altın / Silahların kilidini açmak için altın. | Küçük altın kesesi / Silahların kilidini açmak için altın. | Büyük altın kesesi / Silahların kilidini açmak için altın. | Altın sandığı / Silahların kilidini açmak için altın. |
+| id | id | Segenggam koin / Koin untuk membuka senjata. | Kantong koin kecil / Koin untuk membuka senjata. | Kantong koin besar / Koin untuk membuka senjata. | Peti koin / Koin untuk membuka senjata. |
+| vi | vi | Một nắm xu / Xu dùng để mở khóa vũ khí. | Túi xu nhỏ / Xu dùng để mở khóa vũ khí. | Túi xu lớn / Xu dùng để mở khóa vũ khí. | Rương xu / Xu dùng để mở khóa vũ khí. |
+| th | th | เหรียญหนึ่งกำมือ / เหรียญสำหรับปลดล็อกอาวุธ | เหรียญถุงเล็ก / เหรียญสำหรับปลดล็อกอาวุธ | เหรียญถุงใหญ่ / เหรียญสำหรับปลดล็อกอาวุธ | เหรียญหนึ่งหีบ / เหรียญสำหรับปลดล็อกอาวุธ |
+| hi | hi | मुट्ठी भर सिक्के / हथियार अनलॉक करने के लिए सिक्के। | सिक्कों की छोटी थैली / हथियार अनलॉक करने के लिए सिक्के। | सिक्कों की बड़ी थैली / हथियार अनलॉक करने के लिए सिक्के। | सिक्कों का संदूक / हथियार अनलॉक करने के लिए सिक्के। |
+| ar | ar-SA | حفنة من العملات / عملات لفتح الأسلحة. | كيس عملات صغير / عملات لفتح الأسلحة. | كيس عملات كبير / عملات لفتح الأسلحة. | صندوق عملات / عملات لفتح الأسلحة. |
+| pl | pl | Garść monet / Monety do odblokowywania broni. | Mały worek monet / Monety do odblokowywania broni. | Duży worek monet / Monety do odblokowywania broni. | Skrzynia monet / Monety do odblokowywania broni. |
+| nl | nl-NL | Handvol munten / Munten om wapens vrij te spelen. | Kleine zak munten / Munten om wapens vrij te spelen. | Grote zak munten / Munten om wapens vrij te spelen. | Kist met munten / Munten om wapens vrij te spelen. |
+| uk | uk | Жменя монет / Монети для розблокування зброї. | Малий мішок монет / Монети для розблокування зброї. | Великий мішок монет / Монети для розблокування зброї. | Скриня монет / Монети для розблокування зброї. |
+| ms | ms | Segenggam syiling / Syiling untuk membuka kunci senjata. | Beg syiling kecil / Syiling untuk membuka kunci senjata. | Beg syiling besar / Syiling untuk membuka kunci senjata. | Peti syiling / Syiling untuk membuka kunci senjata. |
+| sv | sv | En handfull mynt / Mynt för att låsa upp vapen. | Liten myntpåse / Mynt för att låsa upp vapen. | Stor myntpåse / Mynt för att låsa upp vapen. | Myntkista / Mynt för att låsa upp vapen. |
+| da | da | En håndfuld mønter / Mønter til at låse våben op. | Lille møntpose / Mønter til at låse våben op. | Stor møntpose / Mønter til at låse våben op. | Møntkiste / Mønter til at låse våben op. |
+| nb | no | En håndfull mynter / Mynter for å låse opp våpen. | Liten myntpose / Mynter for å låse opp våpen. | Stor myntpose / Mynter for å låse opp våpen. | Myntkiste / Mynter for å låse opp våpen. |
+| fi | fi | Kourallinen kolikoita / Kolikoita aseiden avaamiseen. | Pieni kolikkopussi / Kolikoita aseiden avaamiseen. | Suuri kolikkopussi / Kolikoita aseiden avaamiseen. | Kolikkoarkku / Kolikoita aseiden avaamiseen. |
+| cs | cs | Hrst mincí / Mince k odemykání zbraní. | Malý váček mincí / Mince k odemykání zbraní. | Velký váček mincí / Mince k odemykání zbraní. | Truhla mincí / Mince k odemykání zbraní. |
+| ro | ro | Un pumn de monede / Monede pentru deblocarea armelor. | Săculeț mic cu monede / Monede pentru deblocarea armelor. | Săculeț mare cu monede / Monede pentru deblocarea armelor. | Cufăr cu monede / Monede pentru deblocarea armelor. |
+| hu | hu | Maréknyi érme / Érmék fegyverek feloldásához. | Kis zsák érme / Érmék fegyverek feloldásához. | Nagy zsák érme / Érmék fegyverek feloldásához. | Érmés láda / Érmék fegyverek feloldásához. |
+| el | el | Μια χούφτα νομίσματα / Νομίσματα για ξεκλείδωμα όπλων. | Μικρό σακούλι νομισμάτων / Νομίσματα για ξεκλείδωμα όπλων. | Μεγάλο σακούλι νομισμάτων / Νομίσματα για ξεκλείδωμα όπλων. | Σεντούκι νομισμάτων / Νομίσματα για ξεκλείδωμα όπλων. |
+| he | he | חופן מטבעות / מטבעות לפתיחת כלי נשק. | שקית מטבעות קטנה / מטבעות לפתיחת כלי נשק. | שקית מטבעות גדולה / מטבעות לפתיחת כלי נשק. | תיבת מטבעות / מטבעות לפתיחת כלי נשק. |
 
 ## 五、未来钻石与武器升级（不在首发实施范围）
 
