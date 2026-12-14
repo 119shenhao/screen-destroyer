@@ -329,9 +329,13 @@ try {
     assert.equal((await inspect(portrait)).through, blocked.through);
     await setFixture(portrait,'filled');
     await waitData(portrait,'round','cleanup');
+    // A queued outlet can still be in its clipped emergence pose after rotation.
+    // Aim once at exposed bodies, not at an occluded or airborne ground projection.
+    await portrait.waitForFunction(() => window.infestationTest.getScene().bugs.every(b =>
+      b.dead || (!b.emergence && !b.air && !b.escape)), null, {timeout:12000});
     await portrait.evaluate(() => {
       const scene = window.infestationTest.getScene();
-      for (const b of scene.bugs) scene.field('laser',b.x,b.y,35,4);
+      for (const b of [...scene.bugs]) if(!b.dead) scene.field('laser',b.x,b.y-(b.hover??0),35,4);
     });
     await waitData(portrait,'round','complete');
     assert.equal(await portrait.locator('#round-title').textContent(), '虫子已全部清除！');
