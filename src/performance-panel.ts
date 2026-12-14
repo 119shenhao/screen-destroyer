@@ -7,7 +7,7 @@ export function mountPerformance(settings:HTMLElement,canvas:HTMLCanvasElement){
  toggle.id='developer-performance';toggle.type='button';
  hud.id='performance-hud';hud.hidden=true;hud.setAttribute('aria-live','off');
  hud.style.cssText='position:fixed;z-index:1000;left:6px;top:calc(env(safe-area-inset-top) + 6px);pointer-events:none;background:#091428e8;color:#d0ffdb;font:600 11px/1.45 monospace;padding:7px;border-radius:6px;white-space:pre-wrap;max-width:94vw;overflow-wrap:anywhere;direction:ltr';
- settings.append(toggle);document.body.append(hud);
+ settings.insertBefore(toggle,settings.querySelector('#developer-panel'));document.body.append(hud);
  let enabled=false,previous=0,refresh=0,peak=0,long=0,errors=0,reason='',lastLong='';
  let prior=[0,0,0,0,0],work='',worst=0;
  const intervals:number[]=[];
