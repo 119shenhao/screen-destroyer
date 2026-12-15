@@ -424,27 +424,32 @@ test('independent stage samples include struggle, next body only, 115 seconds an
   assert(Math.abs(field.sheets.area('board',844)-coverage.fraction*390*844)<1e-5);
   assert.equal(infestationConfig.growth.stages.reduce((s,[a,b])=>s+(a+b)/2,0),115);
 });
-test('independent random deadlines, two workers, lethal interruption preserves cuts and cleanup cancels',t=>{
+test('independent deadlines obey global start interval even after lethal interruption',t=>{
   t.mock.method(Math,'random',()=>.1);
   const draws=[.5,0,.5,.10,.5,.15];
   const {coverage,update,scene,growth,tick}=growthFixture(()=>draws.shift()??.5);
   update(...[80,140,200].map(x=>rect(String(x),x,100,x+6,106)));tick(0);
-  tick(12);assert.equal(growth.active,1);tick(13);assert.equal(growth.active,2);
-  tick(13.7);assert.equal(growth.active,2);assert.equal(scene.created,2);
+  tick(12);assert.equal(growth.active,1);tick(13);assert.equal(growth.active,1);
+  tick(13.7);assert.equal(scene.created,1);
   const b=scene.bugs[0],area=coverage.fraction;
   killBug(b);tick(13.71);
-  assert.equal(scene.created,3);assert.equal(growth.active,2);assert.equal(coverage.fraction,area);
-  update(rect('all',0,0,390,844));tick(18);assert.equal(growth.pending,0);
+  assert.equal(scene.created,1);assert.equal(growth.active,0);assert.equal(coverage.fraction,area);
+  tick(18.49);assert.equal(scene.created,1);
+  tick(18.5);assert.equal(scene.created,2);assert.equal(growth.active,1);
+  tick(21.5);assert.equal(growth.active,0);
+  tick(24.99);assert.equal(scene.created,2);
+  tick(25);assert.equal(scene.created,3);assert.equal(growth.active,1);
+  update(rect('all',0,0,390,844));tick(25.1);assert.equal(growth.pending,0);
   assert.equal(scene.population.total,2);
 });
 test('player merge deduplicates, jumps allowed, five maximum holes latch until NEW',t=>{
   t.mock.method(Math,'random',()=>.1);
   const {coverage,update,scene,growth,tick}=growthFixture();
   const pair=[rect('a',90,90,97,97),rect('b',120,90,127,97)];
-  update(...pair);tick(0);tick(17);assert.equal(growth.active,2);
+  update(...pair);tick(0);tick(17);assert.equal(growth.active,1);
   const join=rect('join',94,92,122,94);
   update(...pair,join);tick(17.2);
-  assert.equal(growth.pending,1);assert.equal(scene.population.total,2);
+  assert.equal(growth.pending,1);assert.equal(scene.population.total,1);
   const large=[90,150,210,270,330].map(x=>rect('large'+x,x,84,x+24,108));
   const small=rect('small',50,200,57,207);
   update(...pair,join,...large,small);tick(18);
@@ -476,4 +481,17 @@ test('successful final growth uses a distinct breakthrough cue without canceling
  const b=scene.bugs[0];for(let i=1;i<=5;i++)tick(17+i*.6+.0001);
  assert.equal(cues.filter(c=>c.bug===b&&c.kind==='break').length,1);
  assert.equal(cues.filter(c=>c.bug===b&&c.kind==='cancel').length,0);
+});
+
+
+test('many ready holes cannot burst after a long tick; NEW resets global cooldown',t=>{
+  t.mock.method(Math,'random',()=>.1);
+  const {update,scene,growth,tick}=growthFixture();
+  update(...Array.from({length:24},(_,i)=>{const x=30+(i%8)*40,y=100+Math.floor(i/8)*50;return rect('dense'+i,x,y,x+6,y+6);}));
+  tick(0);tick(17);assert.equal(scene.created,1);
+  tick(20);tick(23.49);assert.equal(scene.created,1);
+  tick(23.5);assert.equal(scene.created,2);
+  tick(26.5);tick(100);assert.equal(scene.created,3);assert.equal(growth.active,1);
+  tick(100);assert.equal(scene.created,3);
+  growth.reset();tick(0);tick(17);assert.equal(scene.created,4);
 });

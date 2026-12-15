@@ -22,7 +22,7 @@ export const infestationConfig = {
   sizeBands: [[0, 1], [2, 3], [4]],
   minimumWidths: [6, 9, 12, 15, 18],
   growth: {
-    enabled:true, cap:5, concurrent:2, step:1, stages:[[15,25],[20,30],[25,35],[35,45]],
+    enabled:true, cap:5, concurrent:2, startInterval:[5,8], step:1, stages:[[15,25],[20,30],[25,35],[35,45]],
     action:[2,4], retry:2, attempts:48, beats:5, clearance:.6, facets:28, rim:1.22,
     compression:.16, struggleHz:3.2, push:.052, twist:.14, reveal:.27, debris:.42, gain:.48, strainGain:.23, finalGain:.62,
   },

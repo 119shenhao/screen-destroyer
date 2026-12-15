@@ -52,9 +52,10 @@ export class HoleGrowth {
   private revision=-1;
   locked=false;
   private working=0;
+  private nextStart=0;
   get active(){return this.working;}
   get pending(){return this.timers.size;}
-  reset(){this.working=0;this.locked=false;this.timers.clear();this.revision=-1;}
+  reset(){this.working=0;this.nextStart=0;this.locked=false;this.timers.clear();this.revision=-1;}
 
   private reconcile(t:number,coverage:ThroughCoverage,scale:number,random:()=>number,fx:Effects,completed?:Work){
     if(this.revision===coverage.revision)return;
@@ -85,7 +86,7 @@ export class HoleGrowth {
       if(!timer.work&&t<timer.due)continue;
       const target=timer.level+c.step,from=widths[timer.level-1],to=widths[target-1];
       if(!timer.work){
-        if(this.active>=c.concurrent)continue;
+        if(this.active>=c.concurrent||t<this.nextStart)continue;
         const lip=coverage.mouths.find(m=>m.id===id)?.best;
         let body=prepareBody(target-1);
         for(let i=1;i<c.attempts&&body.span>to;i++)body=prepareBody(target-1);
@@ -94,6 +95,9 @@ export class HoleGrowth {
         body.bug.birth='expansion';
         fx.admit(body.bug,lip.lipX!*scale,lip.lipY!*scale,lip.angle);
         this.working++;
+        // Only successful starts consume the global simulation-time interval.
+        // Completion, interruption and geometry changes must not reset it.
+        this.nextStart=t+sample(c.startInterval,random);
         timer.work={...body,x,y,lip,started:t,revision:coverage.revision,beat:0,cycle:0};
       }
       const w=timer.work,b=w.bug;
