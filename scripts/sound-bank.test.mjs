@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {SoundBank} from '../src/sound-bank.ts';
-import {menuCue,menuSamples} from '../src/menu-audio.ts';
+import {bindMenuButtonCue,menuCue,menuSamples} from '../src/menu-audio.ts';
 test('audio cache is allocated once, rapid shots reuse buffers, and mute prevents playback',()=>{
  let buffers=0,sources=0;const gains=[];
  const node=()=>({connect(){return this;},disconnect(){}});
@@ -87,4 +87,23 @@ test('tagged growth voices cancel independently and never replay on unlock',()=>
   bank.stopTagged(a);assert.deepEqual(nodes.map(n=>n.stopped),[true,false,false]);
   bank.stopTagged();assert.deepEqual(nodes.map(n=>n.stopped),[true,true,false]);
  }finally{if(old===undefined)delete globalThis.window;else globalThis.window=old;}
+});
+
+test('independent menu dialogs cue enabled nested buttons once before action, including dynamic store offers',()=>{
+ const previous=globalThis.Element;
+ class MockElement{constructor(button){this.button=button;}closest(selector){assert.equal(selector,'button');return this.button;}}
+ globalThis.Element=MockElement;
+ try{
+  let listener;const inside=new Set(),played=[];
+  const root={contains:b=>inside.has(b),addEventListener(type,fn,options){assert.equal(type,'click');assert.equal(options.capture,true);assert.equal(listener,undefined);listener=fn;}};
+  bindMenuButtonCue(root,id=>played.push(menuCue(id)));
+  for(const action of ['close','buy','buyRuby','ad','shop','coins','rubies','retry','ok','cancel','sku-coins-200','sku-rubies-1200','play-again']){
+   const button={id:action==='play-again'?action:'',disabled:false,dataset:{action}};
+   inside.add(button);listener({target:new MockElement(button)});
+   button.disabled=true;listener({target:new MockElement(button)});
+  }
+  listener({target:new MockElement(null)});
+  listener({target:new MockElement({id:'hammer',disabled:false})});
+  assert.deepEqual(played,Array(13).fill('ui-tap'));
+ }finally{if(previous===undefined)delete globalThis.Element;else globalThis.Element=previous;}
 });

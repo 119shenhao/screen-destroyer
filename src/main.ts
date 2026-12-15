@@ -30,7 +30,7 @@ import {SoundBank} from './sound-bank';
 import {shotgunCue,shotgunSamples} from './shotgun-audio.ts';
 import {laserSamples,LASER_CONTACT_SOUNDS} from './laser-audio';
 import {LASER_PROFILES} from './laser-feedback';
-import {menuCue,menuSamples} from './menu-audio';
+import {bindMenuButtonCue,menuCue,menuSamples} from './menu-audio';
 import {createDrill,drillShake} from './drill';
 import {drillSamples} from './drill-audio';
 import {growthSamples} from './growth-audio';
@@ -131,6 +131,7 @@ document.querySelector('#tool-dock')!.addEventListener('click',e=>{
  const button=e.target instanceof Element?e.target.closest('button'):null;
  if(button&&!button.disabled&&button.id!=='repair')playMenuCue(button.id);
 });
+bindMenuButtonCue(completion,playMenuCue);
 function update(){const hits=d.hits+shotHits+drillHits+sawHits+teslaHits+extraHits,stage=materialStage||(hits?LAYER.GLASS:LAYER.INTACT);game.dataset.stage=String(stage);game.dataset.hits=String(hits);document.querySelector('#layer')!.textContent=t((['intact','cracked','damaged','backlight','board','through'] as const)[stage]);document.querySelector('#hits')!.textContent=formatNumber(hits)+' '+t('hits');}
 update();document.addEventListener('game-language-change',update);
 function setStatus(key:Key){status.dataset.i18n=key;status.textContent=t(key);}
@@ -216,7 +217,7 @@ try{
   bugs.hammer.setAttribute('aria-pressed',String(mode==='hammer'));
   game.dataset.mode=mode;if(!initial){menu(mode==='bugs');render();}
  }
- const monetization=setupMonetization(id=>select(id as Parameters<typeof select>[0]),stopFire);
+ const monetization=setupMonetization(id=>select(id as Parameters<typeof select>[0]),stopFire,playMenuCue);
  bugs.button.addEventListener('click',()=>{if(!world.manualAllowed)return;if(bugs.active){bugs.placeRandom();return;}monetization.choose('bugs');});
  bugs.hammer.addEventListener('click',()=>monetization.choose('hammer'));
  gun.button.addEventListener('click',()=>monetization.choose('smg'));

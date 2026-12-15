@@ -11,6 +11,7 @@ import {FREE_TOOLS} from './weapon-access';
 import './shop.css';
 import {orders,endpoint,type Proof,type StoreConfig} from './economy/orders';
 import {privacyText} from './locales/privacy';
+import {bindMenuButtonCue} from './menu-audio';
 
 // Legacy sales are disconnected at the entry point. See legacy-unlock.ts for the retired flow.
 type Native=Pick<AdBridge,'prepareRewardedAd'|'showRewardedAd'>&{
@@ -23,7 +24,7 @@ const simulated=import.meta.env.DEV||import.meta.env.MODE==='developer-preview';
 const parse=(s:string)=>{try{return JSON.parse(s);}catch{return undefined;}};
 const coin='<i class="gold" aria-hidden="true">★</i>';
 const ruby='<i class="ruby" aria-hidden="true"></i>';
-export function setupMonetization(select:(id:string)=>void,stop:()=>void){
+export function setupMonetization(select:(id:string)=>void,stop:()=>void,playCue:(id:string)=>void){
  const w=window as Window & {jsbridge_android?:Native;jsbridge_ios?:Native};
  const native=simulated?undefined:w.jsbridge_android??w.jsbridge_ios;
  if(!simulated&&!native)return {choose:select};
@@ -72,6 +73,7 @@ export function setupMonetization(select:(id:string)=>void,stop:()=>void){
  <section class="wait"><b>▶</b><h3></h3><strong></strong><button data-action="ok"></button></section>
  <p role="status"></p><button data-action="cancel"></button>`;
  document.body.append(panel);
+ bindMenuButtonCue(panel,playCue);
  const el=(s:string)=>panel.querySelector<HTMLElement>(s)!;
  const button=(s:string)=>panel.querySelector<HTMLButtonElement>('[data-action='+s+']')!;
  const packs=catalog().packs.filter(p=>p.active);

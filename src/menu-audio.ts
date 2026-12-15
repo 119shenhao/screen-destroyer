@@ -3,6 +3,14 @@ export type MenuCue='ui-tap'|'ui-hammer'|'ui-smg'|'ui-bugs'|'ui-new'|'ui-drill'|
 export function menuCue(id:string):MenuCue{
  switch(id){case 'hammer':return 'ui-hammer';case 'smg':return 'ui-smg';case 'drill':return 'ui-drill';case 'saw':return 'ui-saw';case 'bomb':return 'ui-bomb';case 'tesla':return 'ui-tesla';case 'bugs':return 'ui-bugs';case 'repair':case 'restart-accept':return 'ui-new';default:return 'ui-tap';}
 }
+// Independent dialogs are outside the dock's existing bubble listener. Capture
+// before an action can hide or disable its own button (e.g. a store purchase).
+export function bindMenuButtonCue(root:HTMLElement,play:(id:string)=>void){
+ root.addEventListener('click',e=>{
+  const button=e.target instanceof Element?e.target.closest<HTMLButtonElement>('button'):null;
+  if(button&&root.contains(button)&&!button.disabled)play(button.id);
+ },{capture:true});
+}
 export function menuSamples(rate:number,kind:MenuCue,random:()=>number=Math.random){
  const duration=kind==='ui-new'?.18:kind==='ui-smg'?.105:kind==='ui-bugs'?.11:.075;
  const out=new Float32Array(Math.ceil(rate*duration));
