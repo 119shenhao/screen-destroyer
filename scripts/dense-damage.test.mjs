@@ -211,17 +211,22 @@ test('consumed segment TypeError recovers on both axes without swallowing unrela
  assert.throws(()=>resilient(()=>{throw new TypeError('bad vertex')},'union')(a,b),/bad vertex/);
 });
 
-test('dense corrosion admits two jobs without rescanning timers per overdue mouth',t=>{
+test('dense corrosion spaces admissions without rescanning timers per overdue mouth',t=>{
  const {e,c,flush}=fixture(t,42);
  for(let i=0;i<1455;i++)e.dose('acid',30+i%32*10,200+Math.floor(i/32)*10,.88,1);
  flush();
  assert.equal(c.count,1455);
  const growth=new HoleGrowth(),admitted=[];
- const tick=t=>growth.tick(t,c,1,Math.random,{admit(b){b.emergence={};admitted.push(b)},chip(){}});
+ const tick=t=>growth.tick(t,c,1,()=>.5,{admit(b){b.emergence={};admitted.push(b)},chip(){}});
  tick(0);assert.ok(growth.pending>1000);
  t.mock.method(growth.timers,'values',()=>assert.fail('recounted timers'));
- tick(45);tick(45.01);assert.equal(growth.active,2);assert.equal(admitted.length,2);
- admitted[0].dead=true;tick(45.02);assert.equal(growth.active,2);assert.equal(admitted.length,3);
+ tick(45);tick(45.01);assert.equal(growth.active,1);assert.equal(admitted.length,1);
+ admitted[0].dead=true;tick(45.02);assert.equal(growth.active,0);assert.equal(admitted.length,1);
+ tick(51.49);assert.equal(admitted.length,1);
+ tick(51.5);assert.equal(growth.active,1);assert.equal(admitted.length,2);
+ admitted[1].dead=true;tick(51.51);assert.equal(growth.active,0);assert.equal(admitted.length,2);
+ tick(57.99);assert.equal(admitted.length,2);
+ tick(58);assert.equal(growth.active,1);assert.equal(admitted.length,3);
  growth.reset();assert.equal(growth.active,0);
  let calls=0;
  const fits=c.fits.bind(c);
