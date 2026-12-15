@@ -2,7 +2,7 @@ import {catalog} from './core.ts';
 import type {openWallet} from './core.ts';
 export type Proof={env:'test'|'production',platform:'ios'|'android',productId:string,proof:string};
 export type Order=Proof&{state:'pending'|'credited'|'finished'|'revoked'|'review',id?:string,checked?:number};
-type Response=Pick<Proof,'env'|'platform'|'productId'>&{status:'verified'|'revoked',id:string,version:number,coins:number,owner:string,consumed:boolean};
+type Response=Pick<Proof,'env'|'platform'|'productId'>&{status:'verified'|'revoked',id:string,version:number,coins:number,rubies?:number,owner:string,consumed:boolean};
 export function validProof(p:Proof){
  return !!p&&['test','production'].includes(p.env)&&typeof p.proof==='string'&&
  (p.platform==='ios'?/^\d{1,32}$/.test(p.proof):p.platform==='android'&&/^[A-Za-z0-9._~:+/=-]{12,4096}$/.test(p.proof))&&
@@ -20,7 +20,7 @@ export function ownerId(){
 }
 export function matches(p:Proof,r:Response,owner:string){
  return r&&r.owner===owner&&r.env===p.env&&r.platform===p.platform&&r.productId===p.productId&&r.version===1&&
- typeof r.id==='string'&&/^[a-f0-9]{64}$/.test(r.id)&&catalog().packs.some(x=>x.productId===p.productId&&x.coins===r.coins)&&
+ typeof r.id==='string'&&/^[a-f0-9]{64}$/.test(r.id)&&catalog().packs.some(x=>x.productId===p.productId&&x.coins===r.coins&&x.rubies===(r.rubies===undefined?0:r.rubies))&&
  typeof r.consumed==='boolean'&&['verified','revoked'].includes(r.status);
 }
 export type StoreConfig=Pick<Proof,'env'|'platform'>&{endpoint:string};
@@ -52,7 +52,8 @@ export function orders(wallet:Wallet,config:StoreConfig,finish:(p:Proof)=>void,n
  }
  async function process(p:Proof){
   const key=orderKey(p);
-  if(!same(p)||running.has(key))return;
+  const saved=wallet.orders().find(x=>orderKey(x)===key);
+  if(!same(p)||running.has(key)||!saved||saved.productId!==p.productId)return;
   running.add(key);
   try{
    const owner=await wallet.ensureOwner();
@@ -72,7 +73,9 @@ export function orders(wallet:Wallet,config:StoreConfig,finish:(p:Proof)=>void,n
  }
  async function receive(p:Proof){
   if(!validProof(p)||!same(p))return;
-  try{await wallet.queueOrder(p);await process(p);}catch{notify(true);}
+  try{await wallet.queueOrder(p);
+   const saved=wallet.orders().find(x=>orderKey(x)===orderKey(p));
+   if(saved?.state==='pending'||saved?.state==='credited')await process(p);}catch{notify(true);}
  }
  function resume(refunds=true){
   const time=now();

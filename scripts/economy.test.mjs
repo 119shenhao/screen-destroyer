@@ -25,8 +25,8 @@ test('all confirmed ids, prices, rewards and pack amounts are detached',async()=
   assert.deepEqual(c.prices,{drill:180,bomb:350,freeze:150,saw:200,shotgun:450,flamethrower:500,acid:220,laser:250,tesla:300});
   assert.equal(Object.values(c.prices).reduce((a,b)=>a+b),2600);
   assert.deepEqual([c.initial,c.bug,c.window,c.quota,c.live,c.ad,c.cooldown],[100,5,60000,3,2,50,600000]);
-  assert.deepEqual(c.packs.map(p=>p.coins),[200,650,1200,2600]);
-  assert.deepEqual(c.packs.map(p=>p.productId),['handful','small_bag','large_bag','chest'].map(x=>'com.hao.screendestroyer.coins.'+x));
+  assert.deepEqual(c.packs.map(p=>p.amount),[200,650,1200,2600,200,650,1200]);
+  assert.deepEqual(c.packs.filter(p=>p.currency==="coins").map(p=>p.productId),['handful','small_bag','large_bag','chest'].map(x=>'com.hao.screendestroyer.coins.'+x));
   c.initial=c.bug=c.ad=c.packs[0].coins=c.prices.bomb=0;
   assert.deepEqual([catalog().initial,catalog().bug,catalog().ad,catalog().packs[0].coins,catalog().prices.bomb],[100,5,50,200,350]);
 });
@@ -34,7 +34,7 @@ test('first grant once, insufficient funds, free/unknown tools and detached UI',
   const v=store(),w=await openWallet(v);
   w.snapshot().owned.push('bomb');
   for(const id of [...PAID_TOOLS,'bugs','smg','hammer','__proto__','constructor'])assert.equal(await w.buy(id),false);
-  assert.deepEqual((await openWallet(v)).snapshot(),{balance:100,owned:[],lastTime:0});
+  assert.deepEqual((await openWallet(v)).snapshot(),{balance:100,rubies:0,owned:[],lastTime:0});
   assert.equal(v.writes,1);
 });
 test('serialized double tap, no repeat charge across restart and concurrent sessions',async()=>{
@@ -147,13 +147,13 @@ test('real BugScene death before NEW commits exactly once even when visual is ca
 import {shopCopy} from '../src/locales/shop.ts';
 import {listing} from './store-copy.mjs';
 import {prices} from '../src/economy/products.ts';
-test('all UI locales and official 120 store entries, no ambiguous price fallback',()=>{
- assert.equal(listing().length,120);
+test('all UI locales and official 180 store entries, no ambiguous price fallback',()=>{
+ assert.equal(listing().length,180);
  assert.equal(Object.keys(shopCopy).length,30);
  for(const row of listing())assert.equal(shopCopy[row.locale].filter(Boolean).length,12);
  const products=catalog().packs.map((p,i)=>({...p,localizedPrice:'¥'+i}));
- assert.equal(prices({products}).size,4);
- assert.equal(prices({products:[...products,products[0]]}).size,3);
+ assert.equal(prices({products}).size,6);
+ assert.equal(prices({products:[...products,products[0]]}).size,5);
  assert.equal(prices({products:[{productId:products[0].productId,price:12}]}).size,0);
 });
 test('ad rewards require a durable request, trusted time, exact correlation and atomic cooldown',async()=>{
@@ -243,4 +243,57 @@ test('order transport only finalizes after durable credit and recovers consumed 
   assert(!endpoint('http://example.org/v1/verify'));assert(endpoint('https://example.org/v1/verify'));
   assert(!validProof({...p,platform:'ios'}));assert(validProof({...p,platform:'ios',proof:'4321'}));
  }finally{globalThis.window=old;}
+});
+
+test('migrate protected v1, reject invalid ruby fields and preserve shared ownership',async()=>{
+ const v=await funded(),old=JSON.parse(v.data);delete old.rubies;old.owned=['bomb'];
+ v.data=JSON.stringify(old);
+ const w=await openWallet(v);
+ assert.deepEqual(w.snapshot(),{balance:2600,rubies:0,owned:['bomb'],lastTime:0});
+ assert.equal(await w.buy('bomb','rubies'),false);
+ assert.equal(await w.buy('acid','invalid'),false);
+ assert(await w.buy('laser'));
+ assert.equal((await openWallet(v)).snapshot().balance,2350);
+ for(const rubies of [null,-1,1.1,'1',Number.MAX_SAFE_INTEGER+1]){
+  v.data=JSON.stringify({...old,rubies});await assert.rejects(openWallet(v));
+ }
+});
+test('nine permanent ruby unlocks, no mixed debit, no second charge',async()=>{
+ const v=store(),w=await openWallet(v,true),c=catalog();
+ assert.deepEqual(Object.values(c.rubyPrices),[144,280,120,160,360,400,176,200,240]);
+ assert.equal(await w.previewPack(c.packs[3].productId),false);
+ assert(await w.previewPack(c.packs[4].productId));
+ assert.equal(await w.buy('bomb','rubies'),false);
+ assert.equal(await w.buy('bomb'),false);
+ assert(await w.previewPack(c.packs[5].productId));
+ assert(await w.previewPack(c.packs[6].productId));
+ assert(await w.previewPack(c.packs[4].productId));
+ for(const id of PAID_TOOLS)assert(await w.buy(id,'rubies'));
+ assert.deepEqual((await openWallet(v)).snapshot(),{balance:100,rubies:170,owned:[...PAID_TOOLS],lastTime:0});
+ const both=await openWallet(await funded(),true);
+ await both.previewPack(c.packs[6].productId);
+ assert.deepEqual(await Promise.all([both.buy('bomb','rubies'),both.buy('bomb')]),[true,false]);
+ assert.equal(both.snapshot().balance,2600);assert.equal(both.snapshot().rubies,920);
+});
+test('ruby receipts, duplicates, wrong denomination and refunds',async()=>{
+ const v=store(),w=await openWallet(v),owner=await w.ensureOwner();
+ for(const i of [4,5,6]){
+  const p=payment(i),r={...receipt(owner,i),rubies:catalog().packs[i].amount};
+  assert(await w.queueOrder(p));
+  for(const patch of [{coins:r.rubies},{rubies:0},{rubies:undefined},{productId:payment(i-4).productId}])
+   assert.equal(await w.applyOrder(p,{...r,...patch},null),false);
+  await Promise.all([w.applyOrder(p,r,null),w.applyOrder(p,r,null)]);
+  assert.equal((await openWallet(v)).snapshot().rubies,r.rubies);
+  assert(await w.finalized(p));
+  assert(await w.applyOrder(p,{...r,status:'revoked'},null));
+  assert.equal(await w.applyOrder(p,r,null),false);
+  assert.equal(w.snapshot().rubies,0);assert.equal(w.snapshot().balance,100);
+ }
+ assert.equal(prices({products:[{...catalog().packs[3],localizedPrice:'TEST'}]}).size,0);
+ assert.equal(new Set(listing().map(r=>r.productId+'|'+r.locale)).size,180);
+});
+import {currencyCopy} from '../src/locales/currency.ts';
+test('all shop labels cover the same 30 locales',()=>{
+ assert.deepEqual(Object.keys(currencyCopy).sort(),Object.keys(shopCopy).sort());
+ for(const row of Object.values(currencyCopy))assert.equal(row.filter(x=>x.trim()).length,4);
 });

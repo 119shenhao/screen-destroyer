@@ -14,8 +14,6 @@ dialog.coins button[data-action=close]{width:36px;min-height:36px;height:36px;li
 dialog.coins button:is([data-action=ad],[data-action=buy],[data-action=ok]),.coins .packs span{background:linear-gradient(#247cd5,#102762 60%,#0c418a);border:1.5px solid #91fcff;box-shadow:0 0 8px #24deff77,inset 0 0 9px #61e2ff80}
 dialog.coins .product img{display:block;width:min(115px,16dvh);aspect-ratio:1;object-fit:contain;margin:0 auto;filter:drop-shadow(0 6px 12px #9279ff85)}
 dialog.coins h3{font:750 19px/1.24 system-ui;margin:7px 0}
-.coins .quote{display:grid;grid-template-columns:1fr 1fr;align-items:center;font-size:16px;gap:1px;margin:9px 0;border:1px solid #a4bdff63;border-radius:13px;overflow:hidden;background:#a8adff4a}
-.coins .quote>*{background:#161956dc;padding:8px 2px}
 dialog.coins [data-action=cancel]{border:none;background:none;box-shadow:none;margin-bottom:0;color:#d0d8ff}
 dialog.coins [data-action=ad]{display:flex;justify-content:center;align-items:center;gap:8px}
 .coins [data-action=ad] em{font:700 14px/1.3 system-ui}
@@ -44,11 +42,34 @@ dialog.coins .packs button{display:flex;flex-direction:column;gap:6px;align-item
 @media(min-width:600px){.coins .packs{gap:16px}dialog.coins .packs button{padding:20px 12px;font-size:19px}.coins .stack{transform:scale(1.25);margin:12px 0}}
 #tool-menu button#wallet,dialog.coins button[data-action=ad]{flex-direction:row;align-items:center;justify-content:center}
 #tool-menu button#wallet{height:32px;min-height:32px;min-width:80px}
-dialog.coins[data-mode=weapon]{margin-block-start:max(calc(env(safe-area-inset-top) + 10px),calc((100dvh - 730px)/2));max-height:calc(100dvh - max(24px,env(safe-area-inset-top)) - max(20px,env(safe-area-inset-bottom)))}
 dialog.coins [data-action=ad] b{padding:3px 6px;border-inline:3px dotted #d8ecff;border-block:2px solid #d8ecff;border-radius:3px;font:700 14px/1 system-ui}
 dialog.coins .packs span{display:block}
 #settings-panel button[hidden]{display:none!important}
 dialog.coins button[data-action=ad] em:not(:empty){overflow-wrap:anywhere}
 dialog.coins[data-mode=weapon] button[data-action=ad]:disabled{flex-wrap:wrap}
-dialog.coins .quote span{overflow-wrap:anywhere}
-dialog.coins .packs{grid-template-columns:repeat(2,minmax(0,1fr))}
+
+.ruby{display:inline-block;vertical-align:middle;width:25px;height:22px;flex:none;background:conic-gradient(from 22deg at 50% 38%,#ff98b6 0 14%,#f30056 14% 29%,#a50042 29% 39%,#ff377b 39% 58%,#d8004d 58% 70%,#ff739f 70% 83%,#fff0f7 83% 86%,#ff3779 86%);clip-path:polygon(21% 0,79% 0,100% 36%,50% 100%,0 36%)}
+dialog.coins header{grid-template-columns:36px 1fr 36px}
+dialog.coins header h2{grid-row:1}
+dialog.coins header .coin-sum{grid-area:2/1/3/4;justify-self:center;padding:6px 16px;gap:9px;font-size:17px}
+dialog.coins button[data-action=close]{grid-area:1/3}
+dialog.coins .pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:4px 0 10px}
+dialog.coins .pair button{position:relative;min-width:0;padding:10px 4px;background:#101841ab;border-radius:18px;font-size:clamp(13px,3.7vw,17px)}
+dialog.coins .product .pair{margin-top:24px}
+dialog.coins .pair :is([data-action=buy],[data-action=coins][aria-pressed=true]){background:linear-gradient(#ffe391,#eea32d 60%,#ffc852);border-color:#fff8bf;color:#291400;text-shadow:0 1px #fff6;box-shadow:0 0 12px #ffb52c88,inset 0 0 9px #fff7bc}
+dialog.coins .pair :is([data-action=buyRuby],[data-action=rubies][aria-pressed=true]){background:linear-gradient(#ed4988,#a5084c 65%,#d92470);border-color:#ffb5dc;box-shadow:0 0 12px #ff398488,inset 0 0 9px #ff83bd}
+.coins .pair small{position:absolute;inset-inline-end:0;bottom:calc(100% - 5px);border:1px solid #ffd4ec;border-radius:14px;padding:2px 6px;background:#c40049;color:white;font:750 11px/1.2 system-ui}
+dialog.coins .packs{grid-template-columns:minmax(0,1fr);gap:8px}
+dialog.coins .packs button{display:grid;grid-template-columns:65px minmax(0,1fr) minmax(76px,32%);padding:6px 8px;background:linear-gradient(125deg,#40578a66,#101739b0);border-color:#93bfff70}
+dialog.coins .packs span{background:linear-gradient(#44dc79,#00843c);border-color:#9bffb8;box-shadow:inset 0 1px 6px #b5ffd259,0 2px 2px #031c13;width:auto}
+dialog.coins .stack{margin:0 -15px;transform:scale(.84)}
+.coins .stack .ruby{position:absolute;width:35px;height:31px;left:17px;bottom:7px;transform:rotate(-16deg)}
+.coins .stack .ruby:nth-child(2){left:46px;transform:rotate(15deg)}
+.coins .stack .ruby:nth-child(3){left:26px;bottom:23px}
+.coins .stack .ruby:nth-child(4){left:39px;bottom:22px}
+.coins .stack .ruby:nth-child(5){left:30px;bottom:32px;transform:rotate(0)}
+.coins .stack .ruby:nth-child(6){left:32px;bottom:3px;transform:rotate(0)}
+dialog.coins[data-currency=rubies] .stack{filter:drop-shadow(0 0 7px #ff136c)}
+dialog.coins .offers{margin-bottom:10px}
+dialog.coins .packs strong,dialog.coins h3{overflow-wrap:anywhere}
+@media(max-width:360px){dialog.coins .packs button{grid-template-columns:49px minmax(0,1fr) 32%;font-size:13px}dialog.coins .stack{margin:0 -23px;transform:scale(.66)}}

@@ -262,3 +262,6 @@
 - 验收：30语言、独立解锁、重启重锁、NEW不重锁、拒绝错误商品或缺失价格、未获奖励不解锁、同一请求防重入；CI 执行既有 release test/build；真实广告/商店在原生阶段验收。
 
 - iOS implements the same Bridge methods on `window.jsbridge_ios`, synchronously injected before H5 starts. Equivalent JSON-string callbacks: `fromiOS_ProductPrice`, `fromiOS_PurchaseResult`, `fromiOS_RestoreResult`, `fromiOS_RewardedResult`, `fromiOS_BillingReady`. Native updates cached ownership before callbacks; vibration uses `jsbridge_ios.vibrate(ms)` and honors the H5 setting. Browser and Android behavior remain unchanged.
+
+## 2026-12-15 实施索引
+首节为当前基准。src/economy/core.ts 的 packs 包含六项 active 和一项历史补单，rubyPrices 从金币价格派生。scripts/store-copy.mjs 从两张本地化表只导出在售 180 组。开发预览 TEST 与真实钱包隔离。上线前核对两端后台、真实取价、验单服务与真机交易，不以预览为支付证明。

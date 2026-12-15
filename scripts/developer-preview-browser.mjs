@@ -5,24 +5,33 @@ const {chromium}=require(process.env.SCREEN_DESTROYER_PLAYWRIGHT??process.env.RU
 const url='http://127.0.0.1:4173/';
 let ready=false;for(let i=0;i<60;i++){try{if((await fetch(url)).ok){ready=true;break;}}catch{}await new Promise(r=>setTimeout(r,500));}assert(ready);
 const browser=await chromium.launch({executablePath:process.env.SCREEN_DESTROYER_CHROMIUM,args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
-async function shopTest(p){
+async function shopTest(p,capture=false){
+ const shot=async name=>{if(capture)await p.screenshot({path:'native-game-results/'+name+'.png'});};
  const ad=p.locator('dialog [data-action=ad]'),buy=p.locator('dialog [data-action=buy]');
  const tap=async action=>p.locator('dialog [data-action='+action+']').click();
  await p.waitForFunction(()=>document.querySelector('#wallet').textContent.includes('100'));
- assert(await buy.isDisabled());
+ assert(await buy.isEnabled());
  await ad.click();
  await p.waitForFunction(()=>document.querySelector('#wallet').textContent.includes('150'));
- assert(await buy.isDisabled());assert.equal(await p.locator('#bomb').getAttribute('data-locked'),'true');
- await tap('shop');
- assert.equal(await p.locator('[data-sku]').count(),4);
+ assert(await buy.isEnabled());assert.equal(await p.locator('#bomb').getAttribute('data-locked'),'true');
+ await shot('dual-weapon');await tap('buyRuby');
+ assert(await ad.isHidden());
+ assert.equal(await p.locator('[data-sku]:visible').count(),3);
+ await shot('shop-rubies');
+ await p.locator('[data-sku$=".rubies.small_bag"]').click();
+ await p.waitForFunction(()=>document.querySelector('#wallet').textContent.includes('650'));
+ await tap('close');
+ assert.equal(await p.locator('#bomb').getAttribute('data-locked'),'true');
+ await tap('buy');await shot('shop-coins');
+ assert.equal(await p.locator('[data-sku]:visible').count(),3);
  await ad.click();await p.waitForSelector('dialog[data-mode=wait]');
  assert.match(await p.locator('.wait strong').innerText(),/^(10:00|09:\d{2})$/);
  await tap('ok');
- await p.locator('[data-sku$=".handful"]').click();
+ await p.locator('[data-sku$=".handful"]:visible').click();
  await p.waitForFunction(()=>document.querySelector('#wallet').textContent.includes('350'));
  await tap('close');assert.equal(await p.locator('#bomb').getAttribute('data-locked'),'true');
  await buy.click();await p.waitForFunction(()=>document.querySelector('#game').dataset.mode==='bomb');
- assert.equal((await p.locator('#wallet').textContent()).trim(),'★ 0');
+ assert.equal((await p.locator('#wallet').textContent()).trim(),'★ 0  650');
 }
 async function timeFixture(p){
  await p.route('https://idcenter.nbn369.com/api/time',r=>r.fulfill({status:200,contentType:'text/plain',headers:{'access-control-allow-origin':'*'},body:'1800000000000'}));
@@ -68,7 +77,7 @@ try{
   assert.equal(await countLocked(),9,'native callbacks must not grant simulated access');
   await native.locator('#settings-close').scrollIntoViewIfNeeded();await native.locator('#settings-close').tap();
   await native.locator('#bomb').tap();await native.waitForSelector('dialog.weapon-unlock[open]');
-  await shopTest(native);
+  await shopTest(native,platform==='ios');
   await native.waitForFunction(()=>document.querySelector('#game').dataset.mode==='bomb');
   assert.equal(await countLocked(),8);
   await openSettings();await native.locator('#developer-reset-unlocks').scrollIntoViewIfNeeded();await native.locator('#developer-reset-unlocks').tap();await native.waitForFunction(()=>document.querySelectorAll('.weapon-row button[data-locked=true]').length===9);

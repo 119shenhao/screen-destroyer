@@ -57,7 +57,7 @@ export async function verifyCommerce(browser,url){
    await action('ad');
    await page.waitForFunction(()=>JSON.parse(sessionStorage.money).balance===150);
    await action('shop');
-   assert.equal(await page.locator('.packs button:enabled').count(),4);
+   assert.equal(await page.locator('.packs button:enabled').count(),3);
    await page.locator('.packs button').first().click();
    await page.waitForFunction(()=>JSON.parse(sessionStorage.money).orders?.[0].state==='finished');
    await action('close');await action('buy');

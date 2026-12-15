@@ -19,11 +19,20 @@ export function protect<T>(value:T):()=>T {
     } finally { bytes.fill(0); }
   };
 }
+export type Currency='coins'|'rubies';
+const weaponPrices={drill:180,bomb:350,freeze:150,saw:200,shotgun:450,flamethrower:500,acid:220,laser:250,tesla:300};
 const rules=protect({
   version:1, initial:100, ad:50, cooldown:600000, bug:5, window:60000, quota:3, live:2,
-  prices:{drill:180,bomb:350,freeze:150,saw:200,shotgun:450,flamethrower:500,acid:220,laser:250,tesla:300},
-  packs:Object.entries({handful:200,small_bag:650,large_bag:1200,chest:2600})
-    .map(([key,coins])=>({productId:'com.hao.screendestroyer.coins.'+key,coins}))
+  prices:weaponPrices,
+  rubyPrices:Object.fromEntries(Object.entries(weaponPrices).map(([key,n])=>{
+    if(n%5)throw Error('Non-integral ruby price');
+    return [key,n*4/5];
+  })),
+  packs:(['coins','rubies'] as const).flatMap(currency=>
+    Object.entries({handful:200,small_bag:650,large_bag:1200,chest:2600})
+      .filter(([key])=>currency==='coins'||key!=='chest')
+      .map(([key,amount])=>({productId:'com.hao.screendestroyer.'+currency+'.'+key,
+        currency,amount,active:key!=='chest',coins:currency==='coins'?amount:0,rubies:currency==='rubies'?amount:0})))
 });
 // Each caller gets a detached copy, never an authority for settlement.
 export function catalog(){return rules();}
@@ -34,10 +43,10 @@ export interface Vault {
   read():Promise<string|null>;
   replace(expected:number,record:string):Promise<void>;
 }
-type RecordV1={version:1,revision:number,balance:number,owned:Weapon[],lastTime:number,marks:number[],adUntil:number,adRequest?:string,adPaid?:string,owner?:string,orders?:Order[]};
+type RecordV1={version:1,revision:number,balance:number,rubies:number,owned:Weapon[],lastTime:number,marks:number[],adUntil:number,adRequest?:string,adPaid?:string,owner?:string,orders?:Order[]};
 function natural(n:number){return Number.isSafeInteger(n)&&n>=0;}
 function validate(s:RecordV1) {
-  if(s.version!==1||!natural(s.revision)||!s.revision||!natural(s.balance)||
+  if(s.version!==1||!natural(s.revision)||!s.revision||!natural(s.balance)||!natural(s.rubies)||
      !Array.isArray(s.owned)||!s.owned.every(x=>typeof x==='string'&&paid(x))||
      new Set(s.owned).size!==s.owned.length||!natural(s.lastTime)||!natural(s.adUntil)||
      !Array.isArray(s.marks)||s.marks.length>rules().quota||
@@ -45,11 +54,13 @@ function validate(s:RecordV1) {
      !['adRequest','adPaid'].every(k=>!(k in s)||/^[a-f0-9]{32}$/.test(String(s[k as 'adRequest'])))||
      (s.owner!==undefined&&!/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(s.owner))||
      (s.orders!==undefined&&(!s.owner||!Array.isArray(s.orders)||!s.orders.every(validOrder)||new Set(s.orders.map(orderKey)).size!==s.orders.length))||
-     Object.keys(s).some(k=>!['version','revision','balance','owned','lastTime','marks','adUntil','adRequest','adPaid','owner','orders'].includes(k))) throw Error('Invalid or unsupported economy record');
+     Object.keys(s).some(k=>!['version','revision','balance','rubies','owned','lastTime','marks','adUntil','adRequest','adPaid','owner','orders'].includes(k))) throw Error('Invalid or unsupported economy record');
 }
 export async function openWallet(vault:Vault,preview=false){
   const data=await vault.read();
-  const initial:RecordV1=data===null?{version:1,revision:1,balance:rules().initial,owned:[],lastTime:0,marks:[],adUntil:0}:JSON.parse(data);
+  const initial:RecordV1=data===null?{version:1,revision:1,balance:rules().initial,rubies:0,owned:[],lastTime:0,marks:[],adUntil:0}:JSON.parse(data);
+  // Authenticated v1 records predating rubies lack this field. Never repair an invalid value.
+  if(!Object.hasOwn(initial,'rubies'))initial.rubies=0;
   validate(initial);
   if(data===null) await vault.replace(0,JSON.stringify(initial));
   let read=protect(initial),tail=Promise.resolve(),blocked=false;
@@ -89,7 +100,7 @@ export async function openWallet(vault:Vault,preview=false){
       if(!live.delete(entity))return Promise.resolve(false);
       return transact(s=>{s.balance+=rules().bug;return true;});
     },
-    snapshot(){const {balance,owned,lastTime}=read();return {balance,owned,lastTime};},
+    snapshot(){const {balance,rubies,owned,lastTime}=read();return {balance,rubies,owned,lastTime};},
     checkpoint(time:number){return transact(s=>{
       if(!natural(time)||time<=s.lastTime)return false;
       s.lastTime=time;return true;
@@ -126,20 +137,20 @@ export async function openWallet(vault:Vault,preview=false){
     });},
     applyOrder(p:Proof,r:Parameters<typeof matches>[1],time:number|null){return transact(s=>{
       const order=s.orders?.find(x=>orderKey(x)===orderKey(p));
-      if(!order||!s.owner||!matches(order,r,s.owner)||order.state==='revoked'||order.state==='review'||
+      if(!order||order.productId!==p.productId||!s.owner||!matches(order,r,s.owner)||order.state==='revoked'||order.state==='review'||
          (order.id&&order.id!==r.id)||s.orders!.some(x=>x!==order&&x.id===r.id))return false;
       order.id=r.id;
       if(time&&natural(time))order.checked=time;
       if(r.status==='revoked'){
         if(order.state!=='pending'){
-          if(s.balance<r.coins){order.state='review';return true;}
-          s.balance-=r.coins;
+          if(s.balance<r.coins||s.rubies<(r.rubies??0)){order.state='review';return true;}
+          s.balance-=r.coins;s.rubies-=r.rubies??0;
         }
         order.state='revoked';return true;
       }
       if(order.state==='pending'){
         if(r.consumed)return false;
-        s.balance+=r.coins;order.state='credited';
+        s.balance+=r.coins;s.rubies+=r.rubies??0;order.state='credited';
       }
       return true;
     });},
@@ -152,15 +163,17 @@ export async function openWallet(vault:Vault,preview=false){
     previewPack(id:string){
       return transact(s=>{
         const p=rules().packs.find(p=>p.productId===id);
-        if(!preview||!p)return false;
-        s.balance+=p.coins;return true;
+        if(!preview||!p?.active)return false;
+        s.balance+=p.coins;s.rubies+=p.rubies;return true;
       });
     },
-    buy(id:string){return transact(s=>{
+    buy(id:string,currency:Currency='coins'){return transact(s=>{
       if(!paid(id)||s.owned.includes(id))return false;
-      const price=rules().prices[id];
-      if(s.balance<price)return false;
-      s.balance-=price;s.owned.push(id);return true;
+      if(currency!=='coins'&&currency!=='rubies')return false;
+      const key=currency==='coins'?'balance':'rubies';
+      const price=currency==='coins'?rules().prices[id]:rules().rubyPrices[id];
+      if(s[key]<price)return false;
+      s[key]-=price;s.owned.push(id);return true;
     });}
   });
 }

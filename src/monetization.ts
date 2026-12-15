@@ -3,7 +3,8 @@ import {shopCopy} from './locales/shop';
 import {monetizationText} from './locales/monetization';
 import {mountDeveloperPanel} from './developer-preview';
 import {economy} from './economy/start';
-import {catalog} from './economy/core';
+import {currencyCopy} from './locales/currency';
+import {catalog,type Currency} from './economy/core';
 import {adSession,type AdBridge} from './economy/ads';
 import {prices} from './economy/products';
 import {FREE_TOOLS} from './weapon-access';
@@ -21,11 +22,13 @@ type Native=Pick<AdBridge,'prepareRewardedAd'|'showRewardedAd'>&{
 const simulated=import.meta.env.DEV||import.meta.env.MODE==='developer-preview';
 const parse=(s:string)=>{try{return JSON.parse(s);}catch{return undefined;}};
 const coin='<i class="gold" aria-hidden="true">★</i>';
+const ruby='<i class="ruby" aria-hidden="true"></i>';
 export function setupMonetization(select:(id:string)=>void,stop:()=>void){
  const w=window as Window & {jsbridge_android?:Native;jsbridge_ios?:Native};
  const native=simulated?undefined:w.jsbridge_android??w.jsbridge_ios;
  if(!simulated&&!native)return {choose:select};
  let account:Awaited<typeof economy>=null,ads:ReturnType<typeof adSession>|undefined;
+ let tab:Currency='coins';
  let previewOwned=simulated,legacy=false,dialogMode='weapon',target='',busy=false,notice=-1,interval=0;
  let store:ReturnType<typeof orders>|undefined,config:StoreConfig|undefined,timeout=0;
  const command=(op:string,data:object={})=>native?.coinCommand?.(op,JSON.stringify(data));
@@ -63,18 +66,18 @@ export function setupMonetization(select:(id:string)=>void,stop:()=>void){
  balance.id='wallet';document.querySelector('#tool-menu')!.prepend(balance);
  const panel=document.createElement('dialog');panel.className='weapon-unlock coins';panel.setAttribute('aria-labelledby','coin-title');
  panel.innerHTML=`<header><span class="coin-sum"></span><h2 id="coin-title"></h2><button data-action="close">×</button></header>
- <section class="product"><img alt=""><h3></h3><div class="quote"></div><button data-action="buy"></button></section>
+ <section class="product"><img alt=""><h3></h3><div class="pair"><button data-action="buy"></button><button data-action="buyRuby"></button></div></section>
  <button data-action="ad"><b aria-hidden="true">▶</b><span></span><strong></strong><em></em></button>
- <button data-action="shop"></button><section class="offers"><h3></h3><div class="packs"></div><button data-action="retry"></button></section>
+ <button data-action="shop"></button><section class="offers"><div class="pair"><button data-action="coins"></button><button data-action="rubies"></button></div><div class="packs"></div><button data-action="retry"></button></section>
  <section class="wait"><b>▶</b><h3></h3><strong></strong><button data-action="ok"></button></section>
  <p role="status"></p><button data-action="cancel"></button>`;
  document.body.append(panel);
  const el=(s:string)=>panel.querySelector<HTMLElement>(s)!;
  const button=(s:string)=>panel.querySelector<HTMLButtonElement>('[data-action='+s+']')!;
- const packs=catalog().packs;
+ const packs=catalog().packs.filter(p=>p.active);
  for(const [i,p] of packs.entries()){
   const card=document.createElement('button');card.dataset.sku=p.productId;
-  card.innerHTML='<div aria-hidden="true" class="stack stack'+i+'">'+coin.repeat([2,4,6,9][i])+'</div><strong></strong><span dir="auto"></span>';
+  card.innerHTML='<div aria-hidden="true" class="stack stack'+(i%3)+'">'+(p.currency==='coins'?coin:ruby).repeat([2,4,6][i%3])+'</div><strong></strong><span dir="auto"></span>';
   card.onclick=()=>void purchase(p.productId);
   el('.packs').append(card);
  }
@@ -93,8 +96,9 @@ export function setupMonetization(select:(id:string)=>void,stop:()=>void){
  }
  function refresh(){
   const l=monetizationText[getLocale()],c=shopCopy[getLocale()],state=account?.wallet.snapshot();
-  const sum=coin+' '+(state?.balance??'—');
-  balance.innerHTML=sum;balance.setAttribute('aria-label',c[0]+' '+(state?.balance??'—'));
+  const d=currencyCopy[getLocale()];
+  const sum=coin+' '+(state?.balance??'—')+' '+ruby+' '+(state?.rubies??'—');
+  balance.innerHTML=sum;balance.setAttribute('aria-label',d[0]+' '+c[11]+' '+(state?.balance??'—')+' '+d[1]+' '+(state?.rubies??'—'));
   privacy.textContent=privacyText[getLocale()];restore.textContent=l[4];restore.disabled=busy;
   for(const b of locks){
    const locked=!allowed(b.id);
@@ -104,31 +108,45 @@ export function setupMonetization(select:(id:string)=>void,stop:()=>void){
   if(!panel.open)return;
   const weapon=dialogMode==='weapon',shop=dialogMode==='shop';
   panel.dataset.mode=dialogMode;panel.dir=document.documentElement.dir||'ltr';
-  el('#coin-title').textContent=weapon?l[0]:shop?c[0]:c[8];
-  el('.coin-sum').innerHTML=sum;el('.coin-sum').hidden=!shop;
+  el('#coin-title').textContent=weapon?l[0]:shop?d[0]:c[8];
+  el('.coin-sum').innerHTML=sum;el('.coin-sum').hidden=!shop&&!weapon;
+  el('.coin-sum').setAttribute('aria-label',balance.getAttribute('aria-label')!);
+  panel.dataset.currency=tab;
+  button('coins').innerHTML=coin+' '+c[4];
+  button('rubies').innerHTML=ruby+' '+d[2];
+  for(const id of ['coins','rubies'])button(id).setAttribute('aria-pressed',String(tab===id));
   el('.product').hidden=!weapon;el('.offers').hidden=!shop;el('.wait').hidden=dialogMode!=='wait';
-  button('ad').hidden=!weapon&&!shop;button('shop').hidden=button('cancel').hidden=!weapon;
+  button('ad').hidden=!weapon&&(!shop||tab==='rubies');button('shop').hidden=button('cancel').hidden=!weapon;
   button('close').hidden=weapon;button('close').setAttribute('aria-label',l[3]);
   if(weapon){
    const price=catalog().prices[target as keyof ReturnType<typeof catalog>['prices']];
    const img=document.querySelector<HTMLImageElement>('#'+target+' img');
    (el('.product img') as HTMLImageElement).src=img?.src??'';
    el('.product h3').textContent=t(target as Key);
-   el('.quote').innerHTML='<span>'+c[1]+'</span><b>'+coin+' '+price+'</b><span>'+c[2]+'</span><b>'+sum+'</b>';
-   button('buy').disabled=busy||!state||state.balance<price||!!allowed(target);
+   const rp=catalog().rubyPrices[target];
+   for(const [action,icon,n,unit,short,label] of [
+    ['buy',coin,price,c[11],(state?.balance??0)<price,c[4]],
+    ['buyRuby',ruby,rp,d[1],(state?.rubies??0)<rp,d[2]]
+   ] as const){
+    const pay=button(action);
+    pay.innerHTML=icon+' '+n+' '+unit+(short?' ↗':'')+(action==='buyRuby'?'<small>'+d[3]+'</small>':'');
+    pay.setAttribute('aria-label',(short?label:c[3])+' · '+n+' '+unit+(action==='buyRuby'?' '+d[3]:''));
+    pay.disabled=busy||!state||!!allowed(target);
+   }
   }
-  button('buy').textContent=c[3];button('shop').textContent=el('.offers h3').textContent=c[4];
+  button('shop').textContent=d[0];
   button('cancel').textContent=l[3];button('ok').textContent=c[10];
   el('.wait h3').textContent=c[9];
   el('[data-action=ad] span').textContent=shop?c[6]:c[5];
   el('[data-action=ad] strong').innerHTML=coin+' +'+catalog().ad;
   offers.forEach((card,i)=>{
    const p=packs[i],label=quotes.get(p.productId);
-   card.querySelector('strong')!.textContent=p.coins.toLocaleString(getLocale())+' '+c[11];
+   card.hidden=p.currency!==tab;
+   card.querySelector('strong')!.textContent=p.amount.toLocaleString(getLocale())+' '+(tab==='coins'?c[11]:d[1]);
    card.querySelector('span')!.textContent=label??(attempt>1?l[6]:l[5]);
-   card.disabled=busy||!label||!state;
+   card.disabled=card.hidden||busy||!label||!state;
   });
-  button('retry').textContent=l[10];button('retry').hidden=quotes.size===packs.length;
+  button('retry').textContent=l[10];button('retry').hidden=packs.every(p=>p.currency!==tab||quotes.has(p.productId));
   el('p').textContent=busy?l[8]:notice<0?'':l[notice];countdown();
  }
  let back='shop';
@@ -144,11 +162,20 @@ export function setupMonetization(select:(id:string)=>void,stop:()=>void){
  }
  panel.oncancel=e=>{e.preventDefault();close();};
  button('close').onclick=button('ok').onclick=button('cancel').onclick=close;
- balance.onclick=()=>{target='';open('shop');};button('shop').onclick=()=>open('shop');
- button('buy').onclick=async()=>{
+ function shop(currency:Currency){tab=currency;open('shop');}
+ balance.onclick=()=>{target='';shop('coins');};
+ button('shop').onclick=button('coins').onclick=()=>shop('coins');
+ button('rubies').onclick=()=>shop('rubies');
+ button('buy').onclick=()=>void unlock('coins');
+ button('buyRuby').onclick=()=>void unlock('rubies');
+ async function unlock(currency:Currency){
   if(!account||busy||allowed(target))return;
-  const id=target;busy=true;refresh();
-  try{if(await account.wallet.buy(id)&&target===id&&panel.open){close();select(id);}}
+  const id=target,state=account.wallet.snapshot(),c=catalog();
+  if(currency==='coins'?state.balance<c.prices[id as keyof typeof c.prices]:state.rubies<c.rubyPrices[id]){
+   shop(currency);return;
+  }
+  busy=true;refresh();
+  try{if(await account.wallet.buy(id,currency)&&target===id&&panel.open){close();select(id);}}
   catch{notice=6;}finally{busy=false;refresh();}
  };
  button('ad').onclick=async()=>{
@@ -157,7 +184,7 @@ export function setupMonetization(select:(id:string)=>void,stop:()=>void){
  };
  function gotPrices(data:unknown){
   quotes=prices(data);
-  if(quotes.size===4)clearTimeout(retry);
+  if(quotes.size===packs.length)clearTimeout(retry);
   refresh();
  }
  function query(){

@@ -1,7 +1,7 @@
 import type {Locale} from '../i18n.ts';
 export const shopCopy={"en": ["Coin Shop", "Price", "Balance", "Buy weapon", "Buy coins", "Watch ad", "Watch the full ad to earn coins", "Watch now", "Ad unavailable for now", "Next ad in", "Got it", "Coins"],
-"zh-Hans": ["金币商店", "价格", "余额", "购买武器", "购买金币", "看广告", "观看完整广告即可获得金币", "立即观看", "暂时无法观看广告", "距下次可观看广告还需", "知道了", "金币"],
-"zh-Hant": ["金幣商店", "價格", "餘額", "購買武器", "購買金幣", "看廣告", "觀看完整廣告即可獲得金幣", "立即觀看", "暫時無法觀看廣告", "距下次可觀看廣告還需", "知道了", "金幣"],
+"zh-Hans": ["金币商店", "价格", "余额", "购买武器", "金币充值", "看广告", "观看完整广告即可获得金币", "立即观看", "暂时无法观看广告", "距下次可观看广告还需", "知道了", "金币"],
+"zh-Hant": ["金幣商店", "價格", "餘額", "購買武器", "金幣儲值", "看廣告", "觀看完整廣告即可獲得金幣", "立即觀看", "暫時無法觀看廣告", "距下次可觀看廣告還需", "知道了", "金幣"],
 "ja": ["コインショップ", "価格", "残高", "武器を購入", "コインを購入", "広告を見る", "最後まで見るとコインを獲得", "今すぐ見る", "現在広告を視聴できません", "次の広告まで", "確認", "コイン"],
 "ko": ["코인 상점", "가격", "잔액", "무기 구매", "코인 구매", "광고 보기", "광고를 끝까지 보면 코인을 받아요", "지금 보기", "지금은 광고를 볼 수 없습니다", "다음 광고까지", "확인", "코인"],
 "es-MX": ["Tienda de monedas", "Precio", "Saldo", "Comprar arma", "Comprar monedas", "Ver anuncio", "Mira el anuncio completo para ganar monedas", "Ver ahora", "Anuncio no disponible", "Próximo anuncio en", "Entendido", "Monedas"],
