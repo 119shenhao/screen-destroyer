@@ -1,6 +1,80 @@
-# Screen Destroyer 商业化需求：金币经济、武器购买及长期升级
+# Screen Destroyer 商业化需求：金币、红宝石、武器购买及长期升级
 
-## 2026-12-14 已确认方向与实施范围
+## 2026-12-15 已确认：首发金币 + 红宝石双货币（最新、优先）
+
+所有者已确认本节产品规则。本节优先于 2026-12-14 及历史方案中“四档金币首发”“首发不实施高级货币”“未来钻石”等冲突描述；旧记录仅供追溯。红宝石（Rubies）替代此前规划中的钻石，不新增第三种货币。本次只登记需求，不修改游戏代码或上架，后续由 Codex 实施。
+
+### 货币与武器
+- 金币现有产出、100 初始金币、50 金币激励广告及 10 分钟冷却、奖励虫、可信时间及既有武器金币价格均不变。
+- 红宝石初始 0，只能通过真实货币内购获得；不赠送，不通过杀虫、广告、普通奖励、金币兑换获得；不开放两种货币互换。
+- 九种付费武器可用任一货币永久解锁，共享同一权益。红宝石价 = 原金币价 × 80%，不混合支付、不自动切换或扣款；机枪和锤子仍免费。已拥有武器不得重复扣款。所有当前价格乘以 80% 均为整数，由统一目录派生，不重复硬编码；未来非整数价格的舍入规则另行确认。
+- 红宝石价格：DRILL 144、BOMB 280、FREEZE 120、SAW 160、SHOTGUN 360、FLAMETHROWER 400、ACID 176、LASER 200、TESLA 240；九种合计 2080 红宝石（原 2600 金币）。
+- 预留未来使用红宝石升级已拥有武器的扩展能力，本次不做升级、不增加新模式。
+
+### 首发商品与保留商品
+| 状态 | 商品 ID（iOS / Android 共用） | 数量 | 美国区目标价 |
+| --- | --- | ---: | ---: |
+| 首发 | com.hao.screendestroyer.coins.handful | 200 金币 | USD 0.99 |
+| 首发 | com.hao.screendestroyer.coins.small_bag | 650 金币 | USD 2.99 |
+| 首发 | com.hao.screendestroyer.coins.large_bag | 1200 金币 | USD 4.99 |
+| 首发 | com.hao.screendestroyer.rubies.handful | 200 红宝石 | USD 0.99 |
+| 首发 | com.hao.screendestroyer.rubies.small_bag | 650 红宝石 | USD 2.99 |
+| 首发 | com.hao.screendestroyer.rubies.large_bag | 1200 红宝石 | USD 4.99 |
+| 保留、暂停新销售 | com.hao.screendestroyer.coins.chest | 2600 金币 | USD 9.99 |
+| 保留、暂停新销售 | com.hao.screendestroyer.unlockall | 全部武器旧权益 | 历史商品 |
+
+- 首发仅 6 款消耗型可重复购买商品；另 2 款保留，共 8 个商品 ID。2600 金币包及旧 unlockall 不显示、不发起新购买或销售报价查询；通过集中开关或可恢复注释停用，保留 ID、配置、原生兼容及已支付/待处理订单恢复、验单和正确到账；不删除旧商品、不清除旧权益。商店后台配置及真实销售状态另行核验，不在本次文档操作中变更。
+- 六款均使用原生商店按 ID 返回的本地化价格，缺有效报价禁购，不硬编码美元、不自行换算。商店名称和描述不包含固定数量、价格或折扣；购买界面显示真实数量及价格。
+
+### UI（所有者认可布局）
+- 只在现有底部工具菜单展开时提供余额/商城入口，不在战场新增常驻按钮或遮挡；金币与红宝石共用一个商城。沿用现有紫蓝霓虹玻璃风格、现有组件和交互，仅进行必要布局调整，不重做武器列表、游戏界面或手感。
+- 商城顶部同时显示两种余额，中部为“金币充值 / 红宝石充值”标签，各自三档；金币用金色、红宝石用红色区分，保留现有关闭入口。删除设计示意图底部三行说明文字，不新增底部说明区。
+- 金币页保留现有免费看广告得 50 金币入口及冷却表现；红宝石页不展示广告入口。武器购买弹窗展示武器、两种余额、两种货币价格及独立购买按钮；红宝石标注“省20%”，只指相对该武器金币数的减少。
+- 某货币余额不足时不能扣款，提供明确入口直接打开该货币充值标签（可由不足状态按钮触发跳转，不当作支付确认）；金币不足仍可主动选择赚金币。充值或广告到账刷新余额，返回购买弹窗后由玩家主动确认，不自动买武器。取消不扣款。
+- UI 全部新增文字接入现有 30 语言体系；保留既有暂停/关闭、音效及屏幕适配行为。示意图是布局参考，武器图和示例数字不作为实际配置。
+
+### 双货币安全与 Codex 验收
+- 复用已有 H5 经济管理、原生受保护钱包、服务端真实验单、幂等订单持久化及 StoreKit / Play 完成交易机制；统一配置映射 SKU → 货币类型与发放量；验单前不发放，验单后原子持久化到账，再完成平台交易。禁止金币订单误发红宝石、反向误发、重复发放或重复扣款。失败、取消、缺报价、断网、重启、待处理交易、退款/撤销按既有机制处理，不丢失已付权益。
+- 红宝石余额、价格、交易和权益纳入既有内存及存档保护，不因 NEW、切后台、重启或覆盖安装清零；初始红宝石为 0。以现有受保护钱包为基础兼容新增字段，不清空已存在的金币及武器权益；不得引入明文降级存档。普通武器购买本地结算，不增加逐次服务器请求。不承诺仅靠本地存档实现跨设备/卸载恢复。
+- 验收覆盖 6 款活动商品、2 款禁售兼容、双货币独立余额与支付、九种武器价格和统一权益、余额不足与充值返回、广告仅金币、30 语言及布局、订单防重/异常恢复、原生持久化与服务器验单、既有破屏灭虫回归。遵守仓库 L1/L2/L3 规则，默认 L1，额外级别需按当次授权；真实商店配置、母语审校、审核截图及沙盒/真机购买另行验收。仅文档提交不声称已开发或验证。
+
+### 红宝石 30 语言内购文案（90 组）
+每行三种商品名称和一个该语言通用描述，描述分别用于三个 SKU。游戏 locale 与 Apple locale 沿用金币表，Google Play 实际 locale 和 Apple API 枚举须在配置前核验；名称 2–30 字符、描述不超过 45 字符。本稿已检查 Unicode 码点长度，未做母语人工审校或平台实际字段校验。首发金币文案继续沿用下方原表前三档（90 组），第四档文案仅保留；首发合计 180 组。
+
+| 游戏 locale | Apple locale（待核验） | 一把红宝石 | 一小袋红宝石 | 一大袋红宝石 | 通用描述 |
+| --- | --- | --- | --- | --- | --- |
+| en | en-US | Handful of Rubies | Small Bag of Rubies | Large Bag of Rubies | Rubies to permanently unlock weapons. |
+| zh-Hans | zh-Hans | 一把红宝石 | 一小袋红宝石 | 一大袋红宝石 | 用于永久解锁武器的红宝石。 |
+| zh-Hant | zh-Hant | 一把紅寶石 | 一小袋紅寶石 | 一大袋紅寶石 | 用於永久解鎖武器的紅寶石。 |
+| ja | ja | ひと握りのルビー | 小袋のルビー | 大袋のルビー | 武器の永久アンロックに使えるルビー。 |
+| ko | ko | 한 줌의 루비 | 작은 루비 주머니 | 큰 루비 주머니 | 무기를 영구 해제하는 데 사용하는 루비. |
+| es-MX | es-MX | Puñado de rubíes | Bolsa pequeña de rubíes | Bolsa grande de rubíes | Rubíes para desbloquear armas para siempre. |
+| pt-BR | pt-BR | Punhado de rubis | Saco pequeno de rubis | Saco grande de rubis | Rubis para desbloquear armas para sempre. |
+| fr | fr-FR | Poignée de rubis | Petit sac de rubis | Grand sac de rubis | Rubis pour débloquer des armes à vie. |
+| de | de-DE | Handvoll Rubine | Kleiner Rubinbeutel | Großer Rubinbeutel | Rubine zum dauerhaften Waffenfreischalten. |
+| ru | ru | Горсть рубинов | Малый мешок рубинов | Большой мешок рубинов | Рубины для вечной разблокировки оружия. |
+| it | it | Manciata di rubini | Sacchetto di rubini | Sacco grande di rubini | Rubini per sbloccare armi per sempre. |
+| tr | tr | Bir avuç yakut | Küçük yakut kesesi | Büyük yakut kesesi | Kalıcı silah kilidi açmak için yakut. |
+| id | id | Segenggam rubi | Kantong rubi kecil | Kantong rubi besar | Rubi untuk membuka senjata secara permanen. |
+| vi | vi | Một nắm hồng ngọc | Túi hồng ngọc nhỏ | Túi hồng ngọc lớn | Hồng ngọc để mở khóa vũ khí vĩnh viễn. |
+| th | th | ทับทิมหนึ่งกำมือ | ทับทิมถุงเล็ก | ทับทิมถุงใหญ่ | ทับทิมสำหรับปลดล็อกอาวุธถาวร |
+| hi | hi | मुट्ठी भर माणिक | माणिक की छोटी थैली | माणिक की बड़ी थैली | हथियार स्थायी रूप से खोलने के लिए माणिक। |
+| ar | ar-SA | حفنة من الياقوت الأحمر | كيس ياقوت أحمر صغير | كيس ياقوت أحمر كبير | ياقوت أحمر لفتح الأسلحة بشكل دائم. |
+| pl | pl | Garść rubinów | Mały worek rubinów | Duży worek rubinów | Rubiny do trwałego odblokowania broni. |
+| nl | nl-NL | Handvol robijnen | Kleine zak robijnen | Grote zak robijnen | Robijnen om wapens blijvend vrij te spelen. |
+| uk | uk | Жменя рубінів | Малий мішок рубінів | Великий мішок рубінів | Рубіни для постійного розблокування зброї. |
+| ms | ms | Segenggam delima | Beg delima kecil | Beg delima besar | Delima untuk membuka senjata secara kekal. |
+| sv | sv | En handfull rubiner | Liten rubinpåse | Stor rubinpåse | Rubiner för att låsa upp vapen permanent. |
+| da | da | En håndfuld rubiner | Lille rubinpose | Stor rubinpose | Rubiner til permanent oplåsning af våben. |
+| nb | no | En håndfull rubiner | Liten rubinpose | Stor rubinpose | Rubiner for å låse opp våpen permanent. |
+| fi | fi | Kourallinen rubiineja | Pieni rubiinipussi | Suuri rubiinipussi | Rubiineja aseiden pysyvään avaamiseen. |
+| cs | cs | Hrst rubínů | Malý váček rubínů | Velký váček rubínů | Rubíny k trvalému odemčení zbraní. |
+| ro | ro | Un pumn de rubine | Săculeț mic cu rubine | Săculeț mare cu rubine | Rubine pentru a debloca definitiv arme. |
+| hu | hu | Maréknyi rubin | Kis zsák rubin | Nagy zsák rubin | Rubinok fegyverek végleges feloldásához. |
+| el | el | Μια χούφτα ρουμπίνια | Μικρό σακούλι με ρουμπίνια | Μεγάλο σακούλι με ρουμπίνια | Ρουμπίνια για μόνιμο ξεκλείδωμα όπλων. |
+| he | he | חופן אבני אודם | שקית קטנה של אבני אודם | שקית גדולה של אבני אודם | אבני אודם לפתיחת כלי נשק לצמיתות. |
+
+## 2026-12-14 已确认方向与实施范围（与 12-15 冲突时以最新节为准）
 
 本节为所有者确认的下一版商业化需求，替代下方历史武器解锁方案的产品规则；当前仅记录需求，不代表已实现或已发布，也不自动启动开发。首发经济系统与现有破屏灭虫玩法独立，所有未来模式共用钱包、商品目录、交易及永久权益；不为未来模式提前实现具体玩法。
 
