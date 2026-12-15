@@ -298,12 +298,14 @@ test('all shop labels cover the same 30 locales',()=>{
  for(const row of Object.values(currencyCopy))assert.equal(row.filter(x=>x.trim()).length,4);
 });
 
-test('reward counter starts at old balance and reaches exact new balance in two seconds',()=>{
- assert.deepEqual([0,500,1000,1500,2000,2500].map(t=>coinCountAt(100,115,t)),[100,103,107,111,115,115]);
+test('reward counter starts at old balance and reaches exact new balance in half a second',()=>{
+ assert.deepEqual([0,125,250,375,500,625].map(t=>coinCountAt(100,115,t)),[100,103,107,111,115,115]);
  assert.equal(coinCountAt(100,105,-10),100);
- const halfway=coinCountAt(100,105,1000);
+ const halfway=coinCountAt(100,105,250);
+ assert.deepEqual([0,100,200,300,400,499,500].map(t=>coinCountAt(100,105,t)),[100,101,102,103,104,104,105]);
  assert.equal(coinCountAt(halfway,110,0),102);
- assert.equal(coinCountAt(halfway,110,2000),110);
+ assert.equal(coinCountAt(halfway,110,500),110);
+ assert.equal(coinFeedbackTiming.count,500);
  assert.equal(coinFeedbackTiming.visible,5000);
  assert.equal(coinFeedbackTiming.fade,300);
  const pcm=coinCountSamples(24000);

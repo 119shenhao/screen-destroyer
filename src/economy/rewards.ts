@@ -101,7 +101,7 @@ export function coinSamples(rate:number){
  });
 }
 
-export const coinFeedbackTiming=Object.freeze({count:2000,visible:5000,fade:300,tick:110});
+export const coinFeedbackTiming=Object.freeze({count:500,visible:5000,fade:300,tick:110});
 export function coinCountAt(from:number,to:number,elapsed:number){
  const p=Math.max(0,Math.min(1,elapsed/coinFeedbackTiming.count));
  return p===1?to:Math.floor(from+(to-from)*p);
