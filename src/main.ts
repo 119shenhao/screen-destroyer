@@ -1,5 +1,5 @@
 import {economy} from './economy/start';
-import {rewardScene,coinBurst,coinSamples} from './economy/rewards';
+import {rewardScene,createCoinFeedback,coinSamples,coinCountSamples} from './economy/rewards';
 import {mountPerformance} from './performance-panel';
 import {FrameGuard} from './frame-guard.ts';
 import {infestationConfig} from './infestation-config.ts';
@@ -44,7 +44,8 @@ const tools=document.querySelector<HTMLButtonElement>('#tools')!,nav=document.qu
 initDockNeon(document.querySelector<HTMLElement>('#tool-dock')!,tools,nav);
 const settings=document.querySelector<HTMLButtonElement>('#settings')!,settingsPanel=document.querySelector<HTMLElement>('#settings-panel')!;
 function showSettings(open:boolean){settingsPanel.hidden=!open;settings.setAttribute('aria-pressed',String(open));}
-function menu(open:boolean){nav.hidden=!open;tools.setAttribute('aria-expanded',String(open));if(!open)showSettings(false);}
+let cancelCoinFeedback=()=>{};
+function menu(open:boolean){if(open)cancelCoinFeedback();nav.hidden=!open;tools.setAttribute('aria-expanded',String(open));if(!open)showSettings(false);}
 tools.addEventListener('click',()=>menu(nav.hidden));
 const completion=document.querySelector<HTMLElement>('#round-complete')!;
 const killTotal=document.querySelector<HTMLElement>('#round-kills')!;
@@ -79,6 +80,7 @@ function hammerSamples(rate:number,n:number){
 const variants=(count:number,make:()=>Float32Array)=>Array.from({length:count},make);
 const audio=new SoundBank({
  'coin':[coinSamples(PCM_RATE)],
+ 'coin-count':[coinCountSamples(PCM_RATE)],
  'shot':variants(4,()=>shotSamples(PCM_RATE,Math.random,false)),
  'shot-glass':variants(4,()=>shotSamples(PCM_RATE,Math.random,true)),
  'shotgun-blast':variants(4,()=>shotgunSamples(PCM_RATE,Math.random,false)),
@@ -132,6 +134,11 @@ document.querySelector('#tool-dock')!.addEventListener('click',e=>{
  if(button&&!button.disabled&&button.id!=='repair')playMenuCue(button.id);
 });
 bindMenuButtonCue(completion,playMenuCue);
+const coinFeedback=createCoinFeedback(()=>{menu(true);playMenuCue('tools');},
+ ()=>nav.hidden&&!gameClock.paused&&!document.hidden&&!isLandscape(),formatNumber,
+ (kind,group)=>{if(enabled&&!document.hidden&&!gameClock.paused&&!isLandscape())audio.play(kind,kind==='coin'?.48:.30,group);},
+ group=>audio.stopTagged(group));
+cancelCoinFeedback=coinFeedback.cancel;
 function update(){const hits=d.hits+shotHits+drillHits+sawHits+teslaHits+extraHits,stage=materialStage||(hits?LAYER.GLASS:LAYER.INTACT);game.dataset.stage=String(stage);game.dataset.hits=String(hits);document.querySelector('#layer')!.textContent=t((['intact','cracked','damaged','backlight','board','through'] as const)[stage]);document.querySelector('#hits')!.textContent=formatNumber(hits)+' '+t('hits');}
 update();document.addEventListener('game-language-change',update);
 function setStatus(key:Key){status.dataset.i18n=key;status.textContent=t(key);}
@@ -153,7 +160,7 @@ try{
  const world=new GameWorld();
  const {round}=world;
  let photoRequest=0;
- const bugs=createBugMode(game,nav,world,rewardScene(economy,(x,y)=>{audio.play('coin',.48);coinBurst(x,y);})),gun=createSMG(game,nav),drill=createDrill(game,nav),saw=createSaw(game,nav),bomb=createBomb(game,nav),tesla=createTesla(game,nav),extra=createExtras(game,nav);
+ const bugs=createBugMode(game,nav,world,rewardScene(economy,coinFeedback.reward)),gun=createSMG(game,nav),drill=createDrill(game,nav),saw=createSaw(game,nav),bomb=createBomb(game,nav),tesla=createTesla(game,nav),extra=createExtras(game,nav);
  const surface=createMaterialSurface(game,d,drill.state,saw.state,extra.state);
  surface.field.dose.engine=bugs.engine;
  applySceneLayers(game);const host=nativeScene(canvas);host.hideSources();host.setMaterial(surface.field);
@@ -440,14 +447,14 @@ try{
  gameClock.pause(performance.now(),'background');audio.stopTagged();if(restartDialog.open)audio.mute(true);if(frame){cancelAnimationFrame(frame);frame=0;}
  for(const timer of pending)clearTimeout(timer);pending.clear();d.swingTime=d.swingContactTime=-10;
  stopFire();audio.stopLoop('drill-motor');audio.stopLoop('drill-fire');audio.stopLoop('saw-motor');audio.stopLoop('saw-fire');game.dataset.drillFireAudio='false';game.dataset.sawFireAudio='false';game.dataset.sawMotorAudio='false';}else{gameClock.resume(performance.now(),'background');audio.mute(!enabled||gameClock.paused);resumeAudio();render();}});
- function resetRound(){recovery?.remove();recovery=undefined;guard.reset();status.classList.add('sr-only');audio.stopTagged();toolPaintKeys.clear();toolWasAnimated.clear();stopFire();nextBurnContact=0;for(const timer of pending)clearTimeout(timer);pending.clear();d.reset();materialStage=0;surface.progress.reset();surface.resetGuarantee();
+ function resetRound(){coinFeedback.cancel();recovery?.remove();recovery=undefined;guard.reset();status.classList.add('sr-only');audio.stopTagged();toolPaintKeys.clear();toolWasAnimated.clear();stopFire();nextBurnContact=0;for(const timer of pending)clearTimeout(timer);pending.clear();d.reset();materialStage=0;surface.progress.reset();surface.resetGuarantee();
  coverage=new ThroughCoverage(surface.field);world.reset();photoRequest++;
  if(import.meta.env.DEV)surface.field.replace('test-fixture',[]);
  completion.hidden=true;bugs.button.disabled=false;
  pcb.reset();nextDrillChip=nextSawChip=0;game.dataset.bombBoardContacts='0';bugs.reset();gun.reset();drill.reset();saw.reset();bomb.reset();tesla.reset();extra.reset();audio.stopLoop('drill-motor');audio.stopLoop('drill-fire');audio.stopLoop('saw-motor');audio.stopLoop('saw-fire');game.dataset.drillFireAudio='false';game.dataset.sawFireAudio='false';game.dataset.sawMotorAudio='false';drillStage=drillHits=shotStage=shotHits=sawStage=sawHits=teslaStage=teslaHits=extraStage=extraHits=0;shotTime=-10;game.style.transform='';update();render();menu(false);}
  function requestRestart(){
   if(restartDialog.open||gameClock.paused||document.hidden||isLandscape())return;
-  gameClock.pause(performance.now(),'restart');
+  gameClock.pause(performance.now(),'restart');coinFeedback.cancel();
   document.documentElement.dataset.restartPending='true';
   if(frame){cancelAnimationFrame(frame);frame=0;}
   for(const timer of pending)clearTimeout(timer);pending.clear();d.swingTime=d.swingContactTime=-10;

@@ -98,7 +98,7 @@ test('preview uses a separate vault and no wall clock enters trusted time',()=>{
   assert.doesNotMatch(read('vault'),/localStorage|sessionStorage/);
 });
 
-import {eligible,playerKill,rewardScene,coinSamples} from '../src/economy/rewards.ts';
+import {eligible,playerKill,rewardScene,coinSamples,coinCountAt,coinCountSamples,coinFeedbackTiming} from '../src/economy/rewards.ts';
 import {BugScene} from '../src/bugs.ts';
 test('only natural fifth band at registration, never measured by scaled size',()=>{
  for(const birth of ['initial','ordinary','expansion','first','wave','rescue','brood','manual','scene','zone',null]){
@@ -296,4 +296,17 @@ import {currencyCopy} from '../src/locales/currency.ts';
 test('all shop labels cover the same 30 locales',()=>{
  assert.deepEqual(Object.keys(currencyCopy).sort(),Object.keys(shopCopy).sort());
  for(const row of Object.values(currencyCopy))assert.equal(row.filter(x=>x.trim()).length,4);
+});
+
+test('reward counter starts at old balance and reaches exact new balance in two seconds',()=>{
+ assert.deepEqual([0,500,1000,1500,2000,2500].map(t=>coinCountAt(100,115,t)),[100,103,107,111,115,115]);
+ assert.equal(coinCountAt(100,105,-10),100);
+ const halfway=coinCountAt(100,105,1000);
+ assert.equal(coinCountAt(halfway,110,0),102);
+ assert.equal(coinCountAt(halfway,110,2000),110);
+ assert.equal(coinFeedbackTiming.visible,5000);
+ assert.equal(coinFeedbackTiming.fade,300);
+ const pcm=coinCountSamples(24000);
+ assert.equal(pcm[0],0);assert.equal(pcm.at(-1),0);
+ assert(pcm.some(x=>x>.3));assert(pcm.every(x=>Number.isFinite(x)&&Math.abs(x)<=1));
 });
