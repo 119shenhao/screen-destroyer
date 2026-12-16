@@ -2,7 +2,6 @@ import {renderRatio,renderSize} from './resolution.ts';
 import {getLocale} from './i18n';
 import type {Damage} from './damage';
 import {homeTexture} from './home';
-import {photoTexture} from './photo-texture.ts';
 import {hammerOverlay} from './hammer';
 import {fractureOverlay} from './fracture';
 import {shardOverlay} from './shards';
@@ -80,12 +79,12 @@ void main(){
  }
  color=vec4(clamp(c,0.,1.),coverage);
 }`;
-export function renderer(canvas:HTMLCanvasElement,photo:()=>HTMLCanvasElement|undefined=()=>undefined){
+export function renderer(canvas:HTMLCanvasElement,photo:()=>HTMLCanvasElement|undefined=()=>undefined,showIcons:()=>boolean=()=>true){
  const host=nativeScene(canvas),gl=host.gl;
  function shader(type:number,src:string){const s=gl!.createShader(type)!;gl!.shaderSource(s,src);gl!.compileShader(s);if(!gl!.getShaderParameter(s,gl!.COMPILE_STATUS))throw Error(gl!.getShaderInfoLog(s)||'Shader failed');return s;}
  const program=gl.createProgram()!;gl.attachShader(program,shader(gl.VERTEX_SHADER,vertex));gl.attachShader(program,shader(gl.FRAGMENT_SHADER,fragment));gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program)||'Link failed');gl.useProgram(program);const vao=gl.createVertexArray();gl.bindVertexArray(vao);
  const u=(name:string)=>gl.getUniformLocation(program,name);
- const tex=gl.createTexture()!;gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,tex);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);gl.uniform1i(u('home'),0);let tw=0,th=0,lastPhoto:HTMLCanvasElement|undefined;let lastLocale='';
+ const tex=gl.createTexture()!;gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,tex);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);gl.uniform1i(u('home'),0);let tw=0,th=0,lastPhoto:HTMLCanvasElement|undefined;let lastLocale='',lastIcons=true;
  const overlay=hammerOverlay(canvas);
  const fractures=fractureOverlay(canvas);
  const board=boardOverlay(canvas,canvas.parentElement!.querySelector<HTMLCanvasElement>('#fracture-overlay')!);
@@ -98,13 +97,13 @@ export function renderer(canvas:HTMLCanvasElement,photo:()=>HTMLCanvasElement|un
   const cssW=canvas.clientWidth,cssH=canvas.clientHeight;if(!cssW||!cssH)return;
   const {width:w,height:h,ratio}=renderSize(cssW,cssH,'detail');
   const resized=host.resize(w,h);
-  const currentPhoto=photo();
-  const textureChanged=tw!==w||th!==h||lastPhoto!==currentPhoto||lastLocale!==getLocale();
+  const currentPhoto=photo(),icons=showIcons();
+  const textureChanged=tw!==w||th!==h||lastPhoto!==currentPhoto||lastLocale!==getLocale()||lastIcons!==icons;
   if(textureChanged){
    gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,tex);
-   const texture=currentPhoto?photoTexture(currentPhoto,w,h):homeTexture(w,h,cssW,cssH);
+   const texture=homeTexture(w,h,cssW,cssH,icons,currentPhoto);
    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,texture);
-   tw=w;th=h;lastPhoto=currentPhoto;lastLocale=getLocale();
+   tw=w;th=h;lastPhoto=currentPhoto;lastLocale=getLocale();lastIcons=icons;
    canvas.dataset.textureWidth=String(w);canvas.dataset.textureHeight=String(h);
   }
   const age=Math.max(0,t-d.time),flash=d.hits>0&&age<1/15;

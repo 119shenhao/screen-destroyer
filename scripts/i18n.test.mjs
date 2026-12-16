@@ -29,3 +29,10 @@ test('runtime lookup returns every translated value for every locale without cha
  assert.equal(t('title'),ui.ja.title);
  setChoice('system',['en-US']);
 });
+
+test('wallpaper labels are localized across all supported languages',()=>{
+ assert.equal(translate('en','photo'),'Wallpaper');
+ assert.equal(translate('zh-Hans','photo'),'壁纸');
+ assert.equal(translate('zh-Hans','wallpaperIcons'),'显示桌面图标');
+ for(const locale of locales)for(const key of ['photo','defaultScreen','wallpaperChoose','wallpaperIcons'])assert.ok(translate(locale,key).trim());
+});

@@ -104,7 +104,13 @@ try{
   await page.waitForFunction(()=>document.querySelector('#game').dataset.background==='photo');
   await choose('repair');assert.equal(await page.locator('#game').getAttribute('data-background'),'photo');
   if(!await page.locator('#tool-menu').isVisible())await page.locator('#tools').click();
-  await page.locator('#settings').click();await page.locator('#default-screen').click();
+  await page.locator('#photo').click();await page.waitForSelector('#wallpaper-dialog[open]');
+  const icons=page.locator('#wallpaper-icons');assert.equal(await icons.isChecked(),true);
+  const beforeIcons=await page.locator('#screen').getAttribute('data-lcd-draws');
+  await icons.uncheck();await page.waitForFunction(()=>document.querySelector('#game').dataset.desktopIcons==='false');
+  await page.waitForFunction(before=>document.querySelector('#screen').dataset.lcdDraws!==before,beforeIcons);
+  assert.equal(await page.locator('#game').getAttribute('data-background'),'photo');
+  await icons.check();await page.locator('#default-screen').click();
   await page.waitForFunction(()=>document.querySelector('#game').dataset.background==='default');
  }
  console.log('PHOTO_IMPORT_AND_RESET_OK');

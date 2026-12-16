@@ -195,7 +195,9 @@ function shake(t:number){
 }
 try{
  let customPhoto:HTMLCanvasElement|undefined;
- const draw=renderer(canvas,()=>customPhoto);game.dataset.background='default';
+ const iconsStorage='screen-destroyer.wallpaper-icons';
+ let showDesktopIcons=true;try{showDesktopIcons=localStorage.getItem(iconsStorage)!=='false';}catch{}
+ const draw=renderer(canvas,()=>customPhoto,()=>showDesktopIcons);game.dataset.background='default';game.dataset.desktopIcons=String(showDesktopIcons);
  const world=new GameWorld();
  const {round}=world;
  let photoRequest=0;
@@ -444,7 +446,7 @@ try{
  for(const name of ['contextmenu','selectstart','dblclick','gesturestart','gesturechange'])canvas.addEventListener(name,cancelCanvasGesture);
  // Suppress WebKit text selection/callout only on game controls, never native
  // touchstart/touchmove: horizontal pan and ordinary taps remain intact.
- for(const root of [dock,restartDialog])for(const name of ['contextmenu','selectstart'])root.addEventListener(name,e=>{
+ for(const root of [dock,restartDialog,document.querySelector<HTMLDialogElement>('#wallpaper-dialog')!])for(const name of ['contextmenu','selectstart'])root.addEventListener(name,e=>{
   if(e.target instanceof Element&&e.target.closest('input,select,textarea,[contenteditable=true]'))return;
   cancelCanvasGesture(e);
  },{capture:true});
@@ -543,9 +545,27 @@ try{
  document.querySelector('#settings-close')!.addEventListener('click',()=>showSettings(false));
  const vibrationButton=document.querySelector<HTMLButtonElement>('#vibration')!;
  vibrationButton.addEventListener('click',()=>{vibration=!vibration;haptics.setEnabled(vibration);vibrationButton.setAttribute('aria-pressed',String(vibration));vibrationButton.textContent=t('vibration')+' · '+t(vibration?'on':'off');});
- document.querySelector('#default-screen')!.addEventListener('click',()=>{customPhoto=undefined;game.dataset.background='default';resetRound();});
+ const wallpaperDialog=document.querySelector<HTMLDialogElement>('#wallpaper-dialog')!;
+ const wallpaperIcons=document.querySelector<HTMLInputElement>('#wallpaper-icons')!;
  const photoInput=document.querySelector<HTMLInputElement>('#photo-file')!,photoStatus=document.querySelector<HTMLElement>('#photo-status')!;
- document.querySelector('#photo')!.addEventListener('click',()=>{stopFire();photoStatus.hidden=true;photoInput.click();});
+ wallpaperIcons.checked=showDesktopIcons;
+ bindMenuButtonCue(wallpaperDialog,playMenuCue);
+ document.querySelector('#photo')!.addEventListener('click',()=>{
+  if(gameClock.paused||isLandscape()||wallpaperDialog.open)return;
+  stopFire();showSettings(false);photoStatus.hidden=true;wallpaperDialog.showModal();
+ });
+ document.querySelector('#wallpaper-close')!.addEventListener('click',()=>wallpaperDialog.close());
+ document.querySelector('#default-screen')!.addEventListener('click',()=>{
+  wallpaperDialog.close();customPhoto=undefined;game.dataset.background='default';resetRound();
+ });
+ document.querySelector('#wallpaper-choose')!.addEventListener('click',()=>{
+  wallpaperDialog.close();photoStatus.hidden=true;photoInput.click();
+ });
+ wallpaperIcons.addEventListener('change',()=>{
+  showDesktopIcons=wallpaperIcons.checked;game.dataset.desktopIcons=String(showDesktopIcons);
+  try{localStorage.setItem(iconsStorage,String(showDesktopIcons));}catch{}
+  baseRevision=-1;playMenuCue('wallpaper-icons');render();
+ });
  photoInput.addEventListener('change',async()=>{
   const file=photoInput.files?.[0];photoInput.value='';if(!file)return;const request=++photoRequest;
   const url=URL.createObjectURL(file);
@@ -558,6 +578,7 @@ try{
  sound.addEventListener('click',()=>{enabled=!enabled;audio.mute(!enabled);if(!enabled){game.dataset.teslaAudio='false';game.dataset.drillFireAudio='false';game.dataset.sawFireAudio='false';game.dataset.sawMotorAudio='false';}sound.setAttribute('aria-pressed',String(enabled));sound.textContent=t('sound')+' · '+t(enabled?'on':'off');if(enabled)restoreAudio();else {rewardCuePending=false;flushRewardCue();}});
  function syncPortrait(){
   if(isLandscape()){
+   if(wallpaperDialog.open)wallpaperDialog.close();
    if(!portraitDialog.open){
     gameClock.pause();
     // End held gestures; discard only hammer swings that have not yet hit.

@@ -225,3 +225,18 @@ html[data-portrait-blocked=true] #game,html[data-portrait-blocked=true] #tool-do
 #support-modal .rubies-reward strong{color:#ff8eb8}
 #support-modal.reward-success .send{font-size:18px;min-height:48px}
 #support-modal .support-rewards[hidden],#support-modal .support-reward[hidden]{display:none}
+
+/* Wallpaper options: existing artwork and independent LCD texture. */
+#wallpaper-dialog:not([open]){display:none}
+#wallpaper-dialog[open]{position:fixed;inset:0;margin:auto;width:min(88vw,340px);max-height:80dvh;overflow:auto;overscroll-behavior:contain;padding:22px;color:#fff;border:1px solid #555b81;border-radius:20px;background:linear-gradient(150deg,#282a48,#20243b);box-shadow:0 16px 44px #080e2b99;display:grid;gap:14px;-webkit-touch-callout:none;user-select:none;-webkit-user-select:none}
+#wallpaper-dialog::backdrop{background:#080e2b99}
+.wallpaper-heading{position:relative;display:flex;align-items:center;justify-content:center;padding:4px 36px 15px;border-bottom:1px solid #41465f}
+.wallpaper-heading h2{margin:0;font:700 21px/1.25 system-ui,sans-serif;text-align:center;overflow-wrap:anywhere}
+#wallpaper-close{position:absolute;inset-inline-end:0;top:0;width:36px;height:36px;font:400 27px/1 system-ui;background:transparent;border:0;color:#b7bcd1}
+#wallpaper-dialog>button{display:flex;flex-direction:row;align-items:center;justify-content:center;gap:10px;width:100%;min-height:55px;padding:10px 12px;border:1px solid #62698e;border-radius:11px;background:#343b59;color:#fff;font:600 15px/1.3 system-ui,sans-serif;letter-spacing:0;text-align:center;overflow-wrap:anywhere}
+#wallpaper-dialog>button:first-of-type>span:first-child{font:400 24px/1 system-ui}
+#wallpaper-dialog>button svg{flex:none}
+#wallpaper-dialog>#wallpaper-choose{background:#535bcb;border-color:#777fe0}
+#wallpaper-dialog>button:active{filter:brightness(1.2)}
+.wallpaper-icons{display:flex;align-items:center;gap:11px;padding:16px 3px 3px;border-top:1px solid #41465f;min-height:49px;font:600 15px/1.35 system-ui,sans-serif;cursor:pointer}
+#wallpaper-icons{flex:none;width:23px;height:23px;margin:0;accent-color:#6366f1;cursor:pointer}

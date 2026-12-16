@@ -1,5 +1,6 @@
 import {tabletPortrait} from './game-clock.ts';
-import {getLocale,t,desktopFormats,isRTL,type Key} from './i18n';
+import {getLocale,t,desktopFormats,isRTL,type Key} from './i18n.ts';
+import {paintPhoto} from './photo-texture.ts';
 // Original fictional device desktop. All artwork is drawn locally; no platform assets.
 type Tile = [name:string, color:string, symbol:string];
 const apps:Tile[]=[
@@ -10,10 +11,11 @@ const apps:Tile[]=[
  ['Fitness','#dc8352','fitness'],['Market','#388b8e','market'],['Calculator','#62718c','calc'],['Arcade','#a65ec3','arcade']
 ];
 const dock:Tile[]=[['Connect','#24a84e','connect'],['Browse','#287bd4','browse'],['Chat','#20a95c','chat'],['Beats','#e63e67','beats']];
-export function homeTexture(w:number,h:number,cssW=w,cssH=h){
+export function homeTexture(w:number,h:number,cssW=w,cssH=h,showIcons=true,photo?:HTMLCanvasElement){
  const locale=getLocale(),f=desktopFormats(locale,navigator.language);const cv=document.createElement('canvas');cv.width=w;cv.height=h;const c=cv.getContext('2d')!;const tablet=tabletPortrait(cssW,cssH),layoutW=tablet?620:390;const s=Math.min(w/layoutW,h/620),H=h/s,W=w/s;c.scale(s,s);c.direction=isRTL(locale)?'rtl':'ltr';
  // Aurora wallpaper: original procedural recreation of the approved purple/cyan concept.
  // Normalized viewport coordinates keep the two color accents on opposite edges at every aspect ratio.
+ if(photo){paintPhoto(c,photo,w,h);}else{
  const bg=c.createLinearGradient(0,0,W*.70,H);
  bg.addColorStop(0,'#48217f');bg.addColorStop(.34,'#283d9a');bg.addColorStop(.66,'#30339b');bg.addColorStop(1,'#6235bc');
  c.fillStyle=bg;c.fillRect(0,0,W,H);
@@ -24,6 +26,8 @@ export function homeTexture(w:number,h:number,cssW=w,cssH=h){
  wash(.55,.49,.76,.53,[[0,'#284bb8d9'],[.55,'#26349d70'],[1,'#26349d00']]);
  wash(-.02,1.03,.85,.45,[[0,'#a44ce4'],[.50,'#733ccb99'],[1,'#733ccb00']]);
  wash(1.04,.98,.66,.49,[[0,'#3e28af'],[.50,'#433cc68a'],[1,'#433cc600']]);
+ }
+ if(!showIcons)return cv;
  // Only smooth color washes; no decorative curves, folds or bright stripes.
  // Preserve the phone layout; a portrait tablet has an independent six-column desktop.
  c.translate((W-layoutW)/2,0);
