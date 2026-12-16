@@ -1,7 +1,7 @@
 name: Build, verify and deploy WebGL2 production
 on:
   push:
-    branches: [main]
+    branches: [main, feature/feedback-system]
   workflow_dispatch:
     inputs:
       validation_level:
@@ -20,7 +20,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: game-pages
+  group: game-pages-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   build:
@@ -173,10 +173,12 @@ jobs:
           NODE
           node scripts/check-dist.mjs dist
       - name: Upload validated production game
+        if: github.ref == 'refs/heads/main'
         uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa
         with:
           path: dist
   deploy:
+    if: github.ref == 'refs/heads/main'
     needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 10

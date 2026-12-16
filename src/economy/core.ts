@@ -1,3 +1,4 @@
+import {validJournal,signedPayload,type Journal,type Verify,type Grant} from './grant.ts';
 import {ownerId,validOrder,validProof,orderKey,matches,type Proof,type Order} from './orders.ts';
 // In-memory obfuscation with a keyed integrity check. Durable authentication belongs to the vault.
 const encoder = new TextEncoder(), decoder = new TextDecoder('utf-8',{fatal:true});
@@ -43,7 +44,7 @@ export interface Vault {
   read():Promise<string|null>;
   replace(expected:number,record:string):Promise<void>;
 }
-type RecordV1={version:1,revision:number,balance:number,rubies:number,owned:Weapon[],lastTime:number,marks:number[],adUntil:number,adRequest?:string,adPaid?:string,owner?:string,orders?:Order[]};
+type RecordV1={version:1,revision:number,balance:number,rubies:number,owned:Weapon[],lastTime:number,marks:number[],adUntil:number,adRequest?:string,adPaid?:string,owner?:string,orders?:Order[],support?:Journal};
 function natural(n:number){return Number.isSafeInteger(n)&&n>=0;}
 function validate(s:RecordV1) {
   if(s.version!==1||!natural(s.revision)||!s.revision||!natural(s.balance)||!natural(s.rubies)||
@@ -54,9 +55,10 @@ function validate(s:RecordV1) {
      !['adRequest','adPaid'].every(k=>!(k in s)||/^[a-f0-9]{32}$/.test(String(s[k as 'adRequest'])))||
      (s.owner!==undefined&&!/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(s.owner))||
      (s.orders!==undefined&&(!s.owner||!Array.isArray(s.orders)||!s.orders.every(validOrder)||new Set(s.orders.map(orderKey)).size!==s.orders.length))||
-     Object.keys(s).some(k=>!['version','revision','balance','rubies','owned','lastTime','marks','adUntil','adRequest','adPaid','owner','orders'].includes(k))) throw Error('Invalid or unsupported economy record');
+     (s.support!==undefined&&!validJournal(s.support))||
+     Object.keys(s).some(k=>!['version','revision','balance','rubies','owned','lastTime','marks','adUntil','adRequest','adPaid','owner','orders','support'].includes(k))) throw Error('Invalid or unsupported economy record');
 }
-export async function openWallet(vault:Vault,preview=false){
+export async function openWallet(vault:Vault,preview=false,verify?:Verify){
   const data=await vault.read();
   const initial:RecordV1=data===null?{version:1,revision:1,balance:rules().initial,rubies:0,owned:[],lastTime:0,marks:[],adUntil:0}:JSON.parse(data);
   // Authenticated v1 records predating rubies lack this field. Never repair an invalid value.
@@ -64,7 +66,7 @@ export async function openWallet(vault:Vault,preview=false){
   validate(initial);
   if(data===null) await vault.replace(0,JSON.stringify(initial));
   let read=protect(initial),tail=Promise.resolve(),blocked=false;
-  function transact(change:(s:RecordV1)=>boolean){
+  function transact(change:(s:RecordV1)=>boolean,reconcile=false){
     const job=tail.then(async()=>{
       if(blocked) throw Error('Reopen vault');
       const s=read(), expected=s.revision;
@@ -73,7 +75,11 @@ export async function openWallet(vault:Vault,preview=false){
       validate(s);
       const next=protect(s);
       try {await vault.replace(expected,JSON.stringify(s));}
-      catch(e){blocked=true;throw e;} // Unknown commit outcome. Never retry from stale state.
+      catch(e){
+        blocked=true;
+        if(!reconcile || await vault.read()!==JSON.stringify(s))throw e;
+        blocked=false;
+      } // Unknown commit outcome. Never retry from stale state.
       read=next;
       for(const fn of listeners){try{fn();}catch{/* UI cannot undo a commit */}}
       return true;
@@ -122,6 +128,24 @@ export async function openWallet(vault:Vault,preview=false){
         }
         delete s.adRequest;return true;
       });
+    },
+    async supportBinding(){
+      if(preview||!verify)throw Error('Unavailable');
+      await transact(s=>{
+        if(s.support)return false;
+        const wallet_token=Array.from(crypto.getRandomValues(new Uint8Array(32)),x=>x.toString(16).padStart(2,'0')).join('');
+        s.support={version:1,wallet_id:ownerId(),wallet_token,ids:[]};return true;
+      },true);
+      const {wallet_id,wallet_token}=read().support!;
+      return {wallet_id,wallet_token};
+    },
+    async settleGrant(input:Grant,openid:string){
+      const j=read().support,g:Grant=JSON.parse(JSON.stringify(input));
+      if(!j||preview||!verify||!await verify(signedPayload(g,openid,j.wallet_id),g.signature))throw Error('Untrusted grant');
+      return transact(s=>{
+        if(s.support!.ids.includes(g.grant_id))return false;
+        s.balance+=g.coins;s.rubies+=g.rubies;s.support!.ids.push(g.grant_id);return true;
+      },true);
     },
     async ensureOwner(){
       await transact(s=>{if(s.owner)return false;s.owner=ownerId();return true;});

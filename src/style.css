@@ -196,3 +196,14 @@ html[data-portrait-blocked=true] #game,html[data-portrait-blocked=true] #tool-do
 #coin-reward-hud[data-state=visible],#coin-reward-hud[data-state=fading]{visibility:visible;pointer-events:auto}
 #coin-reward-hud[data-state=visible]{opacity:1}
 #coin-reward-hud[data-state=fading]{opacity:0;transition:opacity .3s ease}
+
+#support-modal{width:min(88vw,380px);box-sizing:border-box;max-height:80vh;max-height:80dvh;overflow:auto;padding:20px;color:white;border:1px solid #a797ff;border-radius:20px;background:linear-gradient(150deg,#35236a,#101c45 75%);box-shadow:0 0 30px #835dff59;font:16px/1.4 system-ui;overflow-wrap:anywhere}
+#support-modal::backdrop{background:#040629a8}
+#support-modal h2{margin:0 0 12px;font-size:20px}
+#support-modal textarea{width:100%;box-sizing:border-box;border-radius:12px;border:1px solid #9488e3;background:#0b1138;color:white;font:16px/1.4 system-ui;padding:10px;resize:none;user-select:text;-webkit-user-select:text;-webkit-touch-callout:default;touch-action:auto}
+#support-modal small{color:#d4dbff}
+#support-modal footer{display:flex;gap:12px}
+#support-modal button{color:white;background:#414a89;font:600 15px system-ui;border:1px solid #928cef;border-radius:12px;min-height:44px;padding:8px;flex:1}
+#support-modal .privacy{border:none;background:transparent;text-decoration:underline;color:#9deaff}
+#support-modal .send{background:linear-gradient(110deg,#8143dc,#355cd1)}
+#support-modal [hidden]{display:none}

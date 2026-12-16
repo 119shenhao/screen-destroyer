@@ -1,0 +1,80 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {generateKeyPairSync,sign,verify,randomUUID} from 'node:crypto';
+import {openWallet} from '../src/economy/core.ts';
+import {signedPayload} from '../src/economy/grant.ts';
+import {feedbackText} from '../src/locales/feedback.ts';
+import {locales} from '../src/i18n.ts';
+import {queue} from '../src/feedback-queue.ts';
+import {GameClock} from '../src/game-clock.ts';
+const {privateKey,publicKey}=generateKeyPairSync('ec',{namedCurve:'prime256v1'});
+const check=async(s,sig)=>verify('sha256',Buffer.from(s),publicKey,Buffer.from(sig,'base64'));
+function vault(){
+ let data=null;
+ return {read:async()=>data,async replace(rev,text){
+  assert.equal(JSON.parse(data)?.revision??0,rev);
+  if(this.fail)throw Error('full');
+  data=text;
+  if(this.lost)throw Error('lost');
+ }};
+}
+function issue(data){
+ const g={v:1,result_type:'redemption',status:'issued',feedback_id:data.feedback_id,grant_id:randomUUID(),coins:17,rubies:9,kid:'test-1'};
+ g.signature=sign('sha256',Buffer.from(signedPayload(g,data.openid,data.wallet_id)),privateKey).toString('base64');
+ return g;
+}
+test('all locales, nested pauses preserve simulation',()=>{
+ assert.equal(locales.length,30);
+ for(const l of locales){const a=feedbackText[l].split('|');assert.equal(a.length,12);assert.ok(a.every(Boolean));}
+ const c=new GameClock();c.pause(10,'feedback');c.pause(20,'background');c.resume(30,'feedback');
+ assert.equal(c.now(40),10);c.resume(50,'background');assert.equal(c.now(60),20);
+});
+test('legacy owner survives; signed grants bind wallet, amount, identity and environment',async()=>{
+ const v=vault(),old=await openWallet(v),owner=await old.ensureOwner();
+ const w=await openWallet(v,false,check),openid=randomUUID(),g=issue({...await w.supportBinding(),openid,feedback_id:randomUUID()});
+ assert.equal(await w.ensureOwner(),owner);
+ for(const patch of [{coins:18},{kid:'live-1'},{grant_id:randomUUID()},{rubies:-1},{signature:''}])
+  await assert.rejects(w.settleGrant({...g,...patch},openid));
+ await assert.rejects(w.settleGrant(g,randomUUID()));
+ const other=await openWallet(vault(),false,check);await other.supportBinding();
+ await assert.rejects(other.settleGrant(g,openid));
+ v.lost=true;
+ assert.deepEqual(await Promise.all([w.settleGrant(g,openid),w.settleGrant(g,openid)]),[true,false]);
+ assert.equal((await openWallet(v)).snapshot().balance,117);
+ assert.equal(w.snapshot().rubies,9);
+});
+test('restart, offline, Retry-After, wallet write failure and lost ACK never duplicate',async()=>{
+ const v=vault(),openid=randomUUID(),open=()=>openWallet(v,false,check);
+ let store='new',post=0,grant,first,ack=0;
+ const notices=[],safe=()=>true,notify=n=>notices.push(n);
+ const port=async(k,val)=>{
+  if(k==='context')return {openid};
+  if(k==='-1')return store;
+  if(k==='post'){
+   const p=JSON.parse(val);
+   if(p.ack){
+    assert.equal(JSON.parse(await v.read()).balance,117);
+    if(++ack===1)throw Error('lost ACK');
+    return {http:200,body:{...grant,status:'confirmed'}};
+   }
+   first??=p;assert.deepEqual(p,first);
+   if(++post===1)throw Error('offline');
+   if(post===2)return {http:429,retry:'30'};
+   grant??=issue(p);
+   return {http:200,body:grant};
+  }
+  assert.equal(Number(k),store==='new'?0:JSON.parse(store).revision);store=val;return 'ok';
+ };
+ const q=queue(port,await open());
+ await q.enqueue('text','en','smg','v1');
+ const step=async time=>queue(port,await open()).tick(safe,notify,time);
+ for(const t of [0,2000,5000])await step(t);
+ assert.equal(post,2);
+ await step(32000);v.fail=true;await step(33000);
+ assert.equal(ack,0);assert.equal(notices.length,0);
+ v.fail=false;
+ for(const t of [36000,37000,38000,42000,44000])await step(t);
+ assert.equal(ack,2);assert.equal(JSON.parse(store).items.length,0);
+ assert.deepEqual(notices,[{status:'credited',coins:17,rubies:9}]);
+ assert.equal((await open()).snapshot().balance,117);
+});

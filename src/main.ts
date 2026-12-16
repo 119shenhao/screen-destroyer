@@ -1,3 +1,4 @@
+import {installFeedback} from "./feedback.ts";
 import {economy} from './economy/start';
 import {rewardScene,createCoinFeedback,coinSamples,coinCountSamples} from './economy/rewards';
 import {mountPerformance} from './performance-panel';
@@ -452,6 +453,14 @@ try{
  if(import.meta.env.DEV)surface.field.replace('test-fixture',[]);
  completion.hidden=true;bugs.button.disabled=false;
  pcb.reset();nextDrillChip=nextSawChip=0;game.dataset.bombBoardContacts='0';bugs.reset();gun.reset();drill.reset();saw.reset();bomb.reset();tesla.reset();extra.reset();audio.stopLoop('drill-motor');audio.stopLoop('drill-fire');audio.stopLoop('saw-motor');audio.stopLoop('saw-fire');game.dataset.drillFireAudio='false';game.dataset.sawFireAudio='false';game.dataset.sawMotorAudio='false';drillStage=drillHits=shotStage=shotHits=sawStage=sawHits=teslaStage=teslaHits=extraStage=extraHits=0;shotTime=-10;game.style.transform='';update();render();menu(false);}
+ void installFeedback(()=>{
+  gameClock.pause(performance.now(),'feedback');stopFire();coinFeedback.cancel();menu(false);
+  if(frame){cancelAnimationFrame(frame);frame=0;}
+  audio.mute(true);audio.mute(!enabled);
+ },()=>{
+  gameClock.resume(performance.now(),'feedback');audio.mute(!enabled||gameClock.paused);render();
+ },()=>!isLandscape()&&nav.hidden&&held===undefined&&!pending.size&&completion.hidden&&!recovery,
+ ()=>playMenuCue('support',true)).catch(()=>{});
  function requestRestart(){
   if(restartDialog.open||gameClock.paused||document.hidden||isLandscape())return;
   gameClock.pause(performance.now(),'restart');coinFeedback.cancel();
