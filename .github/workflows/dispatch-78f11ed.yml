@@ -1,0 +1,24 @@
+name: Dispatch authorized validation for 78f11ed
+on:
+  push:
+    branches: [validation-request-78f11ed]
+permissions:
+  actions: write
+  contents: read
+jobs:
+  dispatch:
+    if: github.event.created && github.run_attempt == '1' && github.repository == '119shenhao/screen-destroyer'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Confirm candidate and request the existing gated workflow once
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          repo=119shenhao/screen-destroyer
+          branch=feature/feedback-system
+          sha=78f11ed7ccf49db6746fdc7646b56efce6917b26
+          test "$(gh api repos/$repo/git/ref/heads/$branch --jq .object.sha)" = "$sha"
+          test "$(gh api "repos/$repo/actions/workflows/pages.yml/runs?event=workflow_dispatch&head_sha=$sha" --jq .total_count)" = 0
+          gh workflow run pages.yml --repo "$repo" --ref "$branch" -f validation_level=L3 -f owner_approved=true
