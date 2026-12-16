@@ -20,17 +20,18 @@ type Native=Pick<AdBridge,'prepareRewardedAd'|'showRewardedAd'>&{
  storage?(op:string,key:string,value:string):Promise<string>;
  coinCommand?(op:string,value:string):void;privacyOptions?():void;
 };
-const simulated=import.meta.env.DEV||import.meta.env.MODE==='developer-preview';
+const previewBuild=import.meta.env.DEV||import.meta.env.MODE==='developer-preview';
 const parse=(s:string)=>{try{return JSON.parse(s);}catch{return undefined;}};
 const coin='<i class="gold" aria-hidden="true">★</i>';
 const ruby='<i class="ruby" aria-hidden="true"></i>';
 export function setupMonetization(select:(id:string)=>void,stop:()=>void,playCue:(id:string)=>void){
  const w=window as Window & {jsbridge_android?:Native;jsbridge_ios?:Native};
- const native=simulated?undefined:w.jsbridge_android??w.jsbridge_ios;
- if(!simulated&&!native)return {choose:select};
+ // A preview must not touch a legacy native wallet without an explicit isolated-commerce capability.
+ const native=previewBuild?undefined:w.jsbridge_android??w.jsbridge_ios;
+ if(!previewBuild&&!native)return {choose:select};
  let account:Awaited<typeof economy>=null,ads:ReturnType<typeof adSession>|undefined;
  let tab:Currency='coins';
- let previewOwned=simulated,legacy=false,dialogMode='weapon',target='',busy=false,notice=-1,interval=0;
+ let previewOwned=previewBuild,legacy=false,dialogMode='weapon',target='',busy=false,notice=-1,interval=0;
  let store:ReturnType<typeof orders>|undefined,config:StoreConfig|undefined,timeout=0;
  const command=(op:string,data:object={})=>native?.coinCommand?.(op,JSON.stringify(data));
  function complete(error:boolean){busy=false;clearTimeout(timeout);notice=error?6:-1;refresh();}
@@ -92,7 +93,7 @@ export function setupMonetization(select:(id:string)=>void,stop:()=>void,playCue
   const text=[Math.floor(secs/60),secs%60].map(n=>String(n).padStart(2,'0')).join(':');
   const ad=button('ad');ad.classList.toggle('cool',secs>0);
   ad.disabled=busy||left===null||!ads||ads.busy;
-  el('[data-action=ad] em').textContent=left===null?c[8]:secs?c[9]+' '+text:dialogMode==='shop'?c[7]:'';
+  el('[data-action=ad] em').textContent=!ads?monetizationText[getLocale()][6]:left===null?c[8]:secs?c[9]+' '+text:dialogMode==='shop'?c[7]:'';
   el('.wait strong').textContent=left===null?'—':text;
   if(dialogMode==='wait'&&left===0){dialogMode=back;refresh();}
  }
@@ -101,7 +102,7 @@ export function setupMonetization(select:(id:string)=>void,stop:()=>void,playCue
   const d=currencyCopy[getLocale()];
   const sum=coin+' '+(state?.balance??'—')+' '+ruby+' '+(state?.rubies??'—');
   balance.innerHTML=sum;balance.setAttribute('aria-label',d[0]+' '+c[11]+' '+(state?.balance??'—')+' '+d[1]+' '+(state?.rubies??'—'));
-  privacy.textContent=privacyText[getLocale()];restore.textContent=l[4];restore.disabled=busy;
+  privacy.textContent=privacyText[getLocale()];restore.textContent=l[4];restore.disabled=busy||!native;
   for(const b of locks){
    const locked=!allowed(b.id);
    b.classList.toggle('weapon-locked',locked);b.dataset.locked=String(locked);
@@ -145,7 +146,7 @@ export function setupMonetization(select:(id:string)=>void,stop:()=>void,playCue
    const p=packs[i],label=quotes.get(p.productId);
    card.hidden=p.currency!==tab;
    card.querySelector('strong')!.textContent=p.amount.toLocaleString(getLocale())+' '+(tab==='coins'?c[11]:d[1]);
-   card.querySelector('span')!.textContent=label??(attempt>1?l[6]:l[5]);
+   card.querySelector('span')!.textContent=label??(!native||attempt>1?l[6]:l[5]);
    card.disabled=card.hidden||busy||!label||!state;
   });
   button('retry').textContent=l[10];button('retry').hidden=packs.every(p=>p.currency!==tab||quotes.has(p.productId));
@@ -191,7 +192,7 @@ export function setupMonetization(select:(id:string)=>void,stop:()=>void,playCue
  }
  function query(){
   clearTimeout(retry);attempt++;quotes.clear();
-  if(simulated){gotPrices({products:packs.map(p=>({...p,localizedPrice:'TEST'}))});return;}
+  if(!native){refresh();return;}
   if(attempt<=5)retry=window.setTimeout(query,Math.min(60000,5000*2**attempt));
   try{if(account)command('query');}catch{notice=6;}
   refresh();
@@ -202,8 +203,7 @@ export function setupMonetization(select:(id:string)=>void,stop:()=>void,playCue
   if(!account||busy||!quotes.has(id))return;
   busy=true;notice=-1;refresh();
   try{
-   if(simulated)await account.wallet.previewPack(id);
-   else if(store&&native?.coinCommand){
+   if(store&&native?.coinCommand){
     const owner=await account.wallet.ensureOwner();
     const price=quotes.get(id);if(!price)throw Error('Quote expired');
     timeout=window.setTimeout(()=>{complete(true);store?.resume(false);},120000);
@@ -219,32 +219,29 @@ export function setupMonetization(select:(id:string)=>void,stop:()=>void,playCue
   readOwned();refresh();
  };
  for(const prefix of ['fromAndroid_','fromiOS_']){
-  const bind=(name:string,callback:(data:any)=>void)=>Object.assign(w,{[prefix+name]:(raw:string)=>{if(!simulated)callback(parse(raw));}});
+  const bind=(name:string,callback:(data:any)=>void)=>Object.assign(w,{[prefix+name]:(raw:string)=>{if(!previewBuild)callback(parse(raw));}});
   bind('BillingReady',reload);bind('RewardedResult',r=>ads?.result(r));bind('CoinPrices',r=>{configured(r);if(config&&r?.endpoint===config.endpoint&&r?.env===config.env&&r?.platform===config.platform)gotPrices(r);});
   bind('CoinResult',transaction);bind('Privacy',r=>{privacy.hidden=!(r===true||r?.required===true);});
   for(const name of ['GooglePlayResult','UnlockAllRestoreResult','RestoreResult','PurchaseResult'])bind(name,restoreState);
  }
- if(simulated)mountDeveloperPanel(settings,async owned=>{
+ if(previewBuild)mountDeveloperPanel(settings,async owned=>{
    stop();if(!owned&&account)await account.wallet.resetPreviewOwnership();previewOwned=owned;
    if(!allowed(document.querySelector<HTMLElement>('#game')?.dataset.mode??''))select('hammer');
    refresh();
  });
  void economy.then(a=>{
   if(!a)return;
-  account=a;if(!simulated)reload();
+  account=a;if(!previewBuild)reload();
   a.wallet.subscribe(refresh);
   const journal=async(op:string,id='')=>{
-   if(simulated)return '';
+   if(!native)throw Error('Reward journal unavailable');
    const result=await (native?.economy?native.economy(op,id):native?.storage?.('economy',op,id));
    if(!result)throw Error('Reward journal unavailable');
    return result==='none'?'':result;
   };
-  ads=adSession(a,{
+  if(native)ads=adSession(a,{
    prepareRewardedAd:()=>native?.prepareRewardedAd(),
-   showRewardedAd:(weapon,requestId)=>{
-    if(simulated)queueMicrotask(()=>ads?.result({weapon,requestId,earned:true}));
-    else native!.showRewardedAd(weapon,requestId);
-   },
+   showRewardedAd:(weapon,requestId)=>native.showRewardedAd(weapon,requestId),
    earned:()=>journal('-2'),acknowledge:id=>journal('-3',id)
   },error=>{notice=error?6:-1;refresh();});
   refresh();
