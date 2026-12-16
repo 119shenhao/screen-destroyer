@@ -154,3 +154,39 @@ test('foreground retry replaces a stuck context once and respects mute and backg
   bank.mute(true);bank.foreground();bank.retryForeground();assert.equal(contexts.length,2);
  }finally{if(old===undefined)delete globalThis.window;else globalThis.window=old;}
 });
+
+test('independent compressed assets preload once, play cached variants, and recover without replay',async()=>{
+ const oldWindow=globalThis.window,oldFetch=globalThis.fetch,oldRandom=Math.random;
+ const nodes=[],contexts=[],requests=[],decodes=[];
+ const node=()=>({connect(){return this;},disconnect(){}});
+ class MockContext{
+  state='running';destination={};onstatechange=null;
+  constructor(){contexts.push(this);}
+  createBuffer(){return {getChannelData:()=>new Float32Array(3)};}
+  createGain(){return {...node(),gain:{value:0}};}
+  createBufferSource(){const s={...node(),stopped:false,start(){},stop(){this.stopped=true;}};nodes.push(s);return s;}
+  async decodeAudioData(bytes){const id=new Uint8Array(bytes)[0];decodes.push(id);return {id};}
+  resume(){return Promise.resolve();}
+  suspend(){this.state='suspended';return Promise.resolve();}
+  close(){this.state='closed';return Promise.resolve();}
+ }
+ const urls=['one.mp3','two.mp3','three.mp3','four.mp3'];
+ globalThis.window={AudioContext:MockContext};
+ globalThis.fetch=async url=>{requests.push(url);return {ok:true,arrayBuffer:async()=>new Uint8Array([urls.indexOf(url)+1]).buffer};};
+ try{
+  const bank=new SoundBank({shot:[new Float32Array(3)]},24000,()=>{}, {'smg-case':urls}),group={};
+  await bank.preloadAssets();assert.deepEqual(requests,urls);assert.equal(contexts.length,0);
+  bank.unlock(true);bank.play('smg-case',.2,group);assert.equal(bank.played,0);
+  await new Promise(resolve=>setImmediate(resolve));assert.equal(bank.cached,5);assert.deepEqual(decodes,[1,2,3,4]);
+  for(let i=0;i<4;i++){Math.random=()=>i/4;bank.play('smg-case',.2,group);}
+  assert.deepEqual(nodes.map(s=>s.buffer.id),[1,2,3,4]);assert.equal(bank.played,4);
+  bank.stopTagged(group);assert(nodes.every(s=>s.stopped));
+  bank.mute(true);bank.play('smg-case',.2,group);assert.equal(bank.played,4);bank.mute(false);
+  bank.background();bank.play('smg-case',.2,group);bank.foreground();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(contexts.length,2);assert.equal(bank.cached,5);assert.deepEqual(requests,urls);
+  assert.deepEqual(decodes,[1,2,3,4,1,2,3,4]);assert.equal(bank.played,4);
+  Math.random=()=>.5;bank.play('smg-case',.2,group);assert.equal(nodes.at(-1).buffer.id,3);
+  assert.equal(bank.played,5);assert.deepEqual(requests,urls);
+ }finally{Math.random=oldRandom;globalThis.fetch=oldFetch;if(oldWindow===undefined)delete globalThis.window;else globalThis.window=oldWindow;}
+});

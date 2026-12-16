@@ -324,11 +324,11 @@ test('shotgun case landing cue is per volley, delayed, survives switching and cl
 });
 test('shotgun shell cue is a distinct short cached sound, quieter than discharge',async()=>{
  const {shotgunCaseLandingSamples,SHOTGUN_CASE_AUDIO:c}=await import('../src/shotgun-audio.ts');
- const {caseLandingSamples,SMG_CASE_AUDIO:m}=await import('../src/smg-case-audio.ts');
+ const {SMG_CASE_FILES,SMG_CASE_AUDIO:m}=await import('../src/smg-case-audio.ts');
  const random=seed=>()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
  const a=shotgunCaseLandingSamples(24000,random(1)),b=shotgunCaseLandingSamples(24000,random(2));
  assert.equal(a.length,5760);assert.equal(a[0],0);assert.equal(a.at(-1),0);
  assert(a.every(v=>Number.isFinite(v)&&Math.abs(v)<=1));assert(a.some(v=>Math.abs(v)>.2));
- assert.notDeepEqual(a,b);assert.notDeepEqual(a.slice(0,4560),caseLandingSamples(24000,random(1)));
+ assert.notDeepEqual(a,b);assert.equal(SMG_CASE_FILES.length,4);assert(SMG_CASE_FILES.every(path=>path.startsWith('audio/smg-case/')));
  assert.equal(c.variants,6);assert(c.gainMin>m.gainMin&&c.gainMax>m.gainMax&&c.gainMax<.85);
 });

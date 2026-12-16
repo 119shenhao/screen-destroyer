@@ -28,7 +28,7 @@ import {ThroughCoverage} from './through-coverage.ts';
 import {squashSamples} from './squash-audio';
 import {createSMG,shotSamples,SHOT_INTERVAL,smgImpactPoint} from './smg';
 import {SoundBank} from './sound-bank';
-import {caseLandingSamples,SMG_CASE_AUDIO} from './smg-case-audio.ts';
+import {SMG_CASE_FILES,SMG_CASE_AUDIO} from './smg-case-audio.ts';
 import {shotgunCue,shotgunSamples,shotgunCaseLandingSamples,SHOTGUN_CASE_AUDIO} from './shotgun-audio.ts';
 import {laserSamples,LASER_CONTACT_SOUNDS} from './laser-audio';
 import {LASER_PROFILES} from './laser-feedback';
@@ -85,7 +85,6 @@ const audio=new SoundBank({
  'coin-count':[coinCountSamples(PCM_RATE)],
  'shot':variants(4,()=>shotSamples(PCM_RATE,Math.random,false)),
  'shot-glass':variants(4,()=>shotSamples(PCM_RATE,Math.random,true)),
- 'smg-case':variants(SMG_CASE_AUDIO.variants,()=>caseLandingSamples(PCM_RATE)),
  'shotgun-blast':variants(4,()=>shotgunSamples(PCM_RATE,Math.random,false)),
  'shotgun-glass':variants(4,()=>shotgunSamples(PCM_RATE,Math.random,true)),
  'shotgun-case':variants(SHOTGUN_CASE_AUDIO.variants,()=>shotgunCaseLandingSamples(PCM_RATE)),
@@ -124,7 +123,9 @@ const audio=new SoundBank({
  'laser-backlight':variants(1,()=>laserSamples(PCM_RATE,'laser-backlight')),
  'laser-board':variants(1,()=>laserSamples(PCM_RATE,'laser-board')),
  'laser-void':variants(1,()=>laserSamples(PCM_RATE,'laser-void'))
-},PCM_RATE,state=>{game.dataset.audioState=state;});
+},PCM_RATE,state=>{game.dataset.audioState=state;},{'smg-case':SMG_CASE_FILES.map(path=>new URL(path,document.baseURI).href)});
+// Fetch the independent compressed assets while loading; decode once per audio context.
+void audio.preloadAssets();
 game.dataset.audioState='locked';
 function play(n:number){audio.play(n>=2?'hammer-glass':'hammer',.55);}
 const canResumeAudio=()=>enabled&&!document.hidden&&!gameClock.paused&&!isLandscape();

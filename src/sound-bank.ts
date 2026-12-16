@@ -1,4 +1,4 @@
-// Reuse PCM and AudioBuffers. Only inexpensive source/gain nodes are created on impact.
+// Reuse PCM, compressed asset bytes and AudioBuffers. Only source/gain nodes are created on impact.
 import type {MenuCue} from './menu-audio';
 import type {DrillSound} from './drill-audio';
 import type {SawSound} from './saw-audio';
@@ -6,6 +6,7 @@ import type {LaserSound} from './laser-audio';
 import type {GrowthSound} from './growth-audio';
 export type SoundKind='coin'|'coin-count'|'shot'|'shot-glass'|'smg-case'|'shotgun-blast'|'shotgun-glass'|'shotgun-case'|'squash'|'hammer'|'hammer-glass'|'bomb-blast'|'tesla-arc'|MenuCue|DrillSound|SawSound|LaserSound|GrowthSound;
 export type Samples=Record<Exclude<SoundKind,'smg-case'|'shotgun-case'>,Float32Array[]> & Partial<Record<'smg-case'|'shotgun-case',Float32Array[]>>;
+export type SoundAssets=Partial<Record<SoundKind,readonly string[]>>;
 type Voice={source:AudioBufferSourceNode;gain:GainNode;group?:object};
 export class SoundBank{
  private ctx?:AudioContext;
@@ -14,6 +15,8 @@ export class SoundBank{
  private voices=new Set<Voice>();
  private loops=new Map<string,Voice & {kind:SoundKind}>();
  private samples:Samples;
+ private assets:SoundAssets;
+ private assetBytes=new Map<string,Promise<ArrayBuffer|undefined>>();
  private rate:number;
  private report:(state:string)=>void;
  private pending?:{kind:SoundKind;volume:number;at:number};
@@ -21,11 +24,39 @@ export class SoundBank{
  private backgrounded=false;
  private unlockAttemptAt=-Infinity;
  private started=0;
- constructor(samples:Samples,rate:number,report:(state:string)=>void=()=>{}){this.samples=samples;this.rate=rate;this.report=report;}
+ constructor(samples:Samples,rate:number,report:(state:string)=>void=()=>{},assets:SoundAssets={}){this.samples=samples;this.rate=rate;this.report=report;this.assets=assets;}
  get state(){return this.backgrounded?'background':this.ctx?.state??'locked';}
  get played(){return this.started;}
  isLooping(slot:string){return this.loops.has(slot)&&this.enabled&&!this.backgrounded&&this.ctx?.state==='running';}
  get cached(){return Array.from(this.buffers.values()).reduce((n,b)=>n+b.length,0);}
+ // A pending/completed download is shared by preload and every replacement context.
+ private fetchAsset(url:string):Promise<ArrayBuffer|undefined>{
+  const existing=this.assetBytes.get(url);if(existing)return existing;
+  const pending=Promise.resolve().then(()=>fetch(url)).then(response=>{
+   if(!response.ok)throw Error('Audio asset HTTP '+response.status);return response.arrayBuffer();
+  }).catch(()=>{this.assetBytes.delete(url);console.warn('Audio asset could not be loaded:',url);return undefined;});
+  this.assetBytes.set(url,pending);return pending;
+ }
+ async preloadAssets(kind?:SoundKind):Promise<void>{
+  const urls=kind?(this.assets[kind]??[]):Object.values(this.assets).flat();
+  await Promise.all(urls.map(url=>this.fetchAsset(url)));
+ }
+ private decodeAssets(ctx:AudioContext){
+  for(const kind of Object.keys(this.assets) as SoundKind[]){
+   const urls=this.assets[kind]??[];
+   void Promise.all(urls.map(async url=>{
+    const bytes=await this.fetchAsset(url);
+    if(!bytes||this.ctx!==ctx||ctx.state==='closed')return undefined;
+    // decodeAudioData may detach its input; keep the cached compressed original intact.
+    try{return await ctx.decodeAudioData(bytes.slice(0));}
+    catch{if(this.ctx===ctx)console.warn('Audio asset could not be decoded:',url);return undefined;}
+   })).then(decoded=>{
+    if(this.ctx!==ctx||ctx.state==='closed')return;
+    const available=decoded.filter((b):b is AudioBuffer=>b!==undefined);
+    if(available.length)this.buffers.set(kind,available);
+   });
+  }
+ }
  private ensure(){
   if(this.ctx&&this.ctx.state!=='closed')return this.ctx;
   const C=window.AudioContext??(window as Window & {webkitAudioContext?:typeof AudioContext}).webkitAudioContext;
@@ -35,6 +66,7 @@ export class SoundBank{
   for(const kind of Object.keys(this.samples) as SoundKind[]){
    this.buffers.set(kind,(this.samples[kind]??[]).map(data=>{const b=ctx.createBuffer(1,data.length,this.rate);b.getChannelData(0).set(data);return b;}));
   }
+  this.decodeAssets(ctx);
   ctx.onstatechange=()=>{if(this.ctx===ctx&&!this.backgrounded){this.report(ctx.state);if(ctx.state==='running')this.flush();}};
   this.report(ctx.state);return ctx;
  }

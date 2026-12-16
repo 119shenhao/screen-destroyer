@@ -171,7 +171,9 @@ test('shotgun has its own audible cached discharge for both glass and exposed ma
  }
 });
 
-import {CaseLandingQueue,caseLandingSamples,smgCaseLandingDelay,SMG_CASE_AUDIO} from '../src/smg-case-audio.ts';
+import {CaseLandingQueue,smgCaseLandingDelay,SMG_CASE_AUDIO,SMG_CASE_FILES} from '../src/smg-case-audio.ts';
+import {readFileSync} from 'node:fs';
+import {createHash} from 'node:crypto';
 test('case cue follows the falling shell bottom, independently of horizontal exit',()=>{
  for(const side of ['left','right'])for(const aimY of [.1,.35,.75,.95]){
   const p=smgPose(390,844,side==='left'?.8:.2,aimY,side,0);
@@ -194,10 +196,14 @@ test('each landing sounds once; reset and late frames discard pending cues',()=>
  q.add(2);q.clear();q.advance(2,play);assert.equal(n,2);
  q.add(3);q.advance(3+SMG_CASE_AUDIO.maxLate+.01,play);assert.equal(n,2);assert.equal(q.pending,0);
 });
-test('case samples are short, distinct, bounded and taper to silence',()=>{
- const random=seed=>()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
- const a=caseLandingSamples(24000,random(1)),b=caseLandingSamples(24000,random(2));
- assert.equal(a.length,4560);assert.equal(a[0],0);assert.equal(a.at(-1),0);
- assert(a.every(v=>Number.isFinite(v)&&Math.abs(v)<=1));assert(a.some(v=>Math.abs(v)>.2));
- assert.notDeepEqual(a,b);assert(SMG_CASE_AUDIO.gainMax<.42);
+test('the four independent SMG MP3 assets match the owner-approved conversions',()=>{
+ const expected=["b9ab22131859ba77956bc5c454ad003595071947","0f5323911a83fe4da5b86c4b0eadaa752e2938e0","5ca4c6ac30c79ce82c9a4fe25584bd7421d1fdb5","375cf495d99e95a81fd8dc5ffeb9902d4370f875"];
+ assert.equal(SMG_CASE_AUDIO.variants,4);assert.equal(SMG_CASE_FILES.length,4);
+ assert.equal(new Set(SMG_CASE_FILES).size,4);assert(SMG_CASE_AUDIO.gainMax<.42);
+ for(const [i,path] of SMG_CASE_FILES.entries()){
+  assert(path.startsWith('audio/smg-case/')&&path.endsWith('.mp3'));
+  const data=readFileSync(new URL('../public/'+path,import.meta.url));
+  const sha=createHash('sha1').update('blob '+data.length+'\0').update(data).digest('hex');
+  assert.equal(sha,expected[i]);assert(data.length>4096);
+ }
 });
