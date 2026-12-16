@@ -1,7 +1,7 @@
 import type {Vault} from './core.ts';
 
-type Host={jsbridge_ios?:{supportOwner?:()=>Promise<string|null>,storage(op:string,key:string,value:string):Promise<unknown>},
-  jsbridge_android?:{supportOwner?:()=>Promise<string|null>,economy?(revision:string,value:string):string|Promise<string>}};
+type Host={jsbridge_ios?:{testCommerce?:()=>boolean,supportOwner?:()=>Promise<string|null>,storage(op:string,key:string,value:string):Promise<unknown>},
+  jsbridge_android?:{testCommerce?:()=>boolean,supportOwner?:()=>Promise<string|null>,economy?(revision:string,value:string):string|Promise<string>}};
 export function nativeVault(host:Host):Vault {
   async function exchange(revision:number,value=''){
     const key=String(revision);
