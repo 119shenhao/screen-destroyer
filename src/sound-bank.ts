@@ -4,8 +4,8 @@ import type {DrillSound} from './drill-audio';
 import type {SawSound} from './saw-audio';
 import type {LaserSound} from './laser-audio';
 import type {GrowthSound} from './growth-audio';
-export type SoundKind='coin'|'coin-count'|'shot'|'shot-glass'|'smg-case'|'shotgun-blast'|'shotgun-glass'|'squash'|'hammer'|'hammer-glass'|'bomb-blast'|'tesla-arc'|MenuCue|DrillSound|SawSound|LaserSound|GrowthSound;
-export type Samples=Record<Exclude<SoundKind,'smg-case'>,Float32Array[]> & Partial<Record<'smg-case',Float32Array[]>>;
+export type SoundKind='coin'|'coin-count'|'shot'|'shot-glass'|'smg-case'|'shotgun-blast'|'shotgun-glass'|'shotgun-case'|'squash'|'hammer'|'hammer-glass'|'bomb-blast'|'tesla-arc'|MenuCue|DrillSound|SawSound|LaserSound|GrowthSound;
+export type Samples=Record<Exclude<SoundKind,'smg-case'|'shotgun-case'>,Float32Array[]> & Partial<Record<'smg-case'|'shotgun-case',Float32Array[]>>;
 type Voice={source:AudioBufferSourceNode;gain:GainNode;group?:object};
 export class SoundBank{
  private ctx?:AudioContext;

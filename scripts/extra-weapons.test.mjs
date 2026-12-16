@@ -306,3 +306,29 @@ test('shotgun guard is a filled ring with an independent trigger and complete wo
  assert(calls.some(v=>v[0]==='quadraticCurveTo'&&v[1]===-104&&v[2]===15));
  assert(calls.some(v=>v[0]==='lineTo'&&v[1]===-137&&v[2]===27));
 });
+
+test('shotgun case landing cue is per volley, delayed, survives switching and clears on NEW',async()=>{
+ const {shotgunCaseLandingDelay,SHOTGUN_CASE_FX:k}=await import('../src/extra-weapons.ts');
+ const s=new ExtraState();let played=0,hits=0;const play=()=>played++;
+ s.start('shotgun',340,250,0,390,844,()=>hits++);assert.equal(hits,8);
+ const shell=s.shotgunCases[0],delay=shotgunCaseLandingDelay(shell);
+ const y=t=>-shell.bottom+shell.kickY*(1-Math.exp(-t/k.kickTime))+shell.vy*t+k.gravity*t*t;
+ assert(delay>=.45&&delay<3);assert(y(delay)>=k.length-1e-4);
+ assert.equal(delay,shotgunCaseLandingDelay({...shell,vx:9000}));
+ s.stop();s.start('laser',150,250,.01,390,844,noop);s.stop();
+ s.step(delay-.001,.05,390,844,noop,play);assert.equal(played,0);
+ s.step(delay,.001,390,844,noop,play);assert.equal(played,1);
+ s.step(delay+.01,.01,390,844,noop,play);assert.equal(played,1);
+ s.start('shotgun',50,250,4,390,844,noop);s.reset();
+ s.step(6,.05,390,844,noop,play);assert.equal(played,1);
+});
+test('shotgun shell cue is a distinct short cached sound, quieter than discharge',async()=>{
+ const {shotgunCaseLandingSamples,SHOTGUN_CASE_AUDIO:c}=await import('../src/shotgun-audio.ts');
+ const {caseLandingSamples,SMG_CASE_AUDIO:m}=await import('../src/smg-case-audio.ts');
+ const random=seed=>()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
+ const a=shotgunCaseLandingSamples(24000,random(1)),b=shotgunCaseLandingSamples(24000,random(2));
+ assert.equal(a.length,5760);assert.equal(a[0],0);assert.equal(a.at(-1),0);
+ assert(a.every(v=>Number.isFinite(v)&&Math.abs(v)<=1));assert(a.some(v=>Math.abs(v)>.2));
+ assert.notDeepEqual(a,b);assert.notDeepEqual(a.slice(0,4560),caseLandingSamples(24000,random(1)));
+ assert.equal(c.variants,6);assert(c.gainMin>m.gainMin&&c.gainMax>m.gainMax&&c.gainMax<.85);
+});

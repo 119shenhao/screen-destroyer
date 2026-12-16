@@ -29,7 +29,7 @@ import {squashSamples} from './squash-audio';
 import {createSMG,shotSamples,SHOT_INTERVAL,smgImpactPoint} from './smg';
 import {SoundBank} from './sound-bank';
 import {caseLandingSamples,SMG_CASE_AUDIO} from './smg-case-audio.ts';
-import {shotgunCue,shotgunSamples} from './shotgun-audio.ts';
+import {shotgunCue,shotgunSamples,shotgunCaseLandingSamples,SHOTGUN_CASE_AUDIO} from './shotgun-audio.ts';
 import {laserSamples,LASER_CONTACT_SOUNDS} from './laser-audio';
 import {LASER_PROFILES} from './laser-feedback';
 import {bindMenuButtonCue,menuCue,menuSamples} from './menu-audio';
@@ -88,6 +88,7 @@ const audio=new SoundBank({
  'smg-case':variants(SMG_CASE_AUDIO.variants,()=>caseLandingSamples(PCM_RATE)),
  'shotgun-blast':variants(4,()=>shotgunSamples(PCM_RATE,Math.random,false)),
  'shotgun-glass':variants(4,()=>shotgunSamples(PCM_RATE,Math.random,true)),
+ 'shotgun-case':variants(SHOTGUN_CASE_AUDIO.variants,()=>shotgunCaseLandingSamples(PCM_RATE)),
  'squash':variants(4,()=>squashSamples(PCM_RATE)),
  'hammer':variants(3,()=>hammerSamples(PCM_RATE,1)),
  'hammer-glass':variants(3,()=>hammerSamples(PCM_RATE,2)),
@@ -199,7 +200,7 @@ try{
  const {round}=world;
  let photoRequest=0;
  const caseAudioGroup={};
- const bugs=createBugMode(game,nav,world,rewardScene(economy,coinFeedback.reward)),gun=createSMG(game,nav,()=>{if(canResumeAudio()&&audio.state==='running')audio.play('smg-case',SMG_CASE_AUDIO.gainMin+Math.random()*(SMG_CASE_AUDIO.gainMax-SMG_CASE_AUDIO.gainMin),caseAudioGroup);}),drill=createDrill(game,nav),saw=createSaw(game,nav),bomb=createBomb(game,nav),tesla=createTesla(game,nav),extra=createExtras(game,nav);
+ const bugs=createBugMode(game,nav,world,rewardScene(economy,coinFeedback.reward)),gun=createSMG(game,nav,()=>{if(canResumeAudio()&&audio.state==='running')audio.play('smg-case',SMG_CASE_AUDIO.gainMin+Math.random()*(SMG_CASE_AUDIO.gainMax-SMG_CASE_AUDIO.gainMin),caseAudioGroup);}),drill=createDrill(game,nav),saw=createSaw(game,nav),bomb=createBomb(game,nav),tesla=createTesla(game,nav),extra=createExtras(game,nav,()=>{if(canResumeAudio()&&audio.state==='running')audio.play('shotgun-case',SHOTGUN_CASE_AUDIO.gainMin+Math.random()*(SHOTGUN_CASE_AUDIO.gainMax-SHOTGUN_CASE_AUDIO.gainMin),caseAudioGroup);});
  const surface=createMaterialSurface(game,d,drill.state,saw.state,extra.state);
  surface.field.dose.engine=bugs.engine;
  applySceneLayers(game);const host=nativeScene(canvas);host.hideSources();host.setMaterial(surface.field);
