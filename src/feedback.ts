@@ -17,7 +17,7 @@ export async function installFeedback(pause:()=>void,resume:()=>void,idle:()=>bo
  const mode=feedbackMode(previewBuild,capability);
  if(mode==='hidden')return;
  const preview=mode==='simulate';
- const account=mode==='full'?await economy:null;
+ const account=mode==='full'||mode==='ordinary'?await economy:null;
  const trigger=document.createElement('button'),modal=document.createElement('dialog');
  trigger.type='button';trigger.id='support';modal.id='support-modal';
  document.querySelector('#settings-close')!.before(trigger);
@@ -45,7 +45,7 @@ export async function installFeedback(pause:()=>void,resume:()=>void,idle:()=>bo
  trigger.onclick=()=>{show();play();};
  bindMenuButtonCue(modal,play);
  cancel.onclick=close;modal.oncancel=e=>{e.preventDefault();close();};
- const q=preview?null:mode==='ordinary'?queue(port!,null):account?queue(port!,account.wallet):null;
+ const q=preview?null:mode==='ordinary'?queue(port!,account?.wallet??null,!!account):account?queue(port!,account.wallet):null;
  const safe=()=>idle()&&!gameClock.paused&&!document.hidden&&!document.querySelector('dialog[open]');
  const notify=(n:Notice)=>{
   const index:Record<string,number>={invalid:6,expired:7,disabled:8,exhausted:9,claimed:10,confirmed:10,credited:11};

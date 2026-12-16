@@ -1,14 +1,14 @@
 import {ownerId} from './economy/orders.ts';
 import type {Grant,Binding} from './economy/grant.ts';
 import type {openWallet} from './economy/core.ts';
-type Wallet=Pick<Awaited<ReturnType<typeof openWallet>>,'supportBinding'|'settleGrant'>;
+type Wallet=Pick<Awaited<ReturnType<typeof openWallet>>,'supportBinding'|'settleGrant'|'settlePlainGrant'>;
 export type Port=(key:string,value?:string)=>Promise<unknown>;
 type Snapshot=Partial<Binding> & {feedback_id:string,openid:string,message:string,submitted_at:string};
 type Result={v:number,feedback_id:string,result_type:string,status:string,grant_id?:string};
-type Entry={data:Snapshot,tries:number,next:number,result?:Result,paid?:boolean,notified?:boolean,done?:boolean,review?:boolean};
+type Entry={data:Snapshot,plain?:true,tries:number,next:number,result?:Result,paid?:boolean,notified?:boolean,done?:boolean,review?:boolean};
 type State={version:1,revision:number,items:Entry[]};
 export type Notice={status:string,coins?:number,rubies?:number};
-export function queue(port:Port,wallet:Wallet|null){
+export function queue(port:Port,wallet:Wallet|null,plain=false){
  let tail=Promise.resolve(),running=false,empty=false,generation=0;
  async function read():Promise<State>{
   const raw=await port('-1','');
@@ -31,10 +31,10 @@ export function queue(port:Port,wallet:Wallet|null){
   const binding=await wallet?.supportBinding();
   const context=await port('context','') as {openid:string};
   if(!context?.openid)throw Error('Identity unavailable');
-  const data={...context,...binding,message,language,weapon,game_version,feedback_id:ownerId(),submitted_at:new Date().toISOString()};
+  const data={...context,...binding,message,language,weapon,game_version:plain&&wallet?game_version+'|reward-https-v1':game_version,feedback_id:ownerId(),submitted_at:new Date().toISOString()};
   await edit(s=>{
    if(s.items.length>=20)throw Error('Full');
-   s.items.push({data,tries:0,next:0});
+   s.items.push({data,tries:0,next:0,...(plain&&wallet?{plain:true as const}:{})});
   });
   generation++;empty=false;
  }
@@ -69,20 +69,27 @@ export function queue(port:Port,wallet:Wallet|null){
    };
    if(result&&!row.paid){
     if(result.result_type==='feedback'&&result.status==='accepted'){row.done=row.notified=true;}
-    else if(result.result_type==='redemption'&&result.status==='issued'){
+    else if(result.result_type==='redemption'&&(result.status==='issued'||row.plain&&result.status==='issued_plain')){
      try{
       if(!wallet||!data.wallet_id||!data.wallet_token||(await wallet.supportBinding()).wallet_id!==data.wallet_id)return await review();
-      await wallet.settleGrant(result as Grant,data.openid);
+      if(row.plain&&result.status==='issued_plain')await wallet.settlePlainGrant(result as unknown as Parameters<Wallet['settlePlainGrant']>[0],data.feedback_id,data.wallet_id);
+      else await wallet.settleGrant(result as Grant,data.openid);
      }catch(e){
       if(e instanceof Error&&['Untrusted grant','Invalid grant'].includes(e.message))return await review();
       return await retry();
      }
-     row.paid=true;row.tries=0;
+     row.paid=true;row.tries=0;if(row.plain&&result.status==='issued_plain')row.done=true;
     }else row.done=true;
     await save();return;
    }
    let r:{http:number,retry?:string,body?:Result};
-   try{r=await port('post',JSON.stringify(row.paid?{...data,ack:result!.grant_id}:data)) as typeof r;}
+   try{
+    // The existing ordinary native bridge sends no wallet credentials. The
+    // wallet binding stays in the local journal; HTTPS receipts use request IDs.
+    const {wallet_id,wallet_token,...ordinary}=data;
+    const outgoing=row.plain?ordinary:row.paid?{...data,ack:result!.grant_id}:data;
+    r=await port('post',JSON.stringify(outgoing)) as typeof r;
+   }
    catch{return await retry();}
    if(!r||r.http===429||r.http===408||r.http>=500){
     const h=r?.retry||'';

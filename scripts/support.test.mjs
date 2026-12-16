@@ -161,3 +161,29 @@ test('feedback dialog omits diagnostic disclosure and privacy row while keeping 
  assert.match(html,/<textarea/);assert.match(html,/<button class="cancel"/);assert.match(html,/<button class="send"/);
  assert.match(source,/q\.enqueue\(message,getLocale\(\),weapon,version\)/);
 });
+
+test('HTTPS-only rewards use the ordinary bridge and settle once without a signature',async()=>{
+ const v=vault(),w=await openWallet(v,false,async()=>false);
+ let raw='new',receipt,posts=0;const notices=[];
+ const q=queue(async(k,value)=>{
+  if(k==='context')return {openid:'a'.repeat(32)};
+  if(k==='-1')return raw;
+  if(k==='post'){
+   posts++;const p=JSON.parse(value);
+   assert.equal(p.wallet_token,undefined);assert.equal(p.wallet_id,undefined);
+   assert.equal(p.game_version,'1|reward-https-v1');
+   receipt={v:1,result_type:'redemption',status:'issued_plain',feedback_id:p.feedback_id,grant_id:randomUUID(),coins:20,rubies:7};
+   return {http:200,body:receipt};
+  }
+  raw=value;return 'ok';
+ },w,true);
+ await q.enqueue('request','en',null,'1');
+ for(let i=0;i<5;i++)await q.tick(()=>true,n=>notices.push(n),i*1000);
+ assert.equal(posts,1);assert.equal(w.snapshot().balance,120);assert.equal(w.snapshot().rubies,7);
+ assert.deepEqual(notices,[{status:'credited',coins:20,rubies:7}]);
+ assert.equal(JSON.parse(raw).items.length,0);
+ const binding=await w.supportBinding();
+ assert.equal(await w.settlePlainGrant(receipt,receipt.feedback_id,binding.wallet_id),false);
+ await assert.rejects(w.settlePlainGrant({...receipt,coins:-1},receipt.feedback_id,binding.wallet_id));
+ await assert.rejects(w.settlePlainGrant(receipt,randomUUID(),binding.wallet_id));
+});

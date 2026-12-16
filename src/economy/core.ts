@@ -1,4 +1,4 @@
-import {validJournal,signedPayload,type Journal,type Verify,type Grant} from './grant.ts';
+import {uuid,validJournal,signedPayload,type Journal,type Verify,type Grant} from './grant.ts';
 import {ownerId,validOrder,validProof,orderKey,matches,type Proof,type Order} from './orders.ts';
 // In-memory obfuscation with a keyed integrity check. Durable authentication belongs to the vault.
 const encoder = new TextEncoder(), decoder = new TextDecoder('utf-8',{fatal:true});
@@ -150,6 +150,18 @@ export async function openWallet(vault:Vault,preview=false,verify?:Verify,testAd
       const j=read().support,g:Grant=JSON.parse(JSON.stringify(input));
       if(!j||preview||!verify||!await verify(signedPayload(g,openid,j.wallet_id),g.signature))throw Error('Untrusted grant');
       return transact(s=>{
+        if(s.support!.ids.includes(g.grant_id))return false;
+        s.balance+=g.coins;s.rubies+=g.rubies;s.support!.ids.push(g.grant_id);return true;
+      },true);
+    },
+    // HTTPS-only compensation is deliberately separate from signed grants and IAP.
+    async settlePlainGrant(input:Pick<Grant,'v'|'result_type'|'feedback_id'|'grant_id'|'coins'|'rubies'>&{status:string},requestId:string,walletId:string){
+      const g=JSON.parse(JSON.stringify(input)) as typeof input,j=read().support;
+      if(preview||!j||j.wallet_id!==walletId||g.v!==1||g.result_type!=='redemption'||g.status!=='issued_plain'||
+         !uuid.test(requestId)||g.feedback_id!==requestId||!uuid.test(g.grant_id)||
+         ![g.coins,g.rubies].every(n=>natural(n)&&n<=1000000)||g.coins+g.rubies===0)throw Error('Invalid grant');
+      return transact(s=>{
+        if(s.support!.wallet_id!==walletId)throw Error('Invalid grant');
         if(s.support!.ids.includes(g.grant_id))return false;
         s.balance+=g.coins;s.rubies+=g.rubies;s.support!.ids.push(g.grant_id);return true;
       },true);
