@@ -152,3 +152,12 @@ test('preview allows only explicit ordinary native feedback; standalone and full
  assert.equal(feedbackMode(false,true),'full');
  assert.equal(feedbackMode(false,undefined),'hidden');
 });
+
+import {readFileSync} from 'node:fs';
+test('feedback dialog omits diagnostic disclosure and privacy row while keeping submission controls',()=>{
+ const source=readFileSync(new URL('../src/feedback.ts',import.meta.url),'utf8');
+ const html=source.match(/modal\.innerHTML='([^']+)'/)?.[1];
+ assert.ok(html);assert.doesNotMatch(html,/<small|privacy/);
+ assert.match(html,/<textarea/);assert.match(html,/<button class="cancel"/);assert.match(html,/<button class="send"/);
+ assert.match(source,/q\.enqueue\(message,getLocale\(\),weapon,version\)/);
+});

@@ -595,3 +595,5 @@ B 实现与综合验收 5b80fc8aa2e375f77c1f0d351b3c07730c4d2b9a，[Actions 4905
 - 2026-12-16 commerce integration candidate: native iOS environment adapter and auto-verification protocol, preview uses explicitly enabled native test bridge, fake checkout/ad rewards removed. Pending exact-SHA L1, configured authorized HTTPS verifier and actual sandbox purchase, production/test wallet isolation, Android native test bridge/ad follow-up, and real-device acceptance. No store submission.
 
 - H2Pay client candidate: owner requested direct reuse of existing online service, no server edits. Pending exact-SHA CI, native receipt bridge, live endpoint contract probe and actual sandbox purchase.
+
+- 2026-12-16：精简反馈弹窗两行说明，保留反馈队列，待本次 main L1 和真机 UI 验收。
