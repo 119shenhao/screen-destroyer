@@ -94,6 +94,8 @@ const audio=new SoundBank({
  'ui-smg':variants(2,()=>menuSamples(PCM_RATE,'ui-smg')),
  'ui-bugs':variants(2,()=>menuSamples(PCM_RATE,'ui-bugs')),
  'ui-new':variants(2,()=>menuSamples(PCM_RATE,'ui-new')),
+ 'ui-purchase-coins':[menuSamples(PCM_RATE,'ui-purchase-coins')],
+ 'ui-purchase-rubies':[menuSamples(PCM_RATE,'ui-purchase-rubies')],
  'ui-drill':variants(2,()=>menuSamples(PCM_RATE,'ui-drill')),
  'drill-motor':variants(1,()=>drillSamples(PCM_RATE,'drill-motor')),
  'drill-glass':variants(1,()=>drillSamples(PCM_RATE,'drill-glass')),

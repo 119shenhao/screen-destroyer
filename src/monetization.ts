@@ -9,9 +9,11 @@ import {adSession,type AdBridge} from './economy/ads';
 import {prices} from './economy/products';
 import {FREE_TOOLS} from './weapon-access';
 import './shop.css';
-import {orders,endpoint,type Proof,type StoreConfig} from './economy/orders';
+import {orders,endpoint,orderKey,validProof,type Proof,type StoreConfig} from './economy/orders';
 import {privacyText} from './locales/privacy';
 import {bindMenuButtonCue} from './menu-audio';
+import {purchaseCopy} from './locales/purchase';
+import {purchaseBalanceAt,newlyCredited,type Balances} from './economy/purchase-feedback';
 
 // Legacy sales are disconnected at the entry point. See legacy-unlock.ts for the retired flow.
 type Native=Pick<AdBridge,'prepareRewardedAd'|'showRewardedAd'>&{
@@ -36,7 +38,53 @@ export function setupMonetization(select:(id:string)=>void,stop:()=>void,playCue
  let previewOwned=previewBuild,legacy=false,dialogMode='weapon',target='',busy=false,notice=-1,interval=0;
  let store:ReturnType<typeof orders>|undefined,config:StoreConfig|undefined,timeout=0;
  const command=(op:string,data:object={})=>native?.coinCommand?.(op,JSON.stringify(data));
- function complete(error:boolean){busy=false;clearTimeout(timeout);notice=error?6:-1;refresh();}
+ let phase:''|'launch'|'verify'|'grant'|'success'|'cancel'='',purchaseId='',purchaseKey='';
+ let previous:Balances|undefined,priorOrders=new Map<string,string>();
+ let animation:{from:Balances;to:Balances;start:number}|undefined,frame=0;
+ function stopAnimation(){cancelAnimationFrame(frame);frame=0;animation=undefined;}
+ function paintBalance(state:Balances|undefined){
+  const shown=animation?purchaseBalanceAt(animation.from,animation.to,performance.now()-animation.start):state;
+  const sum=coin+' '+(shown?.balance??'—')+' '+ruby+' '+(shown?.rubies??'—');
+  balance.innerHTML=sum;el('.coin-sum').innerHTML=sum;
+ }
+ function animateBalance(from:Balances,to:Balances){
+  stopAnimation();animation={from,to,start:performance.now()};
+  function tick(){
+   if(!animation)return;
+   const done=performance.now()-animation.start>=500;
+   if(done)animation=undefined;
+   paintBalance(to);frame=done?0:requestAnimationFrame(tick);
+  }
+  tick();
+ }
+ function complete(error:boolean,p?:Proof){
+  if(purchaseId&&p&&(p.productId!==purchaseId||(purchaseKey&&orderKey(p)!==purchaseKey)))return;
+  busy=false;clearTimeout(timeout);
+  if(phase!=='success'&&phase!=='cancel'){phase='';notice=error?6:-1;}
+  purchaseId='';purchaseKey='';refresh();
+ }
+ function walletChanged(){
+  if(!account)return;
+  const state=account.wallet.snapshot(),list=account.wallet.orders();
+  const credits=newlyCredited(priorOrders,list);
+  priorOrders=new Map(list.map(o=>[orderKey(o),o.state]));
+  if(previous&&credits.length){
+   const from=animation?purchaseBalanceAt(animation.from,animation.to,performance.now()-animation.start):previous;
+   if(state.balance>previous.balance||state.rubies>previous.rubies){
+    if(!document.hidden){animateBalance(from,state);
+     if(state.balance>previous.balance)playCue('purchase-coins');
+     if(state.rubies>previous.rubies)playCue('purchase-rubies');
+    }else stopAnimation();
+    if(credits.some(o=>o.productId===purchaseId&&(!purchaseKey||orderKey(o)===purchaseKey)))phase='success';
+   }
+  }else if(animation&&previous&&(previous.balance!==state.balance||previous.rubies!==state.rubies))stopAnimation();
+  previous=state;refresh();
+ }
+ function verified(p:Proof){
+  if(p.productId===purchaseId&&(!purchaseKey||purchaseKey===orderKey(p))&&phase!=='success'){
+   phase='grant';refresh();
+  }
+ }
  function restoreState(){
   const prior=legacy;readOwned();
   const current=document.querySelector<HTMLElement>('#game')?.dataset.mode;
@@ -49,16 +97,25 @@ export function setupMonetization(select:(id:string)=>void,stop:()=>void,playCue
     cfg.platform!==(w.jsbridge_android?'android':'ios'))return;
   if(!config){
    config=cfg;
-   store=orders(account.wallet,cfg,p=>command('finish',{proof:p.proof,productId:p.productId}),account.now,complete);
+   store=orders(account.wallet,cfg,p=>command('finish',{proof:p.proof,productId:p.productId}),account.now,complete,undefined,verified);
    store.resume(false);
    void account.firstSync.then(()=>store?.resume());
   }
  }
  function transaction(data:Proof&{status:string}){
   if(!data||!store)return;
-  if(data.status==='purchased')void store.receive(data);
-  else if(data.status==='finished')void store.finalized(data).catch(()=>complete(true));
-  else complete(data.status!=='cancelled');
+  if(data.status==='purchased'){
+   if(validProof(data)&&data.productId===purchaseId&&data.platform===config?.platform&&data.env===config.env&&(!purchaseKey||purchaseKey===orderKey(data))&&phase!=='success'){
+    purchaseKey=orderKey(data);phase='verify';refresh();
+   }
+   void store.receive(data);
+  }
+  else if(data.status==='finished')void store.finalized(data).catch(()=>complete(true,data));
+  else {
+   if(purchaseId&&data.productId&&data.productId!==purchaseId)return;
+   if(data.status==='cancelled'&&purchaseId)phase='cancel';
+   complete(data.status!=='cancelled');
+  }
  }
  let quotes=new Map<string,string>(),retry=0,attempt=0;
  const locks=Array.from(document.querySelectorAll<HTMLButtonElement>('.weapon-row button'));
@@ -74,7 +131,7 @@ export function setupMonetization(select:(id:string)=>void,stop:()=>void,playCue
  <button data-action="ad"><b aria-hidden="true">▶</b><span></span><strong></strong><em></em></button>
  <button data-action="shop"></button><section class="offers"><div class="pair"><button data-action="coins"></button><button data-action="rubies"></button></div><div class="packs"></div><button data-action="retry"></button></section>
  <section class="wait"><b>▶</b><h3></h3><strong></strong><button data-action="ok"></button></section>
- <p role="status"></p><button data-action="cancel"></button>`;
+ <p role="status"><span class="purchase-message"></span><span class="purchase-dots" aria-hidden="true">...</span></p><button data-action="cancel"></button>`;
  document.body.append(panel);
  bindMenuButtonCue(panel,playCue);
  const el=(s:string)=>panel.querySelector<HTMLElement>(s)!;
@@ -102,8 +159,7 @@ export function setupMonetization(select:(id:string)=>void,stop:()=>void,playCue
  function refresh(){
   const l=monetizationText[getLocale()],c=shopCopy[getLocale()],state=account?.wallet.snapshot();
   const d=currencyCopy[getLocale()];
-  const sum=coin+' '+(state?.balance??'—')+' '+ruby+' '+(state?.rubies??'—');
-  balance.innerHTML=sum;balance.setAttribute('aria-label',d[0]+' '+c[11]+' '+(state?.balance??'—')+' '+d[1]+' '+(state?.rubies??'—'));
+  paintBalance(state);balance.setAttribute('aria-label',d[0]+' '+c[11]+' '+(state?.balance??'—')+' '+d[1]+' '+(state?.rubies??'—'));
   privacy.textContent=privacyText[getLocale()];restore.textContent=l[4];restore.disabled=busy;
   for(const b of locks){
    const locked=!allowed(b.id);
@@ -114,7 +170,7 @@ export function setupMonetization(select:(id:string)=>void,stop:()=>void,playCue
   const weapon=dialogMode==='weapon',shop=dialogMode==='shop';
   panel.dataset.mode=dialogMode;panel.dir=document.documentElement.dir||'ltr';
   el('#coin-title').textContent=weapon?l[0]:shop?d[0]:c[8];
-  el('.coin-sum').innerHTML=sum;el('.coin-sum').hidden=!shop&&!weapon;
+  el('.coin-sum').hidden=!shop&&!weapon;
   el('.coin-sum').setAttribute('aria-label',balance.getAttribute('aria-label')!);
   panel.dataset.currency=tab;
   button('coins').innerHTML=coin+' '+c[4];
@@ -152,11 +208,16 @@ export function setupMonetization(select:(id:string)=>void,stop:()=>void,playCue
    card.disabled=card.hidden||busy||!label||!state;
   });
   button('retry').textContent=l[10];button('retry').hidden=packs.every(p=>p.currency!==tab||quotes.has(p.productId));
-  el('p').textContent=busy?l[8]:notice<0?'':l[notice];countdown();
+  const copy=purchaseCopy[getLocale()],pack=packs.find(p=>p.productId===purchaseId);
+  const message=phase==='launch'?copy[0]:phase==='verify'?copy[1]:phase==='grant'?copy[2].replace('{currency}',pack?.currency==='rubies'?d[1]:c[11]):phase==='success'?copy[3]:phase==='cancel'?copy[4]:busy?l[8].replace(/[…\.]+$/,''):notice<0?'':l[notice];
+  const status=el('p'),label=el('.purchase-message');
+  if(label.textContent!==message)label.textContent=message;
+  status.dataset.pending=String(busy&&phase!=='success'&&phase!=='cancel');
+  status.dataset.success=String(phase==='success');status.hidden=!message;countdown();
  }
  let back='shop';
  function open(mode:string){
-  stop();dialogMode=mode;notice=-1;
+  stop();dialogMode=mode;if(!busy){notice=-1;phase='';}
   if(!panel.open){panel.showModal();interval=window.setInterval(countdown,500);}
   refresh();panel.scrollTop=0;
  }
@@ -203,7 +264,7 @@ export function setupMonetization(select:(id:string)=>void,stop:()=>void,playCue
  button('retry').onclick=reload;
  async function purchase(id:string){
   if(!account||busy||!quotes.has(id))return;
-  busy=true;notice=-1;refresh();
+  busy=true;notice=-1;phase='launch';purchaseId=id;purchaseKey='';refresh();
   try{
    if(store&&native?.coinCommand){
     const owner=await account.wallet.ensureOwner();
@@ -212,8 +273,7 @@ export function setupMonetization(select:(id:string)=>void,stop:()=>void,playCue
     command('buy',{productId:id,owner,price});
     return;
    }else throw Error('Store unavailable');
-  }catch{notice=6;}
-  busy=false;refresh();
+  }catch{complete(true);}
  }
  restore.onclick=()=>{
   if(busy)return;
@@ -234,7 +294,8 @@ export function setupMonetization(select:(id:string)=>void,stop:()=>void,playCue
  void economy.then(a=>{
   if(!a)return;
   account=a;if(native)reload();
-  a.wallet.subscribe(refresh);
+  previous=a.wallet.snapshot();priorOrders=new Map(a.wallet.orders().map(o=>[orderKey(o),o.state]));
+  a.wallet.subscribe(walletChanged);
   const journal=async(op:string,id='')=>{
    if(!native)throw Error('Native reward unavailable');
    const result=await (native?.economy?native.economy(op,id):native?.storage?.('economy',op,id));
@@ -251,7 +312,7 @@ export function setupMonetization(select:(id:string)=>void,stop:()=>void,playCue
   refresh();
  });
  document.addEventListener('game-language-change',refresh);window.addEventListener('online',reload);
- document.addEventListener('visibilitychange',()=>{if(!document.hidden)reload();});
+ document.addEventListener('visibilitychange',()=>{if(document.hidden){stopAnimation();refresh();}else reload();});
  reload();try{native?.prepareRewardedAd();}catch{}
  return {choose:(id:string)=>{if(allowed(id))select(id);else {target=id;open('weapon');}}};
 }

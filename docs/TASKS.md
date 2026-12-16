@@ -597,3 +597,5 @@ B 实现与综合验收 5b80fc8aa2e375f77c1f0d351b3c07730c4d2b9a，[Actions 4905
 - H2Pay client candidate: owner requested direct reuse of existing online service, no server edits. Pending exact-SHA CI, native receipt bridge, live endpoint contract probe and actual sandbox purchase.
 
 - 2026-12-16：精简反馈弹窗两行说明，保留反馈队列，待本次 main L1 和真机 UI 验收。
+
+- [ ] 2026-12-16 H5 商城支付分段提示、动态点、双货币入账音效与500ms余额动画：待本次 main L1、Pages exact-SHA 和双币真实沙盒真机验收；不改原生桥或验单规则。

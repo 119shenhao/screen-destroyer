@@ -73,3 +73,11 @@ dialog.coins[data-currency=rubies] .stack{filter:drop-shadow(0 0 7px #ff136c)}
 dialog.coins .offers{margin-bottom:10px}
 dialog.coins .packs strong,dialog.coins h3{overflow-wrap:anywhere}
 @media(max-width:360px){dialog.coins .packs button{grid-template-columns:49px minmax(0,1fr) 32%;font-size:13px}dialog.coins .stack{margin:0 -23px;transform:scale(.66)}}
+
+/* Stable-width, accessible purchase status; the dots are decorative. */
+dialog.coins p[role=status]{margin:8px 0 0;text-align:center;font:750 clamp(16px,4.4vw,20px)/1.4 system-ui;overflow-wrap:anywhere;color:#fff;min-height:1.4em}
+.coins .purchase-dots{display:none;direction:ltr;unicode-bidi:isolate;width:1.1em;text-align:left}
+.coins p[data-pending=true] .purchase-dots{display:inline-block;animation:purchase-dots .9s steps(1,end) infinite}
+.coins p[data-success=true]{color:#a4ffbe}
+@keyframes purchase-dots{0%{clip-path:inset(0 67% 0 0)}33.333%{clip-path:inset(0 34% 0 0)}66.666%,100%{clip-path:inset(0)}}
+@media(prefers-reduced-motion:reduce){.coins p[data-pending=true] .purchase-dots{animation:none}}

@@ -77,7 +77,7 @@ export async function lookupH2Pay(p:Proof,owner:string):Promise<Response>{
 
 type Wallet=Awaited<ReturnType<typeof openWallet>>;
 export function orders(wallet:Wallet,config:StoreConfig,finish:(p:Proof)=>void,now:()=>number|null,
- notify:(error:boolean)=>void,verify=lookup){
+ notify:(error:boolean,p?:Proof)=>void,verify=lookup,onVerified?:(p:Proof)=>void){
  const running=new Set<string>();
  let retry=0,delay=15000;
  const same=(p:Proof)=>config.platform===p.platform&&config.env===p.env;
@@ -94,6 +94,7 @@ export function orders(wallet:Wallet,config:StoreConfig,finish:(p:Proof)=>void,n
    const owner=await wallet.ensureOwner();
    const result=await verify(config.endpoint,saved,owner,config.autoEnvironment===true);
    if(!matches(p,result,owner))throw Error('Mismatched purchase');
+   if(saved.state==='pending'&&result.status==='verified'&&!result.consumed){try{onVerified?.(p);}catch{/* UI cannot affect settlement */}}
    await wallet.applyOrder(p,result,now());
    const order=wallet.orders().find(x=>orderKey(x)===key);
    if(!order||order.state==='pending')throw Error('Unsettled order');
@@ -102,15 +103,15 @@ export function orders(wallet:Wallet,config:StoreConfig,finish:(p:Proof)=>void,n
     else {finish(p);schedule();}
    }
    delay=15000;
-   notify(order.state==='review'||order.state==='revoked');
-  }catch{schedule();notify(true);}
+   notify(order.state==='review'||order.state==='revoked',p);
+  }catch{schedule();notify(true,p);}
   finally{running.delete(key);}
  }
  async function receive(p:Proof){
   if(!validProof(p)||!same(p))return;
   try{await wallet.queueOrder(p);
    const saved=wallet.orders().find(x=>orderKey(x)===orderKey(p));
-   if(saved?.state==='pending'||saved?.state==='credited')await process(p);}catch{notify(true);}
+   if(saved?.state==='pending'||saved?.state==='credited')await process(p);}catch{notify(true,p);}
  }
  function resume(refunds=true){
   const time=now();
