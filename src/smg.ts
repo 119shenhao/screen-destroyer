@@ -1,4 +1,5 @@
 import {gameTime} from './game-clock.ts';
+import {CaseLandingQueue,smgCaseLandingDelay} from './smg-case-audio.ts';
 import {weaponFX,muzzle} from './engine-native/weapon-fx.ts';
 import {ink,type Point} from './engine-native/shapes.ts';
 import {BulletMarks} from './engine-native/bullet-marks.ts';
@@ -141,7 +142,7 @@ export function smgCaseStamp(p:SMGCase,t:number,H:number):EffectStamp|undefined{
  if((age>.45&&Y>H+k.length*s&&p.vy+2*accel*age>0)||X< -k.length*s||X>390+k.length*s)return;
  return {kind:'case',x,y:Y0,w:k.length*s,h:k.height*s,alpha:1,angle:p.angle,vx:p.vx,vy:p.vy,age,accel,spin:p.spin};
 }
-export function createSMG(game:HTMLElement,nav:HTMLElement){
+export function createSMG(game:HTMLElement,nav:HTMLElement,onCaseLanding:()=>void=()=>{}){
  const state=new ShotDamage();
  const damage=document.createElement('canvas'),weapon=document.createElement('canvas');damage.id='shot-damage';weapon.id='smg-overlay';
  for(const layer of [damage,weapon]){layer.style.pointerEvents='none';layer.setAttribute('aria-hidden','true');}
@@ -152,6 +153,7 @@ export function createSMG(game:HTMLElement,nav:HTMLElement){
  let active=false,last=-10,aimX=.5,aimY=.35,flashSeed=.5,particles:Fleck[]=[],revision=-1,painted=0,shotCount=0,impactX=.5,impactY=.35,impactFlash=false;
  let side:'left'|'right'='right',sideChanged=-10;
  let tracerOrigin:Point=[0,0],cases:SMGCase[]=[];
+ const landings=new CaseLandingQueue();
  function setActive(on:boolean){if(on&&!active){aimX=.5;aimY=.35;side='right';sideChanged=-10;last=-10;}active=on;button.setAttribute('aria-pressed',String(on));if(!on){last=-10;particles=particles.filter(p=>p.kind==='glass');}}
  function aim(x:number,y:number){
   aimX=x;aimY=y;
@@ -170,7 +172,9 @@ export function createSMG(game:HTMLElement,nav:HTMLElement){
   if(screenHit){
    const phase=rand(0,TAU);for(let n=0;n<8;n++)particles.push({x:x*w,y:y*h,born:t,kind:'glass',...glassFleck('smg',s,n,8,phase)});
   }
-  cases.push(smgCase(P,w,h,t));weapon.dataset.caseEmitted=String(shotCount);
+  const shell=smgCase(P,w,h,t);cases.push(shell);
+  landings.add(t+smgCaseLandingDelay(shell,SMG_CASE_FX.gravity,SMG_CASE_FX.length,SMG_CASE_FX.kickTime));
+  weapon.dataset.caseEmitted=String(shotCount);
   particles.push({x:P.mx,y:P.my,vx:Math.cos(P.a)*25*s,vy:-35*s,size:8*s,angle:0,spin:0,born:t,life:.44,kind:'smoke'});
   if(particles.length>230)particles.splice(0,particles.length-230);
   weapon.dataset.shots=String(shotCount);
@@ -219,6 +223,7 @@ export function createSMG(game:HTMLElement,nav:HTMLElement){
   let farGlass=0;particles=particles.filter(p=>t-p.born<p.life);const gpu:EffectStamp[]=[],u=390/w;
   for(const p of particles){const age=Math.max(0,t-p.born);const alpha=(1-age/p.life)*(p.kind==='smoke'?.22:1),dx=p.vx*age,dy=p.vy*age+220*age*age;if(p.kind==='glass'&&glassAlpha(age,p.life)>.4&&Math.hypot(dx,dy)>45*Math.min(w/390,h/350)&&p.x+dx>=0&&p.x+dx<=w&&p.y+dy>=0&&p.y+dy<=h)farGlass++;gpu.push({kind:p.kind==='glass'?'glass':'smg-smoke',x:p.x*u,y:p.y*u,w:p.size*u*(p.kind==='glass'?2.5:2),h:p.size*u*(p.kind==='glass'?2.5:2),alpha:p.kind==='glass'?glassAlpha(age,p.life):alpha,angle:p.angle,vx:p.vx*u,vy:p.vy*u,age,accel:p.kind==='smoke'?0:220*u,growth:p.kind==='smoke'?5:0,spin:p.spin});}
 
+  landings.advance(t,onCaseLanding);
   const H=h*u;let visibleCases=0;
   cases=cases.filter(p=>{const stamp=smgCaseStamp(p,t,H);if(!stamp)return false;
    gpu.push(stamp);const age=stamp.age??0,X=stamp.x+p.vx*age,Y=stamp.y+p.vy*age+(stamp.accel??0)*age*age;
@@ -229,7 +234,7 @@ export function createSMG(game:HTMLElement,nav:HTMLElement){
   weapon.dataset.tracerAlpha=String(active?smgTracerAlpha(t-last):0);
   weapon.dataset.farGlass=String(farGlass);weapon.dataset.active=String(active);weapon.dataset.particles=String(particles.length);weapon.dataset.firing=String(active&&t-last<.10);weapon.dataset.muzzleFlash=String(active?muzzleFlashAlpha(t-last,.065):0);
  }
- function reset(){state.reset();painted=0;particles=[];cases=[];last=-10;shotCount=0;weapon.dataset.shots='0';weapon.dataset.caseEmitted=weapon.dataset.cases=weapon.dataset.caseVisible='0';delete weapon.dataset.impact;}
+ function reset(){state.reset();painted=0;particles=[];cases=[];landings.clear();last=-10;shotCount=0;weapon.dataset.shots='0';weapon.dataset.caseEmitted=weapon.dataset.cases=weapon.dataset.caseVisible='0';delete weapon.dataset.impact;}
  weapon.dataset.shots='0';weapon.dataset.caseEmitted=weapon.dataset.cases=weapon.dataset.caseVisible='0';
- return {button,state,setActive,aim,fire,draw,reset,get active(){return active;},get animating(){return cases.length>0||particles.length>0||(active&&(gameTime()-sideChanged<.13||gameTime()-last<.16));},get last(){return last;}};
+ return {button,state,setActive,aim,fire,draw,reset,get active(){return active;},get animating(){return landings.pending>0||cases.length>0||particles.length>0||(active&&(gameTime()-sideChanged<.13||gameTime()-last<.16));},get last(){return last;}};
 }

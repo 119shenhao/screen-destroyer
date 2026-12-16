@@ -28,6 +28,7 @@ import {ThroughCoverage} from './through-coverage.ts';
 import {squashSamples} from './squash-audio';
 import {createSMG,shotSamples,SHOT_INTERVAL,smgImpactPoint} from './smg';
 import {SoundBank} from './sound-bank';
+import {caseLandingSamples,SMG_CASE_AUDIO} from './smg-case-audio.ts';
 import {shotgunCue,shotgunSamples} from './shotgun-audio.ts';
 import {laserSamples,LASER_CONTACT_SOUNDS} from './laser-audio';
 import {LASER_PROFILES} from './laser-feedback';
@@ -84,6 +85,7 @@ const audio=new SoundBank({
  'coin-count':[coinCountSamples(PCM_RATE)],
  'shot':variants(4,()=>shotSamples(PCM_RATE,Math.random,false)),
  'shot-glass':variants(4,()=>shotSamples(PCM_RATE,Math.random,true)),
+ 'smg-case':variants(SMG_CASE_AUDIO.variants,()=>caseLandingSamples(PCM_RATE)),
  'shotgun-blast':variants(4,()=>shotgunSamples(PCM_RATE,Math.random,false)),
  'shotgun-glass':variants(4,()=>shotgunSamples(PCM_RATE,Math.random,true)),
  'squash':variants(4,()=>squashSamples(PCM_RATE)),
@@ -196,7 +198,8 @@ try{
  const world=new GameWorld();
  const {round}=world;
  let photoRequest=0;
- const bugs=createBugMode(game,nav,world,rewardScene(economy,coinFeedback.reward)),gun=createSMG(game,nav),drill=createDrill(game,nav),saw=createSaw(game,nav),bomb=createBomb(game,nav),tesla=createTesla(game,nav),extra=createExtras(game,nav);
+ const caseAudioGroup={};
+ const bugs=createBugMode(game,nav,world,rewardScene(economy,coinFeedback.reward)),gun=createSMG(game,nav,()=>{if(canResumeAudio()&&audio.state==='running')audio.play('smg-case',SMG_CASE_AUDIO.gainMin+Math.random()*(SMG_CASE_AUDIO.gainMax-SMG_CASE_AUDIO.gainMin),caseAudioGroup);}),drill=createDrill(game,nav),saw=createSaw(game,nav),bomb=createBomb(game,nav),tesla=createTesla(game,nav),extra=createExtras(game,nav);
  const surface=createMaterialSurface(game,d,drill.state,saw.state,extra.state);
  surface.field.dose.engine=bugs.engine;
  applySceneLayers(game);const host=nativeScene(canvas);host.hideSources();host.setMaterial(surface.field);

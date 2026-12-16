@@ -4,8 +4,8 @@ import type {DrillSound} from './drill-audio';
 import type {SawSound} from './saw-audio';
 import type {LaserSound} from './laser-audio';
 import type {GrowthSound} from './growth-audio';
-export type SoundKind='coin'|'coin-count'|'shot'|'shot-glass'|'shotgun-blast'|'shotgun-glass'|'squash'|'hammer'|'hammer-glass'|'bomb-blast'|'tesla-arc'|MenuCue|DrillSound|SawSound|LaserSound|GrowthSound;
-export type Samples=Record<SoundKind,Float32Array[]>;
+export type SoundKind='coin'|'coin-count'|'shot'|'shot-glass'|'smg-case'|'shotgun-blast'|'shotgun-glass'|'squash'|'hammer'|'hammer-glass'|'bomb-blast'|'tesla-arc'|MenuCue|DrillSound|SawSound|LaserSound|GrowthSound;
+export type Samples=Record<Exclude<SoundKind,'smg-case'>,Float32Array[]> & Partial<Record<'smg-case',Float32Array[]>>;
 type Voice={source:AudioBufferSourceNode;gain:GainNode;group?:object};
 export class SoundBank{
  private ctx?:AudioContext;
@@ -33,7 +33,7 @@ export class SoundBank{
   const ctx=new C();this.ctx=ctx;this.buffers.clear();
   this.output=ctx.createGain();this.output.gain.value=this.enabled?1:0;this.output.connect(ctx.destination);
   for(const kind of Object.keys(this.samples) as SoundKind[]){
-   this.buffers.set(kind,this.samples[kind].map(data=>{const b=ctx.createBuffer(1,data.length,this.rate);b.getChannelData(0).set(data);return b;}));
+   this.buffers.set(kind,(this.samples[kind]??[]).map(data=>{const b=ctx.createBuffer(1,data.length,this.rate);b.getChannelData(0).set(data);return b;}));
   }
   ctx.onstatechange=()=>{if(this.ctx===ctx&&!this.backgrounded){this.report(ctx.state);if(ctx.state==='running')this.flush();}};
   this.report(ctx.state);return ctx;

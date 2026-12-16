@@ -170,3 +170,34 @@ test('shotgun has its own audible cached discharge for both glass and exposed ma
   assert.deepEqual(smgCaseStamp(shells[0],1.08,844),old);
  }
 });
+
+import {CaseLandingQueue,caseLandingSamples,smgCaseLandingDelay,SMG_CASE_AUDIO} from '../src/smg-case-audio.ts';
+test('case cue follows the falling shell bottom, independently of horizontal exit',()=>{
+ for(const side of ['left','right'])for(const aimY of [.1,.35,.75,.95]){
+  const p=smgPose(390,844,side==='left'?.8:.2,aimY,side,0);
+  const shell=smgCase(p,390,844,10,()=>.5);
+  const {gravity,length,kickTime}=SMG_CASE_FX;
+  const delay=smgCaseLandingDelay(shell,gravity,length,kickTime);
+  const y=t=>-shell.bottom+shell.kickY*(1-Math.exp(-t/kickTime))+shell.vy*t+gravity*shell.scale*t*t;
+  assert(delay>=.45&&delay<3);
+  assert(y(delay)>=length*shell.scale-1e-4);
+  assert(shell.vy+2*gravity*shell.scale*delay>=0);
+  if(delay>.4501)assert(y(delay-.0001)<length*shell.scale);
+  assert.equal(delay,smgCaseLandingDelay({...shell,vx:9000},gravity,length,kickTime));
+ }
+});
+test('each landing sounds once; reset and late frames discard pending cues',()=>{
+ const q=new CaseLandingQueue();let n=0;const play=()=>n++;
+ q.add(1.08);q.add(1);q.advance(.99,play);assert.equal(n,0);
+ q.advance(1,play);q.advance(1.04,play);assert.equal(n,1);
+ q.advance(1.09,play);assert.equal(n,2);assert.equal(q.pending,0);
+ q.add(2);q.clear();q.advance(2,play);assert.equal(n,2);
+ q.add(3);q.advance(3+SMG_CASE_AUDIO.maxLate+.01,play);assert.equal(n,2);assert.equal(q.pending,0);
+});
+test('case samples are short, distinct, bounded and taper to silence',()=>{
+ const random=seed=>()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
+ const a=caseLandingSamples(24000,random(1)),b=caseLandingSamples(24000,random(2));
+ assert.equal(a.length,4560);assert.equal(a[0],0);assert.equal(a.at(-1),0);
+ assert(a.every(v=>Number.isFinite(v)&&Math.abs(v)<=1));assert(a.some(v=>Math.abs(v)>.2));
+ assert.notDeepEqual(a,b);assert(SMG_CASE_AUDIO.gainMax<.42);
+});
