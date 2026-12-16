@@ -10,28 +10,22 @@ async function shopTest(p,capture=false){
  const ad=p.locator('dialog [data-action=ad]'),buy=p.locator('dialog [data-action=buy]');
  const tap=async action=>p.locator('dialog [data-action='+action+']').click();
  await p.waitForFunction(()=>document.querySelector('#wallet').textContent.includes('100'));
+ const balance=await p.locator('#wallet').textContent();
  assert(await buy.isEnabled());
- await ad.click();
- await p.waitForFunction(()=>document.querySelector('#wallet').textContent.includes('150'));
- assert(await buy.isEnabled());assert.equal(await p.locator('#bomb').getAttribute('data-locked'),'true');
+ assert(await ad.isDisabled(),'no native reward capability means no ad');
  await shot('dual-weapon');await tap('buyRuby');
  assert(await ad.isHidden());
  assert.equal(await p.locator('[data-sku]:visible').count(),3);
- await shot('shop-rubies');
- await p.locator('[data-sku$=".rubies.small_bag"]').click();
- await p.waitForFunction(()=>document.querySelector('#wallet').textContent.includes('650'));
- await tap('close');
- assert.equal(await p.locator('#bomb').getAttribute('data-locked'),'true');
+ for(const offer of await p.locator('[data-sku]:visible').all())assert(await offer.isDisabled());
+ await shot('shop-rubies');await tap('close');
  await tap('buy');await shot('shop-coins');
  assert.equal(await p.locator('[data-sku]:visible').count(),3);
- await ad.click();await p.waitForSelector('dialog[data-mode=wait]');
- assert.match(await p.locator('.wait strong').innerText(),/^(10:00|09:\d{2})$/);
- await tap('ok');
- await p.locator('[data-sku$=".handful"]:visible').click();
- await p.waitForFunction(()=>document.querySelector('#wallet').textContent.includes('350'));
- await tap('close');assert.equal(await p.locator('#bomb').getAttribute('data-locked'),'true');
- await buy.click();await p.waitForFunction(()=>document.querySelector('#game').dataset.mode==='bomb');
- assert.equal((await p.locator('#wallet').textContent()).trim(),'★ 0  650');
+ assert(await ad.isDisabled());
+ for(const offer of await p.locator('[data-sku]:visible').all())assert(await offer.isDisabled());
+ await tap('retry');
+ assert.equal(await p.locator('#wallet').textContent(),balance);
+ await tap('close');
+ assert.equal(await p.locator('#bomb').getAttribute('data-locked'),'true');
 }
 async function timeFixture(p){
  await p.route('https://idcenter.nbn369.com/api/time',r=>r.fulfill({status:200,contentType:'text/plain',headers:{'access-control-allow-origin':'*'},body:'1800000000000'}));
@@ -59,7 +53,7 @@ try{
  await page.locator('#developer-reset-unlocks').click();await page.waitForFunction(()=>document.querySelectorAll('.weapon-row button[data-locked=true]').length===9);assert.equal(await locked(),9);
  await page.locator('#settings-close').click();await page.locator('#bomb').click();await page.waitForSelector('dialog.weapon-unlock[open]');
   await shopTest(page);
- assert.equal(await locked(),8);
+ assert.equal(await locked(),9);
  await settings();await page.locator('#developer-reset-unlocks').click();await page.waitForFunction(()=>document.querySelectorAll('.weapon-row button[data-locked=true]').length===9);assert.equal(await locked(),9);assert.equal(await page.locator('#game').getAttribute('data-mode'),'hammer');
  await settings();await page.locator('#developer-unlock-all').click();assert.equal(await locked(),0);
  assert.deepEqual(errors,[]);
@@ -91,15 +85,14 @@ try{
   await native.locator('#settings-close').scrollIntoViewIfNeeded();await native.locator('#settings-close').tap();
   await native.locator('#bomb').tap();await native.waitForSelector('dialog.weapon-unlock[open]');
   await shopTest(native,platform==='ios');
-  await native.waitForFunction(()=>document.querySelector('#game').dataset.mode==='bomb');
-  assert.equal(await countLocked(),8);
+  assert.equal(await countLocked(),9);
   await openSettings();await native.locator('#developer-reset-unlocks').scrollIntoViewIfNeeded();await native.locator('#developer-reset-unlocks').tap();await native.waitForFunction(()=>document.querySelectorAll('.weapon-row button[data-locked=true]').length===9);
   assert.equal(await countLocked(),9);assert.equal(await native.locator('#game').getAttribute('data-mode'),'hammer');
   await openSettings();await native.locator('#developer-unlock-all').scrollIntoViewIfNeeded();await native.locator('#developer-unlock-all').tap();
   assert.equal(await countLocked(),0);
-  assert.deepEqual(await native.evaluate(()=>window.__billingCalls),[],'preview must never call real billing methods');
+  assert.deepEqual(await native.evaluate(()=>window.__billingCalls),[],'legacy native bridge without isolated-commerce capability must not be called');
   assert.deepEqual(nativeErrors,[]);
   await native.close();
  }
- console.log(process.argv.includes('--smoke')?'DEVELOPER_PREVIEW_SMOKE_OK':'DEVELOPER_PREVIEW_UNLOCK_RESET_REWARD_AND_NATIVE_ISOLATION_OK');
+ console.log(process.argv.includes('--smoke')?'DEVELOPER_PREVIEW_SMOKE_OK':'DEVELOPER_PREVIEW_UNLOCK_RESET_NO_FAKE_COMMERCE_AND_NATIVE_ISOLATION_OK');
 }finally{await browser.close();}
