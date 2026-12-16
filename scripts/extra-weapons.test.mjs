@@ -322,13 +322,18 @@ test('shotgun case landing cue is per volley, delayed, survives switching and cl
  s.start('shotgun',50,250,4,390,844,noop);s.reset();
  s.step(6,.05,390,844,noop,play);assert.equal(played,1);
 });
-test('shotgun shell cue is a distinct short cached sound, quieter than discharge',async()=>{
- const {shotgunCaseLandingSamples,SHOTGUN_CASE_AUDIO:c}=await import('../src/shotgun-audio.ts');
+test('the four independent shotgun MP3 assets match the owner-approved samples and are separate from SMG',async()=>{
+ const {SHOTGUN_CASE_FILES,SHOTGUN_CASE_AUDIO:c}=await import('../src/shotgun-audio.ts');
  const {SMG_CASE_FILES,SMG_CASE_AUDIO:m}=await import('../src/smg-case-audio.ts');
- const random=seed=>()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
- const a=shotgunCaseLandingSamples(24000,random(1)),b=shotgunCaseLandingSamples(24000,random(2));
- assert.equal(a.length,5760);assert.equal(a[0],0);assert.equal(a.at(-1),0);
- assert(a.every(v=>Number.isFinite(v)&&Math.abs(v)<=1));assert(a.some(v=>Math.abs(v)>.2));
- assert.notDeepEqual(a,b);assert.equal(SMG_CASE_FILES.length,4);assert(SMG_CASE_FILES.every(path=>path.startsWith('audio/smg-case/')));
- assert.equal(c.variants,6);assert(c.gainMin>m.gainMin&&c.gainMax>m.gainMax&&c.gainMax<.85);
+ const {readFileSync}=await import('node:fs');
+ const {createHash}=await import('node:crypto');
+ const expected=["2de3250e36bae24dbe36b923a6b1fa267c7f708e","95d121ca61807a473a35ada271644a91446c985b","51a83400a85185dc9c68220cc77fbdc8c1dffac9","62f2e5d76a13944f19ce55d34c6dd24452a24fe1"];
+ assert.equal(c.variants,4);assert.equal(SHOTGUN_CASE_FILES.length,4);
+ assert.equal(new Set([...SMG_CASE_FILES,...SHOTGUN_CASE_FILES]).size,8);
+ assert(c.gainMin>m.gainMin&&c.gainMax>m.gainMax&&c.gainMax<.85);
+ for(const [i,path] of SHOTGUN_CASE_FILES.entries()){
+  assert(path.startsWith('audio/shotgun-case/')&&path.endsWith('.mp3'));
+  const data=readFileSync(new URL('../public/'+path,import.meta.url));
+  assert.equal(createHash('sha1').update('blob '+data.length+'\0').update(data).digest('hex'),expected[i]);assert(data.length>4096);
+ }
 });
