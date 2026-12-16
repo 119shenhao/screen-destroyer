@@ -8,3 +8,8 @@ export function purchaseBalanceAt(from:Balances,to:Balances,elapsed:number):Bala
 export function newlyCredited(prior:ReadonlyMap<string,string>,orders:readonly Order[]){
  return orders.filter(o=>prior.get(orderKey(o))==='pending'&&o.state==='credited');
 }
+
+// The wallet only changes adPaid after an earned ad is durably credited.
+export function newlyRewardedAd(prior:string|undefined,current:string|undefined,from:Balances,to:Balances){
+ return !!current&&current!==prior&&to.balance>from.balance;
+}

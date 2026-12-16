@@ -309,6 +309,7 @@ test('reward counter starts at old balance and reaches exact new balance in half
  assert.equal(coinFeedbackTiming.visible,5000);
  assert.equal(coinFeedbackTiming.fade,300);
  const pcm=coinCountSamples(24000);
+ assert.deepEqual(pcm,coinSamples(24000));
  assert.equal(pcm[0],0);assert.equal(pcm.at(-1),0);
  assert(pcm.some(x=>x>.3));assert(pcm.every(x=>Number.isFinite(x)&&Math.abs(x)<=1));
 });
@@ -374,3 +375,22 @@ test('Casino H2Pay contract: exact form, stable retry, verified environment and 
   const prod=await openWallet(store());const id=await prod.requestAd(1000);assert(id);assert(await prod.settleAd(id,true,1001));
   assert.equal(await prod.requestAd(1002,true),null);assert.equal(prod.snapshot().balance,150);
  });
+
+import {newlyRewardedAd} from '../src/economy/purchase-feedback.ts';
+test('ad arrival feedback detects a committed reward once, not cancellation or duplicate callbacks',async()=>{
+ const wallet=await openWallet(store());
+ let before=wallet.snapshot(),prior=wallet.adState().adPaid;
+ const arrivals=[];
+ wallet.subscribe(()=>{
+  const after=wallet.snapshot(),paid=wallet.adState().adPaid;
+  if(newlyRewardedAd(prior,paid,before,after))arrivals.push([before.balance,after.balance]);
+  before=after;prior=paid;
+ });
+ const cancelled=await wallet.requestAd(1000);
+ assert(await wallet.settleAd(cancelled,false,null));
+ const earned=await wallet.requestAd(1001);
+ assert(await wallet.settleAd(earned,true,1002));
+ assert.equal(await wallet.settleAd(earned,true,1002),false);
+ assert(await wallet.checkpoint(1003));
+ assert.deepEqual(arrivals,[[100,150]]);
+});

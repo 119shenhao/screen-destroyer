@@ -95,10 +95,11 @@ export function coinBurst(x:number,y:number,destination?:HTMLElement){
  return {finished:Promise.all(flights.map(f=>f.finished)).then(()=>true,()=>false),cancel:()=>flights.forEach(f=>f.cancel())};
 }
 export function coinSamples(rate:number){
- return Float32Array.from({length:Math.floor(rate*.32)},(_,i)=>{
+ const out=Float32Array.from({length:Math.floor(rate*.32)},(_,i)=>{
   const t=i/rate,note=(s:number,f:number)=>s<0?0:Math.min(1,s*500)*Math.exp(-18*s)*(.6*Math.sin(s*f*Math.PI*2)+.22*Math.sin(s*f*Math.PI*4.03));
   return note(t,1318)+note(t-.063,1976);
  });
+ out[out.length-1]=0;return out;
 }
 
 export const coinFeedbackTiming=Object.freeze({count:500,visible:5000,fade:300,tick:110});
@@ -115,7 +116,7 @@ export function createCoinFeedback(openMenu:()=>void,canShow:()=>boolean,format:
  const icon=document.createElement('i');icon.className='gold';icon.textContent='★';icon.setAttribute('aria-hidden','true');
  const number=document.createElement('span');
  button.append(icon,number);document.body.append(button);
- let frame=0,started=0,from=0,to=0,shown=0,lastTick=-Infinity,active=false;
+ let frame=0,started=0,from=0,to=0,shown=0,active=false;
  const group={},pending=new Set<ReturnType<typeof coinBurst>>();
  function cancel(){
   if(frame)cancelAnimationFrame(frame);frame=0;active=false;
@@ -128,7 +129,6 @@ export function createCoinFeedback(openMenu:()=>void,canShow:()=>boolean,format:
   const elapsed=now-started,value=coinCountAt(from,to,elapsed);
   if(value!==shown){
    display(value);
-   if(now-lastTick>=coinFeedbackTiming.tick||value===to){cue('coin-count',group);lastTick=now;}
   }
   if(elapsed>=coinFeedbackTiming.visible+coinFeedbackTiming.fade){cancel();return;}
   if(elapsed>=coinFeedbackTiming.visible)button.dataset.state='fading';
@@ -139,7 +139,7 @@ export function createCoinFeedback(openMenu:()=>void,canShow:()=>boolean,format:
   const now=performance.now();
   // Merge a new reward into the current displayed value, not a stale starting balance.
   from=active&&before===to?coinCountAt(from,to,now-started):before;
-  to=after;started=now;active=true;lastTick=-Infinity;
+  to=after;started=now;active=true;cue('coin-count',group);
   display(from);button.dataset.state='visible';button.tabIndex=0;button.removeAttribute('aria-hidden');
   if(!frame)frame=requestAnimationFrame(step);
  }
@@ -155,11 +155,5 @@ export function createCoinFeedback(openMenu:()=>void,canShow:()=>boolean,format:
   void flight.finished.then(ok=>{if(pending.delete(flight)&&ok)arrive(before,after);});
  }};
 }
-// Short metallic counting tick, distinct from the existing burst cue.
-export function coinCountSamples(rate:number){
- const out=Float32Array.from({length:Math.ceil(rate*.095)},(_,i)=>{
-  const t=i/rate;
-  return Math.min(1,t*650)*Math.exp(-42*t)*(.54*Math.sin(t*2*Math.PI*1760)+.16*Math.sin(t*2*Math.PI*3523));
- });
- out[0]=out[out.length-1]=0;return out;
-}
+// Balance growth uses exactly the existing coin acquisition chime.
+export function coinCountSamples(rate:number){return coinSamples(rate);}

@@ -139,7 +139,7 @@ document.querySelector('#tool-dock')!.addEventListener('click',e=>{
 bindMenuButtonCue(completion,playMenuCue);
 const coinFeedback=createCoinFeedback(()=>{menu(true);playMenuCue('tools');},
  ()=>nav.hidden&&!gameClock.paused&&!document.hidden&&!isLandscape(),formatNumber,
- (kind,group)=>{if(enabled&&!document.hidden&&!gameClock.paused&&!isLandscape())audio.play(kind,kind==='coin'?.48:.30,group);},
+ (kind,group)=>{if(enabled&&!document.hidden&&!gameClock.paused&&!isLandscape())audio.play(kind,.48,group);},
  group=>audio.stopTagged(group));
 cancelCoinFeedback=coinFeedback.cancel;
 function update(){const hits=d.hits+shotHits+drillHits+sawHits+teslaHits+extraHits,stage=materialStage||(hits?LAYER.GLASS:LAYER.INTACT);game.dataset.stage=String(stage);game.dataset.hits=String(hits);document.querySelector('#layer')!.textContent=t((['intact','cracked','damaged','backlight','board','through'] as const)[stage]);document.querySelector('#hits')!.textContent=formatNumber(hits)+' '+t('hits');}
@@ -227,7 +227,10 @@ try{
   bugs.hammer.setAttribute('aria-pressed',String(mode==='hammer'));
   game.dataset.mode=mode;if(!initial){menu(mode==='bugs');render();}
  }
- const monetization=setupMonetization(id=>select(id as Parameters<typeof select>[0]),stopFire,playMenuCue);
+ const monetization=setupMonetization(id=>select(id as Parameters<typeof select>[0]),stopFire,playMenuCue,()=>{
+  if(!enabled||document.hidden||gameClock.paused||isLandscape())return;
+  audio.unlock(true);audio.play('coin',.48);
+ });
  bugs.button.addEventListener('click',()=>{if(!world.manualAllowed)return;if(bugs.active){bugs.placeRandom();return;}monetization.choose('bugs');});
  bugs.hammer.addEventListener('click',()=>monetization.choose('hammer'));
  gun.button.addEventListener('click',()=>monetization.choose('smg'));

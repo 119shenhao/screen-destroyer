@@ -13,7 +13,7 @@ import {orders,endpoint,orderKey,validProof,type Proof,type StoreConfig} from '.
 import {privacyText} from './locales/privacy';
 import {bindMenuButtonCue} from './menu-audio';
 import {purchaseCopy} from './locales/purchase';
-import {purchaseBalanceAt,newlyCredited,type Balances} from './economy/purchase-feedback';
+import {purchaseBalanceAt,newlyCredited,newlyRewardedAd,type Balances} from './economy/purchase-feedback';
 
 // Legacy sales are disconnected at the entry point. See legacy-unlock.ts for the retired flow.
 type Native=Pick<AdBridge,'prepareRewardedAd'|'showRewardedAd'>&{
@@ -26,7 +26,7 @@ const previewBuild=import.meta.env.DEV||import.meta.env.MODE==='developer-previe
 const parse=(s:string)=>{try{return JSON.parse(s);}catch{return undefined;}};
 const coin='<i class="gold" aria-hidden="true">★</i>';
 const ruby='<i class="ruby" aria-hidden="true"></i>';
-export function setupMonetization(select:(id:string)=>void,stop:()=>void,playCue:(id:string)=>void){
+export function setupMonetization(select:(id:string)=>void,stop:()=>void,playCue:(id:string)=>void,playRewardCue:()=>void){
  const w=window as Window & {jsbridge_android?:Native;jsbridge_ios?:Native};
  const host=w.jsbridge_android??w.jsbridge_ios;
  const native=(!previewBuild||host?.testCommerce?.()===true)?host:undefined;
@@ -39,7 +39,8 @@ export function setupMonetization(select:(id:string)=>void,stop:()=>void,playCue
  let store:ReturnType<typeof orders>|undefined,config:StoreConfig|undefined,timeout=0;
  const command=(op:string,data:object={})=>native?.coinCommand?.(op,JSON.stringify(data));
  let phase:''|'launch'|'verify'|'grant'|'success'|'cancel'='',purchaseId='',purchaseKey='';
- let previous:Balances|undefined,priorOrders=new Map<string,string>();
+ let previous:Balances|undefined,priorOrders=new Map<string,string>(),priorAdPaid:string|undefined;
+ let pendingAd:{from:Balances;to:Balances}|undefined;
  let animation:{from:Balances;to:Balances;start:number}|undefined,frame=0;
  function stopAnimation(){cancelAnimationFrame(frame);frame=0;animation=undefined;}
  function paintBalance(state:Balances|undefined){
@@ -68,7 +69,15 @@ export function setupMonetization(select:(id:string)=>void,stop:()=>void,playCue
   const state=account.wallet.snapshot(),list=account.wallet.orders();
   const credits=newlyCredited(priorOrders,list);
   priorOrders=new Map(list.map(o=>[orderKey(o),o.state]));
-  if(previous&&credits.length){
+  const adPaid=account.wallet.adState().adPaid;
+  const adCredit=!!previous&&newlyRewardedAd(priorAdPaid,adPaid,previous,state);
+  priorAdPaid=adPaid;
+  if(previous&&(previous.balance!==state.balance||previous.rubies!==state.rubies))pendingAd=undefined;
+  if(previous&&adCredit){
+   const from=animation?purchaseBalanceAt(animation.from,animation.to,performance.now()-animation.start):previous;
+   if(document.hidden){stopAnimation();pendingAd={from,to:state};}
+   else {animateBalance(from,state);playRewardCue();}
+  }else if(previous&&credits.length){
    const from=animation?purchaseBalanceAt(animation.from,animation.to,performance.now()-animation.start):previous;
    if(state.balance>previous.balance||state.rubies>previous.rubies){
     if(!document.hidden){animateBalance(from,state);
@@ -294,7 +303,7 @@ export function setupMonetization(select:(id:string)=>void,stop:()=>void,playCue
  void economy.then(a=>{
   if(!a)return;
   account=a;if(native)reload();
-  previous=a.wallet.snapshot();priorOrders=new Map(a.wallet.orders().map(o=>[orderKey(o),o.state]));
+  previous=a.wallet.snapshot();priorAdPaid=a.wallet.adState().adPaid;priorOrders=new Map(a.wallet.orders().map(o=>[orderKey(o),o.state]));
   a.wallet.subscribe(walletChanged);
   const journal=async(op:string,id='')=>{
    if(!native)throw Error('Native reward unavailable');
@@ -312,7 +321,13 @@ export function setupMonetization(select:(id:string)=>void,stop:()=>void,playCue
   refresh();
  });
  document.addEventListener('game-language-change',refresh);window.addEventListener('online',reload);
- document.addEventListener('visibilitychange',()=>{if(document.hidden){stopAnimation();refresh();}else reload();});
+ document.addEventListener('visibilitychange',()=>{
+  if(document.hidden){stopAnimation();refresh();return;}
+  // Native ads may settle while the WebView is hidden. Show the feedback once on return.
+  const reward=pendingAd;pendingAd=undefined;
+  if(reward){animateBalance(reward.from,reward.to);playRewardCue();}
+  reload();
+ });
  reload();try{native?.prepareRewardedAd();}catch{}
  return {choose:(id:string)=>{if(allowed(id))select(id);else {target=id;open('weapon');}}};
 }
