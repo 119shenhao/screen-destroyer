@@ -194,7 +194,7 @@ test('production entry excludes retired offers and preserves legacy entitlement 
  assert.match(src,/restoreUnlockAll/);assert.match(src,/isAllWeaponsOwned/);
 });
 
-import {orders,endpoint,validProof} from '../src/economy/orders.ts';
+import {orders,endpoint,validProof,verificationRequest,matches} from '../src/economy/orders.ts';
 const payment=(i=0)=>({env:'test',platform:'android',proof:'sample-token-'+i,productId:catalog().packs[i].productId});
 const receipt=(owner,i=0)=>({...payment(i),owner,id:String(i).repeat(64),version:1,coins:catalog().packs[i].coins,status:'verified',consumed:false});
 test('exact four signed grants, persistent pending, double notification and finalization',async()=>{
@@ -311,4 +311,15 @@ test('reward counter starts at old balance and reaches exact new balance in half
  const pcm=coinCountSamples(24000);
  assert.equal(pcm[0],0);assert.equal(pcm.at(-1),0);
  assert(pcm.some(x=>x>.3));assert(pcm.every(x=>Number.isFinite(x)&&Math.abs(x)<=1));
+});
+
+test('automatic Apple environment is resolved by the verifier, never by a mismatched wallet',()=>{
+ const p={...payment(),platform:'ios',proof:'12345'};
+ const owner='12345678-1234-4123-8123-123456789abc';
+ assert.equal(verificationRequest(p,owner,true).env,'auto');
+ assert.equal(verificationRequest(p,owner,false).env,'test');
+ assert.equal(verificationRequest(payment(),owner,true).env,'test');
+ const r={...receipt(owner,0),platform:'ios'};
+ assert(matches(p,r,owner));
+ assert(!matches(p,{...r,env:'production'},owner));
 });
