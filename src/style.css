@@ -228,15 +228,21 @@ html[data-portrait-blocked=true] #game,html[data-portrait-blocked=true] #tool-do
 
 /* Wallpaper options: existing artwork and independent LCD texture. */
 #wallpaper-dialog:not([open]){display:none}
-#wallpaper-dialog[open]{position:fixed;inset:0;margin:auto;width:min(88vw,340px);max-height:80dvh;overflow:auto;overscroll-behavior:contain;padding:22px;color:#fff;border:1px solid #555b81;border-radius:20px;background:linear-gradient(150deg,#282a48,#20243b);box-shadow:0 16px 44px #080e2b99;display:grid;gap:14px;-webkit-touch-callout:none;user-select:none;-webkit-user-select:none}
-#wallpaper-dialog::backdrop{background:#080e2b99}
-.wallpaper-heading{position:relative;display:flex;align-items:center;justify-content:center;padding:4px 36px 15px;border-bottom:1px solid #41465f}
-.wallpaper-heading h2{margin:0;font:700 21px/1.25 system-ui,sans-serif;text-align:center;overflow-wrap:anywhere}
-#wallpaper-close{position:absolute;inset-inline-end:0;top:0;width:36px;height:36px;font:400 27px/1 system-ui;background:transparent;border:0;color:#b7bcd1}
-#wallpaper-dialog>button{display:flex;flex-direction:row;align-items:center;justify-content:center;gap:10px;width:100%;min-height:55px;padding:10px 12px;border:1px solid #62698e;border-radius:11px;background:#343b59;color:#fff;font:600 15px/1.3 system-ui,sans-serif;letter-spacing:0;text-align:center;overflow-wrap:anywhere}
-#wallpaper-dialog>button:first-of-type>span:first-child{font:400 24px/1 system-ui}
-#wallpaper-dialog>button svg{flex:none}
-#wallpaper-dialog>#wallpaper-choose{background:#535bcb;border-color:#777fe0}
-#wallpaper-dialog>button:active{filter:brightness(1.2)}
-.wallpaper-icons{display:flex;align-items:center;gap:11px;padding:16px 3px 3px;border-top:1px solid #41465f;min-height:49px;font:600 15px/1.35 system-ui,sans-serif;cursor:pointer}
-#wallpaper-icons{flex:none;width:23px;height:23px;margin:0;accent-color:#6366f1;cursor:pointer}
+#wallpaper-dialog[open]{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;overscroll-behavior:contain;touch-action:pan-y;padding:clamp(12px,4vw,24px);width:min(86vw,386px);max-height:calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 26px);color:#fff;overflow:auto;border:2px solid transparent;background:linear-gradient(130deg,#35167afa,#151754fa 42%,#0b376bfa) padding-box,linear-gradient(120deg,#ffc2ff,#be60ff,#65faff,#a786ff,#ff94ec) border-box;border-radius:23px;box-shadow:0 0 16px #a450ff99,inset 0 0 23px #7a70ff9c,0 22px 50px #09073799;text-shadow:0 2px 3px #0a114f;position:fixed;inset:0;margin:auto;width:min(92vw,460px);height:fit-content;max-height:calc(100dvh - 32px - env(safe-area-inset-top) - env(safe-area-inset-bottom));display:block}
+#wallpaper-dialog::backdrop{background:#07042960}
+.wallpaper-heading{position:relative;display:grid;grid-template-columns:36px minmax(0,1fr) 36px;align-items:center;gap:6px;padding-bottom:11px;margin-bottom:12px;border-bottom:1px solid #ae92ff70}
+.wallpaper-heading h2{grid-column:2;margin:0;font:800 clamp(18px,5vw,25px)/1.15 system-ui;text-align:center;overflow-wrap:anywhere}
+#wallpaper-dialog button{border:1px solid #b5d7ffb8;border-radius:15px;color:#fff;text-shadow:0 1px 4px #140944;background:linear-gradient(#624aa8,#232c70 53%,#42368c);box-shadow:inset 0 0 12px #927aff80,0 2px 6px #0004;min-height:43px;font:700 16px/1.2 system-ui;margin:4px 0;white-space:normal;overflow-wrap:anywhere;touch-action:manipulation;letter-spacing:0}
+#wallpaper-dialog #wallpaper-close{grid-column:3;width:36px;height:36px;min-height:36px;padding:0;margin:0;font-size:26px;border-radius:12px}
+#wallpaper-dialog #default-screen,#wallpaper-dialog #wallpaper-choose{display:flex;flex-direction:row;align-items:center;justify-content:center;gap:10px;width:100%;min-height:58px;padding:12px;margin:0 0 10px;text-align:center}
+#wallpaper-dialog #default-screen>span:first-child{font:400 25px/1 system-ui;flex:none}
+#wallpaper-dialog #wallpaper-choose svg{flex:none}
+.wallpaper-picker{position:relative;margin-bottom:10px}
+#wallpaper-dialog #wallpaper-choose{margin:0;background:linear-gradient(#247cd5,#102762 60%,#0c418a);border-color:#91fcff;box-shadow:0 0 8px #24deff77,inset 0 0 9px #61e2ff80}
+#wallpaper-dialog #photo-file{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;z-index:1;font-size:16px}
+.wallpaper-picker:focus-within #wallpaper-choose{outline:2px solid #b5d7ff;outline-offset:2px}
+#wallpaper-dialog button:active{filter:brightness(1.3)}
+.wallpaper-icons{display:flex;align-items:center;gap:11px;padding:12px 4px 2px;border-top:1px solid #ae92ff70;min-height:44px;font:650 16px/1.35 system-ui;cursor:pointer;overflow-wrap:anywhere}
+#wallpaper-icons{appearance:none;-webkit-appearance:none;flex:none;width:23px;height:23px;margin:0;border:1px solid #b5d7ff;border-radius:6px;background:#101841;box-shadow:inset 0 0 7px #927aff80;display:grid;place-items:center;cursor:pointer}
+#wallpaper-icons:checked{background:linear-gradient(#247cd5,#42368c)}
+#wallpaper-icons:checked::after{content:'✓';color:#fff;font:800 18px/1 system-ui}

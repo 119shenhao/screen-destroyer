@@ -559,8 +559,9 @@ try{
   wallpaperDialog.close();customPhoto=undefined;game.dataset.background='default';resetRound();
  });
  document.querySelector('#wallpaper-choose')!.addEventListener('click',()=>{
-  wallpaperDialog.close();photoStatus.hidden=true;photoInput.click();
+  photoStatus.hidden=true;photoInput.click();
  });
+ photoInput.addEventListener('click',()=>{photoStatus.hidden=true;});
  wallpaperIcons.addEventListener('change',()=>{
   showDesktopIcons=wallpaperIcons.checked;game.dataset.desktopIcons=String(showDesktopIcons);
   try{localStorage.setItem(iconsStorage,String(showDesktopIcons));}catch{}
@@ -572,7 +573,7 @@ try{
   try{const image=new Image();image.src=url;await image.decode();if(request!==photoRequest||gameClock.paused||isLandscape())return;
    if(!image.naturalWidth||!image.naturalHeight)throw Error('Invalid image');
    const s=Math.min(1,2048/Math.max(image.naturalWidth,image.naturalHeight)),cv=document.createElement('canvas');cv.width=Math.max(1,Math.round(image.naturalWidth*s));cv.height=Math.max(1,Math.round(image.naturalHeight*s));cv.getContext('2d')!.drawImage(image,0,0,cv.width,cv.height);
-   customPhoto=cv;game.dataset.background='photo';resetRound();
+   if(wallpaperDialog.open)wallpaperDialog.close();customPhoto=cv;game.dataset.background='photo';resetRound();
   }catch{if(request===photoRequest){photoStatus.textContent=t('photoError');photoStatus.hidden=false;menu(true);}}finally{URL.revokeObjectURL(url);}
  });
  sound.addEventListener('click',()=>{enabled=!enabled;audio.mute(!enabled);if(!enabled){game.dataset.teslaAudio='false';game.dataset.drillFireAudio='false';game.dataset.sawFireAudio='false';game.dataset.sawMotorAudio='false';}sound.setAttribute('aria-pressed',String(enabled));sound.textContent=t('sound')+' · '+t(enabled?'on':'off');if(enabled)restoreAudio();else {rewardCuePending=false;flushRewardCue();}});
