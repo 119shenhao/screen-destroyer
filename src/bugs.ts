@@ -1,3 +1,4 @@
+import type {Feedback} from './bug-audio.ts';
 import {DropBatch} from './engine-native/drops.ts';
 import {fly,height,reachable,wingHealth} from './flight.ts';
 import {hitPose,localPose,posture,shell} from './posture.ts';
@@ -780,6 +781,8 @@ export function fragmentPose(f:Spray,age:number,s:number){
 // All real flames share one grouped contact per insect per tick. Smoke alone is harmless.
 export type BurnContact={x:number;y:number;radius:number;strength:number};
 export class BugScene{
+ feedback?:Feedback;
+ ambient?:(flying:boolean)=>void;
  readonly ecology=new Ecology();
  resolving?:Result;
  readonly damageEngine=new DamageEngine(this,()=>this.events?.generation??1);
@@ -803,6 +806,7 @@ export class BugScene{
    t.deathCause=a.competition?'competition':'predation';t.fatalOrigin=this.origin();
    if(killBug(t)){this.recordDeath(t);this.squashed++;}
   }
+  if(!t.dead)this.feedback?.(t,'hit','creature',amount,this.resolving);
   return 1;
  }
 
@@ -825,6 +829,7 @@ export class BugScene{
   const cause=b.deathCause??'unknown';
   const origin=cause==='fire'?b.fireOrigin:cause==='acid'?b.acidOrigin:this.origin()??b.fatalOrigin;
   const event={target:b.id,cause,origin};
+  this.feedback?.(b,'death',origin?.source,1,origin);
   this.resolving?.deaths.push(event);
   this.rewards?.death(b,event,point.x,point.y);
   this.events?.death(point.x,point.y,event);
@@ -834,7 +839,10 @@ export class BugScene{
   if(!hidden(b))this.marks.push(mark);
   if(hidden(b)||b.birth==='brood'||!traits(b).brood)return;
   const children=broodPlan(b.size,b.deathCause,this.broodRandom);
-  if(children.length)this.events?.brood(children,b.palette,b.x,b.y,b.size);
+  if(children.length&&this.events){
+   this.events.brood(children,b.palette,b.x,b.y,b.size);
+   this.feedback?.(b,'brood',undefined,1,b.fatalOrigin);
+  }
  }
  spawn(w:number,h:number,request:{source:BirthSource;band:number;palette?:number;species:Species;role?:Species['role'];team?:string;point?:{x:number;y:number}}){
   const b=spawnBug(w,h,request.source==='manual'?Math.min(3,request.band):request.band,request.palette,request.point,request.species,request.role);
@@ -911,7 +919,7 @@ export class BugScene{
   for(const b of this.bugs)if(b!==direct&&!hidden(b)){if(weapon==='drill')frightenBug(b,x,y,13,false,random);else if((weapon!=='hammer'||hammerContact(b,radius))&&shockBug(b,x,y,radius,random))this.shocks++;else frightenBug(b,x,y,weapon==='smg'?13:radius,false,random);}
   if(hit>=0){
    const b=this.bugs[hit];
-   if(b.dead){this.strikes++;this.lastImpact=.45;this.marks.push(makeSquash(b,'stain',.45,{x,y},0));return true;}
+   if(b.dead){this.feedback?.(b,'remnant',weapon,.45,this.resolving);this.strikes++;this.lastImpact=.45;this.marks.push(makeSquash(b,'stain',.45,{x,y},0));return true;}
    const oldFatal=b.injury?.remaining??Infinity;
    const result=applyLocalImpact(b,x,y,radius,random);
    this.lastImpact=result.intensity;this.strikes++;
@@ -922,6 +930,7 @@ export class BugScene{
     else{this.bugs.splice(hit,1);const mark=makeSquash(b,weapon==='hammer'?'full':'collapse',Math.max(.6,result.intensity),undefined,result.detachedLegs.length);if(weapon!=='hammer')mark.spray=makeSquash(b,'full',Math.max(.6,result.intensity),undefined,result.detachedLegs.length).spray;this.groundDeath(b,mark);}
    }
    else{
+    this.feedback?.(b,'hit',this.resolving?.source??weapon,result.intensity,this.resolving,result.delta);
     this.marks.push(makeSquash(b,result.detachedHead?'head':'stain',result.intensity,result.detachedHead?undefined:{x,y},result.detachedLegs.length));
     if(!b.emergence)b.angle+=rand(-.6,.6);
    }
@@ -932,6 +941,7 @@ export class BugScene{
     corpse.body='stain';corpse.death=undefined;corpse.age=0;
     const debris=spawnBug(1,1,2,corpse.palette,{x:0,y:0});
     debris.x=corpse.x;debris.y=corpse.y;debris.size=corpse.size;debris.angle=corpse.angle;
+    this.feedback?.({...debris,species:corpse.species,cold:corpse.cold},'remnant',weapon,.45,this.resolving);
     this.marks.push(makeSquash(debris,'stain',.45,{x,y},2));
     this.lastImpact=.45;this.strikes++;return true;
    }
@@ -944,6 +954,7 @@ export class BugScene{
    if(kind==='freeze'){extinguishBody(b.burn);b.cold=clamp((b.cold??0)+dose*1.6,0,1);b.thermal=Math.max(0,(b.thermal??0)-dose*.5);}
    else if(kind==='acid'){b.acidOrigin=this.origin();frightenBug(b,x,y,radius,true);b.acidCoat=clamp((b.acidCoat??0)+dose*1.8,0,1);b.acidTime=BUG_ACID_DURATION;b.acidDamage=(b.acidDamage??0)+dose*1.05/traits(b).acid;if(b.acidDamage>=BUG_ACID_FATAL){b.deathCause='acid';if(killBug(b)){this.recordDeath(b);this.squashed++;}}}
    else {if(kind==='flamethrower'){if(!bodyFirePower(b.burn))b.fireOrigin=this.origin();b.burn=igniteBody(b.burn);}else b.laserSmokeHeat=(b.laserSmokeHeat??0)+dose*2;this.applyHeat(b,x,y,radius,dose*(kind==='laser'?2:1.25),dose,kind==='laser'?'laser':'fire');}
+   if(!b.dead)this.feedback?.(b,'hit',kind,Math.min(1,dose),this.resolving);
   }return affected;
  }
  private applyHeat(b:Bug,x:number,y:number,radius:number,heat:number,dose:number,cause:DeathCause='fire'){
@@ -957,11 +968,11 @@ export class BugScene{
   for(const b of this.bugs){if(b.dead||hidden(b))continue;let strongest:BurnContact|undefined,weight=0;
    for(const s of sources){const r=s.radius+b.size*.3,d=Math.hypot(b.x-s.x,visualY(b)-s.y);
     if(d>=r||(b.emergence&&!hitBug(b,s.x,s.y,s.radius)))continue;const f=(1-d/r)*clamp(s.strength,0,1);if(f>weight){weight=f;strongest=s;}}
-   if(strongest){const dose=amount*weight;if(!bodyFirePower(b.burn))b.fireOrigin=this.origin();b.burn=igniteBody(b.burn);this.applyHeat(b,strongest.x,strongest.y,strongest.radius,dose*1.25,dose);affected++;}
+   if(strongest){const dose=amount*weight;if(!bodyFirePower(b.burn))b.fireOrigin=this.origin();b.burn=igniteBody(b.burn);this.applyHeat(b,strongest.x,strongest.y,strongest.radius,dose*1.25,dose);if(!b.dead)this.feedback?.(b,'hit','fire',dose,this.resolving);affected++;}
   }
   return affected;
  }
- electrocute(x:number,y:number,scale=1){let affected=0;for(const b of this.bugs){if(!hidden(b)&&(!b.emergence||hitBug(b,x,y,52*scale))&&electrocuteBug(b,x,y,scale)){affected++;if(b.dead){this.recordDeath(b);this.squashed++;}}else releaseElectric(b.electric);}return affected;}
+ electrocute(x:number,y:number,scale=1){let affected=0;for(const b of this.bugs){if(!hidden(b)&&(!b.emergence||hitBug(b,x,y,52*scale))&&electrocuteBug(b,x,y,scale)){affected++;if(b.dead){this.recordDeath(b);this.squashed++;}else this.feedback?.(b,'hit','tesla',b.electric?.dose??0,this.resolving);}else releaseElectric(b.electric);}return affected;}
  releaseElectric(){for(const b of this.bugs)releaseElectric(b.electric);}
  blast(x:number,y:number,scale=1,random:()=>number=Math.random){
   let affected=0;
@@ -974,6 +985,7 @@ export class BugScene{
    const hit=result.impact;
    if(!hit)continue;
    if(b.dead&&!wasDead){this.recordDeath(b);this.squashed++;}
+   else this.feedback?.(b,wasDead?'remnant':'hit','bomb',hit.intensity,this.resolving,hit.delta);
    affected++;this.strikes++;this.lastImpact=hit.intensity;
    const mark=makeSquash(b,'stain',hit.intensity,{x:b.x,y:visualY(b)},hit.detachedLegs.length);
    const direction=Math.atan2(b.y-y,b.x-x);
@@ -1036,9 +1048,16 @@ export class BugScene{
    const strength=Math.max(bodySmokePower(m.burn),m.electricalSmoke||m.thermalSmoke&&!m.burn?corpseSmokeStrength(m.age):0);
    this.electricSmoke.emit(m,m.x,m.y,m.size,strength,dt);
   }
+  let moving=false,flying=false;
   for(let i=this.bugs.length-1;i>=0;i--){
    const b=this.bugs[i],wasDead=!!b.dead,e=b.emergence,angle=b.angle;
+   const remaining=b.injury?.remaining,x=b.x,y=b.y;
    advanceBug(b,dt,w,h,this.bottomInset);
+   if(!flying&&!b.dead&&!b.air&&!b.emergence&&!hidden(b)&&(x!==b.x||y!==b.y)){
+    moving=true;flying=(b.hover??0)>0;
+   }
+   if(!b.dead&&remaining!==undefined&&remaining>1&&b.injury&&b.injury.remaining<=1)
+    this.feedback?.(b,'struggle',undefined,.4,b.fatalOrigin);
    if(b.dead){b.held=undefined;this.recordDeath(b);if(!wasDead)this.squashed++;}
    else if(e&&b.emergence&&!b.air&&!(b.electric?.stun)){
     if(b.escape?.state==='entering')enter(b,dt*coldMotion(b.cold??0));
@@ -1053,12 +1072,13 @@ export class BugScene{
    if(b.dead&&!b.air){this.bugs.splice(i,1);this.groundDeath(b,makeSquash(b,'collapse'));}
    else if(!hidden(b)){const strength=Math.max(bodySmokePower(b.burn),b.dead?(b.electricalDeath||b.thermalDeath&&!b.burn?1:0):Math.max(livingSmokeStrength(b.electric?.dose??0),thermalSmokeStrength(b.burn?b.laserSmokeHeat??0:b.thermal??0)));this.electricSmoke.emit(b,b.x,visualY(b),b.size,strength,dt);}
   }
+  if(moving)this.ambient?.(flying);
   // Avoid a one-frame overstay at the exact five-second boundary (100 × .05).
   this.marks=this.marks.filter(m=>m.age<5-1e-8);
  }
  reset(){this.rewards?.reset();for(const b of this.bugs)b.held=undefined;this.ecology.reset();this.created=0;this.bugs=[];this.marks=[];this.electricSmoke.reset();this.squashed=0;this.strikes=0;this.shocks=0;this.lastImpact=1;this.sizes=[];this.colors=[];this.fireContacts=new WeakMap();this.fireTransfers=0;this.started=false;this.deaths=new WeakSet();}
 }
-export function createBugMode(game:HTMLElement,nav:HTMLElement,events:BugEvents,rewards?:BugScene['rewards']){
+export function createBugMode(game:HTMLElement,nav:HTMLElement,events:BugEvents,rewards?:BugScene['rewards'],feedback?:Feedback,ambient?:BugScene['ambient']){
  const overlay=document.createElement('canvas');overlay.id='bug-overlay';overlay.hidden=true;overlay.style.display='none';overlay.setAttribute('aria-hidden','true');
  Object.assign(overlay.style,{pointerEvents:'none',zIndex:'1',position:'absolute',inset:'0'});
  const impact=game.querySelector<HTMLElement>('#impact-overlay');
@@ -1070,7 +1090,7 @@ export function createBugMode(game:HTMLElement,nav:HTMLElement,events:BugEvents,
  let selected=false,frame=0,last=0,w=0,h=0,wakeMain:(()=>void)|undefined;
  const isIOS=!!(window as Window & {jsbridge_ios?:unknown}).jsbridge_ios;
  const scene=new BugScene(undefined,events,isIOS?IOS_BUG_BOTTOM_INSET:0);
- scene.rewards=rewards;
+ scene.rewards=rewards;scene.feedback=feedback;scene.ambient=ambient;
  function resize(){
   const nw=game.clientWidth,nh=game.clientHeight;
   if(nw!==w||nh!==h){for(const b of [...scene.bugs,...scene.marks]){b.x*=nw/Math.max(1,w);b.y*=nh/Math.max(1,h);if('emergence' in b&&b.emergence){b.emergence.x*=nw/Math.max(1,w);b.emergence.y*=nh/Math.max(1,h);}}scene.electricSmoke.resize(nw/Math.max(1,w),nh/Math.max(1,h));w=nw;h=nh;}
