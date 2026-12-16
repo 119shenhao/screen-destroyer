@@ -194,7 +194,7 @@ test('production entry excludes retired offers and preserves legacy entitlement 
  assert.match(src,/restoreUnlockAll/);assert.match(src,/isAllWeaponsOwned/);
 });
 
-import {orders,endpoint,validProof,lookup} from '../src/economy/orders.ts';
+import {orders,endpoint,validProof,lookup,H2PAY_APPLE} from '../src/economy/orders.ts';
 const payment=(i=0)=>({env:'test',platform:'android',proof:'sample-token-'+i,productId:catalog().packs[i].productId});
 const receipt=(owner,i=0)=>({...payment(i),owner,id:String(i).repeat(64),version:1,coins:catalog().packs[i].coins,status:'verified',consumed:false});
 test('exact four signed grants, persistent pending, double notification and finalization',async()=>{
@@ -332,4 +332,27 @@ test('preview has no fake checkout or reward callback',()=>{
  const src=readFileSync(new URL('../src/monetization.ts',import.meta.url),'utf8');
  assert.doesNotMatch(src,/previewPack\(|localizedPrice:'TEST'|earned:true/);
  assert.match(src,/testCommerce\?\.\(\)===true/);
+});
+
+
+test('Casino H2Pay contract: exact form, stable retry, verified environment and duplicate rejection',async()=>{
+ const v=store(),w=await openWallet(v),owner=await w.ensureOwner(),pack=catalog().packs[4];
+ const p={platform:'ios',env:'test',productId:pack.productId,proof:'123456',receipt:'YWJjZA==',purchasedAt:1800000000000};
+ const good={verified:true,code:'VERIFIED',order_state:'VERIFIED',apple_status:0,duplicate_transaction:false,environment:'Sandbox',order_id:'17',request_record_id:'42',transaction:{platform:'APPLE',environment:'Sandbox',bundle_id:'com.hao.screendestroyer',product_id:p.productId,transaction_id:p.proof,quantity:1,purchase_date_ms:String(p.purchasedAt)}};
+ const old=globalThis.fetch,oldWindow=globalThis.window;let response=good;const calls=[];
+ try{
+  globalThis.window={setTimeout:()=>1};
+  globalThis.fetch=async(url,init)=>{assert.equal(url,H2PAY_APPLE);assert.match(init.headers['Content-Type'],/application\/x-www-form-urlencoded/);calls.push(init.body);return {ok:true,json:async()=>response};};
+  assert(await w.queueOrder(p));let reloaded=await openWallet(v);assert.equal(reloaded.orders()[0].receipt,p.receipt);
+  const a=await lookup(H2PAY_APPLE,reloaded.orders()[0],owner);assert.equal(a.rubies,pack.rubies);assert.equal(a.coins,0);
+  const form=Object.fromEntries(new URLSearchParams(calls[0]));
+  assert.deepEqual(form,{request_id:'sd-'+owner+'-test-'+p.proof,bundle_id:'com.hao.screendestroyer',product_id:p.productId,transaction_id:p.proof,receipt:p.receipt,openid:owner});
+  for(const bad of [{...good,duplicate_transaction:true},{...good,environment:'Production'},{...good,apple_status:21007},{...good,transaction:{...good.transaction,quantity:2}},{...good,transaction:{...good.transaction,transaction_id:'123'}}]){
+   response=bad;await assert.rejects(lookup(H2PAY_APPLE,p,owner));
+  }
+  response=good;let finish=0;const session=orders(reloaded,{platform:'ios',env:'test',endpoint:H2PAY_APPLE},()=>{assert.equal(JSON.parse(v.data).rubies,pack.rubies);finish++;},()=>2000,()=>{});
+  await session.receive({...p,receipt:'eHl6'});assert.equal(calls.at(-1),calls[0]);assert.equal(finish,1);
+  await session.receive(p);assert.equal(reloaded.snapshot().rubies,pack.rubies);assert(await session.finalized(p));assert.equal(reloaded.orders()[0].receipt,undefined);
+  const count=calls.length;session.resume();assert.equal(calls.length,count);
+ }finally{globalThis.fetch=old;globalThis.window=oldWindow;}
 });

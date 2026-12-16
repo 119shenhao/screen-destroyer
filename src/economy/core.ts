@@ -160,9 +160,13 @@ export async function openWallet(vault:Vault,preview=false,verify?:Verify){
     queueOrder(p:Proof){return transact(s=>{
       if(preview||!validProof(p))return false;
       s.owner??=ownerId();s.orders??=[];
-      if(s.orders.some(x=>orderKey(x)===orderKey(p)))return false;
-      const {env,platform,productId,proof}=p;
-      s.orders.push({env,platform,productId,proof,state:'pending'});return true;
+      const existing=s.orders.find(x=>orderKey(x)===orderKey(p));
+      if(existing){
+        if(existing.state!=='pending'||existing.productId!==p.productId||existing.receipt||!p.receipt)return false;
+        existing.receipt=p.receipt;existing.purchasedAt=p.purchasedAt;return true;
+      }
+      const {env,platform,productId,proof,receipt,purchasedAt}=p;
+      s.orders.push({env,platform,productId,proof,receipt,purchasedAt,state:'pending'});return true;
     });},
     applyOrder(p:Proof,r:Parameters<typeof matches>[1],time:number|null){return transact(s=>{
       const order=s.orders?.find(x=>orderKey(x)===orderKey(p));
@@ -186,7 +190,7 @@ export async function openWallet(vault:Vault,preview=false,verify?:Verify){
     finalized(p:Proof){return transact(s=>{
       const order=s.orders?.find(x=>orderKey(x)===orderKey(p)&&x.productId===p.productId);
       if(!order||order.state!=='credited')return false;
-      order.state='finished';return true;
+      order.state='finished';delete order.receipt;delete order.purchasedAt;return true;
     });},
     resetPreviewOwnership(){return transact(s=>{if(!preview)return false;s.owned=[];return true;});},
     previewPack(id:string){

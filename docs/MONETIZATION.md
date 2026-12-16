@@ -273,3 +273,7 @@
 
 ### 2026-12-16 Native commerce integration candidate
 Owner approved removal of fake checkout and fake rewarded-ad completion. The development panel remains independent. A preview with an explicitly enabled native testCommerce bridge uses its protected native wallet; an ordinary browser retains gameplay preview but cannot purchase or earn ad rewards. iOS auto-verifier requests use env=auto only when the native bridge advertises autoEnvironment; server-verified responses must still match the isolated wallet environment. Android fixed-environment verification is unchanged. The source candidate is not evidence of real purchase, service deployment or native ad acceptance.
+
+
+### Owner decision: reuse existing H2Pay Apple receipt verification
+Use the existing online H2Pay form contract from Casino Life Simulator (native StoreKit receipt and transaction ID, stable request_id, bundle_id, product_id, receipt, openid). No server changes. Persist the original receipt until durable credit and StoreKit finalization, reject mismatched environment/transaction or duplicate requests. H2Pay cached results are not a refund recheck API; no periodic refund claim is made for this route. Android transport remains unchanged. Native candidate and actual sandbox purchase must be verified independently.
