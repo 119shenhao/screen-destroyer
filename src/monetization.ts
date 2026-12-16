@@ -2,7 +2,7 @@ import {getLocale,t,type Key} from './i18n';
 import {shopCopy} from './locales/shop';
 import {monetizationText} from './locales/monetization';
 import {mountDeveloperPanel} from './developer-preview';
-import {economy} from './economy/start';
+import {economy,nativeCommerceAllowed} from './economy/start';
 import {currencyCopy} from './locales/currency';
 import {catalog,type Currency} from './economy/core';
 import {adSession,type AdBridge} from './economy/ads';
@@ -16,6 +16,7 @@ import {bindMenuButtonCue} from './menu-audio';
 // Legacy sales are disconnected at the entry point. See legacy-unlock.ts for the retired flow.
 type Native=Pick<AdBridge,'prepareRewardedAd'|'showRewardedAd'>&{
  isAllWeaponsOwned():boolean;restoreUnlockAll():void;
+ testCommerce?():boolean;
  economy?(key:string,value:string):Promise<string>|string;
  storage?(op:string,key:string,value:string):Promise<string>;
  coinCommand?(op:string,value:string):void;privacyOptions?():void;
@@ -27,7 +28,8 @@ const ruby='<i class="ruby" aria-hidden="true"></i>';
 export function setupMonetization(select:(id:string)=>void,stop:()=>void,playCue:(id:string)=>void){
  const w=window as Window & {jsbridge_android?:Native;jsbridge_ios?:Native};
  // A preview must not touch a legacy native wallet without an explicit isolated-commerce capability.
- const native=previewBuild?undefined:w.jsbridge_android??w.jsbridge_ios;
+ const bridge=w.jsbridge_android??w.jsbridge_ios;
+ const native=nativeCommerceAllowed(previewBuild,bridge)?bridge:undefined;
  if(!previewBuild&&!native)return {choose:select};
  let account:Awaited<typeof economy>=null,ads:ReturnType<typeof adSession>|undefined;
  let tab:Currency='coins';
@@ -44,7 +46,7 @@ export function setupMonetization(select:(id:string)=>void,stop:()=>void,playCue
  }
  function configured(cfg:StoreConfig){
   if(!account||!cfg||!endpoint(cfg.endpoint)||!['production','test'].includes(cfg.env)||
-    cfg.platform!==(w.jsbridge_android?'android':'ios'))return;
+    (previewBuild&&cfg.env!=='test')||cfg.platform!==(w.jsbridge_android?'android':'ios'))return;
   if(!config){
    config=cfg;
    store=orders(account.wallet,cfg,p=>command('finish',{proof:p.proof,productId:p.productId}),account.now,complete);
@@ -102,7 +104,7 @@ export function setupMonetization(select:(id:string)=>void,stop:()=>void,playCue
   const d=currencyCopy[getLocale()];
   const sum=coin+' '+(state?.balance??'—')+' '+ruby+' '+(state?.rubies??'—');
   balance.innerHTML=sum;balance.setAttribute('aria-label',d[0]+' '+c[11]+' '+(state?.balance??'—')+' '+d[1]+' '+(state?.rubies??'—'));
-  privacy.textContent=privacyText[getLocale()];restore.textContent=l[4];restore.disabled=busy||!native;
+  privacy.textContent=privacyText[getLocale()];restore.textContent=l[4];restore.disabled=busy||!native||previewBuild;
   for(const b of locks){
    const locked=!allowed(b.id);
    b.classList.toggle('weapon-locked',locked);b.dataset.locked=String(locked);
@@ -214,24 +216,24 @@ export function setupMonetization(select:(id:string)=>void,stop:()=>void,playCue
   busy=false;refresh();
  }
  restore.onclick=()=>{
-  if(busy)return;
+  if(busy||previewBuild)return;
   try{native?.restoreUnlockAll();}catch{notice=6;}
   readOwned();refresh();
  };
  for(const prefix of ['fromAndroid_','fromiOS_']){
-  const bind=(name:string,callback:(data:any)=>void)=>Object.assign(w,{[prefix+name]:(raw:string)=>{if(!previewBuild)callback(parse(raw));}});
+  const bind=(name:string,callback:(data:any)=>void)=>Object.assign(w,{[prefix+name]:(raw:string)=>{if(native)callback(parse(raw));}});
   bind('BillingReady',reload);bind('RewardedResult',r=>ads?.result(r));bind('CoinPrices',r=>{configured(r);if(config&&r?.endpoint===config.endpoint&&r?.env===config.env&&r?.platform===config.platform)gotPrices(r);});
   bind('CoinResult',transaction);bind('Privacy',r=>{privacy.hidden=!(r===true||r?.required===true);});
   for(const name of ['GooglePlayResult','UnlockAllRestoreResult','RestoreResult','PurchaseResult'])bind(name,restoreState);
  }
  if(previewBuild)mountDeveloperPanel(settings,async owned=>{
-   stop();if(!owned&&account)await account.wallet.resetPreviewOwnership();previewOwned=owned;
+   stop();if(!owned&&account&&!native)await account.wallet.resetPreviewOwnership();previewOwned=owned;
    if(!allowed(document.querySelector<HTMLElement>('#game')?.dataset.mode??''))select('hammer');
    refresh();
  });
  void economy.then(a=>{
   if(!a)return;
-  account=a;if(!previewBuild)reload();
+  account=a;if(native)reload();
   a.wallet.subscribe(refresh);
   const journal=async(op:string,id='')=>{
    if(!native)throw Error('Reward journal unavailable');
