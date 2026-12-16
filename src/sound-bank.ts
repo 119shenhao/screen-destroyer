@@ -4,10 +4,11 @@ import type {DrillSound} from './drill-audio';
 import type {SawSound} from './saw-audio';
 import type {LaserSound} from './laser-audio';
 import type {GrowthSound} from './growth-audio';
+import {FrameBudget,limits,priority,bounded} from './voice-policy.ts';
 export type SoundKind='coin'|'coin-count'|'shot'|'shot-glass'|'smg-case'|'shotgun-blast'|'shotgun-glass'|'shotgun-case'|'squash'|'hammer'|'hammer-glass'|'bomb-blast'|'tesla-arc'|MenuCue|DrillSound|SawSound|LaserSound|GrowthSound;
 export type Samples=Record<Exclude<SoundKind,'smg-case'|'shotgun-case'>,Float32Array[]> & Partial<Record<'smg-case'|'shotgun-case',Float32Array[]>>;
 export type SoundAssets=Partial<Record<SoundKind,readonly string[]>>;
-type Voice={source:AudioBufferSourceNode;gain:GainNode;group?:object};
+type Voice={source:AudioBufferSourceNode;gain:GainNode;group?:object;kind:SoundKind;p:number;slot?:string;fading?:boolean};
 export class SoundBank{
  private ctx?:AudioContext;
  private output?:GainNode;
@@ -19,7 +20,7 @@ export class SoundBank{
  private assetBytes=new Map<string,Promise<ArrayBuffer|undefined>>();
  private rate:number;
  private report:(state:string)=>void;
- private pending?:{kind:SoundKind;volume:number;at:number};
+ private pending?:{kind:SoundKind;volume:number;at:number;speed:number};
  private enabled=true;
  private backgrounded=false;
  private unlockAttemptAt=-Infinity;
@@ -59,6 +60,7 @@ export class SoundBank{
  }
  private ensure(){
   if(this.ctx&&this.ctx.state!=='closed')return this.ctx;
+  if(this.ctx)this.resetContext();
   const C=window.AudioContext??(window as Window & {webkitAudioContext?:typeof AudioContext}).webkitAudioContext;
   if(!C){this.report('unsupported');return;}
   const ctx=new C();this.ctx=ctx;this.buffers.clear();
@@ -84,49 +86,110 @@ export class SoundBank{
   if(this.ctx?.state!=='running'||!this.enabled||this.backgrounded)return;
   const p=this.pending;this.pending=undefined;
   // No backlog of shots after a blocked context resumes.
-  if(p&&performance.now()-p.at<450)this.play(p.kind,p.volume);
+  if(p&&performance.now()-p.at<450)this.play(p.kind,p.volume,undefined,p.speed);
  }
- play(kind:SoundKind,volume=1,group?:object){
-  if(!this.enabled||this.backgrounded)return;
-  const ctx=this.ctx,output=this.output;
-  if(!ctx||!output||ctx.state!=='running'){if(!group)this.pending={kind,volume,at:performance.now()};return;}
-  const options=this.buffers.get(kind);if(!options?.length)return;
-  if(this.voices.size>=12){const old=this.voices.values().next().value;if(old){this.voices.delete(old);try{old.source.stop();}catch{}old.source.disconnect();old.gain.disconnect();}}
+ private budget=new FrameBudget();
+ private peak=0;
+ private counts=Array.from({length:7},()=>({played:0,rejected:0,stolen:0,merged:0}));
+ private stats(p:number){return this.counts[p===1.5?6:p];}
+ get limit(){return limits[this.budget.tier];}
+ get ready(){return this.enabled&&!this.backgrounded&&this.ctx?.state==='running';}
+ onDiscard?:()=>void;
+ snapshot(){
+  const voices=[...this.voices];
+  return {limit:this.limit,peak:this.peak,active:voices.length,loops:this.loops.size,
+   fading:voices.filter(v=>v.fading).length,counts:this.counts.map(c=>({...c})),pending:Number(!!this.pending),timers:0};
+ }
+ frame(now:number){
+  if(!this.ready)return;
+  const old=this.limit;
+  this.budget.sample(now);
+  if(old<=this.limit)return;
+  for(const v of this.voices)if(v.p>=4)this.cut(v);
+  while(this.voices.size>this.limit)this.cut(this.weakest()!);
+ }
+ private weakest(){
+  let worst:Voice|undefined;
+  for(const v of this.voices){
+   if(!worst||v.p>worst.p||v.p===worst.p&&
+     (v.fading&&!worst.fading||!v.slot&&worst.slot&&!worst.fading))worst=v;
+  }
+  return worst;
+ }
+ private release(v:Voice){
+  if(!this.voices.delete(v))return;
+  if(v.slot!==undefined&&this.loops.get(v.slot)===v)this.loops.delete(v.slot);
+  v.source.onended=null;
+  v.source.disconnect();v.gain.disconnect();
+ }
+ private cut(v:Voice){
+  // Replace even a scheduled fade with an immediate stop and detach the
+  // graph before admitting another source. Late ended callbacks are inert.
+  try{v.source.stop(0);}catch{}
+  this.release(v);
+ }
+ private admit(p:number){
+  if(p>=4&&this.limit<12){this.stats(p).rejected++;return false;}
+  if(this.voices.size<this.limit)return true;
+  const victim=this.weakest()!;
+  if(victim.p<p||victim.p===p&&p>=2){this.stats(p).rejected++;return false;}
+  if(victim.p===p)this.stats(p).merged++;
+  else this.stats(victim.p).stolen++;
+  this.cut(victim);return true;
+ }
+ private start(kind:SoundKind,volume:number,speed:number,p:number,group?:object,slot?:string){
+  const ctx=this.ctx!,options=this.buffers.get(kind);
+  if(!options?.length||!this.admit(p))return;
+  let v:Voice|undefined;
   try{
    const source=ctx.createBufferSource(),gain=ctx.createGain();
-   source.buffer=options[Math.floor(Math.random()*options.length)];
-   gain.gain.value=Math.max(0,Math.min(1,volume));source.connect(gain).connect(output);
-   const voice={source,gain,group};this.voices.add(voice);
-   source.onended=()=>{this.voices.delete(voice);source.disconnect();gain.disconnect();};
-   source.start();this.started++;
-  }catch{this.report('error');}
+   v={source,gain,group,kind,p,slot};
+   source.buffer=options[slot!==undefined?0:Math.floor(Math.random()*options.length)];
+   source.loop=slot!==undefined;
+   if(source.playbackRate)source.playbackRate.value=bounded(speed,.3,3);
+   gain.gain.value=source.loop?0:bounded(volume,0,1);
+   source.connect(gain).connect(this.output!);
+   const voice=v;
+   source.onended=()=>this.release(voice);
+   this.voices.add(v);if(slot!==undefined)this.loops.set(slot,v);
+   source.start();this.started++;this.stats(p).played++;
+   this.peak=Math.max(this.peak,this.voices.size);
+   return v;
+  }catch{if(v)this.release(v);this.report('error');}
  }
- // Event-synchronous cues are never queued or replayed after interruption.
- stopTagged(group?:object){
-  for(const v of this.voices){
-   if(!v.group||(group&&v.group!==group))continue;
-   this.voices.delete(v);try{v.source.stop();}catch{}v.source.disconnect();v.gain.disconnect();
+ play(kind:SoundKind,volume=1,group?:object,speed=1){
+  if(!this.enabled||this.backgrounded)return;
+  const p=priority(kind);
+  if(!this.ready){
+   const now=performance.now();
+   if(!group&&p<2&&(!this.pending||now-this.pending.at>=450||priority(this.pending.kind)>=p))
+    this.pending={kind,volume,at:now,speed};
+   return;
   }
+  this.start(kind,volume,speed,p,group);
+ }
+ stopTagged(group?:object){
+  for(const v of this.voices)if(v.group&&(!group||v.group===group))this.cut(v);
  }
  loop(slot:string,kind:SoundKind,volume:number,speed=1){
-  const ctx=this.ctx,output=this.output;if(!this.enabled||this.backgrounded||!ctx||!output||ctx.state!=='running')return;
+  if(!this.ready)return;
   let v=this.loops.get(slot);
   if(v&&v.kind!==kind){this.stopLoop(slot);v=undefined;}
-  if(!v){
-   const options=this.buffers.get(kind);if(!options?.length)return;
-   try{const source=ctx.createBufferSource(),gain=ctx.createGain();source.buffer=options[0];source.loop=true;gain.gain.value=0;source.connect(gain).connect(output);
-    v={source,gain,kind};this.loops.set(slot,v);source.onended=()=>{source.disconnect();gain.disconnect();};source.start();this.started++;
-   }catch{this.report('error');return;}
-  }
-  v.gain.gain.setTargetAtTime(Math.max(0,Math.min(1,volume)),ctx.currentTime,.025);v.source.playbackRate.setTargetAtTime(Math.max(.3,speed),ctx.currentTime,.035);
+  v??=this.start(kind,0,speed,priority(kind),undefined,slot);
+  if(!v)return;
+  const now=this.ctx!.currentTime;
+  v.gain.gain.setTargetAtTime(bounded(volume,0,1),now,.025);
+  v.source.playbackRate.setTargetAtTime(bounded(speed,.3,3),now,.035);
  }
- stopLoop(slot:string){const v=this.loops.get(slot),ctx=this.ctx;if(!v)return;this.loops.delete(slot);
-  try{const now=ctx?.currentTime??0;v.gain.gain.setTargetAtTime(0,now,.025);v.source.stop(now+.12);}catch{v.source.disconnect();v.gain.disconnect();}
+ stopLoop(slot:string){
+  const v=this.loops.get(slot);if(!v)return;
+  this.loops.delete(slot);v.fading=true;
+  try{const now=this.ctx!.currentTime;v.gain.gain.setTargetAtTime(0,now,.025);v.source.stop(now+.12);}
+  catch{this.cut(v);}
  }
- // Suspend immediately and discard stale gameplay sounds; never replay a background backlog.
  private discardVoices(){
-  for(const v of [...this.voices,...this.loops.values()]){try{v.source.stop();}catch{}try{v.source.disconnect();v.gain.disconnect();}catch{}}
-  this.voices.clear();this.loops.clear();this.pending=undefined;
+  for(const v of this.voices)this.cut(v);
+  this.pending=undefined;this.budget.reset();this.onDiscard?.();
  }
  background(){
   if(this.backgrounded)return;
@@ -156,6 +219,6 @@ export class SoundBank{
  mute(on:boolean){
   this.enabled=!on;this.pending=undefined;
   if(this.output)this.output.gain.value=on||this.backgrounded?0:1;
-  if(on){for(const slot of this.loops.keys())this.stopLoop(slot);for(const v of this.voices){try{v.source.stop();}catch{}v.source.disconnect();v.gain.disconnect();}this.voices.clear();}
+  if(on)this.discardVoices();
  }
 }
