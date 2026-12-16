@@ -144,6 +144,24 @@ test('real BugScene death before NEW commits exactly once even when visual is ca
  }finally{globalThis.document=old;}
 });
 
+test('reward marker follows the head, stays inside viewport, hides and restores with the bug',async()=>{
+ const wallet=await openWallet(store()),nodes=[];
+ const old=globalThis.document;
+ try{
+  globalThis.document={createElement:()=>({setAttribute(){},remove(){this.removed=true;},style:{}}),querySelector:()=>({append(node){nodes.push(node);}})};
+  const scene=rewardScene(Promise.resolve({wallet,now:()=>1000,firstSync:Promise.resolve()}),()=>{});
+  const b={band:4,birth:'ordinary',x:100,y:100,angle:0,size:50};
+  scene.birth(b);await new Promise(r=>setImmediate(r));
+  assert.equal(nodes.length,1);const node=nodes[0];assert.equal(node.className,'reward-coin');
+  scene.draw(390,844);assert.equal(node.hidden,false);assert.equal(node.style.transform,'translate3d(107px,61px,0)');
+  b.x=389;b.y=0;scene.draw(390,844);assert.equal(node.style.transform,'translate3d(362px,2px,0)');
+  b.escape={state:'hidden'};scene.draw(390,844);assert.equal(node.hidden,true);
+  b.escape=undefined;scene.draw(390,844);assert.equal(node.hidden,false);
+  scene.reset();assert.equal(node.removed,true);
+  assert.equal(wallet.snapshot().balance,100);
+ }finally{globalThis.document=old;}
+});
+
 import {shopCopy} from '../src/locales/shop.ts';
 import {listing} from './store-copy.mjs';
 import {prices} from '../src/economy/products.ts';

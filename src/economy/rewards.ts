@@ -66,12 +66,14 @@ export function rewardScene(account:Promise<Account|null>,celebrate:(x:number,y:
   for(const [b,node] of live){node.remove();active?.wallet.release(b);}
   live.clear();
  }
- function draw(){
+ function draw(w=Infinity,h=Infinity){
   for(const [b,node] of live){
    node.hidden=b.escape?.state==='hidden'||!!(b.emergence&&b.escape?.state==='entering');
    if(node.hidden)continue;
    const x=b.x+Math.cos(b.angle)*b.size*.4,y=b.y-(b.air?.z??0)*.78-(b.hover??0)+Math.sin(b.angle)*b.size*.4;
-   node.style.transform='translate3d('+(x-9)+'px,'+(y-25)+'px,0)';
+   // 26px marker, centered above the head and kept inside the game viewport.
+   const left=Math.max(2,Math.min(w-28,x-13)),top=Math.max(2,Math.min(h-28,y-39));
+   node.style.transform='translate3d('+left+'px,'+top+'px,0)';
   }
  }
  return {birth,death,reset,draw};
