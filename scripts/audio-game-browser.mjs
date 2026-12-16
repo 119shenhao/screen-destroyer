@@ -6,14 +6,14 @@ const {chromium}=createRequire(import.meta.url)(process.env.SCREEN_DESTROYER_PLA
 const browser=await chromium.launch({executablePath:process.env.SCREEN_DESTROYER_CHROMIUM,
  args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--enable-precise-memory-info','--autoplay-policy=no-user-gesture-required']});
 try{
- for(const count of [100,300,500])for(const mode of ['original','off','on']){
+ for(const count of [100,300,500])for(const mode of ['original','classic']){
   const page=await browser.newPage({viewport:{width:390,height:844},deviceScaleFactor:1,isMobile:true,hasTouch:true,locale:'en-US'});
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
   await page.addInitScript(()=>{
    let seed=1897;
    Math.random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
   });
-  await page.goto('http://127.0.0.1:'+(mode==='original'?4175:4174)+'/?infestation-test'+(mode==='off'?'&no-bug-audio':''));
+  await page.goto('http://127.0.0.1:'+(mode==='original'?4175:4174)+'/?infestation-test');
   await page.waitForSelector('#game[data-ready=true]');
   await page.waitForTimeout(600);
   const cdp=await page.context().newCDPSession(page);
@@ -43,7 +43,7 @@ try{
   const mainThreadPercent=100000*(await cpu()-before)/(Date.now()-start);
   console.log(JSON.stringify({mode,count,mainThreadPercent,...data,errors}));
   assert.deepEqual(errors,[]);assert(data.hits>0);assert.equal(data.state,'running');
-  if(mode==='on')assert(data.audio.peak<=12&&data.audio.counts[3].played>0);
+  if(mode==='classic')assert(data.audio.peak<=12&&data.audio.counts[3].played===0);
   await page.close();
  }
 }finally{await browser.close();}

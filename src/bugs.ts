@@ -1053,10 +1053,10 @@ export class BugScene{
    const b=this.bugs[i],wasDead=!!b.dead,e=b.emergence,angle=b.angle;
    const remaining=b.injury?.remaining,x=b.x,y=b.y;
    advanceBug(b,dt,w,h,this.bottomInset);
-   if(!flying&&!b.dead&&!b.air&&!b.emergence&&!hidden(b)&&(x!==b.x||y!==b.y)){
+   if(this.ambient&&!flying&&!b.dead&&!b.air&&!b.emergence&&!hidden(b)&&(x!==b.x||y!==b.y)){
     moving=true;flying=(b.hover??0)>0;
    }
-   if(!b.dead&&remaining!==undefined&&remaining>1&&b.injury&&b.injury.remaining<=1)
+   if(this.feedback&&!b.dead&&remaining!==undefined&&remaining>1&&b.injury&&b.injury.remaining<=1)
     this.feedback?.(b,'struggle',undefined,.4,b.fatalOrigin);
    if(b.dead){b.held=undefined;this.recordDeath(b);if(!wasDead)this.squashed++;}
    else if(e&&b.emergence&&!b.air&&!(b.electric?.stun)){

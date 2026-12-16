@@ -25,7 +25,7 @@ import {renderer} from './render';
 import {createBugMode} from './bugs';
 import {GameWorld} from './game-world.ts';
 import {ThroughCoverage} from './through-coverage.ts';
-import {BugMixer,bugSamples} from './bug-audio.ts';
+import {squashSamples} from './squash-audio';
 import {createSMG,shotSamples,SHOT_INTERVAL,smgImpactPoint} from './smg';
 import {SoundBank} from './sound-bank';
 import {SMG_CASE_FILES,SMG_CASE_AUDIO} from './smg-case-audio.ts';
@@ -80,7 +80,6 @@ function hammerSamples(rate:number,n:number){
 }
 // Synthesize once during loading, never on the firing hot path.
 const variants=(count:number,make:()=>Float32Array)=>Array.from({length:count},make);
-const insectPCM=bugSamples(PCM_RATE);
 const audio=new SoundBank({
  'coin':[coinSamples(PCM_RATE)],
  'coin-count':[coinCountSamples(PCM_RATE)],
@@ -88,7 +87,7 @@ const audio=new SoundBank({
  'shot-glass':variants(4,()=>shotSamples(PCM_RATE,Math.random,true)),
  'shotgun-blast':variants(4,()=>shotgunSamples(PCM_RATE,Math.random,false)),
  'shotgun-glass':variants(4,()=>shotgunSamples(PCM_RATE,Math.random,true)),
- ...insectPCM,
+ 'squash':variants(4,()=>squashSamples(PCM_RATE)),
  'hammer':variants(3,()=>hammerSamples(PCM_RATE,1)),
  'hammer-glass':variants(3,()=>hammerSamples(PCM_RATE,2)),
  'ui-tap':variants(2,()=>menuSamples(PCM_RATE,'ui-tap')),
@@ -105,6 +104,7 @@ const audio=new SoundBank({
  'growth-strain':variants(5,()=>growthSamples(PCM_RATE,'growth-strain')),
  'growth-crack':variants(5,()=>growthSamples(PCM_RATE,'growth-crack')),
  'growth-break':variants(5,()=>growthSamples(PCM_RATE,'growth-break')),
+ 'drill-bug':variants(1,()=>drillSamples(PCM_RATE,'drill-bug')),
  'drill-shards':variants(3,()=>drillSamples(PCM_RATE,'drill-shards')),
  'drill-fire':variants(1,()=>drillSamples(PCM_RATE,'drill-fire')),
  'ui-saw':variants(2,()=>menuSamples(PCM_RATE,'ui-saw')),
@@ -124,13 +124,7 @@ const audio=new SoundBank({
  'laser-void':variants(1,()=>laserSamples(PCM_RATE,'laser-void'))
 },PCM_RATE,state=>{game.dataset.audioState=state;},{'smg-case':SMG_CASE_FILES.map(path=>new URL(path,document.baseURI).href),'shotgun-case':SHOTGUN_CASE_FILES.map(path=>new URL(path,document.baseURI).href)});
 // Fetch the independent compressed assets while loading; decode once per audio context.
-const bugMixer=new BugMixer(audio);
-if(import.meta.env.DEV){
- bugMixer.enabled=!new URLSearchParams(location.search).has('no-bug-audio');
- const sampleBytes=Object.values(insectPCM).reduce((n,[a])=>n+a.byteLength,0);
- Object.assign(window,{bugAudioStats:()=>({...audio.snapshot(),...bugMixer.snapshot(),
-  sampleBytes:sampleBytes*(audio.cached?2:1),timers:Number(!!audioRetry)+Number(!!rewardCueTimer)})});
-}
+if(import.meta.env.DEV)Object.assign(window,{bugAudioStats:()=>audio.snapshot()});
 void audio.preloadAssets();
 game.dataset.audioState='locked';
 function play(n:number){audio.play(n>=2?'hammer-glass':'hammer',.55);}
@@ -209,7 +203,7 @@ try{
  const {round}=world;
  let photoRequest=0;
  const caseAudioGroup={};
- const bugs=createBugMode(game,nav,world,rewardScene(economy,coinFeedback.reward),bugMixer.feedback,bugMixer.ambient),gun=createSMG(game,nav,()=>{if(canResumeAudio()&&audio.state==='running')audio.play('smg-case',SMG_CASE_AUDIO.gainMin+Math.random()*(SMG_CASE_AUDIO.gainMax-SMG_CASE_AUDIO.gainMin),caseAudioGroup);}),drill=createDrill(game,nav),saw=createSaw(game,nav),bomb=createBomb(game,nav),tesla=createTesla(game,nav),extra=createExtras(game,nav,()=>{if(canResumeAudio()&&audio.state==='running')audio.play('shotgun-case',SHOTGUN_CASE_AUDIO.gainMin+Math.random()*(SHOTGUN_CASE_AUDIO.gainMax-SHOTGUN_CASE_AUDIO.gainMin),caseAudioGroup);});
+ const bugs=createBugMode(game,nav,world,rewardScene(economy,coinFeedback.reward)),gun=createSMG(game,nav,()=>{if(canResumeAudio()&&audio.state==='running')audio.play('smg-case',SMG_CASE_AUDIO.gainMin+Math.random()*(SMG_CASE_AUDIO.gainMax-SMG_CASE_AUDIO.gainMin),caseAudioGroup);}),drill=createDrill(game,nav),saw=createSaw(game,nav),bomb=createBomb(game,nav),tesla=createTesla(game,nav),extra=createExtras(game,nav,()=>{if(canResumeAudio()&&audio.state==='running')audio.play('shotgun-case',SHOTGUN_CASE_AUDIO.gainMin+Math.random()*(SHOTGUN_CASE_AUDIO.gainMax-SHOTGUN_CASE_AUDIO.gainMin),caseAudioGroup);});
  const surface=createMaterialSurface(game,d,drill.state,saw.state,extra.state);
  surface.field.dose.engine=bugs.engine;
  applySceneLayers(game);const host=nativeScene(canvas);host.hideSources();host.setMaterial(surface.field);
@@ -300,7 +294,7 @@ try{
   surface.sync();let glass=false;let shot:Contact={before:0,bug:bugs.impactStrength||.5};
   if(!hit){const contact=surface.hit(x,y,'smg');shot=contact;glass=contact.glass;if(contact.before!==LAYER.VOID)extra.gunImpactSmoke(x,y,'smg');materialContact(x,y,'smg',t,contact.before);const mark=gun.state.impact(x,y,w,h,glass,contact.after);if(glass)surface.puncture(mark);shotStage=gun.state.stage;shotHits=gun.state.shots;materialStage=surface.field.deepest;update();}
   gun.fire(x,y,w,h,t,glass);
-  audio.play(glass?'shot-glass':'shot',.42);game.dataset.audioPlayed=String(audio.played);game.dataset.audioCached=String(audio.cached);
+  audio.play(glass?'shot-glass':'shot',.42);if(hit)audio.play('squash',.40+.43*bugs.impactStrength*.65);game.dataset.audioPlayed=String(audio.played);game.dataset.audioCached=String(audio.cached);
   feel('smg',shot);
  }
  function extraHit(kind:ExtraMode,x:number,y:number,radius:number,amount:number){
@@ -348,7 +342,7 @@ try{
  }
  const step=()=>{
   syncPortrait();if(gameClock.paused){frame=0;return;}
-  bugMixer.frame(performance.now());
+  audio.frame(performance.now());
   const measure=import.meta.env.DEV||monitor?.enabled;
   const start=measure?performance.now():0;
   const inputMaterial=materialMs;
@@ -374,14 +368,14 @@ try{
    drill.step(t,(x,y)=>{if(t>=nextDrillBug){nextDrillBug=t+.13;drillOnBug=bugs.attack({source:'drill',x,y}).blocked;}return drillOnBug;},(x,y)=>{const exposed=surface.at(x,y);if(t>=nextDrillChip&&exposed>=LAYER.LCD&&exposed<=LAYER.BOARD){nextDrillChip=t+.10;materialContact(x,y,'drill',t,exposed);}return surface.at(x,y,'drill');});
    if(drillHits!==drill.state.holes.length||drillStage!==drill.state.stage){drillHits=drill.state.holes.length;drillStage=drill.state.stage;update();}
    if(drill.spin>.01&&!document.hidden){audio.loop('drill-motor','drill-motor',.36*drill.spin,.45+.55*drill.spin);}else audio.stopLoop('drill-motor');
-   if(drill.held&&drill.material>0&&drill.material!==5&&!document.hidden)audio.loop('drill-contact',drill.material===4?'drill-board':'drill-glass',.31,.9+.1*drill.spin);else audio.stopLoop('drill-contact');
+   if(drill.held&&drill.material>0&&!document.hidden)audio.loop('drill-contact',drill.material===5?'drill-bug':drill.material===4?'drill-board':'drill-glass',.31,.9+.1*drill.spin);else audio.stopLoop('drill-contact');
    if(drill.glassBurst&&audio.state==='running'&&!document.hidden){const before=audio.played;audio.play('drill-shards',.82);glassPlayed+=audio.played-before;game.dataset.drillGlassPlayed=String(glassPlayed);}
   }
   if(saw.active||saw.animating){
    saw.step(t,(x,y)=>{if(t>=nextSawBug){nextSawBug=t+.10;sawOnBug=bugs.attack({source:'saw',x,y}).blocked;}return sawOnBug;},(x,y)=>{const exposed=surface.at(x,y);if(t>=nextSawChip&&exposed>=LAYER.LCD&&exposed<=LAYER.BOARD){nextSawChip=t+.10;materialContact(x,y,'saw',t,exposed);}return surface.at(x,y,'saw');});
    if(sawHits!==saw.state.count||sawStage!==saw.state.stage){sawHits=saw.state.count;sawStage=saw.state.stage;update();}
    if(saw.spin>.01&&!document.hidden)audio.loop('saw-motor','saw-motor',.48*saw.spin,(.48+.52*saw.spin)*(saw.burnCarry?.76:saw.material>=3&&saw.held?.84:1));else audio.stopLoop('saw-motor');
-   if(saw.held&&saw.material>0&&saw.material!==5&&!document.hidden)audio.loop('saw-contact',saw.material>=3?'saw-board':saw.material===2?'saw-display':'saw-glass',saw.burnCarry?.42:.36);else audio.stopLoop('saw-contact');
+   if(saw.held&&saw.material>0&&!document.hidden)audio.loop('saw-contact',saw.material===5?'drill-bug':saw.material>=3?'saw-board':saw.material===2?'saw-display':'saw-glass',saw.burnCarry?.42:.36);else audio.stopLoop('saw-contact');
    if(saw.glassBurst&&audio.state==='running'&&!document.hidden)audio.play('drill-shards',.76);
   }
   if(t>=nextBurnContact){nextBurnContact=t+.10;const scale=game.clientWidth/390;
@@ -486,7 +480,7 @@ try{
    const ice=!!extra.shatter(x,y);if(ice){audio.play('drill-shards',.8);extraStatus();}
    if(bugs.attack({source:'hammer',x:x*canvas.clientWidth,y:y*canvas.clientHeight}).blocked){
     feel('hammer',{before:0,bug:bugs.impactStrength||.5,ice},token);
-    audio.play('hammer',.4);
+    audio.play('squash',.40+.43*bugs.impactStrength);
     render();return;
    }
    surface.sync();const depth=materialAt(x,y);

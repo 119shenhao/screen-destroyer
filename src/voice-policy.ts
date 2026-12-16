@@ -1,6 +1,6 @@
 export const limits=[12,8,6] as const;
 export const priority=(kind:string)=>kind==='coin'||kind==='coin-count'?0:
- kind.startsWith('ui-')?1.5:kind.startsWith('growth-')?4:1;
+ kind.startsWith('ui-')?1.5:kind==='squash'||kind==='drill-bug'?2:kind.startsWith('growth-')?4:1;
 export const bounded=(x:number,min:number,max:number)=>Number.isFinite(x)?Math.max(min,Math.min(max,x)):min;
 
 // A slow frame alone (e.g. startup) shouldn't change the mix.

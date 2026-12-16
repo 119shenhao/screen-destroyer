@@ -35,3 +35,16 @@ test('bounded representatives',()=>{
  assert.deepEqual(b.items,[499,498,497]);assert.equal(b.count,500);
  b.clear();assert.equal(b.count,0);
 });
+test('classic impact and contact voices yield to weapons and coins',()=>{
+ const f=fixture(),pcm=[new Float32Array(4)];
+ const bank=new SoundBank({coin:pcm,shot:pcm,squash:pcm,'drill-bug':pcm},24000);
+ bank.unlock();
+ bank.play('squash');
+ bank.loop('contact','drill-bug',.31);
+ for(let i=0;i<11;i++)bank.play('shot');
+ bank.play('coin');
+ assert.equal(bank.snapshot().counts[2].stolen,2);
+ bank.play('squash');
+ assert.equal(bank.snapshot().counts[2].rejected,1);
+ assert.equal(f.nodes.length,14);
+});
