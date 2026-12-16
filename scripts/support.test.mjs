@@ -143,3 +143,12 @@ test('feedback-only release needs no wallet or payment credentials',async()=>{
  assert.equal(sent.wallet_id,undefined);assert.equal(sent.wallet_token,undefined);
  assert.equal(JSON.parse(raw).items.length,0);
 });
+
+import {feedbackMode} from '../src/feedback-mode.ts';
+test('preview allows only explicit ordinary native feedback; standalone and full grant preview remain simulated',()=>{
+ for(const c of [false,undefined,true,'unknown'])assert.equal(feedbackMode(true,c),'simulate');
+ assert.equal(feedbackMode(true,'feedback-only'),'ordinary');
+ assert.equal(feedbackMode(false,'feedback-only'),'ordinary');
+ assert.equal(feedbackMode(false,true),'full');
+ assert.equal(feedbackMode(false,undefined),'hidden');
+});
