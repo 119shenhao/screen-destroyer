@@ -1,7 +1,7 @@
 import type {Vault} from './core.ts';
 
-type Host={jsbridge_ios?:{storage(op:string,key:string,value:string):Promise<unknown>},
-  jsbridge_android?:{economy?(revision:string,value:string):string|Promise<string>}};
+type Host={jsbridge_ios?:{supportOwner?:()=>Promise<string|null>,storage(op:string,key:string,value:string):Promise<unknown>},
+  jsbridge_android?:{supportOwner?:()=>Promise<string|null>,economy?(revision:string,value:string):string|Promise<string>}};
 export function nativeVault(host:Host):Vault {
   async function exchange(revision:number,value=''){
     const key=String(revision);
@@ -11,6 +11,7 @@ export function nativeVault(host:Host):Vault {
     return response;
   }
   return {
+    sandboxOwner:host.jsbridge_android?.supportOwner??host.jsbridge_ios?.supportOwner,
     async read(){const data=await exchange(-1);return data==='new'?null:data;},
     async replace(rev,data){if(await exchange(rev,data)!=='ok')throw Error('Commit rejected');}
   };

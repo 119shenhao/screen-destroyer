@@ -42,6 +42,7 @@ function paid(id:string):id is Weapon {return Object.hasOwn(rules().prices,id);}
 export interface Vault {
   // Only a positively identified new installation may return null.
   read():Promise<string|null>;
+  sandboxOwner?():Promise<string|null>;
   replace(expected:number,record:string):Promise<void>;
 }
 type RecordV1={version:1,revision:number,balance:number,rubies:number,owned:Weapon[],lastTime:number,marks:number[],adUntil:number,adRequest?:string,adPaid?:string,owner?:string,orders?:Order[],support?:Journal};
@@ -63,6 +64,10 @@ export async function openWallet(vault:Vault,preview=false,verify?:Verify){
   const initial:RecordV1=data===null?{version:1,revision:1,balance:rules().initial,rubies:0,owned:[],lastTime:0,marks:[],adUntil:0}:JSON.parse(data);
   // Authenticated v1 records predating rubies lack this field. Never repair an invalid value.
   if(!Object.hasOwn(initial,'rubies'))initial.rubies=0;
+  if(data===null&&vault.sandboxOwner){
+    const owner=await vault.sandboxOwner();
+    if(owner!==null)initial.owner=owner;
+  }
   validate(initial);
   if(data===null) await vault.replace(0,JSON.stringify(initial));
   let read=protect(initial),tail=Promise.resolve(),blocked=false;

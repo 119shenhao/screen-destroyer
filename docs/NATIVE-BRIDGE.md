@@ -20,3 +20,5 @@ Keep coinCommand and existing callback names. Query only active consumables. Rep
 
 ### Payment owner migration laboratory
 Only the isolated test harness seeds a brand new test vault with SHA-256 over UTF-8 of sd.payment.owner.v1: followed by lowercase OpenID. Take the first 16 bytes, set UUID version 4 and RFC variant bits. The production entry does not import this harness. Never rebind an existing purchase or replace an existing installation owner. Missing provider identity requires investigation. Keep the platform proof and the environment-specific verifier ledger authoritative. Restoring a permanent entitlement and restoring currency balances are separate operations.
+
+Configured test shells may inject supportOwner only for their own separate debug vault. The optional hook is read at revision zero only. It must fail closed on identity errors. Normal and release bridges omit the hook. Store proofs still go through the same provider matching path.

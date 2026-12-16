@@ -94,3 +94,10 @@ test('sandbox owner v1 vectors and signed-in historical order ownership',async()
  assert.equal(after.orders()[0].state,'pending');
  await assert.rejects(sandboxWallet(vault(),async()=>''));
 });
+test('native sandbox seed runs once on new wallet only',async()=>{
+ const v=vault();let calls=0;v.sandboxOwner=async()=>{calls++;return '7fd27e77-c468-4cb8-b619-877ae9b8c9b4';};
+ const first=await openWallet(v),again=await openWallet(v);
+ assert.equal(await first.ensureOwner(),'7fd27e77-c468-4cb8-b619-877ae9b8c9b4');
+ assert.equal(await again.ensureOwner(),await first.ensureOwner());assert.equal(calls,1);
+ const broken=vault();broken.sandboxOwner=async()=>'';await assert.rejects(openWallet(broken));assert.equal(await broken.read(),null);
+});

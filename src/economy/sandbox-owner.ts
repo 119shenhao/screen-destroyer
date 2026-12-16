@@ -8,17 +8,6 @@ export async function deriveSandboxOwner(openid:string){
  return Array.from(bytes,(b,i)=>([4,6,8,10].includes(i)?'-':'')+b.toString(16).padStart(2,'0')).join('');
 }
 export async function sandboxWallet(store:Vault,identity:()=>Promise<string>){
- // Only seed an empty test vault. Existing owners, pending orders and legacy
- // saves are opened unchanged. CAS prevents a raced first write.
- const vault:Vault={read:()=>store.read(),async replace(revision,text){
-  if(revision===0){
-   const record=JSON.parse(text);
-   if(record.orders?.length||record.owner)throw Error('Unexpected history');
-   record.owner=await deriveSandboxOwner(await identity());
-   text=JSON.stringify(record);
-  }
-  await store.replace(revision,text);
- }};
- if(await store.read()===null)await openWallet(vault);
- return openWallet(store);
+ return openWallet({read:()=>store.read(),replace:(n,value)=>store.replace(n,value),
+  sandboxOwner:async()=>deriveSandboxOwner(await identity())});
 }
