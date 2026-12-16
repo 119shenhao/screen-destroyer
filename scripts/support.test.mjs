@@ -78,3 +78,19 @@ test('restart, offline, Retry-After, wallet write failure and lost ACK never dup
  assert.deepEqual(notices,[{status:'credited',coins:17,rubies:9}]);
  assert.equal((await open()).snapshot().balance,117);
 });
+
+import {deriveSandboxOwner,sandboxWallet} from '../src/economy/sandbox-owner.ts';
+test('sandbox owner v1 vectors and signed-in historical order ownership',async()=>{
+ const id='12345678-1234-4123-8123-123456789abc';
+ assert.equal(await deriveSandboxOwner(id),'a67d07a5-8fc6-462c-912c-961077e5b054');
+ assert.equal(await deriveSandboxOwner('a'.repeat(64)),'7fd27e77-c468-4cb8-b619-877ae9b8c9b4');
+ const first=await sandboxWallet(vault(),async()=>id);
+ assert.equal(await first.ensureOwner(),await deriveSandboxOwner(id));
+ const v=vault(),legacy=await openWallet(v);
+ const owner=await legacy.ensureOwner();
+ await legacy.queueOrder({platform:'ios',env:'test',proof:'123',productId:'com.hao.screendestroyer.coins.handful'});
+ const before=await v.read(),after=await sandboxWallet(v,async()=>{throw Error('must not read identity');});
+ assert.equal(await after.ensureOwner(),owner);assert.equal(await v.read(),before);
+ assert.equal(after.orders()[0].state,'pending');
+ await assert.rejects(sandboxWallet(vault(),async()=>''));
+});

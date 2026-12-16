@@ -17,3 +17,6 @@ The protected installation UUID binds an Apple transaction ID or Play purchase t
 
 ## Dual currency
 Keep coinCommand and existing callback names. Query only active consumables. Replay and finish also support coins.chest. The verifier returns coins and rubies with the other field zero. Only historical coin responses may omit rubies. Old unlockall uses restore outside the consumable ledger.
+
+### Payment owner migration laboratory
+Only the isolated test harness seeds a brand new test vault with SHA-256 over UTF-8 of sd.payment.owner.v1: followed by lowercase OpenID. Take the first 16 bytes, set UUID version 4 and RFC variant bits. The production entry does not import this harness. Never rebind an existing purchase or replace an existing installation owner. Missing provider identity requires investigation. Keep the platform proof and the environment-specific verifier ledger authoritative. Restoring a permanent entitlement and restoring currency balances are separate operations.
