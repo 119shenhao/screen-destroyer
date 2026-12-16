@@ -11,7 +11,8 @@ const labels=()=>feedbackText[getLocale()].split('|');
 export async function installFeedback(pause:()=>void,resume:()=>void,idle:()=>boolean,play:()=>void){
  const host=window as unknown as {jsbridge_ios?:{feedback:Port},jsbridge_android?:{feedback:Port}};
  const port=(host.jsbridge_ios??host.jsbridge_android)?.feedback;
- if(!preview&&(!port||await port('enabled','')!==true))return;
+ const capability=preview?false:await port?.('enabled','');
+ if(!preview&&capability!==true&&capability!=='feedback-only')return;
  const account=await economy;
  const trigger=document.createElement('button'),modal=document.createElement('dialog');
  trigger.type='button';trigger.id='support';modal.id='support-modal';
@@ -44,7 +45,7 @@ export async function installFeedback(pause:()=>void,resume:()=>void,idle:()=>bo
   if(preview)status.textContent=labels()[2]+' · '+t('simulation');
   else void port!('privacy','').catch(()=>{status.textContent=labels()[5];});
  };
- const q=account&&!preview?queue(port!,account.wallet):null;
+ const q=preview?null:capability==='feedback-only'?queue(port!,null):account?queue(port!,account.wallet):null;
  const safe=()=>idle()&&!gameClock.paused&&!document.hidden&&!document.querySelector('dialog[open]');
  const notify=(n:Notice)=>{
   const index:Record<string,number>={invalid:6,expired:7,disabled:8,exhausted:9,claimed:10,confirmed:10,credited:11};

@@ -116,3 +116,30 @@ test('signature failures are held for review without sending ACK or retrying per
  assert.equal(JSON.parse(store).items[0].review,true);
  assert.deepEqual(notices,[{status:'failed'}]);
 });
+test('signature binds the environment even if amounts and wallet stay unchanged',async()=>{
+ const v=vault(),w=await openWallet(v,false,check),openid=randomUUID(),binding=await w.supportBinding();
+ const g=issue({...binding,openid,feedback_id:randomUUID()});
+ const live={...g,kid:'production-1'};
+ await assert.rejects(w.settleGrant(live,openid));
+ const bytes=Buffer.from(signedPayload(live,openid,binding.wallet_id));
+ assert.ok(bytes.toString().startsWith('v1|production|production-1|'));
+ live.signature=sign('sha256',bytes,privateKey).toString('base64');
+ assert.equal(await w.settleGrant(live,openid),true);
+});
+test('feedback-only release needs no wallet or payment credentials',async()=>{
+ let raw='new',sent;
+ const q=queue(async(k,value)=>{
+  if(k==='context')return {openid:randomUUID()};
+  if(k==='-1')return raw;
+  if(k==='post'){
+   sent=JSON.parse(value);
+   return {http:201,body:{feedback_id:sent.feedback_id,v:1,result_type:'feedback',status:'accepted'}};
+  }
+  raw=value;return 'ok';
+ },null);
+ await q.enqueue('original','en','hammer','1');
+ for(let i=0;i<3;i++)await q.tick(()=>true,()=>assert.fail());
+ assert.equal(sent.message,'original');
+ assert.equal(sent.wallet_id,undefined);assert.equal(sent.wallet_token,undefined);
+ assert.equal(JSON.parse(raw).items.length,0);
+});

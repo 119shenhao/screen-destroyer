@@ -8,8 +8,8 @@ export function validJournal(j:Journal){
    Array.isArray(j.ids)&&j.ids.every(id=>typeof id==='string'&&uuid.test(id))&&new Set(j.ids).size===j.ids.length;
 }
 export function signedPayload(g:Grant,openid:string,wallet:string){
- if(g.v!==1||g.result_type!=='redemption'||g.status!=='issued'||!/^test-[0-9]+$/.test(g.kid)||
+ if(g.v!==1||g.result_type!=='redemption'||g.status!=='issued'||typeof g.kid!=='string'||!/^(test|production)-[0-9]+$/.test(g.kid)||
    !uuid.test(g.feedback_id)||!uuid.test(g.grant_id)||!uuid.test(wallet)||!/^([a-f0-9]{32}|[a-f0-9]{64})$/.test(openid)&&!uuid.test(openid)||
    ![g.coins,g.rubies].every(n=>Number.isSafeInteger(n)&&n>=0&&n<=1000000)||g.coins+g.rubies===0)throw Error('Invalid grant');
- return ['v1','test',g.kid,g.feedback_id,g.grant_id,openid,wallet,g.coins,g.rubies].join('|');
+ return ['v1',g.kid.split('-')[0],g.kid,g.feedback_id,g.grant_id,openid,wallet,g.coins,g.rubies].join('|');
 }

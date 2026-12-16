@@ -3,12 +3,12 @@ import type {Grant,Binding} from './economy/grant.ts';
 import type {openWallet} from './economy/core.ts';
 type Wallet=Pick<Awaited<ReturnType<typeof openWallet>>,'supportBinding'|'settleGrant'>;
 export type Port=(key:string,value?:string)=>Promise<unknown>;
-type Snapshot=Binding & {feedback_id:string,openid:string,message:string,submitted_at:string};
+type Snapshot=Partial<Binding> & {feedback_id:string,openid:string,message:string,submitted_at:string};
 type Result={v:number,feedback_id:string,result_type:string,status:string,grant_id?:string};
 type Entry={data:Snapshot,tries:number,next:number,result?:Result,paid?:boolean,notified?:boolean,done?:boolean,review?:boolean};
 type State={version:1,revision:number,items:Entry[]};
 export type Notice={status:string,coins?:number,rubies?:number};
-export function queue(port:Port,wallet:Wallet){
+export function queue(port:Port,wallet:Wallet|null){
  let tail=Promise.resolve(),running=false,empty=false,generation=0;
  async function read():Promise<State>{
   const raw=await port('-1','');
@@ -28,7 +28,7 @@ export function queue(port:Port,wallet:Wallet){
  }
  async function enqueue(message:string,language:string,weapon:string|null,game_version:string){
   if(!message.trim()||[...message].length>2000||message.includes('\0'))throw Error('Invalid');
-  const binding=await wallet.supportBinding();
+  const binding=await wallet?.supportBinding();
   const context=await port('context','') as {openid:string};
   if(!context?.openid)throw Error('Identity unavailable');
   const data={...context,...binding,message,language,weapon,game_version,feedback_id:ownerId(),submitted_at:new Date().toISOString()};
@@ -71,7 +71,7 @@ export function queue(port:Port,wallet:Wallet){
     if(result.result_type==='feedback'&&result.status==='accepted'){row.done=row.notified=true;}
     else if(result.result_type==='redemption'&&result.status==='issued'){
      try{
-      if((await wallet.supportBinding()).wallet_id!==data.wallet_id)return await review();
+      if(!wallet||!data.wallet_id||!data.wallet_token||(await wallet.supportBinding()).wallet_id!==data.wallet_id)return await review();
       await wallet.settleGrant(result as Grant,data.openid);
      }catch(e){
       if(e instanceof Error&&['Untrusted grant','Invalid grant'].includes(e.message))return await review();
