@@ -277,3 +277,8 @@ Owner approved removal of fake checkout and fake rewarded-ad completion. The dev
 
 ### Owner decision: reuse existing H2Pay Apple receipt verification
 Use the existing online H2Pay form contract from Casino Life Simulator (native StoreKit receipt and transaction ID, stable request_id, bundle_id, product_id, receipt, openid). No server changes. Persist the original receipt until durable credit and StoreKit finalization, reject mismatched environment/transaction or duplicate requests. H2Pay cached results are not a refund recheck API; no periodic refund claim is made for this route. Android transport remains unchanged. Native candidate and actual sandbox purchase must be verified independently.
+
+## 2026-12-16 开发者测试广告冷却开关（所有者确认）
+
+- DEV/developer-preview 的开发者面板增加「跳过广告冷却」按钮，默认关闭，仅当前页面会话有效；重新加载恢复关闭。只在原生测试商务桥明确允许时可开启，独立浏览器及不支持的原生壳不模拟广告奖励。开启后跳过商城倒计时和钱包发起广告的 10 分钟资格限制，但仍需可信时间、真实 AdMob 测试广告 earned 回调、唯一请求、持久化、防重及在途互斥。每次成功仍奖励 50 金币并记录正常冷却截止时间；关闭后立即恢复该截止时间，失败或取消不清除冷却、不发币。已发起的有效测试订单可在重载后恢复。
+- 正式 H5 构建必须排除面板及开关，正式钱包始终执行 10 分钟限制；原生广告配置、内购、生产钱包和正式发行流程不变。iOS Pages/LAN 已有测试商务桥及隔离测试钱包；尚未提供该桥的平台不开启此能力。L1 回归覆盖默认关闭、连续奖励、关闭恢复、无可信时间、失败、防重与正式钱包拒绝绕过；真机广告展示仍需实际验收。

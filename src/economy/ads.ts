@@ -38,12 +38,12 @@ export function adSession(a:Account,bridge:AdBridge,notify:(error:boolean)=>void
  void recover().catch(failed);
  return {
   get busy(){return busy||recovering||!!pending;},
-  async watch(){
+  async watch(skipCooldown=false){
    if(busy||recovering||pending)return;
    busy=true;
    let id:string|null=null;
    try{
-    id=await wallet.requestAd(now());
+    id=await wallet.requestAd(now(),skipCooldown);
     if(!id){busy=false;notify(true);return;}
     const request=id;
     watchdog=window.setTimeout(async()=>{

@@ -19,18 +19,23 @@ export function createDeveloperPreview(){
   }
  };
 }
-export function mountDeveloperPanel(settings:Element,setAll:(owned:boolean)=>void){
+export function mountDeveloperPanel(settings:Element,setAll:(owned:boolean)=>void,setAdCooldownBypass?:(enabled:boolean)=>void){
  const panel=document.createElement('section');panel.id='developer-panel';
  panel.style.cssText='display:grid;gap:6px;border-top:1px solid #91a9bd66;padding-top:8px';
  const title=document.createElement('div');title.className='settings-title';
  const unlock=document.createElement('button'),reset=document.createElement('button');
  unlock.id='developer-unlock-all';reset.id='developer-reset-unlocks';unlock.type=reset.type='button';
  unlock.onclick=()=>setAll(true);reset.onclick=()=>setAll(false);
- panel.append(title,unlock,reset);settings.append(panel);
+ const cooldown=document.createElement('button');cooldown.id='developer-ad-cooldown-bypass';cooldown.type='button';
+ let bypass=false;cooldown.setAttribute('aria-pressed','false');cooldown.disabled=!setAdCooldownBypass;
+ cooldown.onclick=()=>{if(!setAdCooldownBypass)return;bypass=!bypass;cooldown.setAttribute('aria-pressed',String(bypass));setAdCooldownBypass(bypass);translate();};
+ panel.append(title,unlock,reset,cooldown);settings.append(panel);
  const translate=()=>{const locale=getLocale();const zh=locale==='zh-Hans',tw=locale==='zh-Hant';
   title.textContent=zh?'开发者面板':tw?'開發者面板':'Developer Panel';
   unlock.textContent=zh?'解锁所有武器':tw?'解鎖所有武器':'Unlock All Weapons';
   reset.textContent=zh?'重置武器解锁状态':tw?'重設武器解鎖狀態':'Reset Weapon Unlocks';
+  cooldown.textContent=zh?'跳过广告冷却：'+(bypass?'开启':'关闭'):tw?'略過廣告冷卻：'+(bypass?'開啟':'關閉'):'Skip Ad Cooldown: '+(bypass?'On':'Off');
+  cooldown.title=setAdCooldownBypass?'':zh?'需要支持测试广告的原生开发壳':tw?'需要支援測試廣告的原生開發殼':'Requires a native test-ad shell';
  };
  translate();document.addEventListener('game-language-change',translate);
 }

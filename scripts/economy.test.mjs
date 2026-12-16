@@ -356,3 +356,21 @@ test('Casino H2Pay contract: exact form, stable retry, verified environment and 
   const count=calls.length;session.resume();assert.equal(calls.length,count);
  }finally{globalThis.fetch=old;globalThis.window=oldWindow;}
 });
+
+ test('test-ad cooldown opt-in preserves trusted time, idempotency, cancellation and default limits',async()=>{
+  const v=store(),w=await openWallet(v,false,undefined,true);
+  const first=await w.requestAd(1000);assert(first);assert(await w.settleAd(first,true,1001));
+  assert.equal(await w.requestAd(1002),null);
+  assert.equal(await w.requestAd(null,true),null);
+  assert.equal(await w.requestAd(999,true),null);
+  const cancel=await w.requestAd(1002,true);assert(cancel);
+  assert.equal(await w.requestAd(1003,true),null);
+  assert(await w.settleAd(cancel,false,null));assert.equal(w.adState().adUntil,601001);
+  const second=await w.requestAd(1003,true);assert(second);
+  const reopened=await openWallet(v,false,undefined,true);
+  assert(await reopened.settleAd(second,true,1004));assert.equal(await reopened.settleAd(second,true,1004),false);
+  assert.equal(reopened.snapshot().balance,200);assert.equal(reopened.adState().adUntil,601004);
+  assert.equal(await reopened.requestAd(1005),null);assert(await reopened.requestAd(601004));
+  const prod=await openWallet(store());const id=await prod.requestAd(1000);assert(id);assert(await prod.settleAd(id,true,1001));
+  assert.equal(await prod.requestAd(1002,true),null);assert.equal(prod.snapshot().balance,150);
+ });

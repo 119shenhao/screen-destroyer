@@ -31,6 +31,8 @@ export function setupMonetization(select:(id:string)=>void,stop:()=>void,playCue
  if(!previewBuild&&!native)return {choose:select};
  let account:Awaited<typeof economy>=null,ads:ReturnType<typeof adSession>|undefined;
  let tab:Currency='coins';
+ const canSkipAdCooldown=previewBuild&&host?.testCommerce?.()===true;
+ let skipAdCooldown=false;
  let previewOwned=previewBuild,legacy=false,dialogMode='weapon',target='',busy=false,notice=-1,interval=0;
  let store:ReturnType<typeof orders>|undefined,config:StoreConfig|undefined,timeout=0;
  const command=(op:string,data:object={})=>native?.coinCommand?.(op,JSON.stringify(data));
@@ -87,7 +89,7 @@ export function setupMonetization(select:(id:string)=>void,stop:()=>void,playCue
  const offers=Array.from(panel.querySelectorAll<HTMLButtonElement>('[data-sku]'));
  const readOwned=()=>{try{legacy=native?.isAllWeaponsOwned()===true;}catch{/* Preserve confirmed ownership on transient bridge failures. */}};
  const allowed=(id:string)=>FREE_TOOLS.has(id)||legacy||previewOwned||account?.wallet.snapshot().owned.some(k=>k===id);
- const remaining=()=>{const now=account?.now();return now?Math.max(0,(account?.wallet.adState().adUntil??0)-now):null;};
+ const remaining=()=>{const now=account?.now();return now?(canSkipAdCooldown&&skipAdCooldown?0:Math.max(0,(account?.wallet.adState().adUntil??0)-now)):null;};
  function countdown(){
   const c=shopCopy[getLocale()],left=remaining(),secs=Math.ceil((left??0)/1000);
   const text=[Math.floor(secs/60),secs%60].map(n=>String(n).padStart(2,'0')).join(':');
@@ -183,7 +185,7 @@ export function setupMonetization(select:(id:string)=>void,stop:()=>void,playCue
  };
  button('ad').onclick=async()=>{
   if(remaining()){back=dialogMode;open('wait');return;}
-  notice=-1;const done=ads?.watch();countdown();await done;countdown();
+  notice=-1;const done=ads?.watch(canSkipAdCooldown&&skipAdCooldown);countdown();await done;countdown();
  };
  function gotPrices(data:unknown){
   quotes=prices(data);
@@ -228,7 +230,7 @@ export function setupMonetization(select:(id:string)=>void,stop:()=>void,playCue
    stop();if(!owned&&account&&!native)await account.wallet.resetPreviewOwnership();previewOwned=owned;
    if(!allowed(document.querySelector<HTMLElement>('#game')?.dataset.mode??''))select('hammer');
    refresh();
- });
+ },canSkipAdCooldown?enabled=>{skipAdCooldown=enabled;refresh();}:undefined);
  void economy.then(a=>{
   if(!a)return;
   account=a;if(native)reload();

@@ -59,7 +59,7 @@ function validate(s:RecordV1) {
      (s.support!==undefined&&!validJournal(s.support))||
      Object.keys(s).some(k=>!['version','revision','balance','rubies','owned','lastTime','marks','adUntil','adRequest','adPaid','owner','orders','support'].includes(k))) throw Error('Invalid or unsupported economy record');
 }
-export async function openWallet(vault:Vault,preview=false,verify?:Verify){
+export async function openWallet(vault:Vault,preview=false,verify?:Verify,testAdCooldown=false){
   const data=await vault.read();
   const initial:RecordV1=data===null?{version:1,revision:1,balance:rules().initial,rubies:0,owned:[],lastTime:0,marks:[],adUntil:0}:JSON.parse(data);
   // Authenticated v1 records predating rubies lack this field. Never repair an invalid value.
@@ -117,10 +117,10 @@ export async function openWallet(vault:Vault,preview=false,verify?:Verify){
       s.lastTime=time;return true;
     });},
     adState(){const {adRequest,adPaid,adUntil}=read();return {adRequest,adPaid,adUntil};},
-    requestAd(time:number|null){
+    requestAd(time:number|null,skipCooldown=false){
       const id=Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');
       return transact(s=>{
-        if(!time||!natural(time)||time<s.lastTime||time<s.adUntil||s.adRequest)return false;
+        if(!time||!natural(time)||time<s.lastTime||(!(testAdCooldown&&skipCooldown)&&time<s.adUntil)||s.adRequest)return false;
         s.lastTime=time;s.adRequest=id;return true;
       }).then(ok=>ok?id:null);
     },
@@ -128,7 +128,9 @@ export async function openWallet(vault:Vault,preview=false,verify?:Verify){
       return transact(s=>{
         if(!id||s.adRequest!==id||s.adPaid===id)return false;
         if(earned===true){
-          if(!time||!natural(time)||time<s.lastTime||time<s.adUntil)return false;
+          // Test wallets may recover an earned request admitted while the cooldown switch was on.
+          // Production wallets retain the original time and cooldown checks.
+          if(!time||!natural(time)||time<s.lastTime||(!testAdCooldown&&time<s.adUntil))return false;
           const c=rules();s.lastTime=time;s.balance+=c.ad;s.adUntil=time+c.cooldown;s.adPaid=id;
         }
         delete s.adRequest;return true;
