@@ -137,7 +137,10 @@ export async function mixedLoads(page,reset){
     logic+=f.timing.logic;draw+=f.timing.draw;
     particles=Math.max(particles,Number(document.querySelector('#screen').dataset.nativeParticleInstances||0));
     fill();
-   }while(last-start<3000||times.length<4);
+   // Four software-rendered frames can span three seconds while the scene
+   // advances by at most 200 ms. Keep the real attack requirement below.
+   }while(last-start<3000||times.length<4||
+     (scenario==='colonies'&&s.ecology.attacks===initial&&last-start<30000));
    times.sort((a,b)=>a-b);
    const n=times.length,pct=p=>times[Math.ceil(n*p)-1];
    return {scenario,target,roster,frames:n,fps:n*1000/(last-start),p50:pct(.5),p95:pct(.95),p99:pct(.99),

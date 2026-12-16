@@ -1,3 +1,4 @@
+import {installTestStore} from './coin-browser.mjs';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 const require=createRequire(import.meta.url);
@@ -32,6 +33,7 @@ async function shopTest(p,capture=false){
  await tap('close');assert.equal(await p.locator('#bomb').getAttribute('data-locked'),'true');
  await buy.click();await p.waitForFunction(()=>document.querySelector('#game').dataset.mode==='bomb');
  assert.equal((await p.locator('#wallet').textContent()).trim(),'★ 0  650');
+ assert.equal(JSON.parse(await p.evaluate(()=>sessionStorage.money)).rubies,650);
 }
 async function timeFixture(p){
  await p.route('https://idcenter.nbn369.com/api/time',r=>r.fulfill({status:200,contentType:'text/plain',headers:{'access-control-allow-origin':'*'},body:'1800000000000'}));
@@ -58,10 +60,16 @@ try{
  await settings();assert.equal(await page.locator('#settings-panel > :last-child').getAttribute('id'),'developer-panel');
  await page.locator('#developer-reset-unlocks').click();await page.waitForFunction(()=>document.querySelectorAll('.weapon-row button[data-locked=true]').length===9);assert.equal(await locked(),9);
  await page.locator('#settings-close').click();await page.locator('#bomb').click();await page.waitForSelector('dialog.weapon-unlock[open]');
-  await shopTest(page);
- assert.equal(await locked(),8);
- await settings();await page.locator('#developer-reset-unlocks').click();await page.waitForFunction(()=>document.querySelectorAll('.weapon-row button[data-locked=true]').length===9);assert.equal(await locked(),9);assert.equal(await page.locator('#game').getAttribute('data-mode'),'hammer');
+ assert(await page.locator('dialog [data-action=ad]').isDisabled());
+ await page.locator('dialog [data-action=cancel]').click();
+ assert.equal(await locked(),9);
+ await settings();await page.locator('#developer-reset-unlocks').click();await page.waitForFunction(()=>document.querySelectorAll('.weapon-row button[data-locked=true]').length===9);assert.equal(await locked(),9);assert.equal(await page.locator('#game').getAttribute('data-mode'),'smg');
  await settings();await page.locator('#developer-unlock-all').click();assert.equal(await locked(),0);
+ await page.click('#settings-close');await page.click('#bomb');
+ await page.waitForFunction(()=>document.querySelector('#game').dataset.mode==='bomb');
+ await settings();await page.click('#developer-reset-unlocks');
+ await page.waitForFunction(()=>document.querySelector('#game').dataset.mode==='hammer');
+ assert.equal(await locked(),9);
  assert.deepEqual(errors,[]);
  if(!process.argv.includes('--smoke')) for(const platform of ['ios','android']){
   const native=await browser.newPage({viewport:{width:390,height:844},deviceScaleFactor:1,hasTouch:true,isMobile:true,locale:'zh-CN'});
@@ -90,16 +98,32 @@ try{
   assert.equal(await countLocked(),9,'native callbacks must not grant simulated access');
   await native.locator('#settings-close').scrollIntoViewIfNeeded();await native.locator('#settings-close').tap();
   await native.locator('#bomb').tap();await native.waitForSelector('dialog.weapon-unlock[open]');
-  await shopTest(native,platform==='ios');
-  await native.waitForFunction(()=>document.querySelector('#game').dataset.mode==='bomb');
-  assert.equal(await countLocked(),8);
+  assert(await native.locator('dialog [data-action=ad]').isDisabled());
+  await native.locator('dialog [data-action=cancel]').tap();
+  assert.equal(await countLocked(),9);
   await openSettings();await native.locator('#developer-reset-unlocks').scrollIntoViewIfNeeded();await native.locator('#developer-reset-unlocks').tap();await native.waitForFunction(()=>document.querySelectorAll('.weapon-row button[data-locked=true]').length===9);
-  assert.equal(await countLocked(),9);assert.equal(await native.locator('#game').getAttribute('data-mode'),'hammer');
+  assert.equal(await countLocked(),9);assert.equal(await native.locator('#game').getAttribute('data-mode'),'smg');
   await openSettings();await native.locator('#developer-unlock-all').scrollIntoViewIfNeeded();await native.locator('#developer-unlock-all').tap();
   assert.equal(await countLocked(),0);
   assert.deepEqual(await native.evaluate(()=>window.__billingCalls),[],'preview must never call real billing methods');
   assert.deepEqual(nativeErrors,[]);
   await native.close();
+  // The current preview requires explicit testCommerce capability. Test all
+  // reward and purchase assertions on a separate, isolated test wallet.
+  const testPage=await browser.newPage({viewport:{width:390,height:844},locale:'en-US'});
+  testPage.on('pageerror',e=>nativeErrors.push(e.message));
+  await installTestStore(testPage,platform,true);
+  await testPage.goto(url);await testPage.waitForSelector('#game[data-ready=true]');
+  await testPage.click('#settings');await testPage.click('#developer-reset-unlocks');
+  await testPage.waitForFunction(()=>document.querySelectorAll('.weapon-row button[data-locked=true]').length===9);
+  await testPage.click('#settings-close');await testPage.click('#bomb');
+  await shopTest(testPage,platform==='ios');
+  assert.equal(await testPage.locator('.weapon-row button[data-locked=true]').count(),8);
+  await testPage.reload();await testPage.waitForSelector('#game[data-ready=true]');
+  await testPage.click('#settings');await testPage.click('#developer-reset-unlocks');
+  await testPage.waitForFunction(()=>document.querySelectorAll('.weapon-row button[data-locked=true]').length===8);
+  assert.deepEqual(nativeErrors,[]);
+  await testPage.close();
  }
  console.log(process.argv.includes('--smoke')?'DEVELOPER_PREVIEW_SMOKE_OK':'DEVELOPER_PREVIEW_UNLOCK_RESET_REWARD_AND_NATIVE_ISOLATION_OK');
 }finally{await browser.close();}
