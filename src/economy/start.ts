@@ -4,7 +4,8 @@ import {nativeVault,previewVault} from './vault.ts';
 
 async function start(){
   const host=window as Window & Parameters<typeof nativeVault>[0];
-  const simulated=import.meta.env.DEV||import.meta.env.MODE==='developer-preview';
+  const previewBuild=import.meta.env.DEV||import.meta.env.MODE==='developer-preview';
+  const simulated=previewBuild&&(host.jsbridge_android??host.jsbridge_ios)?.testCommerce?.()!==true;
   if(!simulated&&!host.jsbridge_android&&!host.jsbridge_ios)return null;
   const bridge=(host.jsbridge_android??host.jsbridge_ios) as {feedback?:(op:string,data:string)=>Promise<unknown>}|undefined;
   const wallet=await openWallet(simulated?await previewVault(indexedDB):nativeVault(host),simulated,

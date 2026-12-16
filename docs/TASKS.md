@@ -590,3 +590,6 @@ B 实现与综合验收 5b80fc8aa2e375f77c1f0d351b3c07730c4d2b9a，[Actions 4905
 正式与隔离签名的环境字段来自版本化 kid，受限原生桥须逐一校验环境和固定公钥。普通反馈可独立构建，未配置受信公钥时禁止领取。正式支付 owner 仍沿用既有路径。分支 L1 不替代手动 L3、真机和商店验收。
 
 - [ ] 2026-12-16 开发壳普通反馈：Pages/LAN 的明确 feedback-only 能力优先于预览模拟；增加模式单测，默认 L1，待双端编译、真机与后台验收。正式发行未授权。
+
+
+- 2026-12-16 commerce integration candidate: native iOS environment adapter and auto-verification protocol, preview uses explicitly enabled native test bridge, fake checkout/ad rewards removed. Pending exact-SHA L1, configured authorized HTTPS verifier and actual sandbox purchase, production/test wallet isolation, Android native test bridge/ad follow-up, and real-device acceptance. No store submission.

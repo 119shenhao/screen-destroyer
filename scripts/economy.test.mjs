@@ -194,7 +194,7 @@ test('production entry excludes retired offers and preserves legacy entitlement 
  assert.match(src,/restoreUnlockAll/);assert.match(src,/isAllWeaponsOwned/);
 });
 
-import {orders,endpoint,validProof} from '../src/economy/orders.ts';
+import {orders,endpoint,validProof,lookup} from '../src/economy/orders.ts';
 const payment=(i=0)=>({env:'test',platform:'android',proof:'sample-token-'+i,productId:catalog().packs[i].productId});
 const receipt=(owner,i=0)=>({...payment(i),owner,id:String(i).repeat(64),version:1,coins:catalog().packs[i].coins,status:'verified',consumed:false});
 test('exact four signed grants, persistent pending, double notification and finalization',async()=>{
@@ -311,4 +311,25 @@ test('reward counter starts at old balance and reaches exact new balance in half
  const pcm=coinCountSamples(24000);
  assert.equal(pcm[0],0);assert.equal(pcm.at(-1),0);
  assert(pcm.some(x=>x>.3));assert(pcm.every(x=>Number.isFinite(x)&&Math.abs(x)<=1));
+});
+
+
+test('automatic Apple verification sends auto only for iOS and rejects a mismatched wallet environment',async()=>{
+ const old=globalThis.fetch,owner='owner',p={...payment(),platform:'ios',proof:'1234'},requests=[];
+ let env='test';
+ try{
+  globalThis.fetch=async(_url,init)=>{requests.push(JSON.parse(init.body));return {ok:true,json:async()=>({...receipt(owner),platform:'ios',env})};};
+  await lookup('https://example.org/v1/verify',p,owner,true);
+  assert.equal(requests[0].env,'auto');
+  env='production';await assert.rejects(lookup('https://example.org/v1/verify',p,owner,true));
+  assert.equal(requests[1].env,'auto');
+  globalThis.fetch=async(_url,init)=>{requests.push(JSON.parse(init.body));return {ok:true,json:async()=>receipt(owner)};};
+  await lookup('https://example.org/v1/verify',payment(),owner,true);
+  assert.equal(requests[2].env,'test');
+ }finally{globalThis.fetch=old;}
+});
+test('preview has no fake checkout or reward callback',()=>{
+ const src=readFileSync(new URL('../src/monetization.ts',import.meta.url),'utf8');
+ assert.doesNotMatch(src,/previewPack\(|localizedPrice:'TEST'|earned:true/);
+ assert.match(src,/testCommerce\?\.\(\)===true/);
 });

@@ -269,3 +269,7 @@
 ## 2026-12-15 击杀奖励临时余额与音效（最新补充）
 - 2026-12-15 所有者确认奖励金币反馈：保留符合资格的虫子击杀、原爆金币及自动飞行表现与现有爆金币音效。金币最后飞抵左下角时显示击杀前金币余额，数字用 500ms 连续逐整数增长至真实结算后的余额（如 100→115），增长过程播放同风格、独立的短促金币计数音效并与数字变化同步；从飞抵显示计时 5000ms 后开始淡出，淡出建议 300ms。连续奖励合并未完成的计数并从当前显示值增长至新余额，重新计时；显示或淡出期间点击临时余额仅展开现有底部菜单并播放原菜单点击声，菜单内钱包点击商城的既有行为不变。提示消失后不拦截攻击；非永久 HUD，不新增红宝石提示。音效尊重 SOUND、横屏、后台及暂停，不积压补播；NEW/打开菜单/退出中止临时表现，不取消、不延迟、不重复实际已持久化的奖励。现有金币资格、奖励量、双货币及购买/广告逻辑不变。
 本节仅覆盖此前“仅菜单展开时显示余额”中的击杀奖励临时提示例外；商店及菜单仍显示真实余额。
+
+
+### 2026-12-16 Native commerce integration candidate
+Owner approved removal of fake checkout and fake rewarded-ad completion. The development panel remains independent. A preview with an explicitly enabled native testCommerce bridge uses its protected native wallet; an ordinary browser retains gameplay preview but cannot purchase or earn ad rewards. iOS auto-verifier requests use env=auto only when the native bridge advertises autoEnvironment; server-verified responses must still match the isolated wallet environment. Android fixed-environment verification is unchanged. The source candidate is not evidence of real purchase, service deployment or native ad acceptance.

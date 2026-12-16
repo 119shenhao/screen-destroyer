@@ -23,17 +23,17 @@ export function matches(p:Proof,r:Response,owner:string){
  typeof r.id==='string'&&/^[a-f0-9]{64}$/.test(r.id)&&catalog().packs.some(x=>x.productId===p.productId&&x.coins===r.coins&&x.rubies===(r.rubies===undefined?0:r.rubies))&&
  typeof r.consumed==='boolean'&&['verified','revoked'].includes(r.status);
 }
-export type StoreConfig=Pick<Proof,'env'|'platform'>&{endpoint:string};
+export type StoreConfig=Pick<Proof,'env'|'platform'>&{endpoint:string;autoEnvironment?:boolean};
 export function endpoint(url:string){
  try{const u=new URL(url);return u.protocol==='https:'&&u.origin+'/v1/verify'===url;}catch{return false;}
 }
-export async function lookup(url:string,p:Proof,owner:string):Promise<Response>{
+export async function lookup(url:string,p:Proof,owner:string,autoEnvironment=false):Promise<Response>{
  if(!endpoint(url))throw Error('Missing verifier');
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),20000);
  try{
   const r=await fetch(url,{method:'POST',headers:{'Content-Type':'text/plain'},credentials:'omit',redirect:'error',
    cache:'no-store',referrerPolicy:'no-referrer',signal:controller.signal,
-   body:JSON.stringify({platform:p.platform,env:p.env,proof:p.proof,productId:p.productId,owner})});
+   body:JSON.stringify({platform:p.platform,env:autoEnvironment&&p.platform==='ios'?'auto':p.env,proof:p.proof,productId:p.productId,owner})});
   if(!r.ok)throw Error('Retry verification');
   const result=await r.json();if(!matches(p,result,owner))throw Error('Incomplete verification');
   return result;
@@ -57,7 +57,7 @@ export function orders(wallet:Wallet,config:StoreConfig,finish:(p:Proof)=>void,n
   running.add(key);
   try{
    const owner=await wallet.ensureOwner();
-   const result=await verify(config.endpoint,p,owner);
+   const result=await verify(config.endpoint,p,owner,config.autoEnvironment===true);
    if(!matches(p,result,owner))throw Error('Mismatched purchase');
    await wallet.applyOrder(p,result,now());
    const order=wallet.orders().find(x=>orderKey(x)===key);

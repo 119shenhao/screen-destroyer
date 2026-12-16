@@ -18,19 +18,20 @@ type Native=Pick<AdBridge,'prepareRewardedAd'|'showRewardedAd'>&{
  isAllWeaponsOwned():boolean;restoreUnlockAll():void;
  economy?(key:string,value:string):Promise<string>|string;
  storage?(op:string,key:string,value:string):Promise<string>;
- coinCommand?(op:string,value:string):void;privacyOptions?():void;
+ coinCommand?(op:string,value:string):void;privacyOptions?():void;testCommerce?():boolean;
 };
-const simulated=import.meta.env.DEV||import.meta.env.MODE==='developer-preview';
+const previewBuild=import.meta.env.DEV||import.meta.env.MODE==='developer-preview';
 const parse=(s:string)=>{try{return JSON.parse(s);}catch{return undefined;}};
 const coin='<i class="gold" aria-hidden="true">★</i>';
 const ruby='<i class="ruby" aria-hidden="true"></i>';
 export function setupMonetization(select:(id:string)=>void,stop:()=>void,playCue:(id:string)=>void){
  const w=window as Window & {jsbridge_android?:Native;jsbridge_ios?:Native};
- const native=simulated?undefined:w.jsbridge_android??w.jsbridge_ios;
- if(!simulated&&!native)return {choose:select};
+ const host=w.jsbridge_android??w.jsbridge_ios;
+ const native=(!previewBuild||host?.testCommerce?.()===true)?host:undefined;
+ if(!previewBuild&&!native)return {choose:select};
  let account:Awaited<typeof economy>=null,ads:ReturnType<typeof adSession>|undefined;
  let tab:Currency='coins';
- let previewOwned=simulated,legacy=false,dialogMode='weapon',target='',busy=false,notice=-1,interval=0;
+ let previewOwned=previewBuild,legacy=false,dialogMode='weapon',target='',busy=false,notice=-1,interval=0;
  let store:ReturnType<typeof orders>|undefined,config:StoreConfig|undefined,timeout=0;
  const command=(op:string,data:object={})=>native?.coinCommand?.(op,JSON.stringify(data));
  function complete(error:boolean){busy=false;clearTimeout(timeout);notice=error?6:-1;refresh();}
@@ -191,7 +192,7 @@ export function setupMonetization(select:(id:string)=>void,stop:()=>void,playCue
  }
  function query(){
   clearTimeout(retry);attempt++;quotes.clear();
-  if(simulated){gotPrices({products:packs.map(p=>({...p,localizedPrice:'TEST'}))});return;}
+  if(!native){attempt=2;refresh();return;}
   if(attempt<=5)retry=window.setTimeout(query,Math.min(60000,5000*2**attempt));
   try{if(account)command('query');}catch{notice=6;}
   refresh();
@@ -202,8 +203,7 @@ export function setupMonetization(select:(id:string)=>void,stop:()=>void,playCue
   if(!account||busy||!quotes.has(id))return;
   busy=true;notice=-1;refresh();
   try{
-   if(simulated)await account.wallet.previewPack(id);
-   else if(store&&native?.coinCommand){
+   if(store&&native?.coinCommand){
     const owner=await account.wallet.ensureOwner();
     const price=quotes.get(id);if(!price)throw Error('Quote expired');
     timeout=window.setTimeout(()=>{complete(true);store?.resume(false);},120000);
@@ -219,31 +219,30 @@ export function setupMonetization(select:(id:string)=>void,stop:()=>void,playCue
   readOwned();refresh();
  };
  for(const prefix of ['fromAndroid_','fromiOS_']){
-  const bind=(name:string,callback:(data:any)=>void)=>Object.assign(w,{[prefix+name]:(raw:string)=>{if(!simulated)callback(parse(raw));}});
-  bind('BillingReady',reload);bind('RewardedResult',r=>ads?.result(r));bind('CoinPrices',r=>{configured(r);if(config&&r?.endpoint===config.endpoint&&r?.env===config.env&&r?.platform===config.platform)gotPrices(r);});
+  const bind=(name:string,callback:(data:any)=>void)=>Object.assign(w,{[prefix+name]:(raw:string)=>{if(native)callback(parse(raw));}});
+  bind('BillingReady',reload);bind('RewardedResult',r=>ads?.result(r));bind('CoinPrices',r=>{configured(r);if(config&&r?.endpoint===config.endpoint&&r?.env===config.env&&r?.platform===config.platform&&r?.autoEnvironment===config.autoEnvironment)gotPrices(r);});
   bind('CoinResult',transaction);bind('Privacy',r=>{privacy.hidden=!(r===true||r?.required===true);});
   for(const name of ['GooglePlayResult','UnlockAllRestoreResult','RestoreResult','PurchaseResult'])bind(name,restoreState);
  }
- if(simulated)mountDeveloperPanel(settings,async owned=>{
-   stop();if(!owned&&account)await account.wallet.resetPreviewOwnership();previewOwned=owned;
+ if(previewBuild)mountDeveloperPanel(settings,async owned=>{
+   stop();if(!owned&&account&&!native)await account.wallet.resetPreviewOwnership();previewOwned=owned;
    if(!allowed(document.querySelector<HTMLElement>('#game')?.dataset.mode??''))select('hammer');
    refresh();
  });
  void economy.then(a=>{
   if(!a)return;
-  account=a;if(!simulated)reload();
+  account=a;if(native)reload();
   a.wallet.subscribe(refresh);
   const journal=async(op:string,id='')=>{
-   if(simulated)return '';
+   if(!native)throw Error('Native reward unavailable');
    const result=await (native?.economy?native.economy(op,id):native?.storage?.('economy',op,id));
    if(!result)throw Error('Reward journal unavailable');
    return result==='none'?'':result;
   };
-  ads=adSession(a,{
+  if(native)ads=adSession(a,{
    prepareRewardedAd:()=>native?.prepareRewardedAd(),
    showRewardedAd:(weapon,requestId)=>{
-    if(simulated)queueMicrotask(()=>ads?.result({weapon,requestId,earned:true}));
-    else native!.showRewardedAd(weapon,requestId);
+    native.showRewardedAd(weapon,requestId);
    },
    earned:()=>journal('-2'),acknowledge:id=>journal('-3',id)
   },error=>{notice=error?6:-1;refresh();});
