@@ -124,8 +124,41 @@ const audio=new SoundBank({
 },PCM_RATE,state=>{game.dataset.audioState=state;});
 game.dataset.audioState='locked';
 function play(n:number){audio.play(n>=2?'hammer-glass':'hammer',.55);}
-function resumeAudio(force=false){if(enabled&&!gameClock.paused&&!isLandscape())audio.unlock(force);}
+const canResumeAudio=()=>enabled&&!document.hidden&&!gameClock.paused&&!isLandscape();
+let audioRetry=0,rewardCueTimer=0,rewardCueDeadline=0,rewardCuePending=false;
+function flushRewardCue(){
+ clearTimeout(rewardCueTimer);rewardCueTimer=0;
+ if(!rewardCuePending)return;
+ if(!enabled){rewardCuePending=false;rewardCueDeadline=0;return;}
+ if(!canResumeAudio()||audio.state==='background'){rewardCueDeadline=0;return;}
+ if(!rewardCueDeadline)rewardCueDeadline=performance.now()+3000;
+ if(audio.state==='running'){
+  rewardCuePending=false;rewardCueDeadline=0;audio.play('coin',.48);return;
+ }
+ if(performance.now()>=rewardCueDeadline){rewardCuePending=false;rewardCueDeadline=0;return;}
+ rewardCueTimer=window.setTimeout(flushRewardCue,100);
+}
+function suspendAudio(){
+ clearTimeout(audioRetry);audioRetry=0;clearTimeout(rewardCueTimer);rewardCueTimer=0;rewardCueDeadline=0;
+ audio.background();
+}
+function restoreAudio(){
+ if(!canResumeAudio())return;
+ audio.foreground();
+ if(audio.state!=='running'&&!audioRetry)audioRetry=window.setTimeout(()=>{
+  audioRetry=0;if(canResumeAudio()){audio.retryForeground();flushRewardCue();}
+ },900);
+ flushRewardCue();
+}
+function resumeAudio(force=false){
+ if(!canResumeAudio())return;
+ if(audio.state==='background'){restoreAudio();return;}
+ audio.unlock(force);if(rewardCuePending)flushRewardCue();
+}
 for(const event of ['pointerup','touchend','click'] as const)document.addEventListener(event,()=>resumeAudio(true),{capture:true,passive:true});
+window.addEventListener('focus',restoreAudio);
+window.addEventListener('pageshow',restoreAudio);
+window.addEventListener('pagehide',suspendAudio);
 function playMenuCue(id:string,openingRestart=false){
  if(!enabled||document.hidden||isLandscape()||(gameClock.paused&&!openingRestart))return;
  const kind=menuCue(id);audio.unlock(true);audio.play(kind,kind==='ui-new'?.48:.45);
@@ -229,18 +262,13 @@ try{
  }
  const monetization=setupMonetization(id=>select(id as Parameters<typeof select>[0]),stopFire,playMenuCue,()=>{
   if(!enabled)return;
-  // The ad wallet listener can run before our visibility listener resumes the game.
-  // Wait for foreground audio to recover instead of dropping the credited reward.
-  const deadline=performance.now()+3000;
-  const playWhenReady=()=>{
-   if(!enabled||isLandscape()||performance.now()>=deadline)return;
-   if(!document.hidden&&!gameClock.paused){
-    if(audio.state==='running'){audio.play('coin',.48);return;}
-    audio.unlock();
-   }
-   window.setTimeout(playWhenReady,100);
-  };
-  window.setTimeout(playWhenReady,100);
+  rewardCuePending=true;rewardCueDeadline=0;flushRewardCue();
+ },active=>{
+  if(active){suspendAudio();return;}
+  // iOS emits at dismissal. Android may also emit while the ad is still onscreen.
+  // Focus/visibility and the later dismissal callback are alternative recovery signals.
+  const ios=!!(window as Window & {jsbridge_ios?:unknown}).jsbridge_ios;
+  if(ios||document.hasFocus())window.setTimeout(restoreAudio,120);
  });
  bugs.button.addEventListener('click',()=>{if(!world.manualAllowed)return;if(bugs.active){bugs.placeRandom();return;}monetization.choose('bugs');});
  bugs.hammer.addEventListener('click',()=>monetization.choose('hammer'));
@@ -461,9 +489,9 @@ try{
  canvas.addEventListener('pointermove',e=>{if(gameClock.paused||isLandscape()||held!==e.pointerId)return;[aimX,aimY]=coords(e);if(extra.active)extra.aim(aimX,aimY);else if(tesla.active)tesla.aim(aimX,aimY);else if(saw.active)saw.aim(aimX,aimY);else if(drill.active)drill.aim(aimX,aimY);else gun.aim(aimX,aimY);});
  for(const name of ['pointerup','pointercancel','lostpointercapture'] as const)canvas.addEventListener(name,e=>{if(e.pointerId===held)stopFire(e);else if(name==='pointercancel'&&held===undefined)haptics.stopAll();});
  window.addEventListener("pagehide",stopFire);window.addEventListener("pagehide",()=>audio.stopTagged());window.addEventListener("sd-haptics-interrupt",stopFire);window.addEventListener("blur",stopFire);document.addEventListener('visibilitychange',()=>{if(document.hidden){
- gameClock.pause(performance.now(),'background');audio.stopTagged();if(restartDialog.open)audio.mute(true);if(frame){cancelAnimationFrame(frame);frame=0;}
+ gameClock.pause(performance.now(),'background');suspendAudio();if(restartDialog.open)audio.mute(true);if(frame){cancelAnimationFrame(frame);frame=0;}
  for(const timer of pending)clearTimeout(timer);pending.clear();d.swingTime=d.swingContactTime=-10;
- stopFire();audio.stopLoop('drill-motor');audio.stopLoop('drill-fire');audio.stopLoop('saw-motor');audio.stopLoop('saw-fire');game.dataset.drillFireAudio='false';game.dataset.sawFireAudio='false';game.dataset.sawMotorAudio='false';}else{gameClock.resume(performance.now(),'background');audio.mute(!enabled||gameClock.paused);resumeAudio();render();}});
+ stopFire();audio.stopLoop('drill-motor');audio.stopLoop('drill-fire');audio.stopLoop('saw-motor');audio.stopLoop('saw-fire');game.dataset.drillFireAudio='false';game.dataset.sawFireAudio='false';game.dataset.sawMotorAudio='false';}else{gameClock.resume(performance.now(),'background');audio.mute(!enabled||gameClock.paused);restoreAudio();render();}});
  function resetRound(){coinFeedback.cancel();recovery?.remove();recovery=undefined;guard.reset();status.classList.add('sr-only');audio.stopTagged();toolPaintKeys.clear();toolWasAnimated.clear();stopFire();nextBurnContact=0;for(const timer of pending)clearTimeout(timer);pending.clear();d.reset();materialStage=0;surface.progress.reset();surface.resetGuarantee();
  coverage=new ThroughCoverage(surface.field);world.reset();photoRequest++;
  if(import.meta.env.DEV)surface.field.replace('test-fixture',[]);
@@ -474,7 +502,7 @@ try{
   if(frame){cancelAnimationFrame(frame);frame=0;}
   audio.mute(true);audio.mute(!enabled);
  },()=>{
-  gameClock.resume(performance.now(),'feedback');audio.mute(!enabled||gameClock.paused);render();
+  gameClock.resume(performance.now(),'feedback');audio.mute(!enabled||gameClock.paused);restoreAudio();render();
  },()=>!isLandscape()&&nav.hidden&&held===undefined&&!pending.size&&completion.hidden&&!recovery,
  ()=>playMenuCue('support',true)).catch(()=>{});
  function requestRestart(){
@@ -494,7 +522,7 @@ try{
   if(!restartDialog.open||isLandscape()||document.hidden)return;
   if(confirmed)resetRound();
   restartDialog.close();document.documentElement.dataset.restartPending='false';
-  gameClock.resume(performance.now(),'restart');audio.mute(!enabled||gameClock.paused);
+  gameClock.resume(performance.now(),'restart');audio.mute(!enabled||gameClock.paused);restoreAudio();
   playMenuCue(confirmed?'restart-accept':'restart-cancel');
   document.dispatchEvent(new Event('game-restart-change'));render();
  }
@@ -519,7 +547,7 @@ try{
    customPhoto=cv;game.dataset.background='photo';resetRound();
   }catch{if(request===photoRequest){photoStatus.textContent=t('photoError');photoStatus.hidden=false;menu(true);}}finally{URL.revokeObjectURL(url);}
  });
- sound.addEventListener('click',()=>{enabled=!enabled;audio.mute(!enabled);if(!enabled){game.dataset.teslaAudio='false';game.dataset.drillFireAudio='false';game.dataset.sawFireAudio='false';game.dataset.sawMotorAudio='false';}sound.setAttribute('aria-pressed',String(enabled));sound.textContent=t('sound')+' · '+t(enabled?'on':'off');if(enabled)resumeAudio(true);});
+ sound.addEventListener('click',()=>{enabled=!enabled;audio.mute(!enabled);if(!enabled){game.dataset.teslaAudio='false';game.dataset.drillFireAudio='false';game.dataset.sawFireAudio='false';game.dataset.sawMotorAudio='false';}sound.setAttribute('aria-pressed',String(enabled));sound.textContent=t('sound')+' · '+t(enabled?'on':'off');if(enabled)restoreAudio();else {rewardCuePending=false;flushRewardCue();}});
  function syncPortrait(){
   if(isLandscape()){
    if(!portraitDialog.open){
@@ -539,7 +567,7 @@ try{
   game.style.width='';game.style.height='';
   portraitWidth=game.clientWidth;portraitHeight=game.clientHeight;
   if(wasPaused){
-   gameClock.resume();audio.mute(!enabled||gameClock.paused);
+   gameClock.resume();audio.mute(!enabled||gameClock.paused);restoreAudio();
    if(portraitDialog.open)portraitDialog.close();
    game.inert=false;dock.inert=false;
    document.documentElement.dataset.portraitBlocked='false';
@@ -550,6 +578,7 @@ try{
  portraitDialog.addEventListener('cancel',e=>e.preventDefault());
  window.addEventListener('resize',()=>{syncPortrait();render();});
  syncPortrait();
+ if(document.hidden)suspendAudio();else restoreAudio();
  // Deterministic geometry and load fixtures for the real-game browser tests.
  // No fixture hooks are included in the production build.
  if(import.meta.env.DEV&&new URLSearchParams(location.search).has('infestation-test')){

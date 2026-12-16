@@ -26,7 +26,7 @@ const previewBuild=import.meta.env.DEV||import.meta.env.MODE==='developer-previe
 const parse=(s:string)=>{try{return JSON.parse(s);}catch{return undefined;}};
 const coin='<i class="gold" aria-hidden="true">★</i>';
 const ruby='<i class="ruby" aria-hidden="true"></i>';
-export function setupMonetization(select:(id:string)=>void,stop:()=>void,playCue:(id:string)=>void,playRewardCue:()=>void){
+export function setupMonetization(select:(id:string)=>void,stop:()=>void,playCue:(id:string)=>void,playRewardCue:()=>void,onAdAudio:(active:boolean)=>void=()=>{}){
  const w=window as Window & {jsbridge_android?:Native;jsbridge_ios?:Native};
  const host=w.jsbridge_android??w.jsbridge_ios;
  const native=(!previewBuild||host?.testCommerce?.()===true)?host:undefined;
@@ -41,6 +41,7 @@ export function setupMonetization(select:(id:string)=>void,stop:()=>void,playCue
  let phase:''|'launch'|'verify'|'grant'|'success'|'cancel'='',purchaseId='',purchaseKey='';
  let previous:Balances|undefined,priorOrders=new Map<string,string>(),priorAdPaid:string|undefined;
  let pendingAd:{from:Balances;to:Balances}|undefined;
+ let audioAdRequest='';
  let animation:{from:Balances;to:Balances;start:number}|undefined,frame=0;
  function stopAnimation(){cancelAnimationFrame(frame);frame=0;animation=undefined;}
  function paintBalance(state:Balances|undefined){
@@ -291,7 +292,7 @@ export function setupMonetization(select:(id:string)=>void,stop:()=>void,playCue
  };
  for(const prefix of ['fromAndroid_','fromiOS_']){
   const bind=(name:string,callback:(data:any)=>void)=>Object.assign(w,{[prefix+name]:(raw:string)=>{if(native)callback(parse(raw));}});
-  bind('BillingReady',reload);bind('RewardedResult',r=>ads?.result(r));bind('CoinPrices',r=>{configured(r);if(config&&r?.endpoint===config.endpoint&&r?.env===config.env&&r?.platform===config.platform&&r?.autoEnvironment===config.autoEnvironment)gotPrices(r);});
+  bind('BillingReady',reload);bind('RewardedResult',r=>{if(audioAdRequest&&r?.weapon==='coins'&&r?.requestId===audioAdRequest&&typeof r?.earned==='boolean')onAdAudio(false);ads?.result(r);});bind('CoinPrices',r=>{configured(r);if(config&&r?.endpoint===config.endpoint&&r?.env===config.env&&r?.platform===config.platform&&r?.autoEnvironment===config.autoEnvironment)gotPrices(r);});
   bind('CoinResult',transaction);bind('Privacy',r=>{privacy.hidden=!(r===true||r?.required===true);});
   for(const name of ['GooglePlayResult','UnlockAllRestoreResult','RestoreResult','PurchaseResult'])bind(name,restoreState);
  }
@@ -314,7 +315,8 @@ export function setupMonetization(select:(id:string)=>void,stop:()=>void,playCue
   if(native)ads=adSession(a,{
    prepareRewardedAd:()=>native?.prepareRewardedAd(),
    showRewardedAd:(weapon,requestId)=>{
-    native.showRewardedAd(weapon,requestId);
+    audioAdRequest=requestId;onAdAudio(true);
+    try{native.showRewardedAd(weapon,requestId);}catch(error){onAdAudio(false);throw error;}
    },
    earned:()=>journal('-2'),acknowledge:id=>journal('-3',id)
   },error=>{notice=error?6:-1;refresh();});

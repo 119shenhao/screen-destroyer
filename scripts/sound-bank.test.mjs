@@ -107,3 +107,50 @@ test('independent menu dialogs cue enabled nested buttons once before action, in
   assert.deepEqual(played,Array(13).fill('ui-tap'));
  }finally{if(previous===undefined)delete globalThis.Element;else globalThis.Element=previous;}
 });
+
+test('native startup and background recovery rebuild even a falsely running context, without stale sounds',()=>{
+ const contexts=[],nodes=[],node=()=>({connect(){return this;},disconnect(){}});
+ class MockContext{
+  state='running';destination={};onstatechange=null;closed=false;suspended=false;
+  constructor(){contexts.push(this);}
+  createBuffer(){return {getChannelData:()=>new Float32Array(3)};}
+  createGain(){return {...node(),gain:{value:0}};}
+  createBufferSource(){const s={...node(),stopped:false,start(){},stop(){this.stopped=true;}};nodes.push(s);return s;}
+  resume(){this.state='running';return Promise.resolve();}
+  suspend(){this.suspended=true;return Promise.resolve();} // WebKit may still report running.
+  close(){this.closed=true;this.state='closed';return Promise.resolve();}
+ }
+ const old=globalThis.window;globalThis.window={AudioContext:MockContext};
+ try{
+  const bank=new SoundBank({coin:[new Float32Array(3)]},24000);
+  bank.foreground();assert.equal(contexts.length,1);assert.equal(bank.state,'running');
+  bank.play('coin');bank.background();bank.background();
+  assert.equal(bank.state,'background');assert(contexts[0].suspended);assert(nodes[0].stopped);
+  bank.play('coin');bank.unlock(true);assert.equal(bank.played,1);
+  bank.foreground();bank.foreground();assert(contexts[0].closed);assert.equal(contexts.length,2);assert.equal(bank.played,1);
+  bank.play('coin');assert.equal(bank.played,2);
+  bank.mute(true);bank.background();bank.foreground();assert(contexts[1].closed);assert.equal(contexts.length,2);
+  bank.play('coin');assert.equal(bank.played,2);
+  bank.mute(false);bank.foreground();assert.equal(contexts.length,3);bank.play('coin');assert.equal(bank.played,3);
+ }finally{if(old===undefined)delete globalThis.window;else globalThis.window=old;}
+});
+test('foreground retry replaces a stuck context once and respects mute and background',()=>{
+ const contexts=[],node=()=>({connect(){return this;},disconnect(){}});
+ class MockContext{
+  state='suspended';destination={};onstatechange=null;
+  constructor(){contexts.push(this);}
+  createBuffer(){return {getChannelData:()=>new Float32Array(3)};}
+  createGain(){return {...node(),gain:{value:0}};}
+  resume(){return Promise.resolve();}
+  suspend(){return Promise.resolve();}
+  close(){this.state='closed';return Promise.resolve();}
+ }
+ const old=globalThis.window;globalThis.window={AudioContext:MockContext};
+ try{
+  const bank=new SoundBank({coin:[new Float32Array(3)]},24000);
+  bank.foreground();assert.equal(contexts.length,1);assert.equal(bank.state,'suspended');
+  bank.retryForeground();assert.equal(contexts.length,2);assert.equal(contexts[0].state,'closed');
+  bank.background();bank.retryForeground();assert.equal(contexts.length,2);
+  bank.mute(true);bank.foreground();bank.retryForeground();assert.equal(contexts.length,2);
+ }finally{if(old===undefined)delete globalThis.window;else globalThis.window=old;}
+});

@@ -18,12 +18,13 @@ export class SoundBank{
  private report:(state:string)=>void;
  private pending?:{kind:SoundKind;volume:number;at:number};
  private enabled=true;
+ private backgrounded=false;
  private unlockAttemptAt=-Infinity;
  private started=0;
  constructor(samples:Samples,rate:number,report:(state:string)=>void=()=>{}){this.samples=samples;this.rate=rate;this.report=report;}
- get state(){return this.ctx?.state??'locked';}
+ get state(){return this.backgrounded?'background':this.ctx?.state??'locked';}
  get played(){return this.started;}
- isLooping(slot:string){return this.loops.has(slot)&&this.enabled&&this.ctx?.state==='running';}
+ isLooping(slot:string){return this.loops.has(slot)&&this.enabled&&!this.backgrounded&&this.ctx?.state==='running';}
  get cached(){return Array.from(this.buffers.values()).reduce((n,b)=>n+b.length,0);}
  private ensure(){
   if(this.ctx&&this.ctx.state!=='closed')return this.ctx;
@@ -34,27 +35,27 @@ export class SoundBank{
   for(const kind of Object.keys(this.samples) as SoundKind[]){
    this.buffers.set(kind,this.samples[kind].map(data=>{const b=ctx.createBuffer(1,data.length,this.rate);b.getChannelData(0).set(data);return b;}));
   }
-  ctx.onstatechange=()=>{if(this.ctx===ctx){this.report(ctx.state);if(ctx.state==='running')this.flush();}};
+  ctx.onstatechange=()=>{if(this.ctx===ctx&&!this.backgrounded){this.report(ctx.state);if(ctx.state==='running')this.flush();}};
   this.report(ctx.state);return ctx;
  }
- // Invoke in actual pointerup/touchend/click events; touch pointerdown alone is not activation on iOS.
+ // Native shells allow startup playback; real user gestures remain a browser/iOS fallback.
  unlock(force=false){
-  if(!this.enabled)return;
+  if(!this.enabled||this.backgrounded)return;
   try{
    const ctx=this.ensure();if(!ctx)return;
    if(ctx.state==='running'){this.flush();return;}
    const now=performance.now();if(!force&&now-this.unlockAttemptAt<120)return;this.unlockAttemptAt=now;
-   void ctx.resume().then(()=>{if(this.ctx===ctx){this.report(ctx.state);this.flush();}}).catch(()=>this.report(ctx.state));
+   void ctx.resume().then(()=>{if(this.ctx===ctx&&!this.backgrounded){this.report(ctx.state);this.flush();}}).catch(()=>{if(this.ctx===ctx&&!this.backgrounded)this.report(ctx.state);});
   }catch{this.report('error');}
  }
  private flush(){
-  if(this.ctx?.state!=='running'||!this.enabled)return;
+  if(this.ctx?.state!=='running'||!this.enabled||this.backgrounded)return;
   const p=this.pending;this.pending=undefined;
   // No backlog of shots after a blocked context resumes.
   if(p&&performance.now()-p.at<450)this.play(p.kind,p.volume);
  }
  play(kind:SoundKind,volume=1,group?:object){
-  if(!this.enabled)return;
+  if(!this.enabled||this.backgrounded)return;
   const ctx=this.ctx,output=this.output;
   if(!ctx||!output||ctx.state!=='running'){if(!group)this.pending={kind,volume,at:performance.now()};return;}
   const options=this.buffers.get(kind);if(!options?.length)return;
@@ -76,7 +77,7 @@ export class SoundBank{
   }
  }
  loop(slot:string,kind:SoundKind,volume:number,speed=1){
-  const ctx=this.ctx,output=this.output;if(!this.enabled||!ctx||!output||ctx.state!=='running')return;
+  const ctx=this.ctx,output=this.output;if(!this.enabled||this.backgrounded||!ctx||!output||ctx.state!=='running')return;
   let v=this.loops.get(slot);
   if(v&&v.kind!==kind){this.stopLoop(slot);v=undefined;}
   if(!v){
@@ -90,9 +91,39 @@ export class SoundBank{
  stopLoop(slot:string){const v=this.loops.get(slot),ctx=this.ctx;if(!v)return;this.loops.delete(slot);
   try{const now=ctx?.currentTime??0;v.gain.gain.setTargetAtTime(0,now,.025);v.source.stop(now+.12);}catch{v.source.disconnect();v.gain.disconnect();}
  }
+ // Suspend immediately and discard stale gameplay sounds; never replay a background backlog.
+ private discardVoices(){
+  for(const v of [...this.voices,...this.loops.values()]){try{v.source.stop();}catch{}try{v.source.disconnect();v.gain.disconnect();}catch{}}
+  this.voices.clear();this.loops.clear();this.pending=undefined;
+ }
+ background(){
+  if(this.backgrounded)return;
+  this.backgrounded=true;this.discardVoices();
+  if(this.output)this.output.gain.value=0;
+  const ctx=this.ctx;
+  if(ctx&&ctx.state!=='closed')try{void ctx.suspend().catch(()=>{});}catch{}
+  this.report('background');
+ }
+ private resetContext(){
+  const old=this.ctx;this.discardVoices();
+  this.ctx=undefined;this.buffers.clear();this.unlockAttemptAt=-Infinity;
+  if(this.output)try{this.output.disconnect();}catch{}
+  this.output=undefined;
+  if(old){old.onstatechange=null;if(old.state!=='closed')try{void old.close().catch(()=>{});}catch{}}
+ }
+ foreground(){
+  // WebKit can claim running with a silent output after an interruption.
+  // Replace the context once per background cycle, even if it reports running.
+  if(this.backgrounded){this.backgrounded=false;this.resetContext();this.report('locked');}
+  this.unlock(true);
+ }
+ retryForeground(){
+  if(!this.enabled||this.backgrounded||this.state==='running')return;
+  this.resetContext();this.unlock(true);
+ }
  mute(on:boolean){
   this.enabled=!on;this.pending=undefined;
-  if(this.output)this.output.gain.value=on?0:1;
+  if(this.output)this.output.gain.value=on||this.backgrounded?0:1;
   if(on){for(const slot of this.loops.keys())this.stopLoop(slot);for(const v of this.voices){try{v.source.stop();}catch{}v.source.disconnect();v.gain.disconnect();}this.voices.clear();}
  }
 }
