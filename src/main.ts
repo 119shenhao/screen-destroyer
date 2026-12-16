@@ -228,8 +228,19 @@ try{
   game.dataset.mode=mode;if(!initial){menu(mode==='bugs');render();}
  }
  const monetization=setupMonetization(id=>select(id as Parameters<typeof select>[0]),stopFire,playMenuCue,()=>{
-  if(!enabled||document.hidden||gameClock.paused||isLandscape())return;
-  audio.unlock(true);audio.play('coin',.48);
+  if(!enabled)return;
+  // The ad wallet listener can run before our visibility listener resumes the game.
+  // Wait for foreground audio to recover instead of dropping the credited reward.
+  const deadline=performance.now()+3000;
+  const playWhenReady=()=>{
+   if(!enabled||isLandscape()||performance.now()>=deadline)return;
+   if(!document.hidden&&!gameClock.paused){
+    if(audio.state==='running'){audio.play('coin',.48);return;}
+    audio.unlock();
+   }
+   window.setTimeout(playWhenReady,100);
+  };
+  window.setTimeout(playWhenReady,100);
  });
  bugs.button.addEventListener('click',()=>{if(!world.manualAllowed)return;if(bugs.active){bugs.placeRandom();return;}monetization.choose('bugs');});
  bugs.hammer.addEventListener('click',()=>monetization.choose('hammer'));
