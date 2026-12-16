@@ -5,11 +5,11 @@ type Wallet=Pick<Awaited<ReturnType<typeof openWallet>>,'supportBinding'|'settle
 export type Port=(key:string,value?:string)=>Promise<unknown>;
 type Snapshot=Binding & {feedback_id:string,openid:string,message:string,submitted_at:string};
 type Result={v:number,feedback_id:string,result_type:string,status:string,grant_id?:string};
-type Entry={data:Snapshot,tries:number,next:number,result?:Result,paid?:boolean,notified?:boolean,done?:boolean};
+type Entry={data:Snapshot,tries:number,next:number,result?:Result,paid?:boolean,notified?:boolean,done?:boolean,review?:boolean};
 type State={version:1,revision:number,items:Entry[]};
 export type Notice={status:string,coins?:number,rubies?:number};
 export function queue(port:Port,wallet:Wallet){
- let tail=Promise.resolve(),running=false;
+ let tail=Promise.resolve(),running=false,empty=false,generation=0;
  async function read():Promise<State>{
   const raw=await port('-1','');
   if(raw==='new')return {version:1,revision:0,items:[]};
@@ -36,24 +36,27 @@ export function queue(port:Port,wallet:Wallet){
    if(s.items.length>=20)throw Error('Full');
    s.items.push({data,tries:0,next:0});
   });
+  generation++;empty=false;
  }
  async function tick(safe:()=>boolean,notify:(n:Notice)=>void,now=Date.now()){
-  if(running)return;
+  if(running||empty)return;
   running=true;
   try{
+   const start=generation;await tail;
    const items=(await read()).items;
+   if(!items.length){empty=start===generation;return;}
    const row=items.find(r=>!r.notified&&(r.paid||r.done)&&safe())??items.find(r=>!r.done&&r.next<=now);
    if(!row)return;
    const {data,result}=row;
    const save=()=>edit(s=>{
     const i=s.items.findIndex(r=>r.data.feedback_id===data.feedback_id);
     if(i<0)throw Error('Queue conflict');
-    if(row.done&&row.notified)s.items.splice(i,1);else s.items[i]=row;
+    if(row.done&&row.notified&&!row.review)s.items.splice(i,1);else s.items[i]=row;
    });
    if(!row.notified&&(row.paid||row.done)&&safe()){
     row.notified=true;await save();
     const g=result as Grant;
-    notify(row.paid?{status:'credited',coins:g.coins,rubies:g.rubies}:{status:result?.status??'failed'});
+    notify(row.review?{status:'failed'}:row.paid?{status:'credited',coins:g.coins,rubies:g.rubies}:{status:result?.status??'failed'});
     return;
    }
    if(row.done)return;
@@ -61,13 +64,19 @@ export function queue(port:Port,wallet:Wallet){
     row.next=now+Math.max(seconds*1000,Math.min(3600000,2000*2**Math.min(row.tries++,11)));
     await save();
    };
+   const review=async()=>{
+    row.done=true;row.review=true;await save();
+   };
    if(result&&!row.paid){
     if(result.result_type==='feedback'&&result.status==='accepted'){row.done=row.notified=true;}
     else if(result.result_type==='redemption'&&result.status==='issued'){
      try{
-      if((await wallet.supportBinding()).wallet_id!==data.wallet_id)throw Error('Wallet changed');
+      if((await wallet.supportBinding()).wallet_id!==data.wallet_id)return await review();
       await wallet.settleGrant(result as Grant,data.openid);
-     }catch{return await retry();}
+     }catch(e){
+      if(e instanceof Error&&['Untrusted grant','Invalid grant'].includes(e.message))return await review();
+      return await retry();
+     }
      row.paid=true;row.tries=0;
     }else row.done=true;
     await save();return;
@@ -82,10 +91,13 @@ export function queue(port:Port,wallet:Wallet){
    const b=r.body;
    if((r.http===200||r.http===201)&&b?.feedback_id===data.feedback_id&&b.v===1){
     if(row.paid){
-     if(b.result_type!=='redemption'||b.status!=='confirmed')return await retry();
+     if(b.result_type!=='redemption'||b.status!=='confirmed')return await review();
      row.done=true;
     }else row.result=b;
-   }else if(r.http>=400&&r.http<500)row.done=true;
+   }else if(r.http>=400&&r.http<500){
+    if(row.paid)return await review();
+    row.done=true;
+   }
    else return await retry();
    row.next=0;row.tries=0;await save();
   }finally{running=false;}

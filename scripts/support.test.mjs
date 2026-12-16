@@ -101,3 +101,18 @@ test('native sandbox seed runs once on new wallet only',async()=>{
  assert.equal(await again.ensureOwner(),await first.ensureOwner());assert.equal(calls,1);
  const broken=vault();broken.sandboxOwner=async()=>'';await assert.rejects(openWallet(broken));assert.equal(await broken.read(),null);
 });
+test('signature failures are held for review without sending ACK or retrying permanently',async()=>{
+ let store='new',posts=0;const v=vault(),w=await openWallet(v,false,check);
+ const q=queue(async(k,value)=>{
+  if(k==='context')return {openid:randomUUID()};
+  if(k==='-1')return store;
+  if(k==='post'){posts++;return {http:200,body:{...issue(JSON.parse(value)),coins:999}};}
+  store=value;return 'ok';
+ },w);
+ await q.enqueue('request','en',null,'test');
+ const notices=[];
+ for(let i=0;i<10;i++)await q.tick(()=>true,n=>notices.push(n),i*500000);
+ assert.equal(posts,1);assert.equal(w.snapshot().balance,100);
+ assert.equal(JSON.parse(store).items[0].review,true);
+ assert.deepEqual(notices,[{status:'failed'}]);
+});
