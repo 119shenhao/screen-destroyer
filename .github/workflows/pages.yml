@@ -1,7 +1,7 @@
 name: Build, verify and deploy WebGL2 production
 on:
   push:
-    branches: [main, feature/feedback-system]
+    branches: [main, feature/feedback-system, feature/native-commerce-only]
   workflow_dispatch:
     inputs:
       validation_level:
