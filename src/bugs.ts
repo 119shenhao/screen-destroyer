@@ -1082,7 +1082,7 @@ export function createBugMode(game:HTMLElement,nav:HTMLElement,events:BugEvents,
  function reset(){frame=0;last=0;scene.reset();resize();scene.start(w,h);host.setBugs(undefined);visibility(false);report();wake();}
  function tick(ms:number,coverage:ThroughCoverage){
   resize();const dt=last?Math.max(0,Math.min(.05,(ms-last)/1000)):0;last=ms;
-  scene.advance(dt,w,h,coverage);rewards?.draw(w,h);
+  scene.advance(dt,w,h,coverage);rewards?.draw();
   visibility(false);overlay.dataset.renderer='native-skeleton';host.setBugs(()=>{nativeDraw??=new BugDraw(host);nativeDraw.draw(scene,w,ms);});
   if(scene.bugs.length||scene.marks.length||scene.electricSmoke.puffs.length)frame=1;else{frame=0;visibility(false);host.setBugs(undefined);}
  }
