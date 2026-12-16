@@ -187,3 +187,21 @@ test('HTTPS-only rewards use the ordinary bridge and settle once without a signa
  await assert.rejects(w.settlePlainGrant({...receipt,coins:-1},receipt.feedback_id,binding.wallet_id));
  await assert.rejects(w.settlePlainGrant(receipt,randomUUID(),binding.wallet_id));
 });
+
+import {currencyIcons} from '../src/economy/currency-icons.ts';
+test('redemption receipt shares shop currency icons and plays arrival only for credited notices',()=>{
+ const feedback=readFileSync(new URL('../src/feedback.ts',import.meta.url),'utf8');
+ const shop=readFileSync(new URL('../src/monetization.ts',import.meta.url),'utf8');
+ const main=readFileSync(new URL('../src/main.ts',import.meta.url),'utf8');
+ const css=readFileSync(new URL('../src/style.css',import.meta.url),'utf8');
+ assert.equal(currencyIcons.coins,'<i class="gold" aria-hidden="true">★</i>');
+ assert.equal(currencyIcons.rubies,'<i class="ruby" aria-hidden="true"></i>');
+ assert.match(shop,/const \{coins:coin,rubies:ruby\}=currencyIcons/);
+ assert.match(feedback,/\.innerHTML=currencyIcons\[currency\]/);
+ assert.doesNotMatch(feedback,/🪙|💎/);
+ assert.match(feedback,/row\.hidden=rewards\.hidden\|\|n<=0/);
+ assert.match(feedback,/modal\.showModal\(\);\s*if\(currentReward\?\.status==='credited'\)playReward\(\)/);
+ assert.match(main,/if\(enabled&&!document\.hidden&&!isLandscape\(\)\)\{audio\.unlock\(true\);audio\.play\('coin',\.48\);\}/);
+ assert.match(css,/#support-modal\.reward-success p\[role=status\]\{font:750 22px/);
+ assert.match(css,/#support-modal \.support-reward strong\{display:block;font:850 clamp\(24px,7\.5vw,34px\)/);
+});

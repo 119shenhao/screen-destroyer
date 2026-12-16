@@ -504,7 +504,11 @@ try{
  },()=>{
   gameClock.resume(performance.now(),'feedback');audio.mute(!enabled||gameClock.paused);restoreAudio();render();
  },()=>!isLandscape()&&nav.hidden&&held===undefined&&!pending.size&&completion.hidden&&!recovery,
- ()=>playMenuCue('support',true)).catch(()=>{});
+ ()=>playMenuCue('support',true),()=>{
+  // The reward receipt is a paused UI: allow the same coin-arrival cue
+  // used for earned ads and bug rewards, without resuming gameplay audio.
+  if(enabled&&!document.hidden&&!isLandscape()){audio.unlock(true);audio.play('coin',.48);}
+ }).catch(()=>{});
  function requestRestart(){
   if(restartDialog.open||gameClock.paused||document.hidden||isLandscape())return;
   gameClock.pause(performance.now(),'restart');coinFeedback.cancel();

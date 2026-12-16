@@ -209,3 +209,19 @@ html[data-portrait-blocked=true] #game,html[data-portrait-blocked=true] #tool-do
 #support-modal .privacy{border:none;background:transparent;text-decoration:underline;color:#9deaff}
 #support-modal .send{background:linear-gradient(110deg,#8143dc,#355cd1)}
 #support-modal [hidden]{display:none}
+
+/* Successful redemption receipts share the shop's gold/ruby artwork. */
+#support-modal.reward-success h2{font-size:24px}
+#support-modal.reward-success p[role=status]{font:750 22px/1.3 system-ui;text-align:center;margin:10px 0 16px;color:#fff}
+#support-modal .support-rewards{display:grid;gap:10px;margin:0 0 18px}
+#support-modal .support-reward{display:flex;align-items:center;justify-content:center;gap:14px;padding:13px 12px;border:1px solid #a797ff70;border-radius:14px;background:#111a43b8}
+#support-modal .reward-icon{display:grid;place-items:center;flex:none;width:48px;height:48px}
+#support-modal .reward-icon .gold{width:36px;height:36px;font-size:24px}
+#support-modal .reward-icon .ruby{width:42px;height:37px;filter:drop-shadow(0 0 7px #ff377b77)}
+#support-modal .support-reward>div{min-width:0;text-align:start}
+#support-modal .reward-label{display:block;font:650 16px/1.2 system-ui;color:#e2dcff}
+#support-modal .support-reward strong{display:block;font:850 clamp(24px,7.5vw,34px)/1.15 system-ui;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+#support-modal .coins-reward strong{color:#ffe676}
+#support-modal .rubies-reward strong{color:#ff8eb8}
+#support-modal.reward-success .send{font-size:18px;min-height:48px}
+#support-modal .support-rewards[hidden],#support-modal .support-reward[hidden]{display:none}

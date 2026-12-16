@@ -4,6 +4,7 @@ import {monetizationText} from './locales/monetization';
 import {mountDeveloperPanel} from './developer-preview';
 import {economy} from './economy/start';
 import {currencyCopy} from './locales/currency';
+import {currencyIcons} from './economy/currency-icons';
 import {catalog,type Currency} from './economy/core';
 import {adSession,type AdBridge} from './economy/ads';
 import {prices} from './economy/products';
@@ -24,8 +25,7 @@ type Native=Pick<AdBridge,'prepareRewardedAd'|'showRewardedAd'>&{
 };
 const previewBuild=import.meta.env.DEV||import.meta.env.MODE==='developer-preview';
 const parse=(s:string)=>{try{return JSON.parse(s);}catch{return undefined;}};
-const coin='<i class="gold" aria-hidden="true">★</i>';
-const ruby='<i class="ruby" aria-hidden="true"></i>';
+const {coins:coin,rubies:ruby}=currencyIcons;
 export function setupMonetization(select:(id:string)=>void,stop:()=>void,playCue:(id:string)=>void,playRewardCue:()=>void,onAdAudio:(active:boolean)=>void=()=>{}){
  const w=window as Window & {jsbridge_android?:Native;jsbridge_ios?:Native};
  const host=w.jsbridge_android??w.jsbridge_ios;
