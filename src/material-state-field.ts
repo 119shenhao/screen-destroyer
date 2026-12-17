@@ -6,6 +6,7 @@ import clipping from './clip.ts';
 import {cutFor,exposure,layersAt} from './physical-layers.ts';
 import type {MaterialPatch} from './material-surface.ts';
 
+export type StateClipper=typeof clipping;
 type Region=true|MultiPolygon|undefined;
 type Tile={channels:Region[]};
 const bits=[1,2,4,8,16,32,64,128];
@@ -27,11 +28,13 @@ function area(g:MultiPolygon){
 }
 export class MaterialStateField{
  readonly width:number;readonly height:number;readonly size:number;
+ private readonly clipper:StateClipper;
  private cols:number;private rows:number;
  private tiles=new Map<number,Tile>();
  private dirty=new Set<number>();
  readonly stats={stamps:0,tileVisits:0,clipCalls:0,fullSkips:0,noChange:0,changedTiles:0};
- constructor(width:number,height:number,size=16){
+ constructor(width:number,height:number,size=16,clipper:StateClipper=clipping){
+  this.clipper=clipper;
   if(![width,height,size].every(v=>Number.isFinite(v)&&v>0))throw Error('invalid state field dimensions');
   this.width=width;this.height=height;this.size=size;
   this.cols=Math.ceil(width/size);this.rows=Math.ceil(height/size);
@@ -57,10 +60,10 @@ export class MaterialStateField{
     const affected=bits.map((bit,i)=>mask&bit?i:-1).filter(i=>i>=0);
     // Damage flags under absent sheets are retained for raw mask parity.
     if(affected.every(i=>channels[i]===true)){this.stats.fullSkips++;continue;}
-    const box=rect(...this.bounds(k)),local=clip(()=>clipping.intersection(box,poly));
+    const box=rect(...this.bounds(k)),local=clip(()=>this.clipper.intersection(box,poly));
     if(!local.length)continue;
     // Determine fullness by exact difference, never by area or sample count.
-    const full=!clip(()=>clipping.difference(box,local)).length;
+    const full=!clip(()=>this.clipper.difference(box,local)).length;
     let changed=false;
     const merged=new Map<Region,Region>();
     for(const i of affected){
@@ -70,10 +73,10 @@ export class MaterialStateField{
      else{
       if(full)next=true;
       else if(!old)next=local;
-      else if(!clip(()=>clipping.difference(local,old)).length)next=old;
+      else if(!clip(()=>this.clipper.difference(local,old)).length)next=old;
       else{
-       const union=clip(()=>clipping.union(old,local));
-       next=clip(()=>clipping.difference(box,union)).length?union:true;
+       const union=clip(()=>this.clipper.union(old,local));
+       next=clip(()=>this.clipper.difference(box,union)).length?union:true;
       }
       merged.set(old,next);
      }

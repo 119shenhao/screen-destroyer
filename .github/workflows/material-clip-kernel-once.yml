@@ -1,0 +1,39 @@
+name: One-shot material clipping kernel qualification
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/material-clip-kernel-once.yml'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  qualify:
+    if: github.repository == '119shenhao/screen-destroyer' && github.actor == '119shenhao' && github.run_attempt == '1' && github.event.before == '8e43ac8bdbecfb820bbef32f12779d328b874453' && github.event.head_commit.message == 'Develop isolated bounded hybrid and integer clipping candidates'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - run: npm ci --no-audit --no-fund
+      - run: npm run typecheck
+      - name: Retrieve exact density and pathology evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download 50022495810 --repo "$GITHUB_REPOSITORY" --name material-state-density-evidence --dir native-game-results/material-density
+          gh run download 50025446540 --repo "$GITHUB_REPOSITORY" --name material-clip-pathology-evidence --dir native-game-results/material-pathology
+      - name: Qualify candidate kernels on exact input
+        run: |
+          node --check scripts/material-clip-kernel.mjs
+          node --experimental-strip-types --expose-gc scripts/material-clip-kernel.mjs
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: material-clip-kernel-evidence
+          path: native-game-results/material-kernel/
+          if-no-files-found: warn
+          retention-days: 14
