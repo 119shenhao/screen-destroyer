@@ -1,4 +1,3 @@
-import {DEVELOPER_BUILD} from './build-mode.ts';
 import {prepareDialog} from './webkit.ts';
 import {getLocale,t,type Key} from './i18n';
 import {shopCopy,adLoadingCopy} from './locales/shop';
@@ -24,7 +23,7 @@ type Native=Pick<AdBridge,'prepareRewardedAd'|'showRewardedAd'>&{
  adJournal?(op:string,id:string):Promise<string>|string;
  storageProtocol?():number;coinCommand?(op:string,value:string):void;privacyOptions?():void;testCommerce?():boolean;
 };
-const previewBuild=DEVELOPER_BUILD;
+const previewBuild=__SD_DEVELOPER_BUILD__;
 const parse=(s:string)=>{try{return JSON.parse(s);}catch{return undefined;}};
 const {coins:coin,rubies:ruby}=currencyIcons;
 export function setupMonetization(select:(id:string)=>void,stop:()=>void,playCue:(id:string)=>void,playRewardCue:()=>void,onAdAudio:(active:boolean)=>void=()=>{},previewRound?:()=>void){
