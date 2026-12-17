@@ -1,0 +1,32 @@
+name: One-shot real material density experiment
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/material-state-density-once.yml'
+permissions:
+  contents: read
+jobs:
+  compare:
+    if: github.repository == '119shenhao/screen-destroyer' && github.actor == '119shenhao' && github.run_attempt == '1' && github.event.before == 'ecd0bd2c763c306fc0441234ce5cc70879b28a94' && github.event.head_commit.message == 'Prepare real high-density material state comparison'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - run: npm ci --no-audit --no-fund
+      - run: npm run typecheck
+      - name: Compare identical real geometry in isolated CPU processes
+        run: |
+          node --check scripts/material-state-density.mjs
+          node --experimental-strip-types --expose-gc scripts/material-state-density.mjs
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: material-state-density-evidence
+          path: native-game-results/material-density/
+          if-no-files-found: warn
+          retention-days: 7
