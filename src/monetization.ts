@@ -1,6 +1,6 @@
 import {prepareDialog} from './webkit.ts';
 import {getLocale,t,type Key} from './i18n';
-import {shopCopy} from './locales/shop';
+import {shopCopy,adLoadingCopy} from './locales/shop';
 import {monetizationText} from './locales/monetization';
 import {mountDeveloperPanel} from './developer-preview';
 import {economy} from './economy/start';
@@ -162,7 +162,7 @@ export function setupMonetization(select:(id:string)=>void,stop:()=>void,playCue
   const text=[Math.floor(secs/60),secs%60].map(n=>String(n).padStart(2,'0')).join(':');
   const ad=button('ad');ad.classList.toggle('cool',secs>0);
   ad.disabled=busy||left===null||!ads||ads.busy;
-  el('[data-action=ad] em').textContent=left===null?c[8]:secs?c[9]+' '+text:dialogMode==='shop'?c[7]:'';
+  el('[data-action=ad] em').textContent=ads?.watching?adLoadingCopy[getLocale()]+'…':left===null?c[8]:secs?c[9]+' '+text:dialogMode==='shop'?c[7]:'';
   el('.wait strong').textContent=left===null?'—':text;
   if(dialogMode==='wait'&&left===0){dialogMode=back;refresh();}
  }
@@ -219,10 +219,11 @@ export function setupMonetization(select:(id:string)=>void,stop:()=>void,playCue
   });
   button('retry').textContent=l[10];button('retry').hidden=packs.every(p=>p.currency!==tab||quotes.has(p.productId));
   const copy=purchaseCopy[getLocale()],pack=packs.find(p=>p.productId===purchaseId);
-  const message=phase==='launch'?copy[0]:phase==='verify'?copy[1]:phase==='grant'?copy[2].replace('{currency}',pack?.currency==='rubies'?d[1]:c[11]):phase==='success'?copy[3]:phase==='cancel'?copy[4]:busy?l[8].replace(/[…\.]+$/,''):notice<0?'':l[notice];
+  const adStatus=notice===6&&ads?.failureStatus&&ads.failureStatus!=='closed'?' ('+ads.failureStatus+')':'';
+  const message=phase==='launch'?copy[0]:phase==='verify'?copy[1]:phase==='grant'?copy[2].replace('{currency}',pack?.currency==='rubies'?d[1]:c[11]):phase==='success'?copy[3]:phase==='cancel'?copy[4]:busy?l[8].replace(/[…\.]+$/,''):ads?.watching?adLoadingCopy[getLocale()]:notice<0?'':l[notice]+adStatus;
   const status=el('p'),label=el('.purchase-message');
   if(label.textContent!==message)label.textContent=message;
-  status.dataset.pending=String(busy&&phase!=='success'&&phase!=='cancel');
+  status.dataset.pending=String((busy||!!ads?.watching)&&phase!=='success'&&phase!=='cancel');
   status.dataset.success=String(phase==='success');status.hidden=!message;countdown();
  }
  let back='shop';
