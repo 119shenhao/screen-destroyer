@@ -1,0 +1,49 @@
+name: One-shot clipping alternatives and browser budget
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/material-clip-next-once.yml'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  qualify:
+    if: github.repository == '119shenhao/screen-destroyer' && github.actor == '119shenhao' && github.run_attempt == '1' && github.event.before == 'a0ab28ee67d89ea2072fb75020bcb4318d102396' && github.event.head_commit.message == 'Compare local and decimal clipping with browser-safe sweep budgets'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - run: npm ci --no-audit --no-fund
+      - run: npm run typecheck
+      - name: Install isolated exact-version decimal candidate
+        run: |
+          npm install --prefix "$RUNNER_TEMP/sd-decimal" --no-save --package-lock=false --ignore-scripts --no-audit --no-fund polyclip-ts@0.16.8 bignumber.js@9.1.2 splaytree-ts@1.0.2
+          test -f "$RUNNER_TEMP/sd-decimal/node_modules/polyclip-ts/dist/esm/index.js"
+          echo "SD_DECIMAL_ENTRY=file://$RUNNER_TEMP/sd-decimal/node_modules/polyclip-ts/dist/esm/index.js" >> "$GITHUB_ENV"
+          npm ls --prefix "$RUNNER_TEMP/sd-decimal" --all
+      - name: Retrieve exact density evidence and independent areas
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download 50022495810 --repo "$GITHUB_REPOSITORY" --name material-state-density-evidence --dir native-game-results/material-density
+          gh run download 50027785843 --repo "$GITHUB_REPOSITORY" --name material-clip-kernel-evidence --dir native-game-results/material-kernel-prior
+      - name: Permanent regression and browser-compatible bundle checks
+        run: |
+          node --experimental-strip-types --test scripts/material-clip-budget.test.mjs
+          node --experimental-strip-types scripts/material-clip-browser-check.mjs
+      - name: Compare original-coordinate, local-coordinate and decimal candidates
+        run: |
+          node --check scripts/material-clip-next.mjs
+          node --experimental-strip-types --expose-gc scripts/material-clip-next.mjs
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: material-clip-next-evidence
+          path: native-game-results/material-next/
+          if-no-files-found: warn
+          retention-days: 14

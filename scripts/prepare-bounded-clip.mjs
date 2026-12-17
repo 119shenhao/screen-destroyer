@@ -1,0 +1,31 @@
+// Experimental-only deterministic patch of locked polygon-clipping 0.15.7.
+// Upstream MIT: https://github.com/mfogel/polygon-clipping/tree/v0.15.7
+// Original dependency remains untouched; generated ESM is not a game entry.
+import fs from 'node:fs';
+import path from 'node:path';
+import {fileURLToPath,pathToFileURL} from 'node:url';
+import assert from 'node:assert/strict';
+const root=fileURLToPath(new URL('../',import.meta.url)),dir=path.join(root,'node_modules/polygon-clipping');
+export const generated=path.join(dir,'dist/sd-bounded.mjs');
+function one(s,re,replacement){
+ assert.equal([...s.matchAll(new RegExp(re.source,re.flags.replace('g','')+'g'))].length,1,'upstream patch anchor changed: '+re);
+ return s.replace(re,replacement);
+}
+export function prepareBoundedFloat(){
+ const pkg=JSON.parse(fs.readFileSync(path.join(dir,'package.json'),'utf8'));assert.equal(pkg.version,'0.15.7');
+ let s=fs.readFileSync(path.join(dir,pkg.module),'utf8');
+ for(const n of ['POLYGON_CLIPPING_MAX_QUEUE_SIZE','POLYGON_CLIPPING_MAX_SWEEPLINE_SEGMENTS'])
+  s=one(s,new RegExp('(?:const|let|var)\\s+'+n+'\\s*=\\s*[^;]+;'),'var '+n+' = 512;');
+ s=one(s,/operation\.type\s*=\s*type\s*;/,m=>m+
+  '\n    var sdVertexCount = 0;\n'+
+  '    function sdCount(g) { if (Array.isArray(g)) { if (typeof g[0] === "number") { if (!Number.isFinite(g[0]) || !Number.isFinite(g[1])) throw new Error("Invalid geometry coordinate"); if (++sdVertexCount > 20000) throw new Error("Infinite loop protection: input vertex budget"); } else { for (var q of g) sdCount(q); } } }\n'+
+  '    sdCount(geom); for (var g of moreGeoms) sdCount(g);\n'+
+  '    POLYGON_CLIPPING_MAX_QUEUE_SIZE = Math.min(32768, Math.max(512, 2 * sdVertexCount + 64));\n'+
+  '    POLYGON_CLIPPING_MAX_SWEEPLINE_SEGMENTS = POLYGON_CLIPPING_MAX_QUEUE_SIZE;\n'+
+  '    var sdEventLimit = Math.min(200000, Math.max(2048, 16 * sdVertexCount));\n');
+ s=one(s,/while\s*\(node\)\s*\{\s*(?:const|let|var)\s+evt\s*=\s*node\.key\s*;/,m=>
+  'var sdEvents = 0;\n    '+m.replace(/\{\s*/,'{\n      if (++sdEvents > sdEventLimit) throw new Error("Infinite loop protection: sweep event budget");\n      '));
+ assert(!/process\.env\.POLYGON_CLIPPING_MAX_/.test(s));
+ fs.writeFileSync(generated,s);
+ return pathToFileURL(generated).href;
+}
