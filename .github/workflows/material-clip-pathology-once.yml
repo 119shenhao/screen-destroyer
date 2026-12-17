@@ -1,0 +1,40 @@
+name: One-shot material clipping pathology investigation
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/material-clip-pathology-once.yml'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  isolate:
+    if: github.repository == '119shenhao/screen-destroyer' && github.actor == '119shenhao' && github.run_attempt == '1' && github.event.before == 'aeb3e0a9831e6573cf561721c8b05eb6730ea624' && github.event.head_commit.message == 'Isolate pathological material clipping from exact density artifact'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - run: npm ci --no-audit --no-fund
+      - run: npm run typecheck
+      - name: Retrieve exact original high-density evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download 50022495810 --repo "$GITHUB_REPOSITORY" --name material-state-density-evidence --dir native-game-results/material-density
+          test -s native-game-results/material-density/snapshot-50000.json
+          test -s native-game-results/material-density/oracle-50000.json
+      - name: Isolate and replay pathological operands
+        run: |
+          node --check scripts/material-clip-pathology.mjs
+          node --experimental-strip-types --expose-gc scripts/material-clip-pathology.mjs
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: material-clip-pathology-evidence
+          path: native-game-results/material-pathology/
+          if-no-files-found: warn
+          retention-days: 14
