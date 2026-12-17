@@ -82,7 +82,13 @@ test('saturated field weapons cover grid seams with stable nested physical cores
   assert.equal(f.remainingFootprint(10,10,5),5);
  }
 });
-test('thermal cells preserve overlapping physical cores and mark only heat-specific rim geometry',()=>{const e=new ExtraState(),f=new MaterialField();for(const x of [60,70,80]){const c=e.cell(x,100);c.thermalDepth=1.2;}const patches=extraMaterials(e);assert(patches.every(isThermalPatch));assert.equal(patches.filter(p=>p.depth===3).length,3);f.replace('extra',patches);for(let x=60;x<=80;x++)assert.equal(f.at(x,100),3);for(const p of patches){const pad=thermalRimWidth(p.depth);assert(p.bounds[0]<=Math.min(...p.points.map(q=>q[0]))-pad);assert(p.bounds[2]>=Math.max(...p.points.map(q=>q[0]))+pad);}assert.equal(f.at(60,150),0);const c=e.cell(70,100);c.thermalDepth=3.2;f.replace('extra',extraMaterials(e));assert.equal(f.at(70,100),5);assert.equal(f.at(60,100),3);});
+test('thermal cells preserve overlapping physical cores and mark only heat-specific rim geometry',()=>{
+ // The randomized board rim may just cover x=60. Exercise both geometries
+ // deterministically without changing the production contours or layer rules.
+ for(const [offset,neighbor] of [[0,3],[.23,4]]){
+ const e=new ExtraState(),f=new MaterialField();for(const x of [60,70,80]){const c=e.cell(x,100);c.seed=(x-60)/10+offset;c.thermalDepth=1.2;}const patches=extraMaterials(e);assert(patches.every(isThermalPatch));assert.equal(patches.filter(p=>p.depth===3).length,3);f.replace('extra',patches);for(let x=60;x<=80;x++)assert.equal(f.at(x,100),3);for(const p of patches){const pad=thermalRimWidth(p.depth);assert(p.bounds[0]<=Math.min(...p.points.map(q=>q[0]))-pad);assert(p.bounds[2]>=Math.max(...p.points.map(q=>q[0]))+pad);}assert.equal(f.at(60,150),0);const c=e.cell(70,100);c.thermalDepth=3.2;f.replace('extra',extraMaterials(e));assert.equal(f.at(70,100),5);assert.equal(f.at(60,100),neighbor);
+ }
+});
 
 // Reproduce the reported defect: a point inside the old 48px merge radius
 // must be able to punch its own hole without moving the first one.
