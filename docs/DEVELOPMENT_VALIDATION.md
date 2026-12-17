@@ -95,7 +95,7 @@
 - 同一个 main 源码、同一个候选 SHA，使用 `package.json` 的两条构建命令产生不同成品，不是两套源代码、两个 Git 分支或两套运行服务器。
 - `npm run build`：Vite 默认 production 模式，正式发行成品必须排除开发者面板及其测试入口；执行类型检查、资源和成品安全检查，包括 `scripts/check-developer-artifact.mjs`。用于正式原生包内置 H5 的构建依据，日常 CI 中构建仅用于验证，不等于正式发行或上架。
 - `npm run build:preview`：使用 `vite build --mode developer-preview`，包含开发者面板及受限测试功能，并执行对应的类型与成品检查；通过门禁后仅该预览 dist/ 发布到 GitHub Pages，供开发试玩。
-- 开发者模式判断沿用现有 Vite 构建环境：`import.meta.env.DEV || import.meta.env.MODE === 'developer-preview'`。本地 `npm run dev` 也是开发者模式；访问 URL、IP、设备、原生壳或成品存放位置不决定开发者模式。把同一已编译成品复制到其他位置不会改变其模式。正式构建应从源码重新执行正式命令，不能把 Pages 预览成品直接作为正式包。
+- 开发者模式判断统一由 `src/build-mode.ts` 提供：`isDeveloperBuild()` 公共函数与供构建期静态裁剪使用的 `DEVELOPER_BUILD` 常量共享唯一 Vite 表达式：`import.meta.env.DEV || import.meta.env.MODE === 'developer-preview'`。本地 `npm run dev` 也是开发者模式；访问 URL、IP、设备、原生壳或成品存放位置不决定开发者模式。把同一已编译成品复制到其他位置不会改变其模式。正式构建应从源码重新执行正式命令，不能把 Pages 预览成品直接作为正式包。
 - L1 对同一候选 SHA 分别执行两个构建，是为了同时防止正式构建回归、开发者功能泄漏进正式包，以及预览构建回归；不是重复发布。两者任一失败均不得绕过门禁发布。保留既有 release 单测、资源安全检查及 Pages exact-SHA 校验，L2/L3 与正式发行仍按原授权规则执行。
 
 

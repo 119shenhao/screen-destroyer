@@ -1,3 +1,4 @@
+import {isDeveloperBuild} from '../build-mode.ts';
 import {profile} from '../profile.ts';
 import {openWallet} from './core.ts';
 import {trustedTime} from './time.ts';
@@ -9,7 +10,7 @@ type Bridge={
 async function start(){
   const host=window as Window & {jsbridge_android?:Bridge,jsbridge_ios?:Bridge};
   const bridge=host.jsbridge_android??host.jsbridge_ios;
-  const previewBuild=import.meta.env.DEV||import.meta.env.MODE==='developer-preview';
+  const previewBuild=isDeveloperBuild();
   const testAdCooldown=previewBuild&&bridge?.testCommerce?.()===true;
   // Capabilities restrict external commerce, never select storage.
   const wallet=await openWallet(profile(undefined,bridge?.supportOwner),!bridge,

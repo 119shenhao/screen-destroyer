@@ -1,3 +1,4 @@
+import {isDeveloperBuild} from './build-mode.ts';
 import {prepareDialog} from './webkit.ts';
 import {savedPort} from './profile.ts';
 import {getLocale,t,formatNumber} from './i18n.ts';
@@ -11,7 +12,7 @@ import {gameClock} from './game-clock.ts';
 import {bindMenuButtonCue} from './menu-audio.ts';
 
 import {feedbackMode} from './feedback-mode.ts';
-const previewBuild=import.meta.env.DEV||import.meta.env.MODE==='developer-preview';
+const previewBuild=isDeveloperBuild();
 const version=document.querySelector<HTMLElement>('#game')?.dataset.version??'unknown';
 const labels=()=>feedbackText[getLocale()].split('|');
 export async function installFeedback(pause:()=>void,resume:()=>void,idle:()=>boolean,play:()=>void,playReward:()=>void){
