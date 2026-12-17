@@ -5,8 +5,8 @@ import {economy} from './economy/start';
 import {rewardScene,createCoinFeedback,coinSamples,coinCountSamples} from './economy/rewards';
 import {mountPerformance} from './performance-panel';
 import {materialProfiler as mp} from './material-profiler.ts';
-import {mountCoverageExperiment,mountGeometryExperiment} from './developer-preview';
-import {setGeometryExperiment,resetGeometryExperimentStats,geometryExperimentSnapshot} from './clip.ts';
+import {mountCoverageExperiment} from './developer-preview';
+import {resetGeometryStats,geometryStatsSnapshot} from './clip.ts';
 import {FrameGuard} from './frame-guard.ts';
 import {infestationConfig} from './infestation-config.ts';
 import './fauna.ts';
@@ -321,14 +321,7 @@ try{
    canvas.dataset.coverageExperiment=enabled?'remaining':'original';
    monitor?.resetSamples();render();
   });
-  canvas.dataset.clipExperiment='original';
-  mountGeometryExperiment(settingsPanel,async enabled=>{
-   // Load the candidate only after explicit opt-in, before changing any mode.
-   const candidate=enabled?(await import('./geometry-preview.ts')).geometryPreview:undefined;
-   stopFire();setGeometryExperiment(candidate);
-   canvas.dataset.clipExperiment=enabled?'bounded':'original';
-   monitor?.resetSamples();render();
-  });
+  canvas.dataset.clipEngine='bounded-hybrid';
  }
  const timing={logic:0,draw:0};
  let inputMs=0,materialMs=0,holeMs=0,growthMs=0;
@@ -523,7 +516,7 @@ try{
  for(const timer of pending)clearTimeout(timer);pending.clear();d.swingTime=d.swingContactTime=-10;
  stopFire();audio.stopLoop('drill-motor');audio.stopLoop('drill-fire');audio.stopLoop('saw-motor');audio.stopLoop('saw-fire');game.dataset.drillFireAudio='false';game.dataset.sawFireAudio='false';game.dataset.sawMotorAudio='false';}else{gameClock.resume(performance.now(),'background');audio.mute(!enabled||gameClock.paused);restoreAudio();render();}});
  function resetRound(){audio.resetRound();coinFeedback.cancel();recovery?.remove();recovery=undefined;guard.reset();status.classList.add('sr-only');audio.stopTagged();toolPaintKeys.clear();toolWasAnimated.clear();stopFire();nextBurnContact=0;for(const timer of pending)clearTimeout(timer);pending.clear();d.reset();materialStage=0;surface.progress.reset();surface.resetGuarantee();
- coverage=new ThroughCoverage(surface.field,remainingExperiment);world.reset();monitor?.resetSamples();if(import.meta.env.DEV||import.meta.env.MODE==='developer-preview')resetGeometryExperimentStats();photoRequest++;
+ coverage=new ThroughCoverage(surface.field,remainingExperiment);world.reset();monitor?.resetSamples();if(import.meta.env.DEV||import.meta.env.MODE==='developer-preview')resetGeometryStats();photoRequest++;
  if(import.meta.env.DEV)surface.field.replace('test-fixture',[]);
  completion.hidden=true;bugs.button.disabled=false;
  pcb.reset();nextDrillChip=nextSawChip=0;game.dataset.bombBoardContacts='0';bugs.reset();gun.reset();drill.reset();saw.reset();bomb.reset();tesla.reset();extra.reset();audio.stopLoop('drill-motor');audio.stopLoop('drill-fire');audio.stopLoop('saw-motor');audio.stopLoop('saw-fire');game.dataset.drillFireAudio='false';game.dataset.sawFireAudio='false';game.dataset.sawMotorAudio='false';drillStage=drillHits=shotStage=shotHits=sawStage=sawHits=teslaStage=teslaHits=extraStage=extraHits=0;shotTime=-10;game.style.transform='';update();render();menu(false);}
@@ -653,7 +646,7 @@ try{
  if(import.meta.env.DEV&&new URLSearchParams(location.search).has('infestation-test')){
   Object.assign(window,{infestationTest:{
    size:()=>({w:canvas.clientWidth,h:canvas.clientHeight,H:logicalH()}),
-   time:gameTime,timing,clipExperiment:geometryExperimentSnapshot,
+   time:gameTime,timing,clipEngine:geometryStatsSnapshot,
    layers:(x:number,y:number)=>surface.field.layers(x,y),
    material:(x:number,y:number)=>surface.atLogical(x,y),
    setMaterial(patches:MaterialPatch[]){surface.field.replace('test-fixture',patches);render();},

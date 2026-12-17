@@ -120,16 +120,18 @@ test('Inherited cut preserves a remaining island and matches coverage in every s
 
 import {resilient} from '../src/clip.ts';
 import clipping from 'polygon-clipping';
-test('retry a failed sweep on the other axis without rounding or dropping holes',()=>{
+test('known sweep failure recovers directly, preserves holes and does not retry',()=>{
  const box=[[[0,0],[7.123456789,0],[7.123456789,9],[0,9],[0,0]]];
  const cut=[[[[1,1],[3,1],[3,4],[1,4],[1,1]]]];
  let count=0;
  const retry=resilient((...args)=>{
   if(!count++)throw Error('Unable to pop() left SweepEvent');
   return clipping.difference(...args);
- });
+ },'difference');
  const result=retry(box,cut);
- assert.equal(count,2);assert.equal(result[0].length,2);
- assert.deepEqual(clipping.xor(result,clipping.difference(box,cut)),[]);
+ assert.equal(count,1);assert.equal(result[0].length,2);
+ // The established integer recovery uses the global 1e8 grid.
+ const rounded=[[[0,0],[7.12345679,0],[7.12345679,9],[0,9],[0,0]]];
+ assert.deepEqual(clipping.xor(result,clipping.difference(rounded,cut)),[]);
  assert.throws(()=>resilient(()=>{throw Error('invalid')})(box),/invalid/);
 });

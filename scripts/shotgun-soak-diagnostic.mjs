@@ -8,12 +8,12 @@ import {DrillDamage} from '../src/drill.ts';
 import {SawDamage} from '../src/saw.ts';
 import {BugScene} from '../src/bugs.ts';
 import {materialProfiler as mp} from '../src/material-profiler.ts';
-import {clipStats,geometryExperimentSnapshot} from '../src/clip.ts';
-const [mode='remaining',seedText='42',populationText='120']=process.argv.slice(2);
+import {clipStats,geometryStatsSnapshot} from '../src/clip.ts';
+const [mode='remaining',seedText='42',populationText='120',limitText='240']=process.argv.slice(2);
 let seed=Number(seedText)>>>0,aimSeed=seed^0x13579bdf;
 Math.random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
 const aimRandom=()=>((aimSeed=(Math.imul(aimSeed,1664525)+1013904223)>>>0)/4294967296);
-const W=390,H=844,population=Number(populationText),limit=240;
+const W=390,H=844,population=Number(populationText),limit=Number(limitText);
 const log=(name,data)=>writeSync(1,name+' '+JSON.stringify({mode,seed:seedText,population,...data})+'\n');
 globalThis.document={createElement:()=>({style:{},setAttribute(){}})};
 const extra=new ExtraState(),surface=createMaterialSurface({clientWidth:W,clientHeight:H,append(){}},new Damage(),new DrillDamage(),new SawDamage(),extra);
@@ -64,5 +64,5 @@ try{
 } catch(error){log('SOAK_ERROR',{shot,pellet,error:String(error),stack:error?.stack,...counts()});throw error;}
 finally{
  const sorted=times.slice().sort((a,b)=>a-b);
- log('SOAK_SUMMARY',{completed,maxVolleyMs:max,p95VolleyMs:sorted[Math.max(0,Math.ceil(sorted.length*.95)-1)]??null,slowShots:slow,...counts(),clipStats,geometryExperiment:geometryExperimentSnapshot()});
+ log('SOAK_SUMMARY',{completed,maxVolleyMs:max,p95VolleyMs:sorted[Math.max(0,Math.ceil(sorted.length*.95)-1)]??null,slowShots:slow,...counts(),clipStats,geometryEngine:geometryStatsSnapshot()});
 }

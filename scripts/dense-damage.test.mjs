@@ -46,7 +46,7 @@ test('independent recovery keeps islands, holes and overlapping solid regions',(
   const retry=resilient(()=>{if(++calls===1)throw Error('Unable to find segment in SweepLine tree.');
     throw RangeError('Maximum call stack size exceeded')},kind);
   assert.deepEqual(ops.xor(retry(a,b),ops[kind](a,b)),[]);
-  assert.equal(calls,2);
+  assert.equal(calls,1,'no second floating sweep');
  }
 });
 
@@ -192,7 +192,7 @@ import {HoleGrowth} from '../src/hole-growth.ts';
 import {DropBatch} from '../src/engine-native/drops.ts';
 import {exposedParts} from '../src/material-mask.ts';
 
-test('consumed segment TypeError recovers on both axes without swallowing unrelated faults',()=>{
+test('consumed segment and sweep failure recover directly without swallowing unrelated faults',()=>{
  const a=[[[0,0],[8,0],[8,8],[0,8],[0,0]]],b=[[[3,1],[6,1],[6,4],[3,4],[3,1]]];
  for(const message of ["null is not an object (evaluating 'this.rings.length')",
   "Cannot read properties of null (reading 'length')","this.rings is null"]){
@@ -204,7 +204,7 @@ test('consumed segment TypeError recovers on both axes without swallowing unrela
      throw new TypeError(message);
     },kind);
     assert.deepEqual(ops.xor(clip(a,b),ops[kind](a,b)),[]);
-    assert.equal(calls,second?2:1);
+    assert.equal(calls,1,'no second floating sweep');
    }
   }
  }

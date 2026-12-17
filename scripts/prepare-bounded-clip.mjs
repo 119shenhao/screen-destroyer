@@ -40,6 +40,7 @@ export function prepareBoundedFloat(compact=false){
   s=one(s,/Infinite loop protection: input vertex budget/,'Geometry input vertex budget exceeded');
  }
  const destination=compact?path.join(dir,'dist/sd-bounded-compact.mjs'):generated;
- fs.writeFileSync(destination,s);
+ const temporary=destination+'.'+process.pid+'.tmp';
+ fs.writeFileSync(temporary,s);fs.renameSync(temporary,destination);
  return pathToFileURL(destination).href;
 }

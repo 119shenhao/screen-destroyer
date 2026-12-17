@@ -1,0 +1,42 @@
+name: One-shot sole geometry engine CPU qualification
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/game-geometry-default-once.yml'
+permissions:
+  contents: read
+jobs:
+  qualify:
+    if: github.repository == '119shenhao/screen-destroyer' && github.actor == '119shenhao' && github.run_attempt == '1' && github.event.before == '167d2e9ffcf6142c5fb17887acb32fce522b6312' && github.event.head_commit.message == 'Make bounded hybrid the sole game geometry engine'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - run: npm ci --no-audit --no-fund
+      - run: npm run typecheck
+      - name: High density real game CPU volleys with no legacy path
+        run: |
+          mkdir -p native-game-results/game-geometry-default
+          set +e
+          for case in "original 42 120 600" "original 22 200 600" "remaining 42 200 600"; do
+            name=$(echo "$case" | tr ' ' '-')
+            timeout 240s node --experimental-strip-types scripts/shotgun-soak-diagnostic.mjs $case > "native-game-results/game-geometry-default/$name.log" 2>&1
+            status=$?
+            echo "$name exit=$status"
+            if [ "$status" -ne 0 ]; then tail -n 8 "native-game-results/game-geometry-default/$name.log"; fi
+          done
+          set -e
+          grep 'SOAK_SUMMARY' native-game-results/game-geometry-default/*.log || true
+          node --input-type=module -e 'import fs from "node:fs";import assert from "node:assert/strict";const dir="native-game-results/game-geometry-default";for(const f of fs.readdirSync(dir)){const line=fs.readFileSync(dir+"/"+f,"utf8").split("\n").find(x=>x.startsWith("SOAK_SUMMARY "));assert.ok(line,f);const r=JSON.parse(line.slice(13)),g=r.geometryEngine;assert.equal(r.completed,600,f);assert.equal(g.engine,"bounded-hybrid");assert.ok(g.calls>0);assert.equal(g.oversized,0);assert.equal(g.recoveryFailures,0);assert.equal(g.unhandled,0);assert.ok(g.maxOperationMs<1000);}'
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: sole-geometry-engine-evidence
+          path: native-game-results/game-geometry-default/
+          if-no-files-found: warn
+          retention-days: 14

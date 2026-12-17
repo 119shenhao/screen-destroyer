@@ -45,13 +45,8 @@ try{
  assert.equal(await locked(),0);
  const settings=async()=>{if(!await page.locator('#tool-menu').isVisible())await page.locator('#tools').click();if(!await page.locator('#settings-panel').isVisible())await page.locator('#settings').click();};
  await settings();
- const geometryButton=page.locator('#developer-clip-experiment');
- assert.equal(await geometryButton.getAttribute('aria-pressed'),'false');
- assert.equal(await page.locator('#screen').getAttribute('data-clip-experiment'),'original');
- await geometryButton.click();
- await page.waitForSelector('#screen[data-clip-experiment=bounded]');
- assert.equal(await geometryButton.getAttribute('aria-pressed'),'true');
- await geometryButton.click();await page.waitForSelector('#screen[data-clip-experiment=original]');
+ assert.equal(await page.locator('#developer-clip-experiment').count(),0);
+ assert.equal(await page.locator('#screen').getAttribute('data-clip-engine'),'bounded-hybrid');
  const hits=await page.locator('#game').getAttribute('data-hits');
  await page.locator('#support').click();
  const dialog=page.locator('#support-modal');

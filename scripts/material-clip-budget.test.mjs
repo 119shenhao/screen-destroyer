@@ -32,28 +32,19 @@ test('compact legal complex input: 1500 disjoint rectangles and their overlap wi
  assert.equal(i.length,1000);
 });
 
-import clipping,{setGeometryExperiment,geometryExperimentSnapshot,resilient} from '../src/clip.ts';
-import {integerClip} from '../src/material-clip-kernel.ts';
-test('real game dispatcher defaults to legacy, routes permanent failures to bounded recovery and can switch back',()=>{
- const box=[[[0,0],[4,0],[4,4],[0,4],[0,0]]],original=clipping.union(box);
- assert.equal(geometryExperimentSnapshot().enabled,false);
- setGeometryExperiment({backend:compact,recover:(kind,first,rest)=>integerClip(kind,first,rest,1e8,false)});
- try{
-  for(const r of f)assert.deepEqual(clipping[r.kind](r.first,...r.rest),r.expected);
-  assert.deepEqual(clipping.union(box),original);
-  const s=geometryExperimentSnapshot();assert.equal(s.calls,5);assert.equal(s.budgetFailures,4);assert.equal(s.recoveries,4);assert.equal(s.legacyEscapes,0);
- }finally{setGeometryExperiment();}
- assert.equal(geometryExperimentSnapshot().enabled,false);assert.deepEqual(clipping.union(box),original);
+import clipping,{geometryStatsSnapshot,resetGeometryStats,resilient} from '../src/clip.ts';
+test('sole game kernel recovers all four real pathologies without any second float attempt',()=>{
+ resetGeometryStats();
+ for(const r of f)assert.deepEqual(clipping[r.kind](r.first,...r.rest),r.expected);
+ const s=geometryStatsSnapshot();assert.equal(s.engine,'bounded-hybrid');assert.equal(s.calls,4);assert.equal(s.budgetFailures,4);assert.equal(s.recoveries,4);assert.equal(s.recoveryFailures,0);assert.ok(s.maxOperationMs<100);
 });
-test('oversize and failed recovery preserve the legacy operation and are never treated as empty geometry',()=>{
- const box=[[[0,0],[4,0],[4,4],[0,4],[0,0]]],out=[box];let old=0,attempts=0,recoveries=0;
- const original=resilient(()=>{old++;return out;},'union');
- const bad=()=>{attempts++;throw Error('Geometry input vertex budget exceeded');};
- setGeometryExperiment({backend:{union:bad,intersection:bad,difference:bad},recover:()=>{recoveries++;throw Error('unexpected recovery');}});
- try{assert.equal(original(box),out);assert.equal(old,1);assert.equal(attempts,1);assert.equal(recoveries,0);assert.equal(geometryExperimentSnapshot().oversized,1);assert.equal(geometryExperimentSnapshot().legacyEscapes,1);}
- finally{setGeometryExperiment();}
- const fail=()=>{attempts++;throw Error('Infinite loop when passing sweep line over endpoints (too many sweep line segments).');};
- setGeometryExperiment({backend:{union:fail,intersection:fail,difference:fail},recover:()=>{recoveries++;throw Error('nonzero ring collapsed during integer conversion');}});
- try{assert.equal(original(box),out);assert.equal(old,2);assert.equal(attempts,2);assert.equal(recoveries,1);assert.equal(geometryExperimentSnapshot().recoveryFailures,1);assert.equal(geometryExperimentSnapshot().legacyEscapes,1);}
- finally{setGeometryExperiment();}
+test('oversized and unknown operations propagate without fabricated empty result or old sweep',()=>{
+ resetGeometryStats();
+ assert.throws(()=>clipping.union(polys(4100)),/input vertex budget/);
+ assert.equal(geometryStatsSnapshot().oversized,1);
+ let calls=0;const box=[[[0,0],[4,0],[4,4],[0,4],[0,0]]];
+ assert.throws(()=>resilient(()=>{calls++;throw Error('invalid vertex')},'union')(box),/invalid vertex/);
+ assert.equal(calls,1);assert.equal(geometryStatsSnapshot().unhandled,1);
+ assert.equal(geometryStatsSnapshot().recoveries,0);
+ assert.deepEqual(clipping.union(box),[box]);
 });

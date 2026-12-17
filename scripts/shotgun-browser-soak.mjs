@@ -76,13 +76,13 @@ async function run(config){
      console.debug('SOAK_CLIP_END '+JSON.stringify({id:active,kind,ms}));active=0;
     }
    });
-   return {renderer:info?gl.getParameter(info.UNMASKED_RENDERER_WEBGL):gl.getParameter(gl.RENDERER),version:gl.getParameter(gl.VERSION),dpr:devicePixelRatio,canvas:[cv.width,cv.height],size:f.size(),mode:cv.dataset.coverageExperiment,alive:s.bugs.filter(b=>!b.dead).length};
+   return {renderer:info?gl.getParameter(info.UNMASKED_RENDERER_WEBGL):gl.getParameter(gl.RENDERER),version:gl.getParameter(gl.VERSION),dpr:devicePixelRatio,canvas:[cv.width,cv.height],size:f.size(),mode:cv.dataset.coverageExperiment,clipEngine:f.clipEngine(),alive:s.bugs.filter(b=>!b.dead).length};
   },config);
   log('BROWSER_CASE_START',{name,config,info,sha:process.env.GITHUB_SHA});
-  assert.equal(info.mode,config.experimental?'remaining':'original');assert.equal(info.alive,config.population);
+  assert.equal(info.mode,config.experimental?'remaining':'original');assert.equal(info.alive,config.population);assert.equal(info.clipEngine.engine,'bounded-hybrid');
   const read=(checkGL=false)=>page.evaluate(checkGL=>{
    const g=document.querySelector('#game'),s=document.querySelector('#screen'),mat=document.querySelector('#material-cores'),extra=document.querySelector('#extra-overlay'),gl=s.getContext('webgl2'),f=window.infestationTest;
-   return {hits:Number(g.dataset.hits),actual:Number(extra.dataset.shotgunCaseEmitted||0),patches:Number(mat.dataset.cores||0),holes:Number(g.dataset.outlets||0),alive:f.getScene().bugs.filter(b=>!b.dead).length,marks:f.getScene().marks.length,frames:{...window.__soakFrames},heap:performance.memory?.usedJSHeapSize,upload:Number(s.dataset.nativeStaticUpload||0),logic:f.timing.logic,draw:f.timing.draw,steady:{...window.__soakSteady},longTasks:{...window.__soakLongTasks},boardBuildMs:Number(s.dataset.nativeBoardBuildMs||0),boardUploadMs:Number(s.dataset.nativeBoardUploadMs||0),boardBuilds:Number(s.dataset.nativeBoardBuilds||0),boardBytes:Number(s.dataset.nativeBoardBytes||0),glError:checkGL?gl.getError():null,lost:gl.isContextLost(),ready:g.dataset.ready,hud:document.querySelector('#performance-hud')?.textContent};
+   return {hits:Number(g.dataset.hits),actual:Number(extra.dataset.shotgunCaseEmitted||0),patches:Number(mat.dataset.cores||0),holes:Number(g.dataset.outlets||0),alive:f.getScene().bugs.filter(b=>!b.dead).length,marks:f.getScene().marks.length,frames:{...window.__soakFrames},heap:performance.memory?.usedJSHeapSize,upload:Number(s.dataset.nativeStaticUpload||0),logic:f.timing.logic,draw:f.timing.draw,steady:{...window.__soakSteady},longTasks:{...window.__soakLongTasks},boardBuildMs:Number(s.dataset.nativeBoardBuildMs||0),boardUploadMs:Number(s.dataset.nativeBoardUploadMs||0),boardBuilds:Number(s.dataset.nativeBoardBuilds||0),boardBytes:Number(s.dataset.nativeBoardBytes||0),glError:checkGL?gl.getError():null,lost:gl.isContextLost(),ready:g.dataset.ready,geometryEngine:f.clipEngine(),frameErrors:Number(g.dataset.frameErrors||0),hud:document.querySelector('#performance-hud')?.textContent};
   },checkGL);
   // Bounded per-case wall clock; incomplete coverage is explicitly reported.
   caseStart=Date.now();
@@ -97,7 +97,7 @@ async function run(config){
    const ms=performance.now()-t;shotTimes.push(ms);completed++;
    peakFrame=Math.max(peakFrame,last.frames.max);peakPatches=Math.max(peakPatches,last.patches);peakHoles=Math.max(peakHoles,last.holes);
    log('BROWSER_SHOT_END',{name,shot,wallMs:ms,...last});
-   if(last.lost||last.glError||last.ready!=='true'||renderErrors.length)throw Error('renderer/game fault');
+   if(last.lost||last.glError||last.ready!=='true'||renderErrors.length||last.frameErrors||last.geometryEngine.oversized||last.geometryEngine.recoveryFailures||last.geometryEngine.unhandled||last.geometryEngine.maxOperationMs>=1000)throw Error('renderer/game fault');
    if(last.frames.over1000>previousOver1000||ms>=1000){log('BROWSER_STALL',{name,shot,wallMs:ms,newLongFrames:last.frames.over1000-previousOver1000,frame:last.frames.max});}previousOver1000=last.frames.over1000;
    if(shot%50===0)await timeout(page.screenshot({path:dir+'/shot-'+shot+'.png',timeout:12000}),15000,'screenshot');
    if(config.population&&shot%20===0)await timeout(page.evaluate(config=>{
@@ -119,4 +119,5 @@ async function run(config){
 }
 const hard=setTimeout(()=>{log('BROWSER_HARD_TIMEOUT',{summary});process.exit(1);},510000);
 try{for(const config of cases)await run(config);}finally{clearTimeout(hard);}
-assert(summary.every(x=>!x.failed&&!x.renderErrors.length&&x.completed>0),'A real-browser case failed; inspect evidence');
+assert(summary.every(x=>!x.failed&&!x.renderErrors.length&&x.completed>0&&x.last?.geometryEngine?.engine==='bounded-hybrid'&&x.last.geometryEngine.maxOperationMs<1000),'A real-browser case failed or had a second-scale clipping operation; inspect evidence');
+// Time-limited coverage is still reported explicitly, never claimed as 600 complete.

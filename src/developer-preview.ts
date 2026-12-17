@@ -54,22 +54,3 @@ export function mountCoverageExperiment(settings:Element,onChange:(enabled:boole
  (settings.querySelector('#developer-panel')??settings).append(button);
  label();document.addEventListener('game-language-change',label);
 }
-
- // Separate from the through-hole state experiment. Session only.
-export function mountGeometryExperiment(settings:Element,onChange:(enabled:boolean)=>Promise<void>){
- const button=document.createElement('button');button.id='developer-clip-experiment';button.type='button';
- let enabled=false,pending=false,failed=false;
- const label=()=>{
-  const locale=getLocale(),zh=locale==='zh-Hans',tw=locale==='zh-Hant';
-  button.textContent=zh?'几何裁剪：'+(enabled?'有界混合（实验）':'原算法'):tw?'幾何裁剪：'+(enabled?'有界混合（實驗）':'原演算法'):'Geometry clipping: '+(enabled?'Bounded hybrid (experimental)':'Original');
-  button.title=failed?(zh?'切换失败，仍保留原有模式':tw?'切換失敗，仍保留原有模式':'Switch failed; previous mode retained'):(zh?'独立裁剪引擎开关；建议NEW后对照。':tw?'獨立裁剪引擎開關；建議NEW後對照。':'Independent clipping engine; use NEW before comparing.');
-  button.setAttribute('aria-pressed',String(enabled));button.disabled=pending;
- };
- button.onclick=async()=>{if(pending)return;pending=true;failed=false;label();
-  try{const next=!enabled;await onChange(next);enabled=next;}
-  catch(error){failed=true;console.error('Geometry experiment switch failed',error);}
-  finally{pending=false;label();}
- };
- (settings.querySelector('#developer-panel')??settings).append(button);
- label();document.addEventListener('game-language-change',label);
-}
