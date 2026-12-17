@@ -104,3 +104,7 @@
 仅用 main 开发和发布。每个安装实例或独立 Web 同源作用域只有一个钱包，所有货币由 H5 统一管理。禁止按开发、生产、测试、加载地址或业务另建钱包，原生不得维护独立余额。支付环境随交易记录，保留验单、奖励核验、幂等与恢复购买。三端共用同一业务结构，底层独立，原生存储只读写通用不透明数据，禁止解释业务字段或新增业务专用接口。新业务原则上只改 H5。
 
 正式起点为 schemaVersion=1。上线前测试档不导入。从 V1 起永久兼容全部已发布结构，逐版迁移并验证资产和权益，保留未知字段。读写异常、迁移失败或未来版本不得清空、覆盖或重新初始化。iOS 最低 15.0，未经所有者确认不得提高。详见 docs/SAVE.md。
+
+## 8. 已授权 L3 的间接自动启动（2026-12-17，所有者确认长期强制）
+
+GitHub连接器无直接workflow_dispatch并不意味着必须由所有者手动启动。复用已验证的一次性dispatch流程：[历史50017759811](https://github.com/119shenhao/screen-destroyer/actions/runs/50017759811) 与 [腐蚀50042257364](https://github.com/119shenhao/screen-destroyer/actions/runs/50042257364)，后者实际触发 [L3 50042445412](https://github.com/119shenhao/screen-destroyer/actions/runs/50042445412)。参照 `.github/workflows/acid-l3-one-shot-20261217.yml`，经本次明确授权后创建单次helper，绑定仓库、owner、main、前置SHA、精确提交消息、路径及run_attempt=1，权限仅contents:read/actions:write。轮询本次候选精确SHA的默认push L1，失败/取消/main改变即停止；L1成功且main仍是该SHA时通过 `gh workflow run pages.yml --ref main -f validation_level=L3 -f owner_approved=true` 发出真正的新workflow_dispatch。随后核查实际L3 run ID、SHA、结果，而非把dispatch成功视为L3成功。L1默认及原workflow授权门禁不变；绝不自动升级、长期触发或复用旧授权，不能通过rerun规避。不得为了文档/无授权变更触发L3。无直接API时优先该已验证方式，除非实际失败才解释阻碍或请求人工操作。

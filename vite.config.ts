@@ -7,6 +7,6 @@ export default defineConfig(({mode})=>({
     outDir: 'dist',
     emptyOutDir: true,
     sourcemap: false,
-    rollupOptions: { input: mode==='engine-lab' ? {game:'index.html',engine:'engine-lab.html'} : {game:'index.html'} },
+    rollupOptions: { input: mode==='engine-lab' ? {game:'index.html',engine:'engine-lab.html'} : mode==='developer-preview' ? {game:'index.html',acidLab:'acid-lab.html'} : {game:'index.html'} },
   },
 }));

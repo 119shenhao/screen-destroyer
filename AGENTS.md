@@ -59,3 +59,8 @@ See [section 7 of the development validation policy](docs/DEVELOPMENT_VALIDATION
 ## 底层几何研究长期交接（2026-12-17）
 
 继续任何材质破坏、裁剪、卡顿或状态场任务前，先读 [docs/GEOMETRY_RESEARCH.md](docs/GEOMETRY_RESEARCH.md) 与 [docs/MATERIAL_STATE_FIELD.md](docs/MATERIAL_STATE_FIELD.md) 并核对最新 main 和实际 Actions 证据。从已有成果继续，不重复被淘汰的算法选型。所有者要求唯一有界混合裁剪核，不增加旧无界裁剪运行时开关/回退；Git 历史用于回退。永久四个真实故障回归不得移除。16像素状态场为独立候选，不能误认为已接入。不得忽略恢复失败、虚构空几何或降低精度/玩法；严格区分 CPU、浏览器与真机、L1与L3。每轮记录实际结果和下一步，失败也保留；授权门禁不变。
+
+
+## 已授权 L3 的间接自动启动（2026-12-17，所有者确认长期强制）
+
+GitHub连接器无直接workflow_dispatch并不意味着必须由所有者手动启动。复用已验证的一次性dispatch流程：[历史50017759811](https://github.com/119shenhao/screen-destroyer/actions/runs/50017759811) 与 [腐蚀50042257364](https://github.com/119shenhao/screen-destroyer/actions/runs/50042257364)，后者实际触发 [L3 50042445412](https://github.com/119shenhao/screen-destroyer/actions/runs/50042445412)。参照 `.github/workflows/acid-l3-one-shot-20261217.yml`，经本次明确授权后创建单次helper，绑定仓库、owner、main、前置SHA、精确提交消息、路径及run_attempt=1，权限仅contents:read/actions:write。轮询本次候选精确SHA的默认push L1，失败/取消/main改变即停止；L1成功且main仍是该SHA时通过 `gh workflow run pages.yml --ref main -f validation_level=L3 -f owner_approved=true` 发出真正的新workflow_dispatch。随后核查实际L3 run ID、SHA、结果，而非把dispatch成功视为L3成功。L1默认及原workflow授权门禁不变；绝不自动升级、长期触发或复用旧授权，不能通过rerun规避。不得为了文档/无授权变更触发L3。无直接API时优先该已验证方式，除非实际失败才解释阻碍或请求人工操作。
