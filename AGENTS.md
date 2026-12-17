@@ -49,3 +49,6 @@
 - This policy supersedes older routine branch-management directions only; it does not waive phase, confidentiality, security, device acceptance, or release rules.
 
 See [section 7 of the development validation policy](docs/DEVELOPMENT_VALIDATION.md#7-main-单主分支开发与发行规范2026-12-16-所有者批准长期强制).
+
+## Unified save contract (2026-12-17, mandatory)
+H5 alone owns the common iOS, Android and Web logical schema, defaults, business rules and sequential migrations. Use one authority per record, never parallel wallets. Native persistence handles opaque generic keys, bytes, atomicity and integrity only. No game parsing, reward logic or per-feature native APIs. New business fields normally change H5 only. Keep legacy inputs intact, preserve unknown fields and entitlements, test skipped-version upgrades, and fail closed on unconfirmed reads or failed migrations. Never clear or initialize over a failure. See docs/SAVE.md and docs/DEVELOPMENT_VALIDATION.md.

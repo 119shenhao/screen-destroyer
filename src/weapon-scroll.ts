@@ -1,6 +1,6 @@
 // Native horizontal scrolling remains the source of truth; controls are
 // siblings of the weapon buttons and never participate in weapon selection.
-export const WEAPON_HINT_KEY='screen-destroyer.weapon-scroll-hint.v1';
+import {loadSettings,updateSettings} from './settings-save.ts';
 export const HINT_DELAY=850,HINT_DURATION=1050,HINT_DISTANCE=44;
 const clamp=(n:number,a:number,b:number)=>Math.max(a,Math.min(b,n));
 export function scrollGeometry(view:number,total:number,offset:number){
@@ -36,9 +36,11 @@ export function initWeaponScroll(menu:HTMLElement){
  track.className='weapon-scroll-track';track.setAttribute('aria-hidden','true');thumb.className='weapon-scroll-thumb';track.append(thumb);shell.append(track);
  const reduced=window.matchMedia('(prefers-reduced-motion: reduce)');
  let seen=false,timer=0,frame=0,animating=false;
- try{seen=localStorage.getItem(WEAPON_HINT_KEY)==='1';}catch{}
+ void loadSettings().then(state=>{
+  if(!seen&&state?.hint){seen=true;clear();shell.dataset.hint='seen';}
+ });
  shell.dataset.hint=seen?'seen':'idle';
- function remember(){seen=true;try{localStorage.setItem(WEAPON_HINT_KEY,'1');}catch{}}
+ function remember(){seen=true;updateSettings({hint:true});}
  function labels(){const pair=names[document.documentElement.lang]??names.en;left.setAttribute('aria-label',pair[0]);right.setAttribute('aria-label',pair[1]);}
  function geometry(){return scrollGeometry(row.clientWidth,row.scrollWidth,row.scrollLeft);}
  function update(){

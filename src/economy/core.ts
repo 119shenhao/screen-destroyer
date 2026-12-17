@@ -56,8 +56,11 @@ function validate(s:RecordV1) {
      !['adRequest','adPaid'].every(k=>!(k in s)||/^[a-f0-9]{32}$/.test(String(s[k as 'adRequest'])))||
      (s.owner!==undefined&&!/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(s.owner))||
      (s.orders!==undefined&&(!s.owner||!Array.isArray(s.orders)||!s.orders.every(validOrder)||new Set(s.orders.map(orderKey)).size!==s.orders.length))||
-     (s.support!==undefined&&!validJournal(s.support))||
-     Object.keys(s).some(k=>!['version','revision','balance','rubies','owned','lastTime','marks','adUntil','adRequest','adPaid','owner','orders','support'].includes(k))) throw Error('Invalid or unsupported economy record');
+     (s.support!==undefined&&!validJournal(s.support))) throw Error('Invalid or unsupported economy record');
+}
+export function validateProfile(doc:Record<string,unknown>,from:number){
+  if(from<2&&!Object.hasOwn(doc,'rubies'))doc.rubies=0;
+  validate(doc as RecordV1);
 }
 export async function openWallet(vault:Vault,preview=false,verify?:Verify,testAdCooldown=false){
   const data=await vault.read();

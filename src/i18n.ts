@@ -1,3 +1,4 @@
+import {loadSettings,updateSettings} from './settings-save.ts';
 import {ui} from './locales/ui.ts';
 import {home} from './locales/home.ts';
 import {messages} from './locales/messages.ts';
@@ -28,7 +29,7 @@ export function translate(l:Locale,key:Key):string{
  return roundTranslation(l,key)??key;
 }
 let choice:Locale|'system'='system',current:Locale='en';
-const storageKey='screen-destroyer.language';
+
 export function getLocale(){return current;}
 export function t(key:Key):string{
  // The three dictionaries are immutable; avoid rebuilding combined tables in game hot paths.
@@ -49,9 +50,9 @@ export function desktopFormats(locale:Locale,regionHint=''){
  return {month:fmt({month:'long'}),weekday:fmt({weekday:'long'}),day:num.format(8),time:fmt({hour:'numeric',minute:'2-digit'}),charge:new Intl.NumberFormat(locale,{style:'percent'}).format(.82),temp};
 }
 export function initLocale(){
- let saved='system';try{saved=localStorage.getItem(storageKey)??'system';}catch{}
+ let chosen=false;
  const systemLanguages=()=>navigator.languages?.length?navigator.languages:[navigator.language||'en'];
- setChoice(saved,systemLanguages());
+ setChoice('system',systemLanguages());
  const select=document.querySelector<HTMLSelectElement>('#language-select')!;
  for(const l of locales){const option=document.createElement('option');option.value=l;option.textContent=languageNames[l].name;option.lang=l;option.dir=isRTL(l)?'rtl':'ltr';select.append(option);}
  const apply=()=>{
@@ -65,7 +66,10 @@ export function initLocale(){
   select.value=choice;
  };
  apply();
- const change=(value:string)=>{setChoice(value,systemLanguages());try{localStorage.setItem(storageKey,choice);}catch{}apply();document.dispatchEvent(new Event('game-language-change'));};
+ const change=(value:string)=>{setChoice(value,systemLanguages());chosen=true;updateSettings({language:choice});apply();document.dispatchEvent(new Event('game-language-change'));};
+ void loadSettings().then(s=>{
+  if(!chosen&&s){setChoice(s.language,systemLanguages());apply();document.dispatchEvent(new Event('game-language-change'));}
+ });
  select.addEventListener('change',()=>change(select.value));
  window.addEventListener('languagechange',()=>{if(choice==='system')change('system');});
 }

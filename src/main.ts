@@ -1,3 +1,4 @@
+import {loadSettings,updateSettings} from './settings-save.ts';
 import {installFeedback} from "./feedback.ts";
 import {economy} from './economy/start';
 import {rewardScene,createCoinFeedback,coinSamples,coinCountSamples} from './economy/rewards';
@@ -196,8 +197,7 @@ function shake(t:number){
 }
 try{
  let customPhoto:HTMLCanvasElement|undefined;
- const iconsStorage='screen-destroyer.wallpaper-icons';
- let showDesktopIcons=true;try{showDesktopIcons=localStorage.getItem(iconsStorage)!=='false';}catch{}
+ let showDesktopIcons=true,iconsChanged=false,soundChanged=false,vibrationChanged=false;
  const draw=renderer(canvas,()=>customPhoto,()=>showDesktopIcons);game.dataset.background='default';game.dataset.desktopIcons=String(showDesktopIcons);
  const world=new GameWorld();
  const {round}=world;
@@ -546,7 +546,7 @@ try{
  settings.addEventListener('click',()=>{stopFire();showSettings(settingsPanel.hidden);});
  document.querySelector('#settings-close')!.addEventListener('click',()=>showSettings(false));
  const vibrationButton=document.querySelector<HTMLButtonElement>('#vibration')!;
- vibrationButton.addEventListener('click',()=>{vibration=!vibration;haptics.setEnabled(vibration);vibrationButton.setAttribute('aria-pressed',String(vibration));vibrationButton.textContent=t('vibration')+' · '+t(vibration?'on':'off');});
+ vibrationButton.addEventListener('click',()=>{vibration=!vibration;vibrationChanged=true;updateSettings({vibration});haptics.setEnabled(vibration);vibrationButton.setAttribute('aria-pressed',String(vibration));vibrationButton.textContent=t('vibration')+' · '+t(vibration?'on':'off');});
  const wallpaperDialog=document.querySelector<HTMLDialogElement>('#wallpaper-dialog')!;
  const wallpaperIcons=document.querySelector<HTMLInputElement>('#wallpaper-icons')!;
  const photoInput=document.querySelector<HTMLInputElement>('#photo-file')!,photoStatus=document.querySelector<HTMLElement>('#photo-status')!;
@@ -564,9 +564,23 @@ try{
   photoStatus.hidden=true;photoInput.click();
  });
  photoInput.addEventListener('click',()=>{photoStatus.hidden=true;});
+ void loadSettings().then(s=>{
+  if(!s)return;
+  if(!iconsChanged&&showDesktopIcons!==s.icons){
+   wallpaperIcons.checked=showDesktopIcons=s.icons;game.dataset.desktopIcons=String(s.icons);
+   baseRevision=-1;render();
+  }
+  if(!soundChanged&&!s.sound){
+   enabled=false;audio.mute(true);sound.setAttribute('aria-pressed','false');sound.textContent=t('sound')+' · '+t('off');
+  }
+  if(!vibrationChanged&&!s.vibration){
+   vibration=false;haptics.setEnabled(false);vibrationButton.setAttribute('aria-pressed','false');
+   vibrationButton.textContent=t('vibration')+' · '+t('off');
+  }
+ });
  wallpaperIcons.addEventListener('change',()=>{
   showDesktopIcons=wallpaperIcons.checked;game.dataset.desktopIcons=String(showDesktopIcons);
-  try{localStorage.setItem(iconsStorage,String(showDesktopIcons));}catch{}
+  iconsChanged=true;updateSettings({icons:showDesktopIcons});
   baseRevision=-1;playMenuCue('wallpaper-icons');render();
  });
  photoInput.addEventListener('change',async()=>{
@@ -578,7 +592,7 @@ try{
    if(wallpaperDialog.open)wallpaperDialog.close();customPhoto=cv;game.dataset.background='photo';resetRound();
   }catch{if(request===photoRequest){photoStatus.textContent=t('photoError');photoStatus.hidden=false;menu(true);}}finally{URL.revokeObjectURL(url);}
  });
- sound.addEventListener('click',()=>{enabled=!enabled;audio.mute(!enabled);if(!enabled){clearTimeout(audioRetry);audioRetry=0;game.dataset.teslaAudio='false';game.dataset.drillFireAudio='false';game.dataset.sawFireAudio='false';game.dataset.sawMotorAudio='false';}sound.setAttribute('aria-pressed',String(enabled));sound.textContent=t('sound')+' · '+t(enabled?'on':'off');if(enabled)restoreAudio();else {rewardCuePending=false;flushRewardCue();}});
+ sound.addEventListener('click',()=>{enabled=!enabled;soundChanged=true;updateSettings({sound:enabled});audio.mute(!enabled);if(!enabled){clearTimeout(audioRetry);audioRetry=0;game.dataset.teslaAudio='false';game.dataset.drillFireAudio='false';game.dataset.sawFireAudio='false';game.dataset.sawMotorAudio='false';}sound.setAttribute('aria-pressed',String(enabled));sound.textContent=t('sound')+' · '+t(enabled?'on':'off');if(enabled)restoreAudio();else {rewardCuePending=false;flushRewardCue();}});
  function syncPortrait(){
   if(isLandscape()){
    if(wallpaperDialog.open)wallpaperDialog.close();

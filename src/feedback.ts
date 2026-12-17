@@ -1,3 +1,4 @@
+import {savedPort} from './profile.ts';
 import {getLocale,t,formatNumber} from './i18n.ts';
 import {currencyIcons} from './economy/currency-icons.ts';
 import {currencyCopy} from './locales/currency.ts';
@@ -68,7 +69,7 @@ export async function installFeedback(pause:()=>void,resume:()=>void,idle:()=>bo
  trigger.onclick=()=>{show();play();};
  bindMenuButtonCue(modal,play);
  cancel.onclick=close;modal.oncancel=e=>{e.preventDefault();close();};
- const q=preview?null:mode==='ordinary'?queue(port!,account?.wallet??null,!!account):account?queue(port!,account.wallet):null;
+ const q=preview?null:mode==='ordinary'?queue(savedPort(port!),account?.wallet??null,!!account):account?queue(savedPort(port!),account.wallet):null;
  const safe=()=>idle()&&!gameClock.paused&&!document.hidden&&!document.querySelector('dialog[open]');
  const notify=(n:Notice)=>{
   const index:Record<string,number>={invalid:6,expired:7,disabled:8,exhausted:9,claimed:10,confirmed:10,credited:11};

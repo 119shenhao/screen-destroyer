@@ -93,7 +93,8 @@ test('time is monotonic, shared, bounded, rollback resistant and never restored 
 });
 test('preview uses a separate vault and no wall clock enters trusted time',()=>{
   const read=p=>readFileSync(new URL('../src/economy/'+p+'.ts',import.meta.url),'utf8');
-  assert.match(read('start'),/simulated\?await previewVault\(indexedDB\):nativeVault\(host\)/);
+  assert.match(read('start'),/simulated\?\s*\{read:async\(\)=>bounded\(previewVault\(indexedDB\).*:nativeVault\(host\)/);
+  assert.match(read('start'),/openWallet\(profile\(legacy\),simulated/);
   assert.doesNotMatch(read('time'),/Date\.|new Date/);
   assert.doesNotMatch(read('vault'),/localStorage|sessionStorage/);
 });
