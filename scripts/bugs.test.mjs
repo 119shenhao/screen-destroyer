@@ -351,3 +351,8 @@ test('iOS insect leaving a real low outlet moves back up without teleporting',()
  for(let i=0;i<300;i++)advanceBug(b,.016,390,844,40);
  assert(b.y<=844-40-Math.max(b.size*.62,b.size*b.antenna)+1e-8);
 });
+
+ test('gun and shotgun pellets increase local insect damage by 30 percent only',()=>{
+ const sample=(source)=>{const scene=new BugScene();const b=spawnBug(390,844,4,0,{x:100,y:100});b.size=49;b.angle=0;b.shape=1;scene.bugs.push(b);const x=100+7*b.size/36;const baseline=structuredClone(b);const radius=source==='drill'?6:source==='hammer'?13:4.5;applyLocalImpact(baseline,x,100,radius,()=>.5);scene.damageEngine.resolve({source,x,y:100},1,()=>.5);return [b.damage[1],baseline.damage[1]];};
+ for(const source of ['smg','shotgun','drill','hammer']){const [actual,base]=sample(source);assert(Math.abs(actual-Math.min(1,base*(source==='smg'||source==='shotgun'?1.3:1)))<1e-9,source);}
+ });

@@ -220,16 +220,16 @@ export function hitBug(b:Bug,x:number,y:number,radius=13){
  if(hidden(b)||Math.abs(b.x-x)>bound||Math.abs(visualY(b)-y)>bound)return false;
  return impactCoverage(b,x,y,radius).some(n=>n>0);
 }
-export function applyLocalImpact(b:Bug,x:number,y:number,radius=13,random:()=>number=Math.random){
+export function applyLocalImpact(b:Bug,x:number,y:number,radius=13,random:()=>number=Math.random,damageMultiplier=1){
  const coverage=impactCoverage(b,x,y,radius);
- const result=applyCoverage(b,x,y,radius,coverage,random);
+ const result=applyCoverage(b,x,y,radius,coverage,random,damageMultiplier);
  if(coverage.some(n=>n>0)&&b.escape?.state!=='entering')leaveOutlet(b);
  return result;
 }
-function applyCoverage(b:Bug,x:number,y:number,radius:number,coverage:number[],random:()=>number){
+function applyCoverage(b:Bug,x:number,y:number,radius:number,coverage:number[],random:()=>number,damageMultiplier=1){
  const rig=traits(b);
  const before=b.damage??Array(rig.zones.length).fill(0) as number[];
- const force=(1.12+random()*.19)/shell(b);
+ const force=(1.12+random()*.19)/shell(b)*damageMultiplier;
  if(rig.curlShell&&(b.curl??0)>.55&&coverage.some(v=>v>0))b.rollSpeed=84;
  const after=before.map((n,k)=>clamp(n+coverage[k]*force,0,1));
  const delta=after.map((n,k)=>n-before[k]);b.damage=after;
@@ -921,7 +921,7 @@ export class BugScene{
    const b=this.bugs[hit];
    if(b.dead){this.feedback?.(b,'remnant',weapon,.45,this.resolving);this.strikes++;this.lastImpact=.45;this.marks.push(makeSquash(b,'stain',.45,{x,y},0));return true;}
    const oldFatal=b.injury?.remaining??Infinity;
-   const result=applyLocalImpact(b,x,y,radius,random);
+   const result=applyLocalImpact(b,x,y,radius,random,weapon==='smg'?1.3:1);
    this.lastImpact=result.intensity;this.strikes++;
    if(result.dead||(b.injury?.remaining??Infinity)<oldFatal){b.fatalOrigin=this.origin();b.deathCause=weapon==='smg'?'gun':weapon==='drill'?'mechanical':'hammer';}
    if(result.dead){
