@@ -8,7 +8,7 @@ export function liquidBounds(data:Float32Array,count:number,w:number,h:number):L
  if(!Number.isInteger(count)||count<0||count*LIQUID_STRIDE>data.length||!(w>0&&h>0))throw Error('invalid liquid batch');
  let l=w,t=h,r=0,b=0;
  for(let i=0;i<count*LIQUID_STRIDE;i+=LIQUID_STRIDE){
-  const [x,y,rx,ry,m]=data.subarray(i,i+LIQUID_STRIDE);
+  const x=data[i],y=data[i+1],rx=data[i+2],ry=data[i+3],m=data[i+4];
   if(!Number.isFinite(x+y+rx+ry+m)||rx<0||ry<0||m<0)throw Error('invalid liquid instance');
   if(!m||!rx||!ry)continue;
   l=Math.min(l,x-rx-2);t=Math.min(t,y-ry-2);r=Math.max(r,x+rx+2);b=Math.max(b,y+ry+2);

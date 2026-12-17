@@ -1,4 +1,5 @@
 import {MaterialMesh} from './material-mesh.ts';
+import {ViscousLiquidRenderer} from './viscous-liquid.ts';
 // Single native WebGL2 game output. Static legacy art is a transitional input,
 // grouped by original z-order; upload only after its source revision changes.
 // No dynamic Canvas readback or per-frame Canvas-to-WebGL transfers.
@@ -46,7 +47,7 @@ export class NativeScene{
  private w=0;private h=0;private dirty=true;staticRegion?:Bounds;private dirtyTiles=new Set<string>();private extra?:WebGLTexture;
  private staticPasses=new Map<string,StaticPass>();
  private revisions=new Map<string,number>();private sourcePresence=new Map<string,boolean>();private sourceElements=new Map<string,HTMLCanvasElement>();private shapes?:NativeShapes;private board?:WebGLTexture;private dummy?:WebGLTexture;private materialRevision=-1;private mask:WebGLRenderbuffer;private materialTiles=new Map<string,{pass:MaterialStencil;mesh:MaterialMesh;shape:NativeShapes;bounds:Bounds;board:boolean}>();private materialHasBoard=false;private extraHasBoard=false;
- private material?:MaterialField;private effect?:NativePass;private liquid?:NativePass;private bugs?:NativePass;private foreground?:EffectSprites;private foregroundGroups=new Map<string,readonly EffectStamp[]>();private modelBatch?:ModelBatch;private modelGroups=new Map<string,readonly ModelPose[]>();private overlays=new Map<string,NativePass>();private staticBuilds=0;private uploads=0;private pendingStaticBytes=0;private staticWorkDirty=false;private staticWork=new Map<string,{items:number;bytes:number}>();private foregroundItems:EffectStamp[]=[];private modelItems:ModelPose[]=[];
+ private material?:MaterialField;private effect?:NativePass;private liquid?:NativePass;private viscousLiquid?:ViscousLiquidRenderer;private bugs?:NativePass;private foreground?:EffectSprites;private foregroundGroups=new Map<string,readonly EffectStamp[]>();private modelBatch?:ModelBatch;private modelGroups=new Map<string,readonly ModelPose[]>();private overlays=new Map<string,NativePass>();private staticBuilds=0;private uploads=0;private pendingStaticBytes=0;private staticWorkDirty=false;private staticWork=new Map<string,{items:number;bytes:number}>();private foregroundItems:EffectStamp[]=[];private modelItems:ModelPose[]=[];
  constructor(canvas:HTMLCanvasElement){this.canvas=canvas;
   const gl=canvas.getContext('webgl2',{alpha:false,antialias:false,premultipliedAlpha:true,depth:false,stencil:false,preserveDrawingBuffer:false});if(!gl)throw Error('Native WebGL2 unavailable');this.gl=gl;
   this.copy=program(gl,vertex,fragment);this.flip=gl.getUniformLocation(this.copy,'flip');this.vao=gl.createVertexArray()!;gl.useProgram(this.copy);gl.uniform1i(gl.getUniformLocation(this.copy,'image'),0);
@@ -70,7 +71,13 @@ export class NativeScene{
  setStaticPass(id:string,key:string,has:boolean,draw:NativePass,tiles?:Iterable<string>){const old=this.staticPasses.get(id);if(!old||old.key!==key||old.has!==has){if(tiles){for(const tile of tiles)this.dirtyTiles.add(tile);}else this.dirty=true;}this.staticPasses.set(id,{key,has,draw});}
  setMaterial(field:MaterialField){if(this.material!==field){this.material=field;this.materialRevision=-1;this.dirty=true;}}
  setEffects(pass?:NativePass){this.effect=pass;}
- setLiquid(pass?:NativePass){this.liquid=pass;}
+ setLiquid(pass?:NativePass){this.liquid=pass;if(!pass){this.metric('nativeLiquidInstances',0);this.metric('nativeLiquidRegionPixels',0);}}
+ drawViscousLiquid(data:Float32Array,count:number,w:number,h:number){
+  if(!count||this.gl.isContextLost())return;
+  const r=this.viscousLiquid??(this.viscousLiquid=new ViscousLiquidRenderer(this.gl));
+  r.draw(data,count,390,h/w*390,w,h,this.staticImage);
+  this.metric('nativeLiquidRenderer','viscous-gpu');this.metric('nativeLiquidInstances',r.stats.instances);this.metric('nativeLiquidFieldBytes',r.stats.fieldBytes);this.metric('nativeLiquidRegionPixels',r.stats.regionPixels);this.metric('nativeLiquidUpload',r.stats.uploadBytes);
+ }
  setForeground(key:string,items:readonly EffectStamp[]){if(items.length)this.foregroundGroups.set(key,items);else this.foregroundGroups.delete(key);}
  get modelAtlas(){return this.modelBatch??(this.modelBatch=new ModelBatch(this.gl));}
  setBugs(pass?:NativePass){this.bugs=pass;}

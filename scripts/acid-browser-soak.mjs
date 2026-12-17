@@ -37,12 +37,14 @@ async function run(config){
    const observed=[];let phase=null,previous=0,longObserver;
    try{longObserver=new PerformanceObserver(list=>{if(phase)for(const e of list.getEntries())if(e.startTime>=phase.start&&phase.tasks.length<2000)phase.tasks.push(e.duration);});longObserver.observe({type:'longtask'});}catch{}
    cv.addEventListener('webglcontextlost',()=>console.error('ACID_GL_LOST'));
-   function snapshot(){return {...f.acidState(),draws:Number(effect.dataset.acidDraws||0),paintCells:Number(damage.dataset.paintCells||0),particles:Number(effect.dataset.particles||0),logic:f.timing.logic,draw:f.timing.draw,upload:Number(cv.dataset.nativeStaticUpload||0),heap:performance.memory?.usedJSHeapSize??null};}
+   function snapshot(){return {...f.acidState(),draws:Number(effect.dataset.acidDraws||0),renderer:effect.dataset.acidRenderer,instances:Number(cv.dataset.nativeLiquidInstances||0),fieldBytes:Number(cv.dataset.nativeLiquidFieldBytes||0),regionPixels:Number(cv.dataset.nativeLiquidRegionPixels||0),paintCells:Number(damage.dataset.paintCells||0),particles:Number(effect.dataset.particles||0),logic:f.timing.logic,draw:f.timing.draw,upload:Number(cv.dataset.nativeStaticUpload||0),heap:performance.memory?.usedJSHeapSize??null};}
    function tick(t){if(phase){if(previous&&phase.frames.length<12000){const q=snapshot();phase.frames.push({ms:t-previous,...q});}previous=t;}else previous=0;requestAnimationFrame(tick);}
    requestAnimationFrame(tick);
    window.__acidProbe={
     begin(name){mp.reset();phase={name,start:performance.now(),gameStart:f.time(),before:snapshot(),clipBefore:f.clipEngine(),frames:[],tasks:[]};previous=0;},
     end(){const p=phase;phase=null;if(longObserver)for(const e of longObserver.takeRecords())if(e.startTime>=p.start)p.tasks.push(e.duration);return {...p,wallMs:performance.now()-p.start,gameSeconds:f.time()-p.gameStart,after:snapshot(),clipAfter:f.clipEngine(),profile:mp.snapshot(),frameErrors:Number(document.querySelector('#game').dataset.frameErrors||0),lost:gl.isContextLost()};},
+    sampleCount(){return phase?.frames.length??0;},
+    peak(){return {pools:Math.max(0,...(phase?.frames??[]).map(f=>f.pools)),falling:Math.max(0,...(phase?.frames??[]).map(f=>f.falling))};},
     checkpoint(){return {error:gl.getError(),lost:gl.isContextLost(),state:snapshot(),clip:f.clipEngine()};}
    };
    return {renderer:ext?gl.getParameter(ext.UNMASKED_RENDERER_WEBGL):gl.getParameter(gl.RENDERER),version:gl.getParameter(gl.VERSION),dpr:devicePixelRatio,canvas:[cv.width,cv.height],state:f.acidState(),engine:f.clipEngine().engine};
@@ -57,24 +59,26 @@ async function run(config){
    const p=await timed(page.evaluate(()=>window.__acidProbe.end()),15000,'end '+name);
    fs.writeFileSync(dir+'/'+name+'.json',JSON.stringify(p));
    const max=k=>Math.max(0,...p.frames.map(f=>f[k]??0)),select=f=>f.falling>0;
-   const row={name,wallMs:p.wallMs,gameSeconds:p.gameSeconds,frames:stats(p.frames.map(f=>f.ms)),flowingFrames:stats(p.frames.filter(select).map(f=>f.ms)),logic:stats(p.frames.map(f=>f.logic)),draw:stats(p.frames.map(f=>f.draw)),longTasks:stats(p.tasks),peakPools:max('pools'),peakFalling:max('falling'),peakDraws:max('draws'),peakCells:max('cells'),peakPatches:max('patches'),peakPaintCells:max('paintCells'),peakHeapBytes:max('heap'),before:p.before,after:p.after,clipBefore:p.clipBefore,clipAfter:p.clipAfter,frameErrors:p.frameErrors,lost:p.lost,profile:p.profile.metrics,slowest:p.frames.slice().sort((a,b)=>b.ms-a.ms).slice(0,5)};
+   const row={name,wallMs:p.wallMs,gameSeconds:p.gameSeconds,frames:stats(p.frames.map(f=>f.ms)),flowingFrames:stats(p.frames.filter(select).map(f=>f.ms)),logic:stats(p.frames.map(f=>f.logic)),draw:stats(p.frames.map(f=>f.draw)),longTasks:stats(p.tasks),peakPools:max('pools'),peakFalling:max('falling'),peakDraws:max('draws'),peakInstances:max('instances'),peakFieldBytes:max('fieldBytes'),peakRegionPixels:max('regionPixels'),peakCells:max('cells'),peakPatches:max('patches'),peakPaintCells:max('paintCells'),peakHeapBytes:max('heap'),before:p.before,after:p.after,clipBefore:p.clipBefore,clipAfter:p.clipAfter,frameErrors:p.frameErrors,lost:p.lost,profile:p.profile.metrics,slowest:p.frames.slice().sort((a,b)=>b.ms-a.ms).slice(0,5)};
    phases.push(row);log('ACID_PHASE',{case:config.name,...row});
    if(p.lost||p.frameErrors||errors.length)throw Error('game/render fault during '+name);
    return row;
   }
   page.on('console',m=>{if(m.text()==='ACID_GL_LOST')fault('context lost');});
-  await begin('idle');await pause(2500);await end('idle');
+  await begin('idle');await pause(2500);await timed(page.waitForFunction(()=>window.__acidProbe.sampleCount()>=8,{},{timeout:25000}),28000,'idle RAF samples');await end('idle');
   // Hold and sweep upper half for 22 wall seconds, varying row and direction.
   // This naturally fills the existing 26-pool limit; never accelerate game time.
   await begin('spray');touch=true;await send('touchStart',[point(.12,.16)]);
   const t=Date.now();let moves=0;
-  while(Date.now()-t<22000){const elapsed=(Date.now()-t)/1000,cycle=elapsed/2.8,frac=cycle%1,u=.12+.76*(Math.floor(cycle)%2?1-frac:frac),v=.15+.19*((Math.floor(cycle)%3)/2);await send('touchMove',[point(u,v)]);moves++;await pause(50);}
+  while(Date.now()-t<45000){const elapsed=(Date.now()-t)/1000,cycle=elapsed/2.8,frac=cycle%1,u=.12+.76*(Math.floor(cycle)%2?1-frac:frac),v=.15+.19*((Math.floor(cycle)%3)/2);await send('touchMove',[point(u,v)]);moves++;await pause(50);if(elapsed>=22&&moves%3===0){const p=await timed(page.evaluate(()=>window.__acidProbe.peak()),10000,'peak coverage');if(p.pools>=18&&p.falling>=8)break;}}
   const spraying=await end('spray');log('ACID_INPUT',{case:config.name,moves,held:spraying.after.held});
+  await timed(page.screenshot({path:dir+'/active-viscous.png',timeout:10000}),12000,'active liquid screenshot');
   await begin('release-flow');await send('touchEnd',[]);touch=false;
   await pause(7500);const runoff=await end('release-flow');
-  await begin('settled');await pause(2500);await end('settled');
+  await begin('settled');await pause(2500);await timed(page.waitForFunction(()=>window.__acidProbe.sampleCount()>=8,{},{timeout:25000}),28000,'settled RAF samples');await end('settled');
   const gl=await timed(page.evaluate(()=>window.__acidProbe.checkpoint()),15000,'final GL');log('ACID_GL',{case:config.name,...gl});
   assert.equal(gl.error,0);assert.equal(gl.lost,false);assert.equal(spraying.after.held,true);assert.equal(runoff.after.held,false);
+  assert.equal(spraying.after.renderer,'viscous-gpu');assert.ok(spraying.peakInstances>0&&spraying.peakFieldBytes>0,'new renderer must really draw');
   assert.ok(spraying.peakPools>=18&&spraying.peakFalling>=8,'insufficient dense natural runoff; not a passing reproduction');
   assert.ok(runoff.flowingFrames.n>0,'release runoff not exercised');
   assert.ok(phases.every(p=>p.frames.n>0),'no RAF observations');
@@ -86,7 +90,7 @@ async function run(config){
   if(browser)try{await timed(browser.close(),5000,'browser close');}catch(e){log('ACID_CLOSE_FAILURE',{name:config.name,error:String(e)});}
  }
 }
-const hard=setTimeout(()=>{log('ACID_HARD_TIMEOUT',{completed:results.length});process.exit(1);},330000);
+const hard=setTimeout(()=>{log('ACID_HARD_TIMEOUT',{completed:results.length});process.exit(1);},540000);
 try{for(const config of configs)await run(config);}finally{clearTimeout(hard);}
 assert.equal(results.length,configs.length);assert.ok(results.every(r=>!r.failed&&!r.errors.length),'acid workload or browser failed; inspect evidence');
 // A diagnostic run can complete while showing poor FPS. Do not silently
