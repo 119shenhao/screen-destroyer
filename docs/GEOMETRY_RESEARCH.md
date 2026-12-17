@@ -131,3 +131,7 @@ Actions 工件有保留期限。以上链接是证据定位，不承诺永久下
 [scripts/material-state-density.mjs](../scripts/material-state-density.mjs)、[scripts/material-clip-pathology.mjs](../scripts/material-clip-pathology.mjs)、[scripts/material-clip-kernel.mjs](../scripts/material-clip-kernel.mjs)、[scripts/material-clip-next.mjs](../scripts/material-clip-next.mjs)、[scripts/material-engineering.mjs](../scripts/material-engineering.mjs)、[scripts/shotgun-soak-diagnostic.mjs](../scripts/shotgun-soak-diagnostic.mjs)、[scripts/shotgun-browser-soak.mjs](../scripts/shotgun-browser-soak.mjs)。旧科研脚本依赖旧代码及历史工件时，使用其原提交而非直接在新主干执行；不要自动触发重型浏览器实验或重复消耗CI。永久真实故障在当前L1中持续验证。
 
 本档案应在每轮实际实验后追加精确SHA、运行编号、原始证据、通过/失败及下一步，不删除失败历史。研究数据已归档；不是正式发行声明。
+
+## 10. 腐蚀液体专项诊断（新增，尚未执行）
+
+- 2026-12-17 腐蚀液体流动卡顿专项（所有者要求实际Chrome/GitHub Actions）：复用 pages.yml 已授权L3手动门禁，新增 acid-browser-soak.mjs；三组独立真实触控（0/200初始虫，200虫独立profile），22秒持续上半屏扫射、松手7.5秒流动、静置对照；26团原上限、3.5秒寿命与0.1秒剂量批处理不变。记录每阶段RAF P50/P95/P99/最大/长帧、实际模拟秒数、液团/下落团、材质/虫/内存、单次裁剪与失败、WebGL状态；独立CPU profile分解extra.step/材质sync/洞/虫/损伤绘制/液体绘制/host.present（inclusive，不是GPU时间）。至少18团且8下落团，未达到不认定覆盖；实际Chrome SwiftShader不是手机GPU。仅诊断，无玩法/画质/裁剪算法/壳改动。默认L1，不自动执行浏览器；当前GitHub连接器无workflow_dispatch，需在候选SHA手动L3 owner_approved，待数据后定位，不能先宣称已复现或修复。已有整数恢复失败仍需独立取证。

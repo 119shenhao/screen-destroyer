@@ -1,3 +1,4 @@
+import {materialProfiler as mp} from './material-profiler.ts';
 import {MaterialDose} from './material-dose.ts';
 import {CaseLandingQueue,smgCaseLandingDelay} from './smg-case-audio.ts';
 import {paintEnergyTool,paintShotgun,TOOL_ART_REV,SHOTGUN_ART_REV} from './engine-native/tool-art.ts';
@@ -252,7 +253,7 @@ export function createExtras(game:HTMLElement,nav:HTMLElement,onCaseLanding:()=>
   const s=W/390,hh=HH/s;
   let painted=0;
   if(state.full||(seen!==state.revision&&(!(active==='acid'||state.pools.length)||t-lastPaint>=.05))){lastPaint=t;
-   const dirty=state.takeDirty(),full=state.full;state.full=false;painted=nativeDamage.paint(state.cells.values(),dirty,DAMAGE_TILE,full);
+   const dirty=state.takeDirty(),full=state.full;state.full=false;painted=mp.enabled&&(active==='acid'||state.pools.length)?mp.run('acid-paint',()=>nativeDamage!.paint(state.cells.values(),dirty,DAMAGE_TILE,full),()=> 'dirty '+dirty.length,true):nativeDamage.paint(state.cells.values(),dirty,DAMAGE_TILE,full);
    seen=state.revision;
    let exposed=0,through=0,lasered=0,frozen=0,acidHoles=0;for(const c of state.cells.values()){if(acidStage(c.acid)===4)acidHoles++;if(c.ice>0)frozen++;if(c.laserDepth>0)lasered++;const level=thermalStage(c.thermalDepth);if(level===3)exposed++;if(level===4)through++;}damage.dataset.thermalBoard=String(exposed);damage.dataset.thermalHoles=String(through);damage.dataset.laserCells=String(lasered);damage.dataset.frostCells=String(frozen);damage.dataset.acidHoles=String(acidHoles);
   }

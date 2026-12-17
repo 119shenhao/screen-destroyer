@@ -360,16 +360,17 @@ try{
   audio.frame(performance.now());
   const measure=import.meta.env.DEV||monitor?.enabled;
   const start=measure?performance.now():0;
+  const acidProfile=import.meta.env.DEV&&mp.enabled&&(extra.active==='acid'||extra.state.pools.length>0);
   const inputMaterial=materialMs;
   const ms=world.clock.now(),t=ms/1000;
   bomb.step(t,(x,y,charge)=>{const victims=bugs.attack({source:'bomb',x:x*canvas.clientWidth,y:y*canvas.clientHeight});surface.sync();const glass=materialAt(x,y)<2||[0,Math.PI/2,Math.PI,Math.PI*1.5].some(a=>surface.atLogical(x*390+Math.cos(a)*30,y*canvas.clientHeight/Math.max(1,canvas.clientWidth)*390+Math.sin(a)*30)<2);blastAction=charge;const blast=surface.blast(x,y);blastAction=undefined;if(blast.before===LAYER.LCD||blast.before===LAYER.BACKLIGHT)materialContact(x,y,'bomb',t,blast.before);if(blast.boardContacts.length){const n=blast.boardContacts.length;for(const q of blast.boardContacts)pcb.emit(q.x,q.y,t,'bomb',undefined,n===1?1:Math.min(1,1.6/n));}game.dataset.bombBoardContacts=String(blast.boardContacts.length);d.strike(x,y,canvas.clientWidth,canvas.clientHeight,t,true,0,glass);if(!document.hidden){audio.play('bomb-blast',.85);feel('bomb',{...blast,bug:victims.affected?bugs.impactStrength||.5:0},fuses.get(charge)??-1);}update();});
-  surface.sync();
+  if(acidProfile)mp.run('acid-sync',()=>surface.sync(),undefined,true);else surface.sync();
   if(tesla.active&&tesla.state.held){if(tesla.step(t,(x,y)=>{const arc=bugs.attack({source:'tesla',x,y});const contact=surface.hit(x/Math.max(1,canvas.clientWidth),y/Math.max(1,canvas.clientHeight),'tesla');feel('tesla',{...contact,bug:arc.affected?bugs.impactStrength||.5:0}); })){teslaStage=Math.max(tesla.state.stage,surface.progress.stage);teslaHits=tesla.state.scars.size;update();}if(!document.hidden)audio.loop('tesla-arc','tesla-arc',.54);}
   game.dataset.teslaAudio=String(audio.isLooping('tesla-arc'));
   const motor=drill.held?'drill':saw.held?'saw':extra.state.held?extra.active:undefined;
   const before=motor?materialAt(aimX,aimY):0;
   const contacts=extra.state.hits;
-  if(extra.active||extra.animating){extraBug=0;extra.step(t,extraHit);extraStatus();}
+  if(extra.active||extra.animating){extraBug=0;if(acidProfile)mp.run('acid-step',()=>extra.step(t,extraHit),()=> 'pools '+extra.state.pools.length,true);else extra.step(t,extraHit);extraStatus();}
   if(extra.state.held&&!document.hidden&&extra.active&&extra.active!=='shotgun'){
    if(extra.active==='laser'){
     const layer=extra.state.laserLayer;audio.loop('extra-weapon','laser-beam',.27);
@@ -399,9 +400,9 @@ try{
   }
   game.dataset.sawMotorAudio=String(audio.isLooping('saw-motor'));
   // SMG damage has its own cached overlay; don't redraw the static WebGL desktop for every bullet/frame.
-  surface.sync();
+  if(acidProfile)mp.run('acid-sync',()=>surface.sync(),undefined,true);else surface.sync();
   const holeStart=measure?performance.now():0;
-  coverage.sync(logicalH());
+  if(acidProfile)mp.run('acid-coverage',()=>coverage.sync(logicalH()),undefined,true);else coverage.sync(logicalH());
   if(measure)holeMs=performance.now()-holeStart;
   if(motor&&held!==undefined){
    const mechanical=motor==='drill'?drill:motor==='saw'?saw:undefined;
@@ -411,7 +412,7 @@ try{
   world.assist.settle(t,coverage,world.random,(x,y,r)=>{
    surface.guarantee(x/390,y/logicalH(),r);coverage.sync(logicalH());
   });
-  bugs.advance(ms,coverage);
+  if(acidProfile)mp.run('acid-bugs',()=>bugs.advance(ms,coverage),undefined,true);else bugs.advance(ms,coverage);
   const growthStart=measure?performance.now():0;
   world.growth.tick(t,coverage,canvas.clientWidth/390,world.random,{
    admit:bugs.admit,
@@ -438,8 +439,8 @@ try{
    game.style.transform='translate('+j.x.toFixed(2)+'px,'+j.y.toFixed(2)+'px) scale('+j.scale.toFixed(4)+')';
    game.dataset.drillShake='true';
   }else{game.dataset.drillShake='false';shake(t);}
-  drawTool('smg',gun.state.revision,gun.active,gun.animating,t,gun.draw);drawTool('drill',drill.state.revision,drill.active,drill.animating,t,drill.draw);drawTool('saw',saw.state.revision,saw.active,saw.animating,t,saw.draw);drawTool('bomb',bomb.state.count,bomb.active,bomb.animating,t,bomb.draw);drawTool('tesla',tesla.state.revision,tesla.active,tesla.state.held,t,tesla.draw);extra.draw(t);surface.draw();const stage=surface.field.deepest;if(stage!==materialStage){materialStage=stage;update();}
-  host.setRevision('fracture-overlay',d.revision,d.count>0);host.setRevision('internal-board',d.revision,d.count>0);host.setRevision('display-faults',d.faults.revision,d.faults.lines.length>0);host.setRevision('shot-damage',gun.state.revision,gun.state.holes.length>0);host.setRevision('drill-damage',drill.state.revision,drill.state.holes.length>0);host.setRevision('saw-damage',saw.state.revision,saw.state.count>0||saw.state.lines.length>0);host.setRevision('tesla-damage',tesla.state.revision,tesla.state.scars.size>0);host.setRevision('shotgun-damage',extra.state.pelletHoles.length,extra.state.pelletHoles.length>0);pcb.draw(t);host.present();
+  drawTool('smg',gun.state.revision,gun.active,gun.animating,t,gun.draw);drawTool('drill',drill.state.revision,drill.active,drill.animating,t,drill.draw);drawTool('saw',saw.state.revision,saw.active,saw.animating,t,saw.draw);drawTool('bomb',bomb.state.count,bomb.active,bomb.animating,t,bomb.draw);drawTool('tesla',tesla.state.revision,tesla.active,tesla.state.held,t,tesla.draw);if(acidProfile){mp.run('acid-extra-draw',()=>extra.draw(t),undefined,true);mp.run('acid-surface-draw',()=>surface.draw(),undefined,true);}else{extra.draw(t);surface.draw();}const stage=surface.field.deepest;if(stage!==materialStage){materialStage=stage;update();}
+  host.setRevision('fracture-overlay',d.revision,d.count>0);host.setRevision('internal-board',d.revision,d.count>0);host.setRevision('display-faults',d.faults.revision,d.faults.lines.length>0);host.setRevision('shot-damage',gun.state.revision,gun.state.holes.length>0);host.setRevision('drill-damage',drill.state.revision,drill.state.holes.length>0);host.setRevision('saw-damage',saw.state.revision,saw.state.count>0||saw.state.lines.length>0);host.setRevision('tesla-damage',tesla.state.revision,tesla.state.scars.size>0);host.setRevision('shotgun-damage',extra.state.pelletHoles.length,extra.state.pelletHoles.length>0);pcb.draw(t);if(acidProfile)mp.run('acid-present',()=>host.present(),undefined,true);else host.present();
   if(measure){
    timing.draw=performance.now()-start-timing.logic;
    monitor?.record(start,timing.logic,materialMs,holeMs,growthMs,timing.draw,inputMs,coverage.count,inputMaterial);
@@ -647,6 +648,7 @@ try{
   Object.assign(window,{infestationTest:{
    size:()=>({w:canvas.clientWidth,h:canvas.clientHeight,H:logicalH()}),
    time:gameTime,timing,clipEngine:geometryStatsSnapshot,
+   acidState:()=>({pools:extra.state.pools.length,falling:extra.state.pools.filter(p=>p.y>(p.oy??p.y)+2).length,cells:extra.state.cells.size,patches:surface.field.count,holes:coverage.count,held:extra.state.held,alive:bugs.testScene.bugs.filter(b=>!b.dead).length}),
    layers:(x:number,y:number)=>surface.field.layers(x,y),
    material:(x:number,y:number)=>surface.atLogical(x,y),
    setMaterial(patches:MaterialPatch[]){surface.field.replace('test-fixture',patches);render();},

@@ -1,3 +1,4 @@
+import {materialProfiler as mp} from '../material-profiler.ts';
 // Native local liquid geometry. All original acid ages, splashes, film shapes,
 // runoff curves, bubble count and opacity are retained. No full-screen texture.
 import {acidOutline,acidSplashPose,ACID_SPLASH_COUNT,ACID_SETTLE_TIME} from '../acid-effects.ts';
@@ -27,4 +28,4 @@ class NativeLiquid{
 }
 export function liquidStamps(contacts:readonly LiquidContact[],out:EffectStamp[]){for(const p of contacts){if(p.splash)for(let i=0;i<ACID_SPLASH_COUNT;i++){const q=acidSplashPose(i,p.age,p.seed);if(q.alpha>0)out.push({kind:'drop',x:p.ox+q.x,y:p.oy+q.y,w:q.size*1.3,h:q.size*2,alpha:q.alpha,angle:Math.atan2(q.vy,q.vx)-Math.PI/2});}
  if(p.runoff&&p.age>=ACID_SETTLE_TIME&&p.fade>0)out.push({kind:'drop',x:p.x,y:p.y+.75,w:8.8,h:13.5,alpha:p.fade,angle:0});}}
-export function drawNativeLiquid(host:NativeScene,contacts:readonly LiquidContact[],t:number,w:number,h:number){if(!contacts.length)return;let r=renderers.get(host);if(!r){r=new NativeLiquid(host);renderers.set(host,r);}r.draw(contacts,t,w,h);}
+export function drawNativeLiquid(host:NativeScene,contacts:readonly LiquidContact[],t:number,w:number,h:number){if(!contacts.length)return;let r=renderers.get(host);if(!r){r=new NativeLiquid(host);renderers.set(host,r);}if(mp.enabled)mp.run('acid-liquid',()=>r!.draw(contacts,t,w,h),()=> 'contacts '+contacts.length,true);else r.draw(contacts,t,w,h);}
