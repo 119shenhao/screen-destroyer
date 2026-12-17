@@ -1,4 +1,4 @@
-import {clipStats} from './clip.ts';
+import {clipStats,geometryExperimentSnapshot} from './clip.ts';
 import {materialProfiler as mp,type MaterialSpan} from './material-profiler.ts';
 import {getLocale} from './i18n';
 
@@ -68,9 +68,11 @@ export function mountPerformance(settings:HTMLElement,canvas:HTMLCanvasElement){
    const format=(name:MaterialSpan,m=metrics[name])=>m?name+' '+ms(m.max)+'ms ×'+m.calls+(m.detail?' '+m.detail:''):'';
    const slow=stages.filter(n=>metrics[n]).sort((a,b)=>metrics[b]!.max-metrics[a]!.max).slice(0,3);
    const shotStages=shot?stages.filter(n=>shot.metrics[n]).sort((a,b)=>shot.metrics[b]!.total-shot.metrics[a]!.total).slice(0,3):[];
+   const clip=geometryExperimentSnapshot();
    hud.textContent=[
     build+'  '+fps+' FPS  P95 '+ms(p95)+' ms',
     canvas.dataset.coverageExperiment?(cn?'破坏算法：':'Geometry: ')+(canvas.dataset.coverageExperiment==='remaining'?(cn?'实验':'Experimental'):(cn?'原版':'Original')):'',
+    canvas.dataset.clipExperiment?(cn?'裁剪：':'Clip engine: ')+(clip.enabled?(cn?'有界混合':'Bounded hybrid'):(cn?'原版':'Original'))+(clip.enabled?' · '+clip.calls+' / budget '+clip.budgetFailures+' / int '+clip.recoveries+' / old '+clip.legacyEscapes:''):'',
     (cn?'输入/逻辑/材质/洞口/扩洞/绘制':'Input/Logic/Material/Holes/Growth/Draw')+' ms',
     [input,logic,material,holes,growth,draw].map(ms).join('/'),
     (cn?'长帧':'Slow')+' '+long+'  max '+ms(peak)+' ms  '+count+(cn?' 洞':' holes'),

@@ -1,0 +1,51 @@
+name: One-shot game geometry CPU integration
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/game-geometry-preview-once.yml'
+permissions:
+  contents: read
+jobs:
+  qualify:
+    if: github.repository == '119shenhao/screen-destroyer' && github.actor == '119shenhao' && github.run_attempt == '1' && github.event.before == '9a34c903e26abf1289a1abbb5d27911033278f34' && github.event.head_commit.message == 'Connect bounded geometry to opt-in real game preview'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - run: npm ci --no-audit --no-fund
+      - run: npm run typecheck
+      - name: Generate same bounded backend and verify dispatcher
+        run: |
+          node --experimental-strip-types --test scripts/material-clip-budget.test.mjs
+          node --input-type=module -e 'import {prepareBoundedFloat} from "./scripts/prepare-bounded-clip.mjs"; prepareBoundedFloat(true);'
+      - name: Actual game modules with candidate enabled
+        run: |
+          mkdir -p native-game-results/game-geometry
+          set -o pipefail
+          node --experimental-strip-types --import ./scripts/geometry-experiment-preload.mjs --test scripts/material-surface.test.mjs scripts/material-mask-exact.test.mjs scripts/material-coverage-experiment.test.mjs scripts/physical-layers.test.mjs scripts/penetration.test.mjs scripts/dense-damage.test.mjs scripts/attack.test.mjs scripts/smg.test.mjs scripts/drill.test.mjs scripts/saw.test.mjs scripts/bomb.test.mjs scripts/tesla.test.mjs scripts/extra-weapons.test.mjs scripts/infestation.test.mjs | tee native-game-results/game-geometry/candidate-tests.log
+      - name: Paired real CPU weapon and insect soak
+        if: always()
+        run: |
+          mkdir -p native-game-results/game-geometry
+          set +e
+          timeout 150s node --experimental-strip-types scripts/shotgun-soak-diagnostic.mjs original 42 120 > native-game-results/game-geometry/original.log 2>&1
+          old=$?
+          timeout 150s node --experimental-strip-types --import ./scripts/geometry-experiment-preload.mjs scripts/shotgun-soak-diagnostic.mjs original 42 120 > native-game-results/game-geometry/bounded.log 2>&1
+          candidate=$?
+          set -e
+          echo "baseline_exit=$old candidate_exit=$candidate"
+          grep 'SOAK_SUMMARY' native-game-results/game-geometry/*.log || true
+          if [ "$candidate" -ne 0 ]; then tail -n 20 native-game-results/game-geometry/bounded.log; exit 1; fi
+          node --input-type=module -e 'import fs from "node:fs";import assert from "node:assert/strict";const s=fs.readFileSync("native-game-results/game-geometry/bounded.log","utf8").split("\n").find(x=>x.startsWith("SOAK_SUMMARY "));assert.ok(s);const r=JSON.parse(s.slice(13));assert.equal(r.completed,240);assert.equal(r.geometryExperiment.enabled,true);assert.ok(r.geometryExperiment.calls>0);assert.equal(r.geometryExperiment.legacyEscapes,0,"unbounded legacy escape requires further work");'
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: game-geometry-preview-evidence
+          path: native-game-results/game-geometry/
+          if-no-files-found: warn
+          retention-days: 14

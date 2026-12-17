@@ -10,6 +10,44 @@ function transpose(g:Geo):MultiPolygon{
  return multi(g).map(poly=>poly.map(ring=>ring.map(([x,y]):Pair=>[y,x]).reverse()));
 }
 export const clipStats={retries:0,fallbacks:0};
+// Session-local preview injection. Official builds never install a backend.
+// Legacy compatibility is explicit and counted, not a wall-clock guarantee.
+export type GeometryExperiment={
+ backend:Record<Kind,typeof operations.union>;
+ recover:(kind:Kind,first:Geo,rest:Geo[])=>MultiPolygon;
+};
+let experiment:GeometryExperiment|undefined;
+export const geometryExperimentStats={calls:0,floatSuccess:0,recoveries:0,budgetFailures:0,oversized:0,recoveryFailures:0,legacyEscapes:0,lastReason:''};
+export function resetGeometryExperimentStats(){
+ Object.assign(geometryExperimentStats,{calls:0,floatSuccess:0,recoveries:0,budgetFailures:0,oversized:0,recoveryFailures:0,legacyEscapes:0,lastReason:''});
+}
+export function setGeometryExperiment(value?:GeometryExperiment){
+ experiment=value;resetGeometryExperimentStats();
+}
+export function geometryExperimentSnapshot(){return {...geometryExperimentStats,enabled:!!experiment};}
+function experimentClip(e:GeometryExperiment,kind:Kind,first:Geo,rest:Geo[]):MultiPolygon|undefined{
+ const stats=geometryExperimentStats;stats.calls++;
+ try{
+  const value=mp.run('clip-first',()=>e.backend[kind](first,...rest),()=>kind+' bounded args '+(1+rest.length));
+  stats.floatSuccess++;return value;
+ }catch(error){
+  stats.lastReason=String(error).slice(0,160);
+  if(error instanceof Error&&/input vertex budget/i.test(error.message))stats.oversized++;
+  else if(sweepFailure(error)||consumedRing(error)){
+   if(error instanceof Error&&/infinite loop/i.test(error.message))stats.budgetFailures++;
+   stats.recoveries++;
+   try{
+    const value=mp.run('clip-fallback',()=>e.recover(kind,first,rest),()=>kind+' bounded recovery');
+    clipStats.fallbacks++;return value;
+   }catch(second){stats.recoveryFailures++;stats.lastReason=String(second).slice(0,160);}
+  }
+  // No partial result, fabricated empty polygon or second attack. Only this
+  // individual, side-effect-free geometry call re-enters the existing path.
+  // Large/novel inputs are not guaranteed bounded until partitioning is proven.
+  stats.legacyEscapes++;return undefined;
+ }
+}
+
 type ClipTrace=(phase:'begin'|'end',kind:Kind|undefined,first:Geo,rest:Geo[],elapsed:number)=>void;
 let trace:ClipTrace|undefined;
 // Used only by explicitly started DEV stress sessions. Never retain operands.
@@ -56,6 +94,7 @@ export function resilient(op:typeof operations.union,kind?:Kind):typeof operatio
   const observer=trace,start=observer?performance.now():0;
   if(observer)try{observer('begin',kind,first,rest,0);}catch{/* diagnostics must not alter clipping */}
   try{
+  if(kind&&experiment){const result=experimentClip(experiment,kind,first,rest);if(result!==undefined)return result;}
   try{return mp.run('clip-first',()=>op(first,...rest),()=> (kind??'custom')+' args '+(1+rest.length));}
   catch(error){
    if(kind&&consumedRing(error)){
