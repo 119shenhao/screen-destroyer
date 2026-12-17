@@ -60,3 +60,80 @@
 清场、实际洞口、出入虫和扩洞仍由原精确几何系统负责。ExactMaskGuard 仅为实验对照，不替换任何生产入口；保留精确计算因此不能声称已消除其成本。纯像素误判残片/连通性风险未从算法根本消除。下一步需要有界的边界精确表示、真实 CPU 对照和授权后的 GPU/视觉测试；未完成不切换正式路径。
 
 手动实验入口（仅在授权浏览器测试后使用）：Vite 开发服务器 /scripts/material-mask-gpu-lab.html。Node mock 测试：node --test scripts/material-mask-gpu.test.mjs；真实几何：node --experimental-strip-types --test scripts/material-mask-exact.test.mjs。
+
+## 第三阶段：剩余材质精确轮廓（独立原型）
+
+第二候选 d4d1311ab7fcf987ae5e54c49bd732a5bbabf3b1 的 L1 [通过](https://github.com/119shenhao/screen-destroyer/actions/runs/50001623122)。以 64 逻辑单位瓦片保存当前实体多边形，每次对剩余实体做 difference；几何结果为空才认定瓦片贯穿，完整空瓦片后续直接跳过。仅保存当前轮廓，不保存历史切口引用；边界顶点仍可能增长，不保证几何总内存固定。批次先计算再提交，失败无部分修改。只接受已判定合法的贯穿轮廓，未接入四层材质、实际武器、渲染、虫子或生产 ThroughCoverage。
+
+隔离 JS 环境直接执行项目锁定的 polygon-clipping 0.15.7 上游 UMD，精确矩形反例、亚像素残片、内部岛、空块跳过、重置与失败保护自检：{"sliver":"pass","island":"pass","emptySkip":"pass","reset":"pass","failedBatch":"pass"}。CPU 合成基准与同库增量已破坏区域并集参考实现（并非完整生产引擎）如下；计时为隔离环境整数毫秒单次结果，非真机、非浏览器、非帧率或正式引擎加速比。随机浮点轮廓按 XOR 检查，任何非空差异或运算异常如实保留，不以面积阈值掩盖；两种运算顺序不能保证浮点完全相同。
+
+```json
+[
+  {
+    "batches": 20,
+    "saturated": false,
+    "remainingMs": 179,
+    "unionMs": 237,
+    "remainingCalls": 79,
+    "unionCalls": 310,
+    "skipped": 0,
+    "remainingVertices": 252,
+    "referenceHistoryCount": 231,
+    "remainingArea": 6497.635299621006,
+    "unionArea": 6497.635299621004,
+    "mismatchedTiles": 0,
+    "maxDeltaArea": 0,
+    "errors": []
+  },
+  {
+    "batches": 100,
+    "saturated": false,
+    "remainingMs": 712,
+    "unionMs": 1052,
+    "remainingCalls": 390,
+    "unionCalls": 1545,
+    "skipped": 0,
+    "remainingVertices": 176,
+    "referenceHistoryCount": 1155,
+    "remainingArea": 5025.344364996344,
+    "unionArea": 5025.344364996344,
+    "mismatchedTiles": 0,
+    "maxDeltaArea": 0,
+    "errors": []
+  },
+  {
+    "batches": 300,
+    "saturated": false,
+    "remainingMs": 1799,
+    "unionMs": 2921,
+    "remainingCalls": 1159,
+    "unionCalls": 4515,
+    "skipped": 0,
+    "remainingVertices": 205,
+    "referenceHistoryCount": 3358,
+    "remainingArea": 4541.4269096425705,
+    "unionArea": 4541.4269096425705,
+    "mismatchedTiles": 0,
+    "maxDeltaArea": 0,
+    "errors": []
+  },
+  {
+    "batches": 300,
+    "saturated": true,
+    "remainingMs": 14,
+    "unionMs": 2187,
+    "remainingCalls": 4,
+    "unionCalls": 4519,
+    "skipped": 3346,
+    "remainingVertices": 0,
+    "referenceHistoryCount": 3362,
+    "remainingArea": 0,
+    "unionArea": 0,
+    "mismatchedTiles": 0,
+    "maxDeltaArea": 0,
+    "errors": []
+  }
+]
+```
+
+运行：`node scripts/material-remaining-benchmark.mjs`；新增 release tests 包含真实 MaterialField/ThroughCoverage 狭缝和最后切口对照，待 exact-SHA L1。随机轮廓完整拓扑等价、洞口法线及身份、扩洞预演、尺寸变化、四层与视觉尚未通过；本轮不更换正式引擎。精确性指现有库的数值几何，不是数学任意精度。即便合成基准较快也须另获 L3/真机验证再决定迁移。
