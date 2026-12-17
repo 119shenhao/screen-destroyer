@@ -1,6 +1,6 @@
 // The SVG is decorative. Only its outline animates; geometry changes on layout,
  // never on the game's render loop.
-export function initDockNeon(dock:HTMLElement,toggle:HTMLButtonElement,menu:HTMLElement){
+export function initDockNeon(dock:HTMLElement,toggle:HTMLButtonElement|null,menu:HTMLElement){
   const ns='http://www.w3.org/2000/svg';
   const svg=document.createElementNS(ns,'svg');
   svg.classList.add('dock-neon');
@@ -49,7 +49,7 @@ export function initDockNeon(dock:HTMLElement,toggle:HTMLButtonElement,menu:HTML
       <path stroke-width="2.6" opacity=".94" filter="url(#dock-inner-near)"/>
     </g>
     <path class="neon-tube" fill="none" stroke="url(#dock-tube)" stroke-width=".85" opacity=".82"/>
-  `;
+  `.replace(/dock-/g,toggle?'dock-':'round-neon-');
   const rim=svg.querySelector<SVGPathElement>('.neon-base')!;
   const paths=Array.from(svg.querySelectorAll('path'));
   // Static SVG never changes during animation. The small independent canvas
@@ -132,13 +132,16 @@ export function initDockNeon(dock:HTMLElement,toggle:HTMLButtonElement,menu:HTML
   dock.append(svg,layer);
   function layout(){
     if(menu.hidden)return;
-    const d=dock.getBoundingClientRect(),m=menu.getBoundingClientRect(),t=toggle.getBoundingClientRect();
-    if(!d.width||!m.height||!t.height)return;
+    const d=dock.getBoundingClientRect(),m=menu.getBoundingClientRect(),t=toggle?.getBoundingClientRect();
+    if(!d.width||!m.height||(toggle&&!t?.height))return;
     const l=m.left-d.left+.7,r=m.right-d.left-.7,y=m.top-d.top,b=m.bottom-d.top-.7;
+    const cr=Math.min(toggle?18:20,(b-y)/2,(r-l)/2);
+    let outline:string;
+    if(t){
     const tl=t.left-d.left+.7,tr=t.right-d.left-.7,top=t.top-d.top+.7;
-    const cr=Math.min(18,(b-y)/2),rr=Math.min(13,(tr-tl)/2,(y-top)/2),s=Math.min(8,y-top-rr,tl-l-cr,tr-tl);
+    const rr=Math.min(13,(tr-tl)/2,(y-top)/2),s=Math.min(8,y-top-rr,tl-l-cr,tr-tl);
     // Clockwise, with rounded shoulders joining the handle to the drawer.
-    const outline=[
+    outline=[
       `M ${l+cr} ${y}`,`H ${tl-s}`,`Q ${tl} ${y} ${tl} ${y-s}`,
       `V ${top+rr}`,`Q ${tl} ${top} ${tl+rr} ${top}`,`H ${tr-rr}`,
       `Q ${tr} ${top} ${tr} ${top+rr}`,`V ${y-s}`,`Q ${tr} ${y} ${tr+s} ${y}`,
@@ -146,6 +149,11 @@ export function initDockNeon(dock:HTMLElement,toggle:HTMLButtonElement,menu:HTML
       `Q ${r} ${b} ${r-cr} ${b}`,`H ${l+cr}`,`Q ${l} ${b} ${l} ${b-cr}`,
       `V ${y+cr}`,`Q ${l} ${y} ${l+cr} ${y}`,'Z'
     ].join(' ');
+    }else{
+      // Same cached light and timing on a simple rounded rectangular border.
+      const top=y+.7;
+      outline=[`M ${l+cr} ${top}`,`H ${r-cr}`,`Q ${r} ${top} ${r} ${top+cr}`,`V ${b-cr}`,`Q ${r} ${b} ${r-cr} ${b}`,`H ${l+cr}`,`Q ${l} ${b} ${l} ${b-cr}`,`V ${top+cr}`,`Q ${l} ${top} ${l+cr} ${top}`,'Z'].join(' ');
+    }
     const key=[d.width,d.height,outline].join('|');
     if(key===geometryKey){sync();return;}
     geometryKey=key;
@@ -161,7 +169,7 @@ export function initDockNeon(dock:HTMLElement,toggle:HTMLButtonElement,menu:HTML
     sync();
   }
   const observer=new ResizeObserver(layout);
-  observer.observe(dock);observer.observe(menu);observer.observe(toggle);
+  observer.observe(dock);if(menu!==dock)observer.observe(menu);if(toggle)observer.observe(toggle);
   const visibility=new MutationObserver(()=>{if(!menu.hidden)layout();sync();});
   visibility.observe(menu,{attributes:true,attributeFilter:['hidden']});
   document.addEventListener('visibilitychange',sync);

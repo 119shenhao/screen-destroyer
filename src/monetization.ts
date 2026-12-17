@@ -27,7 +27,7 @@ type Native=Pick<AdBridge,'prepareRewardedAd'|'showRewardedAd'>&{
 const previewBuild=DEVELOPER_BUILD;
 const parse=(s:string)=>{try{return JSON.parse(s);}catch{return undefined;}};
 const {coins:coin,rubies:ruby}=currencyIcons;
-export function setupMonetization(select:(id:string)=>void,stop:()=>void,playCue:(id:string)=>void,playRewardCue:()=>void,onAdAudio:(active:boolean)=>void=()=>{}){
+export function setupMonetization(select:(id:string)=>void,stop:()=>void,playCue:(id:string)=>void,playRewardCue:()=>void,onAdAudio:(active:boolean)=>void=()=>{},previewRound?:()=>void){
  const w=window as Window & {jsbridge_android?:Native;jsbridge_ios?:Native};
  const host=w.jsbridge_android??w.jsbridge_ios;
  const native=(!previewBuild||host?.testCommerce?.()===true)?host:undefined;
@@ -302,7 +302,7 @@ export function setupMonetization(select:(id:string)=>void,stop:()=>void,playCue
    stop();previewOwned=owned;
    if(!allowed(document.querySelector<HTMLElement>('#game')?.dataset.mode??''))select('hammer');
    refresh();
- },canSkipAdCooldown?enabled=>{skipAdCooldown=enabled;refresh();}:undefined);
+ },canSkipAdCooldown?enabled=>{skipAdCooldown=enabled;refresh();}:undefined,previewRound);
  void economy.then(a=>{
   if(!a)return;
   account=a;if(native)reload();

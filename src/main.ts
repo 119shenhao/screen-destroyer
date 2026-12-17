@@ -55,10 +55,15 @@ let cancelCoinFeedback=()=>{};
 function menu(open:boolean){if(open)cancelCoinFeedback();nav.hidden=!open;tools.setAttribute('aria-expanded',String(open));if(!open)showSettings(false);}
 tools.addEventListener('click',()=>menu(nav.hidden));
 const completion=document.querySelector<HTMLElement>('#round-complete')!;
+initDockNeon(completion,null,completion);
 const killTotal=document.querySelector<HTMLElement>('#round-kills')!;
 const roundThrough=document.querySelector<HTMLElement>('#round-through')!;
 let completedFraction=0;
 const showRoundThrough=()=>{roundThrough.textContent=new Intl.NumberFormat(getLocale(),{style:'percent',maximumFractionDigits:2}).format(Math.floor(completedFraction*10000)/10000);};
+function showRoundCompletion(kills:number,fraction:number){
+ killTotal.textContent=formatNumber(kills);
+ completedFraction=fraction;showRoundThrough();completion.hidden=false;
+}
 const playAgain=document.querySelector<HTMLButtonElement>('#play-again')!;
 const d=new Damage();let enabled=true,vibration=true,frame=0;
 const dock=document.querySelector<HTMLElement>('#tool-dock')!,portraitDialog=document.querySelector<HTMLDialogElement>('#portrait-required')!;
@@ -255,9 +260,7 @@ try{
   bugs.button.disabled=!world.manualAllowed;
   if(!world.manualAllowed&&bugs.active)select('hammer');
   if(event?.type==='completed'){
-   killTotal.textContent=formatNumber(kills);
-   completedFraction=fraction;showRoundThrough();
-   completion.hidden=false;
+   showRoundCompletion(kills,fraction);
   }
   game.dataset.round=round.state;
   game.dataset.through=String(fraction);
@@ -285,7 +288,13 @@ try{
   // Focus/visibility and the later dismissal callback are alternative recovery signals.
   const ios=!!(window as Window & {jsbridge_ios?:unknown}).jsbridge_ios;
   if(ios||document.hasFocus())window.setTimeout(restoreAudio,120);
- });
+ },DEVELOPER_BUILD?()=>{
+  if(gameClock.paused||isLandscape()||!completion.hidden)return;
+  stopFire();menu(false);gameClock.pause(performance.now(),'round-preview');
+  for(const timer of pending)clearTimeout(timer);pending.clear();d.swingTime=d.swingContactTime=-10;
+  if(frame){cancelAnimationFrame(frame);frame=0;}
+  showRoundCompletion(world.kills,coverage.fraction);
+ }:undefined);
  bugs.button.addEventListener('click',()=>{if(!world.manualAllowed)return;if(bugs.active){bugs.placeRandom();return;}monetization.choose('bugs');});
  bugs.hammer.addEventListener('click',()=>monetization.choose('hammer'));
  gun.button.addEventListener('click',()=>monetization.choose('smg'));
@@ -517,7 +526,7 @@ try{
  function resetRound(){audio.resetRound();coinFeedback.cancel();recovery?.remove();recovery=undefined;guard.reset();status.classList.add('sr-only');audio.stopTagged();toolPaintKeys.clear();toolWasAnimated.clear();stopFire();nextBurnContact=0;for(const timer of pending)clearTimeout(timer);pending.clear();d.reset();materialStage=0;surface.progress.reset();surface.resetGuarantee();
  coverage=new ThroughCoverage(surface.field);world.reset();monitor?.resetSamples();if(DEVELOPER_BUILD)resetGeometryStats();photoRequest++;
  if(import.meta.env.DEV)surface.field.replace('test-fixture',[]);
- completion.hidden=true;bugs.button.disabled=false;
+ completion.hidden=true;gameClock.resume(performance.now(),'round-preview');bugs.button.disabled=false;
  pcb.reset();nextDrillChip=nextSawChip=0;game.dataset.bombBoardContacts='0';bugs.reset();gun.reset();drill.reset();saw.reset();bomb.reset();tesla.reset();extra.reset();audio.stopLoop('drill-motor');audio.stopLoop('drill-fire');audio.stopLoop('saw-motor');audio.stopLoop('saw-fire');game.dataset.drillFireAudio='false';game.dataset.sawFireAudio='false';game.dataset.sawMotorAudio='false';drillStage=drillHits=shotStage=shotHits=sawStage=sawHits=teslaStage=teslaHits=extraStage=extraHits=0;shotTime=-10;game.style.transform='';update();render();menu(false);}
  void installFeedback(()=>{
   gameClock.pause(performance.now(),'feedback');stopFire();coinFeedback.cancel();menu(false);

@@ -19,7 +19,7 @@ export function createDeveloperPreview(){
   }
  };
 }
-export function mountDeveloperPanel(settings:Element,setAll:(owned:boolean)=>void,setAdCooldownBypass?:(enabled:boolean)=>void){
+export function mountDeveloperPanel(settings:Element,setAll:(owned:boolean)=>void,setAdCooldownBypass?:(enabled:boolean)=>void,previewRound?:()=>void){
  const panel=document.createElement('section');panel.id='developer-panel';
  panel.style.cssText='display:grid;gap:6px;border-top:1px solid #91a9bd66;padding-top:8px';
  const title=document.createElement('div');title.className='settings-title';
@@ -29,8 +29,11 @@ export function mountDeveloperPanel(settings:Element,setAll:(owned:boolean)=>voi
  const cooldown=document.createElement('button');cooldown.id='developer-ad-cooldown-bypass';cooldown.type='button';
  let bypass=false;cooldown.setAttribute('aria-pressed','false');cooldown.disabled=!setAdCooldownBypass;
  cooldown.onclick=()=>{if(!setAdCooldownBypass)return;bypass=!bypass;cooldown.setAttribute('aria-pressed',String(bypass));setAdCooldownBypass(bypass);translate();};
- panel.append(title,unlock,reset,cooldown);settings.append(panel);
+ const complete=document.createElement('button');complete.id='developer-round-complete';complete.type='button';
+ complete.onclick=()=>previewRound?.();
+ panel.append(title,unlock,reset,cooldown);if(previewRound)panel.append(complete);settings.append(panel);
  const translate=()=>{const locale=getLocale();const zh=locale==='zh-Hans',tw=locale==='zh-Hant';
+  complete.textContent=zh?'通关':tw?'通關':'Complete Round';
   title.textContent=zh?'开发者面板':tw?'開發者面板':'Developer Panel';
   unlock.textContent=zh?'解锁所有武器':tw?'解鎖所有武器':'Unlock All Weapons';
   reset.textContent=zh?'重置武器解锁状态':tw?'重設武器解鎖狀態':'Reset Weapon Unlocks';

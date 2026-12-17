@@ -74,6 +74,22 @@ try{
  await settings();await page.click('#developer-reset-unlocks');
  await page.waitForFunction(()=>document.querySelector('#game').dataset.mode==='hammer');
  assert.equal(await locked(),9);
+ await settings();
+ const previousRound=await page.locator('#game').getAttribute('data-round');
+ const previousThrough=await page.locator('#game').getAttribute('data-through');
+ await page.locator('#developer-round-complete').click();
+ const complete=page.locator('#round-complete');
+ assert(await complete.isVisible());assert(await page.locator('#tool-menu').isHidden());
+ assert.equal(await page.locator('#game').getAttribute('data-round'),previousRound);
+ assert.equal(await page.locator('#game').getAttribute('data-through'),previousThrough);
+ const flow=complete.locator('.dock-flow-canvas');
+ await page.waitForFunction(()=>document.querySelector('#round-complete .dock-flow-canvas')?.dataset.flowState==='running');
+ assert.equal(await flow.getAttribute('data-flow-period'),'6000');
+ assert.equal(await flow.evaluate(c=>c.flowCenters.length),2);
+ assert.equal(await page.locator('#round-complete #round-neon-edge').count(),1);
+ assert.equal(await page.locator('#tool-dock #dock-edge').count(),1);
+ await page.locator('#play-again').click();assert(await complete.isHidden());
+ await page.waitForFunction(()=>document.querySelector('#round-complete .dock-flow-canvas')?.dataset.flowState==='paused');
  assert.deepEqual(errors,[]);
  if(!process.argv.includes('--smoke')) for(const platform of ['ios','android']){
   const native=await browser.newPage({viewport:{width:390,height:844},deviceScaleFactor:1,hasTouch:true,isMobile:true,locale:'zh-CN'});
