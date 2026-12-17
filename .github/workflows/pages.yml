@@ -25,7 +25,7 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -138,6 +138,16 @@ jobs:
           kill -0 "$pid"
           node scripts/infestation-browser.mjs
           test -s native-game-results/infestation.json
+      - name: Diagnose prolonged shotgun stalls in real WebGL2
+        if: github.event_name == 'workflow_dispatch' && inputs.owner_approved == true && github.run_attempt == '1' && inputs.validation_level == 'L3'
+        timeout-minutes: 10
+        run: |
+          set -euo pipefail
+          node node_modules/vite/bin/vite.js --host 127.0.0.1 --port 4174 --strictPort > /tmp/shotgun-soak-dev.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          curl -fsS --retry 12 --retry-connrefused --retry-delay 1 http://127.0.0.1:4174/ >/dev/null
+          node scripts/shotgun-browser-soak.mjs
       - name: Build developer preview (all levels)
         run: npm run build:preview
       - name: Verify developer preview in browser

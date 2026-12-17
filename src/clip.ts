@@ -10,6 +10,11 @@ function transpose(g:Geo):MultiPolygon{
  return multi(g).map(poly=>poly.map(ring=>ring.map(([x,y]):Pair=>[y,x]).reverse()));
 }
 export const clipStats={retries:0,fallbacks:0};
+type ClipTrace=(phase:'begin'|'end',kind:Kind|undefined,first:Geo,rest:Geo[],elapsed:number)=>void;
+let trace:ClipTrace|undefined;
+// Used only by explicitly started DEV stress sessions. Never retain operands.
+export function setClipTrace(observer?:ClipTrace){trace=observer;}
+
 // polygon-clipping consumes a segment by clearing rings. A stale sweep
 // reference can subsequently reach Segment.afterState (Safari / V8).
 // Limit recovery to the geometry operation itself, never the game loop.
@@ -48,6 +53,9 @@ function recover(kind:Kind,first:Geo,rest:Geo[]):MultiPolygon{
 }
 export function resilient(op:typeof operations.union,kind?:Kind):typeof operations.union{
  return (first,...rest)=>{
+  const observer=trace,start=observer?performance.now():0;
+  if(observer)try{observer('begin',kind,first,rest,0);}catch{/* diagnostics must not alter clipping */}
+  try{
   try{return mp.run('clip-first',()=>op(first,...rest),()=> (kind??'custom')+' args '+(1+rest.length));}
   catch(error){
    if(kind&&consumedRing(error)){
@@ -63,6 +71,7 @@ export function resilient(op:typeof operations.union,kind?:Kind):typeof operatio
     return mp.run('clip-fallback',()=>recover(kind,first,rest),()=>kind+' args '+(1+rest.length));
    }
   }
+  }finally{if(observer)try{observer('end',kind,first,rest,performance.now()-start);}catch{/* diagnostic only */}}
  };
 }
 export default {
