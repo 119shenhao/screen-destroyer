@@ -1,3 +1,4 @@
+import {roundedPath} from './webkit.ts';
 import {tabletPortrait} from './game-clock.ts';
 import {getLocale,t,desktopFormats,isRTL,type Key} from './i18n.ts';
 import {paintPhoto} from './photo-texture.ts';
@@ -31,7 +32,7 @@ export function homeTexture(w:number,h:number,cssW=w,cssH=h,showIcons=true,photo
  // Only smooth color washes; no decorative curves, folds or bright stripes.
  // Preserve the phone layout; a portrait tablet has an independent six-column desktop.
  c.translate((W-layoutW)/2,0);
- function rounded(x:number,y:number,a:number,b:number,r:number,fill:string){c.fillStyle=fill;c.beginPath();c.roundRect(x,y,a,b,r);c.fill();}
+ function rounded(x:number,y:number,a:number,b:number,r:number,fill:string){c.fillStyle=fill;c.beginPath();roundedPath(c,x,y,a,b,r);c.fill();}
  function text(t:string,x:number,y:number,size:number,color='#fff',weight=500,maxWidth=100){
   c.save();c.fillStyle=color;c.textAlign='center';c.textBaseline='middle';
   const font=(px:number)=>weight+' '+px+'px system-ui,-apple-system,BlinkMacSystemFont,sans-serif';
@@ -47,7 +48,7 @@ export function homeTexture(w:number,h:number,cssW=w,cssH=h,showIcons=true,photo
  function circle(x:number,y:number,r:number,col='#fff',stroke=false){c.beginPath();c.arc(x,y,r,0,Math.PI*2);if(stroke){c.lineWidth=2.6;c.strokeStyle=col;c.stroke();}else{c.fillStyle=col;c.fill();}}
  function icon(app:Tile,x:number,y:number,z:number,label=true){const [,bg,k]=app;const name=t(k as Key);c.save();c.translate(x,y);c.scale(z/60,z/60);
  c.shadowColor='#100f365f';c.shadowBlur=5;c.shadowOffsetY=3;rounded(0,0,60,60,13,bg);c.shadowBlur=0;c.shadowOffsetY=0;
- const sheen=c.createLinearGradient(0,0,60,60);sheen.addColorStop(0,'#ffffff45');sheen.addColorStop(.48,'#ffffff09');sheen.addColorStop(1,'#00000019');c.fillStyle=sheen;c.beginPath();c.roundRect(0,0,60,60,13);c.fill();
+ const sheen=c.createLinearGradient(0,0,60,60);sheen.addColorStop(0,'#ffffff45');sheen.addColorStop(.48,'#ffffff09');sheen.addColorStop(1,'#00000019');c.fillStyle=sheen;c.beginPath();roundedPath(c,0,0,60,60,13);c.fill();
  const pale='#fff0c9',ink=bg;
  // Original flat pictograms, optically balanced in a 60-unit tile.
  // Solid silhouettes carry the meaning at small sizes; secondary marks
@@ -188,10 +189,10 @@ export function homeTexture(w:number,h:number,cssW=w,cssH=h,showIcons=true,photo
  const statusY=29;
  text(f.time,48,statusY,15,'#fff',600,80);
  for(let i=0;i<4;i++)rounded(layoutW-78+i*5,statusY+5-(i+1)*3,3,(i+1)*3,1,'#fff');
- c.strokeStyle='#ffffffc9';c.lineWidth=1.2;c.beginPath();c.roundRect(layoutW-50,statusY-5,23,11,3);c.stroke();rounded(layoutW-47,statusY-2.5,17,6,1.4,'#fff');rounded(layoutW-25,statusY-2,2,4,1,'#ffffffc9');
+ c.strokeStyle='#ffffffc9';c.lineWidth=1.2;c.beginPath();roundedPath(c,layoutW-50,statusY-5,23,11,3);c.stroke();rounded(layoutW-47,statusY-2.5,17,6,1.4,'#fff');rounded(layoutW-25,statusY-2,2,4,1,'#ffffffc9');
  // Equal-width weather and calendar cards, with a calm four-column grid.
  const cardY=58,cardW=tablet?(layoutW-66)/2:164,cardH=Math.min(tablet?180:154,Math.max(120,H*.18)),left=22,right=tablet?44+cardW:204;
- function card(x:number,fill:string|CanvasGradient){c.shadowColor='#10203035';c.shadowBlur=8;c.shadowOffsetY=3;c.fillStyle=fill;c.beginPath();c.roundRect(x,cardY,cardW,cardH,21);c.fill();c.shadowBlur=0;c.shadowOffsetY=0;}
+ function card(x:number,fill:string|CanvasGradient){c.shadowColor='#10203035';c.shadowBlur=8;c.shadowOffsetY=3;c.fillStyle=fill;c.beginPath();roundedPath(c,x,cardY,cardW,cardH,21);c.fill();c.shadowBlur=0;c.shadowOffsetY=0;}
  const weather=c.createLinearGradient(left,cardY,left+cardW,cardY+cardH);
  weather.addColorStop(0,'#164b91');weather.addColorStop(1,'#1875ad');card(left,weather);
  const wx=left+cardW/2;

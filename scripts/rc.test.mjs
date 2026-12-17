@@ -62,16 +62,14 @@ test('600 simulated seconds: registered species, predation, replacement and rese
   s.reset();assert.equal(s.created+s.bugs.length+s.marks.length+s.ecology.attacks,0);
  }finally{Math.random=original;}
 });
-test('H5 storage and vibration dispatch for Android and iOS mocks',async()=>{
+test('generic storage and vibration are independent capabilities',async()=>{
  const calls=[];
- globalThis.window={};
- try{
-  const {AppBridge}=await import('../src/app-bridge.ts');
-  window.jsbridge_android={getKeyValue:k=>k,vibrate:n=>calls.push(n)};
-  assert.equal(await AppBridge.getKeyValue('A'),'A');AppBridge.vibrate(11);
-  delete window.jsbridge_android;
-  window.jsbridge_ios={storage:async(op,k)=>op+k,vibrate:n=>calls.push(n)};
-  assert.equal(await AppBridge.getKeyValue('B'),'getKeyValueB');AppBridge.vibrate(12);
-  assert.deepEqual(calls,[11,12]);
- }finally{delete globalThis.window;}
+ const {nativeStore}=await import('../src/save.ts');
+ const {backend}=await import('../src/haptics/engine.ts');
+ for(const platform of ['android','ios']){
+  const bridge={kv:async()=>({token:'ok',value:'A'}),vibrate:n=>calls.push(n)};
+  assert.equal((await nativeStore(bridge)('x',{op:'get'})).value,'A');
+  backend({['jsbridge_'+platform]:bridge}).send({pattern:[{ms:11,power:.6}]});
+ }
+ assert.deepEqual(calls,[11,15]);
 });

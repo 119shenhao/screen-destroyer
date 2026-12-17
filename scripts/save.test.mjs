@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {nativeStore,browserStore,bounded,migrate} from '../src/save.ts';
+import {nativeStore,browserStore,bounded,record} from '../src/save.ts';
 import {profile,savedPort} from '../src/profile.ts';
 import {openWallet,catalog} from '../src/economy/core.ts';
 import {queue} from '../src/feedback-queue.ts';
 
-const fresh={read:async()=>null};
+
 function memory(){
  const map=new Map();
  const call=async(key,q)=>{
@@ -46,10 +46,10 @@ for(const platform of ['ios','android','web']){
    const reply=await call(key,JSON.parse(raw));
    return platform==='android'?JSON.stringify(reply):reply;
   }});
-  const w=await openWallet(profile(fresh,store));
+  const w=await openWallet(profile(store));
   assert.equal(w.snapshot().balance,catalog().initial);
   formats.push((await store('profile',{op:'get'})).value);
-  const pets={schemaVersion:2,pets:[{name:'雪',level:1}]};
+  const pets={schemaVersion:1,pets:[{name:'雪',level:1}]};
   let row=await store('extension',{op:'set',token:'',value:JSON.stringify(pets)});
   assert.deepEqual(JSON.parse((await store('extension',{op:'get'})).value),pets);
   pets.pets[0].level++;
@@ -63,22 +63,28 @@ for(const platform of ['ios','android','web']){
 test('all three platform formats are identical',()=>{
  assert.equal(formats.length,3);assert.equal(new Set(formats).size,1);
 });
-test('migrate once through v1 to v2, retain unknown fields and old rights',async()=>{
+test('formal V1 skips releases only via sequential migrations, retaining unknown fields',async()=>{
  const {call,map}=memory();
- const old=JSON.stringify({version:1,revision:19,balance:451,owned:['laser'],marks:[],lastTime:0,adUntil:0,extension:{n:3}});
- let reads=0;
- const legacy={read:async()=>{reads++;return old;}};
- const w=await openWallet(profile(legacy,call));
- assert.equal(w.snapshot().rubies,0);
+ const old=JSON.stringify({schemaVersion:1,revision:19,balance:451,rubies:20,owned:['laser'],marks:[],lastTime:0,adUntil:0,futureBusinessData:{n:3}});
+ await call('profile',{op:'set',token:'',value:old});
+ const w=await openWallet(profile(call));
  await w.buy('bomb');
- const again=await openWallet(profile(legacy,call));
+ const again=await openWallet(profile(call));
  assert.deepEqual(again.snapshot().owned,['laser','bomb']);
- assert.equal(again.snapshot().balance,101);assert.equal(reads,1);
- assert.deepEqual(JSON.parse(map.get('profile').value).extension,{n:3});
- assert.equal(JSON.parse(migrate('{"schemaVersion":1}',()=>{})).schemaVersion,2);
+ assert.equal(again.snapshot().balance,101);
+ const value=map.get('profile').value;
+ assert.deepEqual(JSON.parse(value).futureBusinessData,{n:3});
+ const bad=record(call,'profile',()=>{},[s=>{s.balance=0;throw Error('failed');}]);
+ await assert.rejects(bad.read());assert.equal(map.get('profile').value,value);
+ const future=record(call,'profile',s=>assert.equal(s.extra,9),[s=>s.extra=8,s=>s.extra++]);
+ const next=JSON.parse(await future.read());
+ assert.equal(next.schemaVersion,3);assert.equal(next.rubies,20);assert.equal(next.balance,101);
+ assert.deepEqual(next.futureBusinessData,{n:3});
+ await assert.rejects(openWallet(profile(call)));
+ assert.deepEqual(JSON.parse(map.get('profile').value),next);
 });
 test('pending purchase, simultaneous credits, spend, interrupted ad and replay after restart',async()=>{
- const {call}=memory(),restart=()=>openWallet(profile(fresh,call));
+ const {call}=memory(),restart=()=>openWallet(profile(call));
  let w=await restart();
  const owner=await w.ensureOwner();
  const proofs=['coins','rubies'].map(currency=>{
@@ -99,38 +105,71 @@ test('pending purchase, simultaneous credits, spend, interrupted ad and replay a
 });
 test('stale writers, failed migration and full disk do not initialize or replace real assets',async()=>{
  const {call,map}=memory();
- const w=await openWallet(profile(fresh,call));
- const stale=await openWallet(profile(fresh,call));
+ const w=await openWallet(profile(call));
+ const stale=await openWallet(profile(call));
  await w.checkpoint(3);await assert.rejects(stale.checkpoint(4));
  const original=map.get('profile').value;
  const full=(k,q)=>q.op==='get'?call(k,q):Promise.reject(Error('Quota'));
- const blocked=await openWallet(profile(fresh,full));
+ const blocked=await openWallet(profile(full));
  await assert.rejects(blocked.checkpoint(5));assert.equal(map.get('profile').value,original);
  for(const bad of ['{','null','{}',JSON.stringify({...JSON.parse(original),schemaVersion:9})]){
   map.set('profile',{token:'x',value:bad});
-  await assert.rejects(openWallet(profile(fresh,call)));assert.equal(map.get('profile').value,bad);
+  await assert.rejects(openWallet(profile(call)));assert.equal(map.get('profile').value,bad);
  }
- map.clear();await assert.rejects(openWallet(profile({read:async()=>original},full)));
+ map.clear();await assert.rejects(openWallet(profile(full)));
  assert.equal(map.size,0);
- await assert.rejects(openWallet(profile({read:async()=>{throw Error('offline');}},call)));
- await assert.rejects(openWallet(profile(fresh,nativeStore({}))));
+ await assert.rejects(openWallet(profile(async()=>{throw Error('offline');})));
+ await assert.rejects(openWallet(profile(nativeStore({}))));
  await assert.rejects(bounded(new Promise(()=>{}),5));assert.equal(map.size,0);
 });
 test('same-generation mirror recovers corruption, dual damage fails closed',async()=>{
  const db=database(),store=await browserStore(db);
- await openWallet(profile(fresh,store));
+ await openWallet(profile(store));
  new Uint8Array(db.map.get('a:profile').data)[0]^=1;
- await openWallet(profile(fresh,store));
+ await openWallet(profile(store));
  new Uint8Array(db.map.get('b:profile').data)[0]^=1;
- await assert.rejects(openWallet(profile(fresh,store)));
+ await assert.rejects(openWallet(profile(store)));
 });
-test('pending legacy feedback remains bound and subsequent writes use only the new store',async()=>{
+test('feedback persists through source changes without legacy transport',async()=>{
  const {call,map}=memory();
- const legacy=JSON.stringify({version:1,revision:8,items:[{data:{message:'old',feedback_id:'id'},next:0,tries:0}]});
- const port=savedPort(async op=>{
-  if(op==='context')return {openid:'abcd'};
-  assert.equal(op,'-1');return legacy;
- },call);
- await queue(port,null).enqueue('new','en',null,'1');
+ const transport=async op=>{assert.equal(op,'context');return {openid:'abcd'};};
+ for(const message of ['old','new'])await queue(savedPort(transport,call),null).enqueue(message,'en',null,'1');
  assert.deepEqual(JSON.parse(map.get('outbox').value).items.map(x=>x.data.message),['old','new']);
+});
+test('switching authorized pages reuses one profile and keeps the environment on each order',async()=>{
+ const {call}=memory();
+ const restart=()=>openWallet(profile(nativeStore({kv:(k,q)=>call(k,JSON.parse(q))})));
+ const w=await restart();
+ const owner=await w.ensureOwner();
+ const p={platform:'ios',proof:'12345',env:'test',productId:catalog().packs[1].productId};
+ const r={...p,id:'a'.repeat(64),version:1,status:'verified',owner,consumed:false,coins:650,rubies:0};
+ await w.queueOrder(p);
+ assert.equal(await w.applyOrder(p,{...r,env:'production'},null),false);
+ await w.applyOrder(p,r,null);
+ const lan=await restart();assert(await lan.buy('bomb'));
+ const local=await restart();assert.equal(local.snapshot().balance,400);
+ assert.deepEqual(local.snapshot().owned,['bomb']);assert.equal(local.orders()[0].env,'test');
+});
+
+test('formal structured state survives corrupt reads, quota and an interrupted first commit',async()=>{
+ const {call,map}=memory();
+ let lost=true;
+ const interrupted=async(k,q)=>{
+  const result=await call(k,q);
+  if(lost&&q.op==='set'){lost=false;throw Error('Reply lost');}
+  return result;
+ };
+ await assert.rejects(openWallet(profile(interrupted)));
+ const restarted=await openWallet(profile(interrupted));
+ assert.equal(restarted.snapshot().balance,catalog().initial);
+ assert.equal(JSON.parse(map.get('profile').value).revision,1);
+ const before=map.get('profile');
+ await assert.rejects(openWallet(profile(async()=>{throw Error('I/O error');})));
+ assert.equal(map.get('profile'),before);
+});
+test('Safari 15 texture baking works without roundRect',async()=>{
+ const {roundedPath}=await import('../src/webkit.ts');
+ const calls=[];
+ roundedPath({moveTo(){},arcTo(...args){calls.push(args);},closePath(){}},0,0,60,60,13);
+ assert.equal(calls.length,4);assert(calls.every(a=>a[4]===13));
 });

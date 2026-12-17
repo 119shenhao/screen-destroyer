@@ -1,3 +1,4 @@
+import {prepareDialog} from './webkit.ts';
 import {getLocale,t,type Key} from './i18n';
 import {shopCopy} from './locales/shop';
 import {monetizationText} from './locales/monetization';
@@ -16,12 +17,11 @@ import {bindMenuButtonCue} from './menu-audio';
 import {purchaseCopy} from './locales/purchase';
 import {purchaseBalanceAt,newlyCredited,newlyRewardedAd,type Balances} from './economy/purchase-feedback';
 
-// Legacy sales are disconnected at the entry point. See legacy-unlock.ts for the retired flow.
+// Legacy non-consumable restore remains native.
 type Native=Pick<AdBridge,'prepareRewardedAd'|'showRewardedAd'>&{
  isAllWeaponsOwned():boolean;restoreUnlockAll():void;
- economy?(key:string,value:string):Promise<string>|string;
- storage?(op:string,key:string,value:string):Promise<string>;
- coinCommand?(op:string,value:string):void;privacyOptions?():void;testCommerce?():boolean;
+ adJournal?(op:string,id:string):Promise<string>|string;
+ storageProtocol?():number;coinCommand?(op:string,value:string):void;privacyOptions?():void;testCommerce?():boolean;
 };
 const previewBuild=import.meta.env.DEV||import.meta.env.MODE==='developer-preview';
 const parse=(s:string)=>{try{return JSON.parse(s);}catch{return undefined;}};
@@ -142,7 +142,7 @@ export function setupMonetization(select:(id:string)=>void,stop:()=>void,playCue
  <button data-action="shop"></button><section class="offers"><div class="pair"><button data-action="coins"></button><button data-action="rubies"></button></div><div class="packs"></div><button data-action="retry"></button></section>
  <section class="wait"><b>▶</b><h3></h3><strong></strong><button data-action="ok"></button></section>
  <p role="status"><span class="purchase-message"></span><span class="purchase-dots" aria-hidden="true">...</span></p><button data-action="cancel"></button>`;
- document.body.append(panel);
+ document.body.append(panel);prepareDialog(panel);
  bindMenuButtonCue(panel,playCue);
  const el=(s:string)=>panel.querySelector<HTMLElement>(s)!;
  const button=(s:string)=>panel.querySelector<HTMLButtonElement>('[data-action='+s+']')!;
@@ -154,7 +154,7 @@ export function setupMonetization(select:(id:string)=>void,stop:()=>void,playCue
   el('.packs').append(card);
  }
  const offers=Array.from(panel.querySelectorAll<HTMLButtonElement>('[data-sku]'));
- const readOwned=()=>{try{legacy=native?.isAllWeaponsOwned()===true;}catch{/* Preserve confirmed ownership on transient bridge failures. */}};
+ const readOwned=()=>{try{legacy=(native??(host?.storageProtocol?.()===1?host:undefined))?.isAllWeaponsOwned()===true;}catch{/* Preserve confirmed ownership on transient bridge failures. */}};
  const allowed=(id:string)=>FREE_TOOLS.has(id)||legacy||previewOwned||account?.wallet.snapshot().owned.some(k=>k===id);
  const remaining=()=>{const now=account?.now();return now?(canSkipAdCooldown&&skipAdCooldown?0:Math.max(0,(account?.wallet.adState().adUntil??0)-now)):null;};
  function countdown(){
@@ -297,7 +297,7 @@ export function setupMonetization(select:(id:string)=>void,stop:()=>void,playCue
   for(const name of ['GooglePlayResult','UnlockAllRestoreResult','RestoreResult','PurchaseResult'])bind(name,restoreState);
  }
  if(previewBuild)mountDeveloperPanel(settings,async owned=>{
-   stop();if(!owned&&account&&!native)await account.wallet.resetPreviewOwnership();previewOwned=owned;
+   stop();previewOwned=owned;
    if(!allowed(document.querySelector<HTMLElement>('#game')?.dataset.mode??''))select('hammer');
    refresh();
  },canSkipAdCooldown?enabled=>{skipAdCooldown=enabled;refresh();}:undefined);
@@ -308,7 +308,7 @@ export function setupMonetization(select:(id:string)=>void,stop:()=>void,playCue
   a.wallet.subscribe(walletChanged);
   const journal=async(op:string,id='')=>{
    if(!native)throw Error('Native reward unavailable');
-   const result=await (native?.economy?native.economy(op,id):native?.storage?.('economy',op,id));
+   const result=await native.adJournal?.(op,id);
    if(!result)throw Error('Reward journal unavailable');
    return result==='none'?'':result;
   };
@@ -318,7 +318,7 @@ export function setupMonetization(select:(id:string)=>void,stop:()=>void,playCue
     audioAdRequest=requestId;onAdAudio(true);
     try{native.showRewardedAd(weapon,requestId);}catch(error){onAdAudio(false);throw error;}
    },
-   earned:()=>journal('-2'),acknowledge:id=>journal('-3',id)
+   earned:()=>journal('read'),acknowledge:id=>journal('ack',id)
   },error=>{notice=error?6:-1;refresh();});
   refresh();
  });

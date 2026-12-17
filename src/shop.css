@@ -1,6 +1,6 @@
 #tool-menu #wallet,.coins .coin-sum{align-self:flex-start;display:inline-flex;align-items:center;gap:7px;padding:3px 11px;width:auto;height:32px;min-width:68px;border:1px solid #cbb7ff73;border-radius:30px;background:#150b5480;box-shadow:inset 0 0 9px #d283ff61;color:white;font:750 17px/1 system-ui}
 .gold{vertical-align:middle;display:inline-grid;place-items:center;color:#fff7a2;text-shadow:0 1px 1px #9e4700;font:900 14px/1 system-ui;width:22px;height:22px;border-radius:50%;background:linear-gradient(140deg,#ffef83,#ffbb0f 43%,#ed7700);border:2px solid #ffe380;box-shadow:inset 0 0 0 1px #dd7c00,0 2px #cd6000,0 0 10px #ffb40099}
-dialog.coins.weapon-unlock{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;overscroll-behavior:contain;touch-action:pan-y;padding:clamp(12px,4vw,24px);width:min(86vw,386px);max-height:calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 26px);color:#fff;overflow:auto;border:2px solid transparent;background:linear-gradient(130deg,#35167afa,#151754fa 42%,#0b376bfa) padding-box,linear-gradient(120deg,#ffc2ff,#be60ff,#65faff,#a786ff,#ff94ec) border-box;border-radius:23px;box-shadow:0 0 16px #a450ff99,inset 0 0 23px #7a70ff9c,0 22px 50px #09073799;text-shadow:0 2px 3px #0a114f}
+dialog.coins.weapon-unlock{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;overscroll-behavior:contain;touch-action:pan-y;padding:clamp(12px,4vw,24px);width:min(86vw,386px);max-height:calc(100vh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 26px);max-height:calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 26px);color:#fff;overflow:auto;border:2px solid transparent;background:linear-gradient(130deg,#35167afa,#151754fa 42%,#0b376bfa) padding-box,linear-gradient(120deg,#ffc2ff,#be60ff,#65faff,#a786ff,#ff94ec) border-box;border-radius:23px;box-shadow:0 0 16px #a450ff99,inset 0 0 23px #7a70ff9c,0 22px 50px #09073799;text-shadow:0 2px 3px #0a114f}
 dialog.coins::backdrop{background:#07042960}
 dialog.coins[data-mode=shop]{width:min(95vw,530px)}
 dialog.coins [hidden]{display:none!important}
@@ -12,7 +12,7 @@ dialog.coins button:active{filter:brightness(1.3)}
 dialog.coins button:disabled{opacity:.62;filter:grayscale(.75)}
 dialog.coins button[data-action=close]{width:36px;min-height:36px;height:36px;line-height:26px;padding:0;font-size:26px;margin:0;border-radius:12px}
 dialog.coins button:is([data-action=ad],[data-action=buy],[data-action=ok]),.coins .packs span{background:linear-gradient(#247cd5,#102762 60%,#0c418a);border:1.5px solid #91fcff;box-shadow:0 0 8px #24deff77,inset 0 0 9px #61e2ff80}
-dialog.coins .product img{display:block;width:min(115px,16dvh);aspect-ratio:1;object-fit:contain;margin:0 auto;filter:drop-shadow(0 6px 12px #9279ff85)}
+dialog.coins .product img{display:block;width:min(115px,16vh);width:min(115px,16dvh);aspect-ratio:1;object-fit:contain;margin:0 auto;filter:drop-shadow(0 6px 12px #9279ff85)}
 dialog.coins h3{font:750 19px/1.24 system-ui;margin:7px 0}
 dialog.coins [data-action=cancel]{border:none;background:none;box-shadow:none;margin-bottom:0;color:#d0d8ff}
 dialog.coins [data-action=ad]{display:flex;justify-content:center;align-items:center;gap:8px}

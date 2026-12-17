@@ -1,3 +1,4 @@
+import {roundedPath} from '../webkit.ts';
 // Static, original game sprite artwork. Local bounds and animation anchors
 // match the previous assets. Only the existing ModelBatch draws each frame.
 type Pt=[number,number];
@@ -9,7 +10,7 @@ function kit(c:CanvasRenderingContext2D){
  const steel=(y:number,Y:number)=>g(0,y,0,Y,['#edf6fc','#9fb2c3','#566978','#bdcbd5','#394b5a','#1b2a35']);
  const dark=(y:number,Y:number)=>g(0,y,0,Y,['#8393a0','#3a4956','#1d2934','#101923','#546675']);
  const poly=(p:Pt[],f:Fill,s='#23313c',w=.75)=>{c.beginPath();c.moveTo(...p[0]);for(const q of p.slice(1))c.lineTo(...q);c.closePath();c.fillStyle=f;c.fill();if(w){c.strokeStyle=s;c.lineWidth=w;c.stroke();}};
- const rr=(x:number,y:number,w:number,h:number,r:number,f:Fill,s='#23313c',lw=.7)=>{c.beginPath();c.roundRect(x,y,w,h,r);c.fillStyle=f;c.fill();if(lw){c.strokeStyle=s;c.lineWidth=lw;c.stroke();}};
+ const rr=(x:number,y:number,w:number,h:number,r:number,f:Fill,s='#23313c',lw=.7)=>{c.beginPath();roundedPath(c,x,y,w,h,r);c.fillStyle=f;c.fill();if(lw){c.strokeStyle=s;c.lineWidth=lw;c.stroke();}};
  const line=(p:Pt[],s:string,w=.65)=>{c.beginPath();c.moveTo(...p[0]);for(const q of p.slice(1))c.lineTo(...q);c.strokeStyle=s;c.lineWidth=w;c.stroke();};
  const dot=(x:number,y:number,r:number,f:Fill,s='#27323c',w=.45)=>{c.beginPath();c.arc(x,y,r,0,TAU);c.fillStyle=f;c.fill();if(w){c.strokeStyle=s;c.lineWidth=w;c.stroke();}};
  const bolt=(x:number,y:number,r=1.6)=>{dot(x,y,r,steel(y-r,y+r));line([[x-r*.6,y],[x+r*.6,y]],'#263742',.55);};

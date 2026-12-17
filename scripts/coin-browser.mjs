@@ -51,14 +51,16 @@ export async function installTestStore(page,platform,preview=false){
       const r={weapon,requestId,earned:true};
       send('RewardedResult',r);send('RewardedResult',r);
      },
-     economy(key,value){
-      if(key==='-1')return sessionStorage.money??'new';
-      if(key==='-2')return 'none';
-      if(key==='-3')return 'ok';
-      if((JSON.parse(sessionStorage.money??'{}').revision??0)!==Number(key))throw Error('outdated');
-      sessionStorage.money=value;return 'ok';
+     storageProtocol:()=>1,
+     adJournal:op=>op==='read'?'none':'ok',
+     kv(key,raw){
+      const q=JSON.parse(raw),name=key==='profile'?'money':'test-'+key;
+      const token=sessionStorage[name+'-token']??'';
+      if(q.op==='get')return {token,value:sessionStorage[name]??null};
+      if(token!==q.token)throw Error('outdated');
+      sessionStorage[name]=q.value;
+      return {token:sessionStorage[name+'-token']=String(Number(token)+1),value:q.value};
      },
-     storage(op,k,v){if(op!=='economy')throw Error('wrong namespace');return Promise.resolve(this.economy(k,v));},
      coinCommand(op,data){
       const q=JSON.parse(data);
       if(op==='query')send('CoinPrices',{...meta,endpoint,products:packs.map(({productId},i)=>({productId,localizedPrice:'¥'+(200+i)}))});

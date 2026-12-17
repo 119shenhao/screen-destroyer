@@ -53,7 +53,7 @@ export function posture(b:Bug,dt:number,capacity:number){
   const trail=b.trail??=[];
   for(const p of trail)p.life-=dt;
   while(trail.length&&trail[0].life<=0)trail.shift();
-  const p=trail.at(-1);
+  const p=trail[trail.length-1];
   if(!p||Math.hypot(p.x-b.x,p.y-b.y)>b.size*.1){
    if(trail.length>=18)trail.shift();
    trail.push({x:b.x,y:b.y,life:1.8});

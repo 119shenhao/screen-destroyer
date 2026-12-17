@@ -39,7 +39,7 @@
 - UI 全部新增文字接入现有 30 语言体系；保留既有暂停/关闭、音效及屏幕适配行为。示意图是布局参考，武器图和示例数字不作为实际配置。
 
 ### 双货币安全与 Codex 验收
-- 复用已有 H5 经济管理、原生受保护钱包、服务端真实验单、幂等订单持久化及 StoreKit / Play 完成交易机制；统一配置映射 SKU → 货币类型与发放量；验单前不发放，验单后原子持久化到账，再完成平台交易。禁止金币订单误发红宝石、反向误发、重复发放或重复扣款。失败、取消、缺报价、断网、重启、待处理交易、退款/撤销按既有机制处理，不丢失已付权益。
+- 复用已有 H5 经济管理、H5 唯一钱包、服务端真实验单、幂等订单持久化及 StoreKit / Play 完成交易机制；统一配置映射 SKU → 货币类型与发放量；验单前不发放，验单后原子持久化到账，再完成平台交易。禁止金币订单误发红宝石、反向误发、重复发放或重复扣款。失败、取消、缺报价、断网、重启、待处理交易、退款/撤销按既有机制处理，不丢失已付权益。
 - 红宝石余额、价格、交易和权益纳入既有内存及存档保护，不因 NEW、切后台、重启或覆盖安装清零；初始红宝石为 0。以现有受保护钱包为基础兼容新增字段，不清空已存在的金币及武器权益；不得引入明文降级存档。普通武器购买本地结算，不增加逐次服务器请求。不承诺仅靠本地存档实现跨设备/卸载恢复。
 - 验收覆盖 6 款活动商品、2 款禁售兼容、双货币独立余额与支付、九种武器价格和统一权益、余额不足与充值返回、广告仅金币、30 语言及布局、订单防重/异常恢复、原生持久化与服务器验单、既有破屏灭虫回归。遵守仓库 L1/L2/L3 规则，默认 L1，额外级别需按当次授权；真实商店配置、母语审校、审核截图及沙盒/真机购买另行验收。仅文档提交不声称已开发或验证。
 
@@ -269,7 +269,7 @@
 - iOS implements the same Bridge methods on `window.jsbridge_ios`, synchronously injected before H5 starts. Equivalent JSON-string callbacks: `fromiOS_ProductPrice`, `fromiOS_PurchaseResult`, `fromiOS_RestoreResult`, `fromiOS_RewardedResult`, `fromiOS_BillingReady`. Native updates cached ownership before callbacks; vibration uses `jsbridge_ios.vibrate(ms)` and honors the H5 setting. Browser and Android behavior remain unchanged.
 
 ## 2026-12-15 实施索引
-首节为当前基准。src/economy/core.ts 的 packs 包含六项 active 和一项历史补单，rubyPrices 从金币价格派生。scripts/store-copy.mjs 从两张本地化表只导出在售 180 组。开发预览 TEST 与真实钱包隔离。上线前核对两端后台、真实取价、验单服务与真机交易，不以预览为支付证明。
+首节为当前基准。src/economy/core.ts 的 packs 包含六项 active 和一项历史补单，rubyPrices 从金币价格派生。scripts/store-copy.mjs 从两张本地化表只导出在售 180 组。开发预览与内置入口共用钱包。上线前核对两端后台、真实取价、验单服务与真机交易，不以预览为支付证明。
 
 ## 2026-12-15 击杀奖励临时余额与音效（最新补充）
 - 2026-12-15 所有者确认奖励金币反馈：保留符合资格的虫子击杀、原爆金币及自动飞行表现与现有爆金币音效。金币最后飞抵左下角时显示击杀前金币余额，数字用 500ms 连续逐整数增长至真实结算后的余额（如 100→115），增长过程播放同风格、独立的短促金币计数音效并与数字变化同步；从飞抵显示计时 5000ms 后开始淡出，淡出建议 300ms。连续奖励合并未完成的计数并从当前显示值增长至新余额，重新计时；显示或淡出期间点击临时余额仅展开现有底部菜单并播放原菜单点击声，菜单内钱包点击商城的既有行为不变。提示消失后不拦截攻击；非永久 HUD，不新增红宝石提示。音效尊重 SOUND、横屏、后台及暂停，不积压补播；NEW/打开菜单/退出中止临时表现，不取消、不延迟、不重复实际已持久化的奖励。现有金币资格、奖励量、双货币及购买/广告逻辑不变。
@@ -277,7 +277,7 @@
 
 
 ### 2026-12-16 Native commerce integration candidate
-Owner approved removal of fake checkout and fake rewarded-ad completion. The development panel remains independent. A preview with an explicitly enabled native testCommerce bridge uses its protected native wallet; an ordinary browser retains gameplay preview but cannot purchase or earn ad rewards. iOS auto-verifier requests use env=auto only when the native bridge advertises autoEnvironment; server-verified responses must still match the isolated wallet environment. Android fixed-environment verification is unchanged. The source candidate is not evidence of real purchase, service deployment or native ad acceptance.
+Owner approved removal of fake checkout and fake rewarded-ad completion. The development panel remains independent. A preview with an explicitly enabled native testCommerce bridge uses its shared profile; an ordinary browser retains gameplay preview but cannot purchase or earn ad rewards. iOS auto-verifier requests use env=auto only when the native bridge advertises autoEnvironment; server-verified responses must still match the isolated wallet environment. Android fixed-environment verification is unchanged. The source candidate is not evidence of real purchase, service deployment or native ad acceptance.
 
 
 ### Owner decision: reuse existing H2Pay Apple receipt verification
@@ -286,7 +286,13 @@ Use the existing online H2Pay form contract from Casino Life Simulator (native S
 ## 2026-12-16 开发者测试广告冷却开关（所有者确认）
 
 - DEV/developer-preview 的开发者面板增加「跳过广告冷却」按钮，默认关闭，仅当前页面会话有效；重新加载恢复关闭。只在原生测试商务桥明确允许时可开启，独立浏览器及不支持的原生壳不模拟广告奖励。开启后跳过商城倒计时和钱包发起广告的 10 分钟资格限制，但仍需可信时间、真实 AdMob 测试广告 earned 回调、唯一请求、持久化、防重及在途互斥。每次成功仍奖励 50 金币并记录正常冷却截止时间；关闭后立即恢复该截止时间，失败或取消不清除冷却、不发币。已发起的有效测试订单可在重载后恢复。
-- 正式 H5 构建必须排除面板及开关，正式钱包始终执行 10 分钟限制；原生广告配置、内购、生产钱包和正式发行流程不变。iOS Pages/LAN 已有测试商务桥及隔离测试钱包；尚未提供该桥的平台不开启此能力。L1 回归覆盖默认关闭、连续奖励、关闭恢复、无可信时间、失败、防重与正式钱包拒绝绕过；真机广告展示仍需实际验收。
+- 正式 H5 构建必须排除面板及开关，正式包始终执行 10 分钟限制；原生广告配置、内购、统一钱包和正式发行流程不变。iOS Pages/LAN 已有测试商务桥及共享钱包；尚未提供该桥的平台不开启此能力。L1 回归覆盖默认关闭、连续奖励、关闭恢复、无可信时间、失败、防重与正式钱包拒绝绕过；真机广告展示仍需实际验收。
 
 ### 2026-12-16 商城充值反馈（所有者确认）
-H5 商城状态文字增大、加粗，处理中三个点每300ms按1→2→3循环（减少动态效果偏好下静态）。依真实原生购买回调、服务端验单与钱包持久化区分发起支付、确认支付、发放金币/红宝石、充值成功、取消及失败。仅真实新入账触发对应独立音效与顶部余额500ms增长，重复回调不重播；后台静默。保留全部原生桥协议、商品、验单、订单幂等和测试/正式钱包隔离，不修改原生代码。30语言；默认 L1，实际支付及视觉音效待真机验收。
+H5 商城状态文字增大、加粗，处理中三个点每300ms按1→2→3循环（减少动态效果偏好下静态）。依真实原生购买回调、服务端验单与钱包持久化区分发起支付、确认支付、发放金币/红宝石、充值成功、取消及失败。仅真实新入账触发对应独立音效与顶部余额500ms增长，重复回调不重播；后台静默。保留全部原生桥协议、商品、验单、订单幂等和交易环境标识及唯一钱包，不修改原生代码。30语言；默认 L1，实际支付及视觉音效待真机验收。
+
+## 正式存档 V1 与唯一钱包（2026-12-17，优先于旧规则）
+
+仅用 main 开发和发布。每个安装实例或独立 Web 同源作用域只有一个钱包，所有货币由 H5 统一管理。禁止按开发、生产、测试、加载地址或业务另建钱包，原生不得维护独立余额。支付环境随交易记录，保留验单、奖励核验、幂等与恢复购买。三端共用同一业务结构，底层独立，原生存储只读写通用不透明数据，禁止解释业务字段或新增业务专用接口。新业务原则上只改 H5。
+
+正式起点为 schemaVersion=1。上线前测试档不导入。从 V1 起永久兼容全部已发布结构，逐版迁移并验证资产和权益，保留未知字段。读写异常、迁移失败或未来版本不得清空、覆盖或重新初始化。iOS 最低 15.0，未经所有者确认不得提高。详见 docs/SAVE.md。

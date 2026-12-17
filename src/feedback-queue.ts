@@ -6,15 +6,15 @@ export type Port=(key:string,value?:string)=>Promise<unknown>;
 type Snapshot=Partial<Binding> & {feedback_id:string,openid:string,message:string,submitted_at:string};
 type Result={v:number,feedback_id:string,result_type:string,status:string,grant_id?:string};
 type Entry={data:Snapshot,plain?:true,tries:number,next:number,result?:Result,paid?:boolean,notified?:boolean,done?:boolean,review?:boolean};
-type State={version:1,revision:number,items:Entry[]};
+type State={schemaVersion:1,revision:number,items:Entry[]};
 export type Notice={status:string,coins?:number,rubies?:number};
 export function queue(port:Port,wallet:Wallet|null,plain=false){
  let tail=Promise.resolve(),running=false,empty=false,generation=0;
  async function read():Promise<State>{
   const raw=await port('-1','');
-  if(raw==='new')return {version:1,revision:0,items:[]};
+  if(raw==='new')return {schemaVersion:1,revision:0,items:[]};
   const s=JSON.parse(String(raw));
-  if(s.version!==1||!Array.isArray(s.items)||!Number.isSafeInteger(s.revision))throw Error('Queue damaged');
+  if(s.schemaVersion!==1||!Array.isArray(s.items)||!Number.isSafeInteger(s.revision))throw Error('Queue damaged');
   return s;
  }
  function edit(fn:(s:State)=>void){

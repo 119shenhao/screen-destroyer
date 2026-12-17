@@ -390,7 +390,7 @@ export class ThroughCoverage {
         // Same connected component including every island. Preserve the lip,
         // grade and optional center witness without testing any disks again.
         this.mouths.push(old);byRoot.set(k,old);
-        const witness=old.edges.at(-1);
+        const witness=old.edges[old.edges.length-1];
         if(witness&&!this.extents.has(witness))this.outlets.push(witness);
         continue;
       }

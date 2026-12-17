@@ -1,3 +1,4 @@
+import {prepareDialog} from './webkit.ts';
 import {loadSettings,updateSettings} from './settings-save.ts';
 import {installFeedback} from "./feedback.ts";
 import {economy} from './economy/start';
@@ -56,6 +57,7 @@ const playAgain=document.querySelector<HTMLButtonElement>('#play-again')!;
 const d=new Damage();let enabled=true,vibration=true,frame=0;
 const dock=document.querySelector<HTMLElement>('#tool-dock')!,portraitDialog=document.querySelector<HTMLDialogElement>('#portrait-required')!;
 const restartDialog=document.querySelector<HTMLDialogElement>('#restart-confirm')!;
+prepareDialog(portraitDialog);prepareDialog(restartDialog);
 let portraitWidth=game.clientWidth,portraitHeight=game.clientHeight;
 const isLandscape=()=>portraitBlocked(window.innerWidth,window.innerHeight);
 // Landscape cold start: initialize all game objects in portrait space.
@@ -461,7 +463,7 @@ try{
   if(bugs.active&&world.manualAllowed){bugs.place(x*canvas.clientWidth,y*canvas.clientHeight);playMenuCue('bugs');return;}
   if(!nav.hidden){menu(false);return;}
   if(extra.active){if(held!==undefined)return;resumeAudio();held=e.pointerId;canvas.setPointerCapture(e.pointerId);aimX=x;aimY=y;volley={before:5};const previousPellets=extra.state.pelletHoles.length;extra.start(x,y,gameTime(),extraHit);if(extra.active==='shotgun'){const cue=shotgunCue(extra.state.pelletHoles.length>previousPellets);audio.play(cue,.85);game.dataset.shotgunCue=cue;shotTime=gameTime();feel('shotgun',volley);}extraStatus();render();return;}
-  if(bomb.active){resumeAudio();if(bomb.place(x,y,gameTime())){fuses.set(bomb.state.charges.at(-1)!,haptics.generation);playMenuCue('bomb');render();}return;}
+  if(bomb.active){resumeAudio();if(bomb.place(x,y,gameTime())){fuses.set(bomb.state.charges[bomb.state.charges.length-1]!,haptics.generation);playMenuCue('bomb');render();}return;}
   if(tesla.active){if(held!==undefined)return;resumeAudio();held=e.pointerId;canvas.setPointerCapture(e.pointerId);tesla.start(x,y,gameTime());render();return;}
   if(saw.active){if(held!==undefined)return;resumeAudio();held=e.pointerId;canvas.setPointerCapture(e.pointerId);nextSawBug=0;sawOnBug=false;aimX=x;aimY=y;saw.start(x,y,gameTime());render();return;}
   if(drill.active){if(held!==undefined)return;resumeAudio();held=e.pointerId;canvas.setPointerCapture(e.pointerId);nextDrillBug=0;drillOnBug=false;aimX=x;aimY=y;drill.start(x,y,gameTime());render();return;}
@@ -548,6 +550,7 @@ try{
  const vibrationButton=document.querySelector<HTMLButtonElement>('#vibration')!;
  vibrationButton.addEventListener('click',()=>{vibration=!vibration;vibrationChanged=true;updateSettings({vibration});haptics.setEnabled(vibration);vibrationButton.setAttribute('aria-pressed',String(vibration));vibrationButton.textContent=t('vibration')+' · '+t(vibration?'on':'off');});
  const wallpaperDialog=document.querySelector<HTMLDialogElement>('#wallpaper-dialog')!;
+ prepareDialog(wallpaperDialog);
  const wallpaperIcons=document.querySelector<HTMLInputElement>('#wallpaper-icons')!;
  const photoInput=document.querySelector<HTMLInputElement>('#photo-file')!,photoStatus=document.querySelector<HTMLElement>('#photo-status')!;
  wallpaperIcons.checked=showDesktopIcons;

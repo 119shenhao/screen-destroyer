@@ -38,17 +38,17 @@ const rules=protect({
 // Each caller gets a detached copy, never an authority for settlement.
 export function catalog(){return rules();}
 type Weapon=keyof ReturnType<typeof rules>['prices'];
-function paid(id:string):id is Weapon {return Object.hasOwn(rules().prices,id);}
+function paid(id:string):id is Weapon {return Object.prototype.hasOwnProperty.call(rules().prices,id);}
 export interface Vault {
   // Only a positively identified new installation may return null.
   read():Promise<string|null>;
-  sandboxOwner?():Promise<string|null>;
+  ownerSeed?():Promise<string|null>;
   replace(expected:number,record:string):Promise<void>;
 }
-type RecordV1={version:1,revision:number,balance:number,rubies:number,owned:Weapon[],lastTime:number,marks:number[],adUntil:number,adRequest?:string,adPaid?:string,owner?:string,orders?:Order[],support?:Journal};
+type RecordV1={schemaVersion:1,revision:number,balance:number,rubies:number,owned:Weapon[],lastTime:number,marks:number[],adUntil:number,adRequest?:string,adPaid?:string,owner?:string,orders?:Order[],support?:Journal};
 function natural(n:number){return Number.isSafeInteger(n)&&n>=0;}
 function validate(s:RecordV1) {
-  if(s.version!==1||!natural(s.revision)||!s.revision||!natural(s.balance)||!natural(s.rubies)||
+  if(s.schemaVersion!==1||!natural(s.revision)||!s.revision||!natural(s.balance)||!natural(s.rubies)||
      !Array.isArray(s.owned)||!s.owned.every(x=>typeof x==='string'&&paid(x))||
      new Set(s.owned).size!==s.owned.length||!natural(s.lastTime)||!natural(s.adUntil)||
      !Array.isArray(s.marks)||s.marks.length>rules().quota||
@@ -58,17 +58,14 @@ function validate(s:RecordV1) {
      (s.orders!==undefined&&(!s.owner||!Array.isArray(s.orders)||!s.orders.every(validOrder)||new Set(s.orders.map(orderKey)).size!==s.orders.length))||
      (s.support!==undefined&&!validJournal(s.support))) throw Error('Invalid or unsupported economy record');
 }
-export function validateProfile(doc:Record<string,unknown>,from:number){
-  if(from<2&&!Object.hasOwn(doc,'rubies'))doc.rubies=0;
+export function validateProfile(doc:Record<string,unknown>){
   validate(doc as RecordV1);
 }
 export async function openWallet(vault:Vault,preview=false,verify?:Verify,testAdCooldown=false){
   const data=await vault.read();
-  const initial:RecordV1=data===null?{version:1,revision:1,balance:rules().initial,rubies:0,owned:[],lastTime:0,marks:[],adUntil:0}:JSON.parse(data);
-  // Authenticated v1 records predating rubies lack this field. Never repair an invalid value.
-  if(!Object.hasOwn(initial,'rubies'))initial.rubies=0;
-  if(data===null&&vault.sandboxOwner){
-    const owner=await vault.sandboxOwner();
+  const initial:RecordV1=data===null?{schemaVersion:1,revision:1,balance:rules().initial,rubies:0,owned:[],lastTime:0,marks:[],adUntil:0}:JSON.parse(data);
+  if(data===null&&vault.ownerSeed){
+    const owner=await vault.ownerSeed();
     if(owner!==null)initial.owner=owner;
   }
   validate(initial);
@@ -209,14 +206,6 @@ export async function openWallet(vault:Vault,preview=false,verify?:Verify,testAd
       if(!order||order.state!=='credited')return false;
       order.state='finished';delete order.receipt;delete order.purchasedAt;return true;
     });},
-    resetPreviewOwnership(){return transact(s=>{if(!preview)return false;s.owned=[];return true;});},
-    previewPack(id:string){
-      return transact(s=>{
-        const p=rules().packs.find(p=>p.productId===id);
-        if(!preview||!p?.active)return false;
-        s.balance+=p.coins;s.rubies+=p.rubies;return true;
-      });
-    },
     buy(id:string,currency:Currency='coins'){return transact(s=>{
       if(!paid(id)||s.owned.includes(id))return false;
       if(currency!=='coins'&&currency!=='rubies')return false;

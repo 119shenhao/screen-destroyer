@@ -109,7 +109,7 @@ try{
   assert.deepEqual(nativeErrors,[]);
   await native.close();
   // The current preview requires explicit testCommerce capability. Test all
-  // reward and purchase assertions on a separate, isolated test wallet.
+  // reward and purchase assertions on the common profile protocol in a clean browser context.
   const testPage=await browser.newPage({viewport:{width:390,height:844},locale:'en-US'});
   testPage.on('pageerror',e=>nativeErrors.push(e.message));
   await installTestStore(testPage,platform,true);

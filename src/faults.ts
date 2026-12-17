@@ -18,7 +18,7 @@ export function faultOverlay(screen:HTMLCanvasElement){
     {x:0,y:l.position*hh-radius,w:390,h:radius*2});
    const c=ink(parseInt(l.color.slice(1),16),l.alpha);if(l.orientation==='vertical'){shape.rect(l.position*390-l.width/2,0,l.width,hh,c);vertical++;}else{shape.rect(0,l.position*hh-l.width/2,390,l.width,c);horizontal++;}}
   const changed=append?list.length-previous:list.length;
-  previous=list.length;tail=list.at(-1);
+  previous=list.length;tail=list[list.length-1];
   const bytes=shape.retain(append);
   host.reportStaticWork(layer.id,changed,bytes);
   host.setStaticPass(layer.id,revision+':'+w+':'+h,!!d.faults.lines.length,()=>shape!.drawRetained(390,hh,host.emptyBoard),append?tiles:undefined);layer.dataset.vertical=String(vertical);layer.dataset.horizontal=String(horizontal);layer.dataset.lines=JSON.stringify(d.faults.lines);

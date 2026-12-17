@@ -31,7 +31,7 @@ export function resolve(tool:Tool,c:Contact):Pattern{
  const base=tool==='hammer'?0:tool==='bomb'?.84:.46;
  const beats=p.beats.map(([at,ms,power])=>({at,ms,power:power*(base+(1-base)*gain)*speed,sharp}));
  if(through||c.ice){
-  const end=beats.at(-1)!;
+  const end=beats[beats.length-1]!;
   // Put the contact accent first, within the same actuator envelope.
   if(p.motor||tool==='smg'||tool==='tesla'){
    beats[0]={at:0,ms:Math.min(beats[0].ms,17),power:.72,sharp:1};
