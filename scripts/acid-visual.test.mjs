@@ -1,0 +1,5 @@
+import test from 'node:test';import assert from 'node:assert/strict';
+import {liquidBounds} from '../src/engine-native/viscous-liquid.ts';
+import {AcidVisualBatch} from '../src/engine-native/acid-visual.ts';
+test('density region is local, clipped and padded without removing liquid',()=>{assert.deepEqual(liquidBounds(new Float32Array([10,20,4,6,1]),1,390,844),{x:4,y:12,w:12,h:16});assert.deepEqual(liquidBounds(new Float32Array([0,0,4,6,1]),1,390,844),{x:0,y:0,w:6,h:8});assert.equal(liquidBounds(new Float32Array([100,20,4,6,0]),1,390,844),undefined);assert.throws(()=>liquidBounds(new Float32Array([0,0,1,1,NaN]),1,390,844),/invalid/);});
+test('visual batch observes real pools without mutating damage inputs, keeps tail bounded, clears on NEW',()=>{const a=new AcidVisualBatch(26),p={x:100,y:100,vx:0,vy:40,life:3.5,expires:3.5,born:0,ox:100,oy:100,seed:5};let before={...p};assert.ok(a.update([p],0)>0);assert.deepEqual(p,before);for(let i=1;i<=80;i++){p.y=100+i*4;before={...p};assert.ok(a.update([p],i/60)<=7);assert.deepEqual(p,before);}assert.equal(a.update([],2),0);a.reset();assert.equal(a.count,0);p.life=0;assert.equal(a.update([p],4),0);});
