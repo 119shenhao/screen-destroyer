@@ -1,6 +1,6 @@
 import clipping from './clip.ts';
 import {materialProfiler as mp} from './material-profiler.ts';
-import type {Polygon,Pair} from 'polygon-clipping';
+import type {MultiPolygon,Polygon,Pair} from 'polygon-clipping';
 import type {MaterialField,MaterialPatch} from './material-surface.ts';
 
 // Keep the original, unsplit intersection for later hits. Scanline pieces
@@ -8,6 +8,53 @@ import type {MaterialField,MaterialPatch} from './material-surface.ts';
 // back into the sweep as hundreds of independent overlapping contours.
 const originals=new WeakMap<Pair[],Polygon>();
 const exact=new WeakMap<MaterialPatch,number[]>();
+const closed=new WeakMap<Pair[],Polygon>();
+function contour(points:Pair[]):Polygon{
+ let poly=closed.get(points);
+ if(!poly){poly=[[...points,points[0]]];closed.set(points,poly);}
+ return poly;
+}
+
+// A strict containment proof for a simple shell. Any boundary contact or
+// ambiguous orientation must use the existing numerical clipping engine.
+// Holes are deliberately excluded from this shortcut.
+function strictlyCovers(poly:Polygon,cut:Pair[],bounds:number[]){
+ if(poly.length!==1)return false;
+ const ring=poly[0],eps=1e-9;
+ let x=Infinity,y=Infinity,X=-Infinity,Y=-Infinity;
+ for(const [a,b] of ring){x=Math.min(x,a);y=Math.min(y,b);X=Math.max(X,a);Y=Math.max(Y,b);}
+ if(x>=bounds[0]-eps||y>=bounds[1]-eps||X<=bounds[2]+eps||Y<=bounds[3]+eps)return false;
+ const separated=(a:Pair,b:Pair,p:Pair,q:Pair)=>{
+  if(Math.max(a[0],b[0])+eps<Math.min(p[0],q[0])||Math.max(p[0],q[0])+eps<Math.min(a[0],b[0])||
+     Math.max(a[1],b[1])+eps<Math.min(p[1],q[1])||Math.max(p[1],q[1])+eps<Math.min(a[1],b[1]))return true;
+  const u=side(a,b,p),v=side(a,b,q),r=side(p,q,a),s=side(p,q,b);
+  return (u>eps&&v>eps)||(u<-eps&&v<-eps)||(r>eps&&s>eps)||(r<-eps&&s<-eps);
+ };
+ // Both contours are simple material shells; disjoint boundaries plus one
+ // interior point establish containment without sampling interior pixels.
+ for(let i=0;i<cut.length;i++)for(let j=1;j<ring.length;j++)
+  if(!separated(cut[i],cut[(i+1)%cut.length],ring[j-1],ring[j]))return false;
+ const [a,b]=cut[0];let inside=false;
+ for(let j=1;j<ring.length;j++){
+  const [u,v]=ring[j-1],[U,V]=ring[j];
+  if((v>b)!==(V>b)&&a<(U-u)*(b-v)/(V-v)+u)inside=!inside;
+ }
+ return inside;
+}
+
+// Distributivity: cut intersect union(history) equals union of the
+// individual local intersections. Never feed unrelated historical edges
+// into a single large sweep. A balanced merge keeps intermediate shapes
+// local; all operations use the existing resilient floating-point engine.
+function localIntersection(cut:Polygon,mask:Polygon[]):MultiPolygon{
+ let parts:MultiPolygon[]=mask.map(poly=>clipping.intersection(cut,poly)).filter(p=>p.length>0);
+ while(parts.length>1){
+  const next:MultiPolygon[]=[];
+  for(let i=0;i<parts.length;i+=2)next.push(i+1<parts.length?clipping.union(parts[i],parts[i+1]):parts[i]);
+  parts=next;
+ }
+ return parts[0]??[];
+}
 function extent(p:MaterialPatch){
  let bounds=exact.get(p);
  if(!bounds){
@@ -38,11 +85,23 @@ export function exposedParts(field:MaterialField,cut:MaterialPatch,keys:string[]
  mp.run('mask',()=>{
   for(const p of candidates){
    const original=originals.get(p.points);
-   if(!original)mask.push([[...p.points,p.points[0]]]);
+   if(!original)mask.push(contour(p.points));
    else if(!seen.has(original)){seen.add(original);mask.push(original);}
   }
  },()=> 'match '+candidates.size+' unique '+mask.length);
- const parts=mp.run('exposed-clip',()=>clipping.intersection([[...cut.points,cut.points[0]]],mask),()=> 'd'+cut.depth+' poly '+mask.length+' verts '+mask.reduce((n,p)=>n+p.reduce((m,r)=>m+r.length,0),0));
+ const outline=contour(cut.points);
+ const vertices=mask.reduce((n,p)=>n+p.reduce((m,r)=>m+r.length,0),0);
+ const parts=mp.run('exposed-clip',()=>{
+  if(mask.some(p=>strictlyCovers(p,cut.points,[x,y,X,Y])))
+   return mp.run('clip-covered',()=>[outline]);
+  if(mask.length>=8||vertices>=240){
+   // Retain the original whole-mask operation as error recovery. No
+   // discarded material, approximate raster, or arbitrary vertex cap.
+   try{return mp.run('clip-local',()=>localIntersection(outline,mask),()=> 'poly '+mask.length+' verts '+vertices);}
+   catch{return clipping.intersection(outline,mask);}
+  }
+  return clipping.intersection(outline,mask);
+ },()=> 'd'+cut.depth+' poly '+mask.length+' verts '+vertices);
  let piecesCount=0;
  return mp.run('split',()=>parts.flatMap(poly=>{
   const pieces=fanPieces(poly);

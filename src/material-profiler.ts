@@ -1,6 +1,6 @@
 // Bounded, opt-in synchronous CPU instrumentation. Inclusive child timings
 // overlap their parents; no GPU timing or persistence is implied.
-export type MaterialSpan = 'shotgun'|'hit'|'sync'|'query'|'mark'|'dose'|'flush'|'generate'|'commit'|'candidates'|'mask'|'exposed-clip'|'split'|'clip-first'|'clip-retry'|'clip-fallback';
+export type MaterialSpan = 'shotgun'|'hit'|'sync'|'query'|'mark'|'dose'|'flush'|'generate'|'commit'|'candidates'|'mask'|'exposed-clip'|'split'|'clip-first'|'clip-retry'|'clip-fallback'|'clip-local'|'clip-covered'|'bug-hit';
 type Metric={calls:number;total:number;max:number;detail:string};
 type Metrics=Partial<Record<MaterialSpan,Metric>>;
 type Root={name:MaterialSpan;metrics:Metrics;duration:number;detail:string};

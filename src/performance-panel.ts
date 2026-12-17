@@ -64,7 +64,7 @@ export function mountPerformance(settings:HTMLElement,canvas:HTMLCanvasElement){
    const fps=Math.round(1000*intervals.length/(intervals.reduce((a,b)=>a+b,0)||1));
    const cn=zh();
    const {metrics,peaks}=mp.snapshot(),shot=peaks.shotgun;
-   const stages:MaterialSpan[]=['query','mark','dose','generate','commit','candidates','mask','exposed-clip','split','clip-first','clip-retry','clip-fallback'];
+   const stages:MaterialSpan[]=['query','mark','dose','generate','commit','candidates','mask','exposed-clip','split','clip-first','clip-retry','clip-fallback','clip-local','clip-covered'];
    const format=(name:MaterialSpan,m=metrics[name])=>m?name+' '+ms(m.max)+'ms ×'+m.calls+(m.detail?' '+m.detail:''):'';
    const slow=stages.filter(n=>metrics[n]).sort((a,b)=>metrics[b]!.max-metrics[a]!.max).slice(0,3);
    const shotStages=shot?stages.filter(n=>shot.metrics[n]).sort((a,b)=>shot.metrics[b]!.total-shot.metrics[a]!.total).slice(0,3):[];
@@ -81,6 +81,7 @@ export function mountPerformance(settings:HTMLElement,canvas:HTMLCanvasElement){
     shot?(cn?'最慢齐射 ':'Slowest volley ')+ms(shot.duration)+'ms '+shot.detail+' / hit ×'+(shot.metrics.hit?.calls??0):'',
     shotStages.length?(cn?'齐射子项累计 ':'Volley child totals ')+shotStages.map(n=>n+' '+ms(shot!.metrics[n]!.total)).join(' / '):'',
     metrics.hit?(cn?'最慢单弹命中 ':'Peak hit ')+ms(metrics.hit.max)+'ms '+metrics.hit.detail:'',
+    metrics['bug-hit']?(cn?'虫子受击峰值 ':'Peak bug hit ')+ms(metrics['bug-hit'].max)+'ms ×'+metrics['bug-hit'].calls:'',
     ...slow.map(n=>format(n)),
     reason
    ].filter(Boolean).join('\n');
