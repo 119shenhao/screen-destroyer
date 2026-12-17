@@ -50,3 +50,13 @@
 - 必须保留武器剂量、跨武器命中、边缘裁剪、真实洞口连通性/法线、体型通行、扩洞预演及回滚、屏幕尺寸变化、裂纹和凹痕；像素查询不能直接替代这些接口。比较生产现有脏块缓存的实际 CPU 负载及峰值。
 - 下一阶段在现有单一 WebGL2 上下文内试验 R8UI/RED_INTEGER/UNSIGNED_BYTE 或兼容纹理、脏块 texSubImage2D、着色器解码及边缘抗锯齿，不逐帧 GPU 读回，不降低现有画质。先完成 GPU 上传/合成原型，再做同输入截图及实际武器/虫群性能比对。
 - L1 依原 CI；L2/L3 和重度浏览器验证需按现有规范对候选 SHA 单独获准；真机另行验收。未获证据前保持正式路径不变。
+
+## 第二阶段：GPU 增量上传 + 精确几何保险（实验）
+
+上一候选 eaca20b4c9e5dccd21ac3e57925f8f7a78584693 L1 [通过](https://github.com/119shenhao/screen-destroyer/actions/runs/50000989192)。本次新增脚本内 R8UI 整数纹理、NEAREST、单纹理固定存储、脏块 texSubImage2D，利用 UNPACK_ROW_LENGTH/SKIP 直接上传原数组、不复制整张纹理；保存恢复 unpack/PBO/texture binding，失败保留脏块并可重试，NEW 全量清理。GL helper 接受外部上下文，不为生产新增上下文。诊断着色器与手动 lab 不等于正式美术合成，不含抗锯齿、材质纹理、裂纹或 GPU 实测。
+
+隔离 JavaScript 模拟 GL 自检通过：单块 36864 B、整张 2962440 B、边缘块 648 B、跨缝失败重试 4 块；这只是逻辑上传字节，不是 GPU 时间或实机带宽。新增 release 单测覆盖失败恢复、精确判定保险，并加入真实 MaterialField/ThroughCoverage 的 0.02 逻辑像素残片及假连通回归。后者及完整 release/build 待候选 L1；本地容器无法解析 GitHub，未安装整仓依赖。真实 GL 编译、绘制、截图、性能及浏览器 lab 未运行（需依规范另行授权）。
+
+清场、实际洞口、出入虫和扩洞仍由原精确几何系统负责。ExactMaskGuard 仅为实验对照，不替换任何生产入口；保留精确计算因此不能声称已消除其成本。纯像素误判残片/连通性风险未从算法根本消除。下一步需要有界的边界精确表示、真实 CPU 对照和授权后的 GPU/视觉测试；未完成不切换正式路径。
+
+手动实验入口（仅在授权浏览器测试后使用）：Vite 开发服务器 /scripts/material-mask-gpu-lab.html。Node mock 测试：node --test scripts/material-mask-gpu.test.mjs；真实几何：node --experimental-strip-types --test scripts/material-mask-exact.test.mjs。

@@ -131,8 +131,12 @@ async function compare(volleys,mask){
   return {patches:f.count,throughFraction:coverage.fraction,probeMismatches:mismatch,probes,...stats(times)};
 }
 
+export {RasterMaterialMask,fixture,selfTest,rasterRun,compare};
+if(typeof process!=='undefined'&&process.argv[1]&&new URL(import.meta.url).pathname.endsWith('/material-mask-prototype.mjs')&&process.argv[1].endsWith('/material-mask-prototype.mjs')){
 console.log(JSON.stringify({selfTest:selfTest()}));
 for(const shots of [20,100,300]){
  const volleys=fixture(shots),result=rasterRun(volleys);
  console.log(JSON.stringify({raster:result.summary,...(process.argv.includes("--compare")?{polygon:await compare(volleys,result.mask)}:{})}));
+}
+
 }

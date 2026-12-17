@@ -1,0 +1,17 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Experimental material mask (diagnostic)</title><style>body{font:16px system-ui;background:#222;color:#fff}canvas{width:min(390px,95vw);height:auto;display:block}button{margin:8px}</style><body><p>Diagnostic palette only; not production artwork.</p><button id="hit">Stamp 8 patches</button><button id="reset">Reset</button><pre id="out"></pre><canvas id="canvas" width="390" height="844"></canvas><script type="module">
+import {RasterMaterialMask,fixture} from './material-mask-prototype.mjs';
+import {GpuMaskTexture,vertexShader,fragmentShader} from './material-mask-gpu.mjs';
+const canvas=document.querySelector('#canvas'),out=document.querySelector('#out');
+const gl=canvas.getContext('webgl2');if(!gl)throw Error('WebGL2 unavailable');
+const mask=new RasterMaterialMask(390,844),gpu=new GpuMaskTexture(gl,mask);
+function shader(type,source){const s=gl.createShader(type);gl.shaderSource(s,source);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));return s;}
+const vs=shader(gl.VERTEX_SHADER,vertexShader),fs=shader(gl.FRAGMENT_SHADER,fragmentShader),program=gl.createProgram();
+gl.attachShader(program,vs);gl.attachShader(program,fs);gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));
+gl.deleteShader(vs);gl.deleteShader(fs);const vao=gl.createVertexArray();
+const batches=fixture(300);let step=0;
+function draw(){const stats=gpu.sync();gl.viewport(0,0,canvas.width,canvas.height);gl.useProgram(program);gl.bindVertexArray(vao);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,gpu.texture);gl.uniform1i(gl.getUniformLocation(program,'uMask'),0);gl.drawArrays(gl.TRIANGLES,0,3);gl.bindTexture(gl.TEXTURE_2D,null);const error=gl.getError();if(error)throw Error('draw error '+error);out.textContent=JSON.stringify({step,...stats,maskBytes:mask.byteLength,approximateFraction:mask.fraction},null,2);}
+document.querySelector('#hit').onclick=()=>{if(step<batches.length){for(const p of batches[step++])mask.stamp(p);draw();}};
+document.querySelector('#reset').onclick=()=>{step=0;mask.reset();draw();};
+canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();out.textContent='Context lost; reload lab to recreate GPU resources.';document.querySelector('#hit').disabled=true;document.querySelector('#reset').disabled=true;});
+draw();
+</script></body></html>
