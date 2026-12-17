@@ -301,3 +301,20 @@ test('material pass skips only covered pixel centers and restores the region sci
  scene.materialBoard();
  assert.deepEqual(trace,[[0,780,64,64],[1,0,0,0,0,1],[64,780,64,64],'mesh 64',[0,780,128,64]]);
 });
+
+ 
+// Explicitly requested diagnostic on this one main push; never add a browser
+// execution or a recurring long workload to default L1. Re-run manually only.
+import {execFileSync,spawnSync} from 'node:child_process';
+import {fileURLToPath} from 'node:url';
+const requestedSoak=process.env.SD_SHOTGUN_SOAK==='1'||(process.env.GITHUB_ACTIONS==='true'&&
+ execFileSync('git',['log','-1','--format=%s'],{encoding:'utf8'}).trim()==="Run one-shot shotgun material and insect soak diagnostic");
+test('owner-requested shotgun CPU soak, original/experimental and no-insect control',{skip:!requestedSoak},()=>{
+ const worker=fileURLToPath(new URL('./shotgun-soak-diagnostic.mjs',import.meta.url)),results=[];
+ for(const args of [['remaining','42','120'],['remaining','42','0'],['original','42','120']]){
+  const r=spawnSync(process.execPath,['--experimental-strip-types',worker,...args],{stdio:'inherit',timeout:90000,killSignal:'SIGKILL'});
+  const result={args,status:r.status,signal:r.signal,error:r.error?.code};
+  console.log('SOAK_WORKER_RESULT',JSON.stringify(result));results.push(result);
+ }
+ assert.ok(results.every(r=>r.status===0),'Diagnostic failure or timeout: '+JSON.stringify(results));
+});
