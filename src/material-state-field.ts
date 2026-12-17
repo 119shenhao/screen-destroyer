@@ -11,6 +11,18 @@ type Region=true|MultiPolygon|undefined;
 type Tile={channels:Region[]};
 const bits=[1,2,4,8,16,32,64,128];
 function rect(x:number,y:number,X:number,Y:number):Polygon{return [[[x,y],[X,y],[X,Y],[x,Y],[x,y]]];}
+// A necessary condition for full coverage: the actual output reaches all
+// four tile edges. A conservative positive gap only proves NOT full;
+// no tolerance is used to declare full, and no vertices are modified.
+function canCoverBox(g:MultiPolygon,box:Polygon){
+ const [x,y]=box[0][0],[X,Y]=box[0][2];
+ let l=Infinity,t=Infinity,r=-Infinity,b=-Infinity;
+ for(const p of g)for(const ring of p)for(const [a,c] of ring){
+  l=Math.min(l,a);t=Math.min(t,c);r=Math.max(r,a);b=Math.max(b,c);
+ }
+ const guard=Math.max(1e-7,Math.max(Math.abs(x),Math.abs(y),Math.abs(X),Math.abs(Y))*Number.EPSILON*64);
+ return !(l>x+guard||t>y+guard||r<X-guard||b<Y-guard);
+}
 function inside(ring:Pair[],x:number,y:number){
  let hit=false;
  for(let i=0,j=ring.length-1;i<ring.length;j=i++){
@@ -29,12 +41,13 @@ function area(g:MultiPolygon){
 export class MaterialStateField{
  readonly width:number;readonly height:number;readonly size:number;
  private readonly clipper:StateClipper;
+ private readonly compact:boolean;
  private cols:number;private rows:number;
  private tiles=new Map<number,Tile>();
  private dirty=new Set<number>();
- readonly stats={stamps:0,tileVisits:0,clipCalls:0,fullSkips:0,noChange:0,changedTiles:0};
- constructor(width:number,height:number,size=16,clipper:StateClipper=clipping){
-  this.clipper=clipper;
+ readonly stats={stamps:0,tileVisits:0,clipCalls:0,fullSkips:0,noChange:0,changedTiles:0,coverageProofSkips:0};
+ constructor(width:number,height:number,size=16,clipper:StateClipper=clipping,compact=false){
+  this.clipper=clipper;this.compact=compact;
   if(![width,height,size].every(v=>Number.isFinite(v)&&v>0))throw Error('invalid state field dimensions');
   this.width=width;this.height=height;this.size=size;
   this.cols=Math.ceil(width/size);this.rows=Math.ceil(height/size);
@@ -46,24 +59,29 @@ export class MaterialStateField{
  // Stage each stamp atomically; an error cannot leave half a cut committed.
  stamp(p:MaterialPatch){
   if(p.points.length<3||p.points.some(q=>!q.every(Number.isFinite)))throw Error('invalid cut');
-  const cut=cutFor(p),mask=cut.removed|(cut.damaged<<4);
+  const cut=cutFor(p),mask=cut.removed|(cut.damaged<<4),affected=bits.map((bit,i)=>mask&bit?i:-1).filter(i=>i>=0);
   let x=Infinity,y=Infinity,X=-Infinity,Y=-Infinity;
   for(const [a,b] of p.points){x=Math.min(x,a);y=Math.min(y,b);X=Math.max(X,a);Y=Math.max(Y,b);}
   if(X<=0||Y<=0||x>=this.width||y>=this.height||X<=x||Y<=y)return 0;
   this.stats.stamps++;
   const poly:Polygon=[[...p.points,p.points[0]]],pending=new Map<number,Tile>();
-  const clip=<T>(op:()=>T)=>{this.stats.clipCalls++;return op();};
+  const clip=(kind:keyof StateClipper,a:Polygon|MultiPolygon,b:Polygon|MultiPolygon)=>{this.stats.clipCalls++;return this.clipper[kind](a,b);};
+  const fullCoverage=(box:Polygon,g:MultiPolygon)=>{
+   if(this.compact&&!canCoverBox(g,box)){this.stats.coverageProofSkips++;return false;}
+   return !clip('difference',box,g).length;
+  };
   for(let b=Math.max(0,Math.floor(y/this.size));b<=Math.min(this.rows-1,Math.floor(Y/this.size));b++)
    for(let a=Math.max(0,Math.floor(x/this.size));a<=Math.min(this.cols-1,Math.floor(X/this.size));a++){
     this.stats.tileVisits++;
-    const k=b*this.cols+a,prev=this.tiles.get(k),channels=prev?.channels.slice()??Array<Region>(8).fill(undefined);
-    const affected=bits.map((bit,i)=>mask&bit?i:-1).filter(i=>i>=0);
+    const k=b*this.cols+a,prev=this.tiles.get(k);
+    if(this.compact&&prev&&affected.every(i=>prev.channels[i]===true)){this.stats.fullSkips++;continue;}
+    const channels=prev?.channels.slice()??Array<Region>(8).fill(undefined);
     // Damage flags under absent sheets are retained for raw mask parity.
     if(affected.every(i=>channels[i]===true)){this.stats.fullSkips++;continue;}
-    const box=rect(...this.bounds(k)),local=clip(()=>this.clipper.intersection(box,poly));
+    const box=rect(...this.bounds(k)),local=clip('intersection',box,poly);
     if(!local.length)continue;
     // Determine fullness by exact difference, never by area or sample count.
-    const full=!clip(()=>this.clipper.difference(box,local)).length;
+    const full=fullCoverage(box,local);
     let changed=false;
     const merged=new Map<Region,Region>();
     for(const i of affected){
@@ -73,10 +91,10 @@ export class MaterialStateField{
      else{
       if(full)next=true;
       else if(!old)next=local;
-      else if(!clip(()=>this.clipper.difference(local,old)).length)next=old;
+      else if(!clip('difference',local,old).length)next=old;
       else{
-       const union=clip(()=>this.clipper.union(old,local));
-       next=clip(()=>this.clipper.difference(box,union)).length?union:true;
+       const union=clip('union',old,local);
+       next=fullCoverage(box,union)?true:union;
       }
       merged.set(old,next);
      }

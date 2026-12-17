@@ -13,3 +13,21 @@ test('four permanent real pathology fixtures retain original recovery geometry',
 const polys=n=>Array.from({length:n},(_,i)=>[[[i*3,0],[i*3+1,0],[i*3+1,1],[i*3,1],[i*3,0]]]);
 test('adaptive budget admits legitimate inputs beyond 512 endpoints',()=>assert.equal(bounded.union(polys(150)).length,150));
 test('admission budget rejects oversized input before sweep',()=>assert.throws(()=>bounded.union(polys(4100)),/input vertex budget/));
+
+const compact=(await import(prepareBoundedFloat(true))).default;
+const compactClip=experimentalClipper('hybrid',compact);
+test('compact rounder lifecycle preserves the four real failures and recovery after an exception',()=>{
+ for(const r of f){
+  assert.deepEqual(compactClip[r.kind](r.first,...r.rest),r.expected);
+  assert.deepEqual(compactClip.union([[[0,0],[1,0],[1,1],[0,1],[0,0]]]),[[[[0,0],[1,0],[1,1],[0,1],[0,0]]]]);
+ }
+ assert.throws(()=>compactClip.union(polys(4100)),/input vertex budget/);
+ assert.equal(compactClip.union(polys(150)).length,150);
+});
+test('compact legal complex input: 1500 disjoint rectangles and their overlap with a large mask',()=>{
+ const a=polys(1500),u=compactClip.union(a);
+ assert.equal(u.length,1500);
+ const mask=[[[0,-1],[2998,-1],[2998,2],[0,2],[0,-1]]];
+ const i=compactClip.intersection(u,mask);
+ assert.equal(i.length,1000);
+});

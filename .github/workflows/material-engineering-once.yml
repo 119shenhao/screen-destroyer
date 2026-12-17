@@ -1,0 +1,42 @@
+name: One-shot geometry memory and engineering qualification
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/material-engineering-once.yml'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  qualify:
+    if: github.repository == '119shenhao/screen-destroyer' && github.actor == '119shenhao' && github.run_attempt == '1' && github.event.before == '00138b49e4a9c1b4d3e7c60ad33236c72bf09db9' && github.event.head_commit.message == 'Reduce experimental geometry allocations and qualify repeated dense replays'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 65
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - run: npm ci --no-audit --no-fund
+      - run: npm run typecheck
+      - name: Retrieve exact density and independent area evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download 50022495810 --repo "$GITHUB_REPOSITORY" --name material-state-density-evidence --dir native-game-results/material-density
+          gh run download 50027785843 --repo "$GITHUB_REPOSITORY" --name material-clip-kernel-evidence --dir native-game-results/material-kernel-prior
+          node --input-type=module -e 'import fs from "node:fs"; import assert from "node:assert/strict"; const p=JSON.parse(fs.readFileSync("native-game-results/material-kernel-prior/summary.json")); assert.equal(p.sha,"a0ab28ee67d89ea2072fb75020bcb4318d102396"); assert.deepEqual(p.areas,[257176.05900528844,213606.4693926229,152582.52192348256,67850.17464165723]);'
+      - name: Permanent real failure and legal input regressions
+        run: node --experimental-strip-types --test scripts/material-clip-budget.test.mjs
+      - name: Repeated dense replays, memory phases and reset cycles
+        run: |
+          node --check scripts/material-engineering.mjs
+          node --experimental-strip-types --expose-gc scripts/material-engineering.mjs
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: material-engineering-evidence
+          path: native-game-results/material-engineering/
+          if-no-files-found: warn
+          retention-days: 14
