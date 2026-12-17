@@ -661,3 +661,5 @@ B 实现与综合验收 5b80fc8aa2e375f77c1f0d351b3c07730c4d2b9a，[Actions 4905
 - 2026-12-17 研究成果长期归档：[GEOMETRY_RESEARCH.md](GEOMETRY_RESEARCH.md)。93cd10a L1 50039321188通过；CPU专项50039321038三组600枪完成但remaining/42/200一次严格整数恢复失败，专项失败。优先捕获真实输入和状态影响，不忽略异常、不回退旧无界路径；L3与真机尚未验收。16像素状态场仍独立。
 
 - 2026-12-17 腐蚀液体流动卡顿专项（所有者要求实际Chrome/GitHub Actions）：复用 pages.yml 已授权L3手动门禁，新增 acid-browser-soak.mjs；三组独立真实触控（0/200初始虫，200虫独立profile），22秒持续上半屏扫射、松手7.5秒流动、静置对照；26团原上限、3.5秒寿命与0.1秒剂量批处理不变。记录每阶段RAF P50/P95/P99/最大/长帧、实际模拟秒数、液团/下落团、材质/虫/内存、单次裁剪与失败、WebGL状态；独立CPU profile分解extra.step/材质sync/洞/虫/损伤绘制/液体绘制/host.present（inclusive，不是GPU时间）。至少18团且8下落团，未达到不认定覆盖；实际Chrome SwiftShader不是手机GPU。仅诊断，无玩法/画质/裁剪算法/壳改动。默认L1，不自动执行浏览器；当前GitHub连接器无workflow_dispatch，需在候选SHA手动L3 owner_approved，待数据后定位，不能先宣称已复现或修复。已有整数恢复失败仍需独立取证。
+
+- 2026-12-17 50041760090 的L1仅因DEV诊断testScene可能undefined类型错误失败，修复空值检查，不改玩法。所有者明确要求调用L3；复用历史50017759811成功的一次性dispatch模式，绑定前置SHA/候选SHA/owner/提交消息/首次push，等待本次精确SHA L1成功再用gh workflow run pages.yml --ref main -f validation_level=L3 -f owner_approved=true。原L3门禁保持，失败停止，不自动重跑。
