@@ -5,7 +5,6 @@ import {economy} from './economy/start';
 import {rewardScene,createCoinFeedback,coinSamples,coinCountSamples} from './economy/rewards';
 import {mountPerformance} from './performance-panel';
 import {materialProfiler as mp} from './material-profiler.ts';
-import {mountCoverageExperiment} from './developer-preview';
 import {resetGeometryStats,geometryStatsSnapshot} from './clip.ts';
 import {FrameGuard} from './frame-guard.ts';
 import {infestationConfig} from './infestation-config.ts';
@@ -212,8 +211,7 @@ try{
  const surface=createMaterialSurface(game,d,drill.state,saw.state,extra.state);
  surface.field.dose.engine=bugs.engine;
  applySceneLayers(game);const host=nativeScene(canvas);host.hideSources();host.setMaterial(surface.field);
- let remainingExperiment=false;
- let coverage=new ThroughCoverage(surface.field,remainingExperiment);
+ let coverage=new ThroughCoverage(surface.field);
  host.fullyOpen=(x,y,X,Y)=>coverage.fullyOpen(x,y,X,Y);
  const materialAt=(x:number,y:number)=>surface.at(x,y);
  const pcb=new BoardDebris(host,game);pcb.reset();const logicalH=()=>game.clientHeight/Math.max(1,game.clientWidth)*390;let nextDrillChip=0,nextSawChip=0;
@@ -315,12 +313,7 @@ try{
  const monitor=import.meta.env.DEV||import.meta.env.MODE==='developer-preview'
   ?mountPerformance(settingsPanel,canvas):undefined;
  if(import.meta.env.DEV||import.meta.env.MODE==='developer-preview'){
-  canvas.dataset.coverageExperiment='original';
-  mountCoverageExperiment(settingsPanel,enabled=>{
-   stopFire();remainingExperiment=enabled;coverage.setRemainingExperiment(enabled);
-   canvas.dataset.coverageExperiment=enabled?'remaining':'original';
-   monitor?.resetSamples();render();
-  });
+  canvas.dataset.coverageExperiment='remaining';
   canvas.dataset.clipEngine='bounded-hybrid';
  }
  const timing={logic:0,draw:0};
@@ -517,7 +510,7 @@ try{
  for(const timer of pending)clearTimeout(timer);pending.clear();d.swingTime=d.swingContactTime=-10;
  stopFire();audio.stopLoop('drill-motor');audio.stopLoop('drill-fire');audio.stopLoop('saw-motor');audio.stopLoop('saw-fire');game.dataset.drillFireAudio='false';game.dataset.sawFireAudio='false';game.dataset.sawMotorAudio='false';}else{gameClock.resume(performance.now(),'background');audio.mute(!enabled||gameClock.paused);restoreAudio();render();}});
  function resetRound(){audio.resetRound();coinFeedback.cancel();recovery?.remove();recovery=undefined;guard.reset();status.classList.add('sr-only');audio.stopTagged();toolPaintKeys.clear();toolWasAnimated.clear();stopFire();nextBurnContact=0;for(const timer of pending)clearTimeout(timer);pending.clear();d.reset();materialStage=0;surface.progress.reset();surface.resetGuarantee();
- coverage=new ThroughCoverage(surface.field,remainingExperiment);world.reset();monitor?.resetSamples();if(import.meta.env.DEV||import.meta.env.MODE==='developer-preview')resetGeometryStats();photoRequest++;
+ coverage=new ThroughCoverage(surface.field);world.reset();monitor?.resetSamples();if(import.meta.env.DEV||import.meta.env.MODE==='developer-preview')resetGeometryStats();photoRequest++;
  if(import.meta.env.DEV)surface.field.replace('test-fixture',[]);
  completion.hidden=true;bugs.button.disabled=false;
  pcb.reset();nextDrillChip=nextSawChip=0;game.dataset.bombBoardContacts='0';bugs.reset();gun.reset();drill.reset();saw.reset();bomb.reset();tesla.reset();extra.reset();audio.stopLoop('drill-motor');audio.stopLoop('drill-fire');audio.stopLoop('saw-motor');audio.stopLoop('saw-fire');game.dataset.drillFireAudio='false';game.dataset.sawFireAudio='false';game.dataset.sawMotorAudio='false';drillStage=drillHits=shotStage=shotHits=sawStage=sawHits=teslaStage=teslaHits=extraStage=extraHits=0;shotTime=-10;game.style.transform='';update();render();menu(false);}

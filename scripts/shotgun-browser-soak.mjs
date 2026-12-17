@@ -16,7 +16,7 @@ const aims=Array.from({length:limit},(_,i)=>{
  if(i%4===0)globalThis.center=[40+rnd()*310,65+rnd()*650];
  const [x,y]=globalThis.center;return [Math.round(x+(rnd()-.5)*18),Math.round(y+(rnd()-.5)*18)];
 });
-const cases=[{name:'remaining-200',experimental:true,population:200},{name:'original-200',experimental:false,population:200},{name:'remaining-0-start',experimental:true,population:0}];
+const cases=[{name:'remaining-200',population:200},{name:'remaining-200-repeat',population:200},{name:'remaining-0-start',population:0}];
 const summary=[];
 const timeout=(p,ms,label)=>{let t;return Promise.race([p,new Promise((_,reject)=>{t=setTimeout(()=>reject(Error(label+' timeout '+ms+'ms')),ms);})]).finally(()=>clearTimeout(t));};
 async function run(config){
@@ -45,7 +45,7 @@ async function run(config){
   await page.waitForSelector('#game[data-ready=true]',{timeout:20000});
   const settings=async()=>{if(!await page.locator('#tool-menu').isVisible())await page.locator('#tools').click();if(!await page.locator('#settings-panel').isVisible())await page.locator('#settings').click();};
   await settings();await page.locator('#developer-unlock-all').click();
-  if(config.experimental)await page.locator('#developer-coverage-experiment').click();
+  assert.equal(await page.locator('#developer-coverage-experiment').count(),0);
   await page.locator('#developer-performance').click();await page.locator('#settings-close').click();
   if(!await page.locator('#tool-menu').isVisible())await page.locator('#tools').click();
   await page.locator('#shotgun').click();
@@ -79,7 +79,7 @@ async function run(config){
    return {renderer:info?gl.getParameter(info.UNMASKED_RENDERER_WEBGL):gl.getParameter(gl.RENDERER),version:gl.getParameter(gl.VERSION),dpr:devicePixelRatio,canvas:[cv.width,cv.height],size:f.size(),mode:cv.dataset.coverageExperiment,clipEngine:f.clipEngine(),alive:s.bugs.filter(b=>!b.dead).length};
   },config);
   log('BROWSER_CASE_START',{name,config,info,sha:process.env.GITHUB_SHA});
-  assert.equal(info.mode,config.experimental?'remaining':'original');assert.equal(info.alive,config.population);assert.equal(info.clipEngine.engine,'bounded-hybrid');
+  assert.equal(info.mode,'remaining');assert.equal(info.alive,config.population);assert.equal(info.clipEngine.engine,'bounded-hybrid');
   const read=(checkGL=false)=>page.evaluate(checkGL=>{
    const g=document.querySelector('#game'),s=document.querySelector('#screen'),mat=document.querySelector('#material-cores'),extra=document.querySelector('#extra-overlay'),gl=s.getContext('webgl2'),f=window.infestationTest;
    return {hits:Number(g.dataset.hits),actual:Number(extra.dataset.shotgunCaseEmitted||0),patches:Number(mat.dataset.cores||0),holes:Number(g.dataset.outlets||0),alive:f.getScene().bugs.filter(b=>!b.dead).length,marks:f.getScene().marks.length,frames:{...window.__soakFrames},heap:performance.memory?.usedJSHeapSize,upload:Number(s.dataset.nativeStaticUpload||0),logic:f.timing.logic,draw:f.timing.draw,steady:{...window.__soakSteady},longTasks:{...window.__soakLongTasks},boardBuildMs:Number(s.dataset.nativeBoardBuildMs||0),boardUploadMs:Number(s.dataset.nativeBoardUploadMs||0),boardBuilds:Number(s.dataset.nativeBoardBuilds||0),boardBytes:Number(s.dataset.nativeBoardBytes||0),glError:checkGL?gl.getError():null,lost:gl.isContextLost(),ready:g.dataset.ready,geometryEngine:f.clipEngine(),frameErrors:Number(g.dataset.frameErrors||0),hud:document.querySelector('#performance-hud')?.textContent};

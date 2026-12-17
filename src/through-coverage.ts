@@ -152,14 +152,14 @@ export class ThroughCoverage {
   private holes = 0;
   revision = 0;
 
-  // Preview A/B only. The standard constructor and release game use the original union path.
-  private remainingExperiment=false;
+  // The production default is incremental remaining-material geometry.
+  // Explicit false is retained solely for isolated historical CPU comparisons.
+  private readonly remainingExperiment:boolean;
   readonly experimentStats={differenceUpdates:0,fullSkips:0,fallbacks:0};
-  constructor(field: MaterialField, remainingExperiment=false) {
+  constructor(field: MaterialField, remainingExperiment=true) {
     this.field = field;
     this.remainingExperiment=remainingExperiment;
   }
-  setRemainingExperiment(enabled:boolean){this.remainingExperiment=enabled;}
 
   get complete() { return this.rows > 0 && this.fullTiles === this.columns * this.rows; }
   get fraction() {
@@ -218,7 +218,7 @@ export class ThroughCoverage {
       const grows = old && [...old.patches].every(p => next.has(p));
       const added=grows?patches.filter(p=>!old.patches.has(p)):patches;
       // A fully open tile can only stay open when every previous cut is still
-      // present. Removal/replacement and resize must use the original rebuild.
+      // present. Removal/replacement and resize require an exact rebuild with the bounded kernel.
       // Copy the record rather than mutating it: speculative widening shares
       // immutable tile records with the live coverage.
       if(this.remainingExperiment&&grows&&old.complete){
@@ -237,7 +237,7 @@ export class ThroughCoverage {
           const covered=remaining.length?clipping.difference(bounds,remaining):[bounds];
           candidate={remaining,covered};
         }catch{
-          // The old path still owns recovery. No candidate state was applied.
+          // Rebuild exact coverage with the same bounded kernel. No candidate state was applied.
           this.experimentStats.fallbacks++;
         }
         if(candidate){

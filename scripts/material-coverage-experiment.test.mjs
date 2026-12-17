@@ -5,7 +5,7 @@ import {ThroughCoverage} from '../src/through-coverage.ts';
 const rect=(id,x,y,X,Y)=>patch(id,5,[[x,y],[X,y],[X,Y],[x,Y]]);
 function pair(){
  const fields=[new MaterialField(),new MaterialField()];
- const covers=[new ThroughCoverage(fields[0]),new ThroughCoverage(fields[1],true)];
+ const covers=[new ThroughCoverage(fields[0],false),new ThroughCoverage(fields[1])];
  return {fields,covers};
 }
 function parity(covers,points=[]){
@@ -17,7 +17,7 @@ function parity(covers,points=[]){
   assert.equal(b.mouthAt(x,y)?.level,a.mouthAt(x,y)?.level);
  }
 }
-test('live remaining coverage agrees through seam, thin slit, merge, replacement, resize and switch',()=>{
+test('live remaining coverage agrees through seam, thin slit, merge, replacement and resize with remaining coverage as default',()=>{
  const {fields,covers}=pair();
  const probe=[[20,20],[80,20],[64,30],[195,64],[290,64],[5,5]];
  const sync=(height=128)=>{covers.forEach(c=>c.sync(height));parity(covers,probe);};
@@ -33,9 +33,7 @@ test('live remaining coverage agrees through seam, thin slit, merge, replacement
  assert.equal(covers[1].complete,true);
  for(const f of fields)f.replace('cuts',[rect('a',30,30,60,60),rect('b',70,30,100,60)]);
  sync();assert.equal(covers[1].complete,false);
- covers[1].setRemainingExperiment(false);
  commit([rect('c',55,35,80,55)]);
- covers[1].setRemainingExperiment(true);
  commit([rect('d',53,31,78,52)]);
  sync(120);
  for(const f of fields)f.reset();

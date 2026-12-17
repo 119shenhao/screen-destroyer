@@ -46,6 +46,8 @@ try{
  const settings=async()=>{if(!await page.locator('#tool-menu').isVisible())await page.locator('#tools').click();if(!await page.locator('#settings-panel').isVisible())await page.locator('#settings').click();};
  await settings();
  assert.equal(await page.locator('#developer-clip-experiment').count(),0);
+ assert.equal(await page.locator('#developer-coverage-experiment').count(),0);
+ assert.equal(await page.locator('#screen').getAttribute('data-coverage-experiment'),'remaining');
  assert.equal(await page.locator('#screen').getAttribute('data-clip-engine'),'bounded-hybrid');
  const hits=await page.locator('#game').getAttribute('data-hits');
  await page.locator('#support').click();
