@@ -1,4 +1,5 @@
 import operations from 'polygon-clipping';
+import {materialProfiler as mp} from './material-profiler.ts';
 import type {MultiPolygon,Polygon,Pair} from 'polygon-clipping';
 import C from 'clipper-lib';
 
@@ -47,19 +48,19 @@ function recover(kind:Kind,first:Geo,rest:Geo[]):MultiPolygon{
 }
 export function resilient(op:typeof operations.union,kind?:Kind):typeof operations.union{
  return (first,...rest)=>{
-  try{return op(first,...rest);}
+  try{return mp.run('clip-first',()=>op(first,...rest),()=> (kind??'custom')+' args '+(1+rest.length));}
   catch(error){
    if(kind&&consumedRing(error)){
     clipStats.fallbacks++;
-    return recover(kind,first,rest);
+    return mp.run('clip-fallback',()=>recover(kind,first,rest),()=>kind+' args '+(1+rest.length));
    }
    if(!sweepFailure(error))throw error;
    clipStats.retries++;
-   try{return transpose(op(transpose(first),...rest.map(transpose)));}
+   try{return mp.run('clip-retry',()=>transpose(op(transpose(first),...rest.map(transpose))),()=> (kind??'custom')+' args '+(1+rest.length));}
    catch(second){
     if(!kind||(!sweepFailure(second)&&!consumedRing(second)))throw second;
     clipStats.fallbacks++;
-    return recover(kind,first,rest);
+    return mp.run('clip-fallback',()=>recover(kind,first,rest),()=>kind+' args '+(1+rest.length));
    }
   }
  };

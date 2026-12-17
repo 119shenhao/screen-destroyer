@@ -1,4 +1,5 @@
 import {clipStats} from './clip.ts';
+import {materialProfiler as mp,type MaterialSpan} from './material-profiler.ts';
 import {getLocale} from './i18n';
 
 const ms=(value:number)=>value.toFixed(1);
@@ -18,7 +19,7 @@ export function mountPerformance(settings:HTMLElement,canvas:HTMLCanvasElement){
   toggle.setAttribute('aria-pressed',String(enabled));
  };
  toggle.onclick=()=>{
-  enabled=!enabled;hud.hidden=!enabled;label();previous=refresh=peak=long=worst=0;work=lastLong='';intervals.length=0;
+  enabled=!enabled;mp.setEnabled(enabled);hud.hidden=!enabled;label();previous=refresh=peak=long=worst=0;work=lastLong='';intervals.length=0;
  };
  label();document.addEventListener('game-language-change',label);
  const fail=(error:unknown)=>{
@@ -31,7 +32,7 @@ export function mountPerformance(settings:HTMLElement,canvas:HTMLCanvasElement){
  const build=document.querySelector<HTMLMetaElement>('meta[name="build-commit"]')?.content.slice(0,7)??'dev';
  return {
   get enabled(){return enabled;},fail,
-  resetSamples(){previous=refresh=peak=long=worst=0;work=lastLong='';intervals.length=0;prior=[0,0,0,0,0];},
+  resetSamples(){mp.reset();previous=refresh=peak=long=worst=0;work=lastLong='';intervals.length=0;prior=[0,0,0,0,0];},
   idle(){previous=0;},
   record(start:number,logic:number,material:number,holes:number,growth:number,draw:number,input:number,count:number,inputMaterial:number){
    if(!enabled)return;
@@ -62,6 +63,11 @@ export function mountPerformance(settings:HTMLElement,canvas:HTMLCanvasElement){
    const sorted=intervals.slice().sort((a,b)=>a-b),p95=sorted[Math.ceil(sorted.length*.95)-1]??0;
    const fps=Math.round(1000*intervals.length/(intervals.reduce((a,b)=>a+b,0)||1));
    const cn=zh();
+   const {metrics,peaks}=mp.snapshot(),shot=peaks.shotgun;
+   const stages:MaterialSpan[]=['query','mark','dose','generate','commit','candidates','mask','exposed-clip','split','clip-first','clip-retry','clip-fallback'];
+   const format=(name:MaterialSpan,m=metrics[name])=>m?name+' '+ms(m.max)+'ms ×'+m.calls+(m.detail?' '+m.detail:''):'';
+   const slow=stages.filter(n=>metrics[n]).sort((a,b)=>metrics[b]!.max-metrics[a]!.max).slice(0,3);
+   const shotStages=shot?stages.filter(n=>shot.metrics[n]).sort((a,b)=>shot.metrics[b]!.total-shot.metrics[a]!.total).slice(0,3):[];
    hud.textContent=[
     build+'  '+fps+' FPS  P95 '+ms(p95)+' ms',
     canvas.dataset.coverageExperiment?(cn?'破坏算法：':'Geometry: ')+(canvas.dataset.coverageExperiment==='remaining'?(cn?'实验':'Experimental'):(cn?'原版':'Original')):'',
@@ -71,7 +77,12 @@ export function mountPerformance(settings:HTMLElement,canvas:HTMLCanvasElement){
     (cn?'静态上传 ':'Upload ')+Math.round(Number(canvas.dataset.nativeStaticUpload??0)/1024)+' KiB  JS '+errors+
     '  Clip '+clipStats.retries+'/'+clipStats.fallbacks,
     lastLong?(cn?'最长帧 ':'Max gap ')+lastLong:'',
-    work?(cn?'最忙帧(不含输入) ':'Max work (no input) ')+work:'',reason
+    work?(cn?'最忙帧(不含输入) ':'Max work (no input) ')+work:'',
+    shot?(cn?'最慢齐射 ':'Slowest volley ')+ms(shot.duration)+'ms '+shot.detail+' / hit ×'+(shot.metrics.hit?.calls??0):'',
+    shotStages.length?(cn?'齐射子项累计 ':'Volley child totals ')+shotStages.map(n=>n+' '+ms(shot!.metrics[n]!.total)).join(' / '):'',
+    metrics.hit?(cn?'最慢单弹命中 ':'Peak hit ')+ms(metrics.hit.max)+'ms '+metrics.hit.detail:'',
+    ...slow.map(n=>format(n)),
+    reason
    ].filter(Boolean).join('\n');
   }
  };

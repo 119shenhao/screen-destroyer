@@ -1,4 +1,5 @@
 import clipping from './clip.ts';
+import {materialProfiler as mp} from './material-profiler.ts';
 import type {Polygon,Pair} from 'polygon-clipping';
 import type {MaterialField,MaterialPatch} from './material-surface.ts';
 
@@ -23,24 +24,32 @@ function extent(p:MaterialPatch){
 export function exposedParts(field:MaterialField,cut:MaterialPatch,keys:string[]):Pair[][]{
  const [x,y,X,Y]=extent(cut);
  const candidates=new Set<MaterialPatch>();
- for(const key of keys)for(const p of field.inTile(key)){
-  const [a,b,A,B]=extent(p);
-  if(p.depth>=cut.depth-1&&!p.clearLCD&&a<X&&A>x&&b<Y&&B>y)candidates.add(p);
- }
+ let visits=0;
+ mp.run('candidates',()=>{
+  for(const key of keys)for(const p of field.inTile(key)){
+   if(mp.enabled)visits++;
+   const [a,b,A,B]=extent(p);
+   if(p.depth>=cut.depth-1&&!p.clearLCD&&a<X&&A>x&&b<Y&&B>y)candidates.add(p);
+  }
+ },()=> 'visit '+visits+' match '+candidates.size);
  if(!candidates.size)return [];
  const mask:Polygon[]=[];
  const seen=new Set<Polygon>();
- for(const p of candidates){
-  const original=originals.get(p.points);
-  if(!original)mask.push([[...p.points,p.points[0]]]);
-  else if(!seen.has(original)){seen.add(original);mask.push(original);}
- }
- const parts=clipping.intersection([[...cut.points,cut.points[0]]],mask);
- return parts.flatMap(poly=>{
+ mp.run('mask',()=>{
+  for(const p of candidates){
+   const original=originals.get(p.points);
+   if(!original)mask.push([[...p.points,p.points[0]]]);
+   else if(!seen.has(original)){seen.add(original);mask.push(original);}
+  }
+ },()=> 'match '+candidates.size+' unique '+mask.length);
+ const parts=mp.run('exposed-clip',()=>clipping.intersection([[...cut.points,cut.points[0]]],mask),()=> 'd'+cut.depth+' poly '+mask.length+' verts '+mask.reduce((n,p)=>n+p.reduce((m,r)=>m+r.length,0),0));
+ let piecesCount=0;
+ return mp.run('split',()=>parts.flatMap(poly=>{
   const pieces=fanPieces(poly);
+  if(mp.enabled)piecesCount+=pieces.length;
   for(const piece of pieces)originals.set(piece,poly);
   return pieces;
- });
+ }),()=> 'poly '+parts.length+' verts '+parts.reduce((n,p)=>n+p.reduce((m,r)=>m+r.length,0),0)+' pieces '+piecesCount);
 }
 
 // Split a simple concavity at an existing diagonal instead of emitting

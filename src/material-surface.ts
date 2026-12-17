@@ -1,4 +1,5 @@
 import {exposedParts} from './material-mask.ts';
+import {materialProfiler as mp} from './material-profiler.ts';
 import {MaterialDose} from './material-dose.ts';
 import {SheetIndex,exposure,layersAt,ALL} from './physical-layers.ts';
 import {aperture,type BulletHole} from './bullet-hole.ts';
@@ -111,6 +112,7 @@ export function extraMaterials(d:ExtraState,delta=false):MaterialPatch[]{
 }
 const inheritedCuts=new WeakMap<MaterialField,WeakMap<object,Map<string,MaterialPatch[]>>>();
 export function penetrationMaterials(state:PenetrationState,field?:MaterialField,delta=false):MaterialPatch[]{
+ return mp.run('generate',()=>{
  let cache=field&&inheritedCuts.get(field);
  if(field&&!cache)inheritedCuts.set(field,cache=new WeakMap());
  const out:MaterialPatch[]=[];
@@ -136,6 +138,7 @@ export function penetrationMaterials(state:PenetrationState,field?:MaterialField
   out.push(...pieces);
  }
  return out;
+ },()=> 'sites '+(delta?state.materialDirty.size:state.cells.size));
 }
 function tileKeys(p:MaterialPatch){
  const [x,y,X,Y]=p.bounds,keys:string[]=[];
@@ -194,6 +197,7 @@ export class MaterialField{
  // Runtime writes are monotone. Only discard an older contour when the new
  // contour encloses it. A change of shape or eviction must never heal a cut.
  commit(source:string,next:MaterialPatch[]){
+  return mp.run('commit',()=>{
   for(const p of next){
    const key=source+'/'+p.id,old=this.patches.get(key);
    if(old?.signature===p.signature)continue;
@@ -205,6 +209,7 @@ export class MaterialField{
    }
    this.insert(key,p);
   }
+  },()=>source+' writes '+next.length+' total '+this.count);
  }
  private patches=new Map<string,MaterialPatch>();
  private tiles=new Map<string,Set<MaterialPatch>>();
@@ -242,6 +247,7 @@ export class MaterialField{
   return Math.max(0,Math.min(2.8+(m.wear-1)*.5,radius-.15));
  }
  markGunContact(x:number,y:number){
+  return mp.run('mark',()=>{
   const depth=this.at(x,y);
   if(depth!==2&&depth!==3&&depth!==4)return false;
   const id=depth+':'+Math.floor(x/4)+':'+Math.floor(y/4),old=this.gunMarks.get(id);
@@ -254,6 +260,7 @@ export class MaterialField{
    const key=a+':'+b;let set=this.gunTiles.get(key);if(!set){set=new Set();this.gunTiles.set(key,set);}set.add(mark);this.dirty.add(key);
   }
   this.revision++;return true;
+  },()=> 'bin '+(this.probeBin(x,y)?.size??0));
  }
  clearGunMarks(){if(!this.gunMarks.size)return;for(const key of this.gunTiles.keys())this.dirty.add(key);this.gunMarks.clear();this.gunTiles.clear();this.revision++;}
  readonly dirty=new Set<string>();readonly throughDirty=new Set<string>();revision=0;private depthCounts=[0,0,0,0,0,0];
@@ -269,6 +276,7 @@ export class MaterialField{
   for(const [key,p] of incoming)this.insert(key,p);
  }
  private sample(x:number,y:number,exclude=''){
+  return mp.run('query',()=>{
   let removed=0,damaged=0;
   for(const p of this.probeBin(x,y)??[]){
    if(exclude&&(p.id.startsWith(exclude+':')||p.id.startsWith(exclude+'-')))continue;
@@ -279,6 +287,7 @@ export class MaterialField{
    }
   }
   return removed|(damaged<<4);
+  },()=> 'bin '+(this.probeBin(x,y)?.size??0));
  }
  layers(x:number,y:number){
   const value=this.sample(x,y);
@@ -323,10 +332,13 @@ export function createMaterialSurface(game:HTMLElement,d:Damage,drill:DrillDamag
  // GPU tiles and the passage index are flushed once by the normal frame.
  function flushContacts(){
   if(rev[4]===progress.revision)return;
+  return mp.run('flush',()=>{
   field.commit('penetration',penetrationMaterials(progress,field,true));
   rev[4]=progress.revision;progress.materialDirty.clear();
+  });
  }
  function sync(){
+  return mp.run('sync',()=>{
   const nextH=game.clientHeight/Math.max(1,game.clientWidth)*390,changed=H!==nextH;H=nextH;
   const list=[d.revision,drill.revision,saw.revision,extra.materialRevision,progress.revision],sources=['impact','drill','saw','extra','penetration'];
   const build=[()=>impactMaterials(d,H),()=>drillMaterials(drill,H,!changed),()=>sawMaterials(saw,H,!changed),()=>extraMaterials(extra,!changed),()=>penetrationMaterials(progress,field)];
@@ -347,6 +359,7 @@ export function createMaterialSurface(game:HTMLElement,d:Damage,drill:DrillDamag
    else field.commit(sources[i],build[i]());
    rev[i]=list[i];queues[i].clear();
   }
+  },undefined,true);
  }
  function addGuarantee(guarantee:typeof guarantees[number],id:number){
   const {x,y,radius,seed}=guarantee;
@@ -363,12 +376,12 @@ export function createMaterialSurface(game:HTMLElement,d:Damage,drill:DrillDamag
  return {sync,draw,progress,field,puncture:(a:BulletHole)=>field.puncture(a,H),
   guarantee(x:number,y:number,radius:number){const cut={x,y,radius,seed:Math.floor(Math.random()*4294967296)};addGuarantee(cut,guarantees.length);guarantees.push(cut);},
   resetGuarantee(){guarantees.length=0;field.reset();},
-  blast:(x:number,y:number)=>applyBoardBlast(progress,field,x*390,y*H,H),hit:(x:number,y:number,tool:PenetrationTool)=>{
+  blast:(x:number,y:number)=>applyBoardBlast(progress,field,x*390,y*H,H),hit:(x:number,y:number,tool:PenetrationTool)=>mp.run('hit',()=>{
    const X=x*390,Y=y*H,depth=field.at(X,Y),gun=tool==='smg'||tool==='shotgun';
    const clear=depth===2&&field.layers(X,Y).lcd==='intact';
    if(gun&&!clear)field.markGunContact(X,Y);
    // A clear aperture exposes LCD but has not spent the LCD failure dose.
-   const result=progress.hit(X,Y,tool,clear?0:depth,true);
+   const result=mp.run('dose',()=>progress.hit(X,Y,tool,clear?0:depth,true));
    if(clear){result.glass=false;result.before=2;}
    // Seed the newly exposed physical core at its actual stable site. This
    // avoids a pristine gray disk replacing a cluster of cracked glass.
@@ -377,5 +390,5 @@ export function createMaterialSurface(game:HTMLElement,d:Damage,drill:DrillDamag
     field.markGunContact(result.site.x,result.site.y);
    }
    return result;
-  },at:(x:number,y:number,exclude='')=>field.at(x*390,y*H,exclude),atLogical:(x:number,y:number)=>field.at(x,y)};
+  },()=>tool+' patches '+field.count,true),at:(x:number,y:number,exclude='')=>field.at(x*390,y*H,exclude),atLogical:(x:number,y:number)=>field.at(x,y)};
 }

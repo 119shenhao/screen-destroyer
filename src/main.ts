@@ -4,6 +4,7 @@ import {installFeedback} from "./feedback.ts";
 import {economy} from './economy/start';
 import {rewardScene,createCoinFeedback,coinSamples,coinCountSamples} from './economy/rewards';
 import {mountPerformance} from './performance-panel';
+import {materialProfiler as mp} from './material-profiler.ts';
 import {mountCoverageExperiment} from './developer-preview';
 import {FrameGuard} from './frame-guard.ts';
 import {infestationConfig} from './infestation-config.ts';
@@ -472,7 +473,7 @@ try{
   const [x,y]=coords(e);surface.sync();
   if(bugs.active&&world.manualAllowed){bugs.place(x*canvas.clientWidth,y*canvas.clientHeight);playMenuCue('bugs');return;}
   if(!nav.hidden){menu(false);return;}
-  if(extra.active){if(held!==undefined)return;resumeAudio();held=e.pointerId;canvas.setPointerCapture(e.pointerId);aimX=x;aimY=y;volley={before:5};const previousPellets=extra.state.pelletHoles.length;extra.start(x,y,gameTime(),extraHit);if(extra.active==='shotgun'){const cue=shotgunCue(extra.state.pelletHoles.length>previousPellets);audio.play(cue,.85);game.dataset.shotgunCue=cue;shotTime=gameTime();feel('shotgun',volley);}extraStatus();render();return;}
+  if(extra.active){if(held!==undefined)return;resumeAudio();held=e.pointerId;canvas.setPointerCapture(e.pointerId);aimX=x;aimY=y;volley={before:5};const previousPellets=extra.state.pelletHoles.length;if(extra.active==='shotgun')mp.run('shotgun',()=>extra.start(x,y,gameTime(),extraHit),()=> 'patches '+surface.field.count,true);else extra.start(x,y,gameTime(),extraHit);if(extra.active==='shotgun'){const cue=shotgunCue(extra.state.pelletHoles.length>previousPellets);audio.play(cue,.85);game.dataset.shotgunCue=cue;shotTime=gameTime();feel('shotgun',volley);}extraStatus();render();return;}
   if(bomb.active){resumeAudio();if(bomb.place(x,y,gameTime())){fuses.set(bomb.state.charges[bomb.state.charges.length-1]!,haptics.generation);playMenuCue('bomb');render();}return;}
   if(tesla.active){if(held!==undefined)return;resumeAudio();held=e.pointerId;canvas.setPointerCapture(e.pointerId);tesla.start(x,y,gameTime());render();return;}
   if(saw.active){if(held!==undefined)return;resumeAudio();held=e.pointerId;canvas.setPointerCapture(e.pointerId);nextSawBug=0;sawOnBug=false;aimX=x;aimY=y;saw.start(x,y,gameTime());render();return;}
