@@ -6,7 +6,7 @@ import { infestationConfig as config } from './infestation-config.ts';
 
 const TILE = MATERIAL_TILE;
 const W = 390;
-type Tile = { covered: MultiPolygon; solidArea: number; complete: boolean; patches: Set<MaterialPatch> };
+type Tile = { covered: MultiPolygon; solidArea: number; complete: boolean; patches: Set<MaterialPatch>; remaining?: MultiPolygon };
 // x/y are probes just inside the hole. The visible plane stays on the
 // actual edge and always faces the void, including the final board islands.
 export type Outlet = { x: number; y: number; angle: number; length: number;
@@ -152,9 +152,14 @@ export class ThroughCoverage {
   private holes = 0;
   revision = 0;
 
-  constructor(field: MaterialField) {
+  // Preview A/B only. The standard constructor and release game use the original union path.
+  private remainingExperiment=false;
+  readonly experimentStats={differenceUpdates:0,fullSkips:0,fallbacks:0};
+  constructor(field: MaterialField, remainingExperiment=false) {
     this.field = field;
+    this.remainingExperiment=remainingExperiment;
   }
+  setRemainingExperiment(enabled:boolean){this.remainingExperiment=enabled;}
 
   get complete() { return this.rows > 0 && this.fullTiles === this.columns * this.rows; }
   get fraction() {
@@ -212,6 +217,48 @@ export class ThroughCoverage {
       const next=new Set(patches);
       const grows = old && [...old.patches].every(p => next.has(p));
       const added=grows?patches.filter(p=>!old.patches.has(p)):patches;
+      // A fully open tile can only stay open when every previous cut is still
+      // present. Removal/replacement and resize must use the original rebuild.
+      // Copy the record rather than mutating it: speculative widening shares
+      // immutable tile records with the live coverage.
+      if(this.remainingExperiment&&grows&&old.complete){
+        this.tiles.set(id,{...old,patches:next,remaining:[]});
+        this.experimentStats.fullSkips++;
+        continue;
+      }
+      if(this.remainingExperiment&&grows){
+        // Subtract newly accepted cuts from the surviving material, then
+        // reconstruct the exact void for the existing mouth/outlet machinery.
+        // Keep patch identity for replacement detection and safe fallback.
+        let candidate: {remaining:MultiPolygon;covered:MultiPolygon}|undefined;
+        try{
+          const before=old.remaining??clipping.difference(bounds,old.covered);
+          const remaining=added.length?clipping.difference(before,...added.map(p=>polygon(p))):before;
+          const covered=remaining.length?clipping.difference(bounds,remaining):[bounds];
+          candidate={remaining,covered};
+        }catch{
+          // The old path still owns recovery. No candidate state was applied.
+          this.experimentStats.fallbacks++;
+        }
+        if(candidate){
+          const {remaining,covered}=candidate;
+          this.experimentStats.differenceUpdates++;
+          const unchanged=old.covered.length===covered.length&&old.covered.every((p,i)=>sameShape(p,covered[i]));
+          if(unchanged){
+            this.tiles.set(id,{...old,patches:next,remaining});
+            continue;
+          }
+          for(const p of added)this.changedBounds.push(box(polygon(p)));
+          const complete=!remaining.length,solidArea=remaining.reduce((sum,p)=>sum+areaOf(p),0);
+          if(old.complete)this.fullTiles--;
+          if(complete)this.fullTiles++;
+          this.solidArea+=solidArea-old.solidArea;
+          if(covered.length)this.tiles.set(id,{covered,solidArea,complete,patches:next,remaining});
+          else this.tiles.delete(id);
+          this.changedTiles.add(id);rebuilt=true;
+          continue;
+        }
+      }
       const parts=added.map(p=>clipping.intersection(bounds,polygon(p))).filter(p=>p.length);
       if(grows&&!parts.length)continue;
       for(const p of added)this.changedBounds.push(box(polygon(p)));
@@ -656,7 +703,7 @@ export class ThroughCoverage {
   // accidental two-level jump BEFORE any irreversible material write.
   widen(x:number,y:number,points:Pair[],target:number,final:boolean){
     if(this.field.throughDirty.size)this.sync(this.height);
-    const preview=new ThroughCoverage(this.field);
+    const preview=new ThroughCoverage(this.field,this.remainingExperiment);
     // Copy-on-write speculative geometry. Unaffected polygons and completed
     // mouths are immutable. A rejected cut cannot mutate the live indexes.
     preview.height=this.height;preview.rows=this.rows;preview.fullTiles=this.fullTiles;

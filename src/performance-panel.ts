@@ -31,6 +31,7 @@ export function mountPerformance(settings:HTMLElement,canvas:HTMLCanvasElement){
  const build=document.querySelector<HTMLMetaElement>('meta[name="build-commit"]')?.content.slice(0,7)??'dev';
  return {
   get enabled(){return enabled;},fail,
+  resetSamples(){previous=refresh=peak=long=worst=0;work=lastLong='';intervals.length=0;prior=[0,0,0,0,0];},
   idle(){previous=0;},
   record(start:number,logic:number,material:number,holes:number,growth:number,draw:number,input:number,count:number,inputMaterial:number){
    if(!enabled)return;
@@ -63,6 +64,7 @@ export function mountPerformance(settings:HTMLElement,canvas:HTMLCanvasElement){
    const cn=zh();
    hud.textContent=[
     build+'  '+fps+' FPS  P95 '+ms(p95)+' ms',
+    canvas.dataset.coverageExperiment?(cn?'破坏算法：':'Geometry: ')+(canvas.dataset.coverageExperiment==='remaining'?(cn?'实验':'Experimental'):(cn?'原版':'Original')):'',
     (cn?'输入/逻辑/材质/洞口/扩洞/绘制':'Input/Logic/Material/Holes/Growth/Draw')+' ms',
     [input,logic,material,holes,growth,draw].map(ms).join('/'),
     (cn?'长帧':'Slow')+' '+long+'  max '+ms(peak)+' ms  '+count+(cn?' 洞':' holes'),

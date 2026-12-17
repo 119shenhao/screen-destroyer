@@ -39,3 +39,18 @@ export function mountDeveloperPanel(settings:Element,setAll:(owned:boolean)=>voi
  };
  translate();document.addEventListener('game-language-change',translate);
 }
+
+// The setting is deliberately session-local, not part of wallet or save state.
+export function mountCoverageExperiment(settings:Element,onChange:(enabled:boolean)=>void){
+ const button=document.createElement('button');button.id='developer-coverage-experiment';button.type='button';
+ let enabled=false;
+ const label=()=>{
+  const locale=getLocale(),zh=locale==='zh-Hans',tw=locale==='zh-Hant';
+  button.textContent=zh?'破坏算法：'+(enabled?'新算法（实验）':'原算法'):tw?'破壞演算法：'+(enabled?'新演算法（實驗）':'原演算法'):'Damage geometry: '+(enabled?'Remaining (experimental)':'Original');
+  button.title=zh?'仅切换贯穿洞几何计算；建议每轮对比前点 NEW。':tw?'僅切換貫穿洞幾何計算；建議每輪對比前點 NEW。':'Only through-hole geometry; use NEW before each comparison.';
+  button.setAttribute('aria-pressed',String(enabled));
+ };
+ button.onclick=()=>{const next=!enabled;onChange(next);enabled=next;label();};
+ (settings.querySelector('#developer-panel')??settings).append(button);
+ label();document.addEventListener('game-language-change',label);
+}
