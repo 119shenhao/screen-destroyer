@@ -1,6 +1,7 @@
 // Seconds are simulation time. Geometry distances use the existing 390-wide
 // material space; emergence travel is relative to the actual insect size.
 export const infestationConfig = {
+  cleanupFrom: .9,
   initialBands: [4, 0],
   first: { delay: [.5, 1], count: [1, 2], holeRadius: 11 },
   rescue: { delay: [.5, 1], count: [1, 2] },

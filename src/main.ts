@@ -23,7 +23,7 @@ import {HAMMER_CONTACT_MS} from './hammer-motion.ts';
 import {createMaterialSurface,type MaterialPatch} from './material-surface';
 import {BoardDebris} from './engine-native/board-debris.ts';
 import {applySceneLayers} from './scene-layers';
-import {initLocale,t,formatNumber,type Key} from './i18n';
+import {initLocale,t,formatNumber,getLocale,type Key} from './i18n';
 import {nativeScene} from './engine-native/scene.ts';
 import {renderer} from './render';
 import {createBugMode} from './bugs';
@@ -55,6 +55,9 @@ function menu(open:boolean){if(open)cancelCoinFeedback();nav.hidden=!open;tools.
 tools.addEventListener('click',()=>menu(nav.hidden));
 const completion=document.querySelector<HTMLElement>('#round-complete')!;
 const killTotal=document.querySelector<HTMLElement>('#round-kills')!;
+const roundThrough=document.querySelector<HTMLElement>('#round-through')!;
+let completedFraction=0;
+const showRoundThrough=()=>{roundThrough.textContent=new Intl.NumberFormat(getLocale(),{style:'percent',maximumFractionDigits:2}).format(Math.floor(completedFraction*10000)/10000);};
 const playAgain=document.querySelector<HTMLButtonElement>('#play-again')!;
 const d=new Damage();let enabled=true,vibration=true,frame=0;
 const dock=document.querySelector<HTMLElement>('#tool-dock')!,portraitDialog=document.querySelector<HTMLDialogElement>('#portrait-required')!;
@@ -238,7 +241,7 @@ try{
   const w=canvas.clientWidth,h=canvas.clientHeight;
   if(!w||!h)return;
   const event=world.settle(t,{
-   width:w,height:h,coverage,population:bugs.population,
+   width:w,height:h,coverage,population:bugs.population,pendingBroodLanding:bugs.pendingBroodLanding,
    open(x,y,radius){surface.guarantee(x,y,radius);coverage.sync(logicalH());},
    admit:bugs.admit,
    burstBrood:bugs.burstBrood,
@@ -252,6 +255,7 @@ try{
   if(!world.manualAllowed&&bugs.active)select('hammer');
   if(event?.type==='completed'){
    killTotal.textContent=formatNumber(kills);
+   completedFraction=fraction;showRoundThrough();
    completion.hidden=false;
   }
   game.dataset.round=round.state;
@@ -446,7 +450,7 @@ try{
   if(t-Math.max(d.time,d.swingTime,shotTime)<2.12||pending.size||held!==undefined||gun.animating||drill.animating||saw.animating||bomb.animating||extra.animating||bugs.animating||round.active||pcb.animating)frame=requestAnimationFrame(tick);else {frame=0;monitor?.idle();}
  };
  const render=()=>{if(!frame&&!recovery&&!gameClock.paused&&!isLandscape())frame=requestAnimationFrame(tick);};bugs.setWake(render);
- document.addEventListener('game-language-change',()=>{baseRevision=-1;killTotal.textContent=formatNumber(world.kills);render();});
+ document.addEventListener('game-language-change',()=>{baseRevision=-1;killTotal.textContent=formatNumber(world.kills);showRoundThrough();render();});
  // Cold start selects the free SMG without closing the initially open dock.
  select(defaults.defaultWeapon==='hammer'?'hammer':'smg',true);
  render();game.dataset.ready='true';

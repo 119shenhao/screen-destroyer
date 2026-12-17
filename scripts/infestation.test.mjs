@@ -119,24 +119,24 @@ test('Rescue reuses a ready reservation, quicker stages shorten timers, and merg
   assert.equal(round.pending, 2);
   round.advance(1.76, 0, collect);
   assert(births.slice(2).every(b => b.kind === 'rescue'));
-  round.sync(2, .95, 9, false);
-  round.sync(2.02, .95, 1, false);
-  round.advance(2.38, 2, collect);
+  round.sync(2, .89, 9, false);
+  round.sync(2.02, .89, 1, false);
+  round.advance(2.5, 2, collect);
   assert(births.some(b => b.kind === 'ordinary'));
 });
 
-test('Waves break the waterline and stop mid-batch at exact 100%; frozen living bugs block completion', () => {
+test('Waves stop mid-batch at 90%; living bugs block completion and manual placement remains allowed', () => {
   const round = new Infestation(() => .5);
   const births = [], collect = b => births.push(b);
-  round.sync(0, .997, 3, false);
+  round.sync(0, .899, 3, false);
   round.advance(1, 110, collect);
-  round.advance(7.5, 110, collect);
+  round.advance(15, 110, collect);
   assert.equal(round.waveCount, 1);
   assert.equal(births.filter(b => b.kind === 'wave').length, 1);
-  assert(round.pending >= 19);
-  round.sync(8, 1, 0, true);
+  assert(round.pending >= 14);
+  round.sync(15.1, .9, 3, false);
   assert.equal(round.pending, 0);
-  assert(!round.manualAllowed);
+  assert(round.manualAllowed);
   round.advance(20, 1, collect);
   assert.equal(round.state, 'cleanup');
   round.advance(21, 0, collect);
@@ -494,4 +494,23 @@ test('many ready holes cannot burst after a long tick; NEW resets global cooldow
   tick(26.5);tick(100);assert.equal(scene.created,3);assert.equal(growth.active,1);
   tick(100);assert.equal(scene.created,3);
   growth.reset();tick(0);tick(17);assert.equal(scene.created,4);
+});
+
+
+test('Cleanup threshold is inclusive, not rounded, and NEW restores automatic births',()=>{
+ for(const p of [.9,.90001,.95,1]){
+  const r=new Infestation(()=>.5);r.sync(0,p,1,p===1);
+  assert.equal(r.state,'cleanup');assert(r.manualAllowed);assert.equal(r.pending,0);
+  r.advance(100,1,assert.fail);assert.equal(r.state,'cleanup');
+  r.advance(101,0,assert.fail);assert.equal(r.state,'complete');assert(!r.manualAllowed);
+  r.reset();r.sync(102,.89999,1,false);assert.equal(r.state,'infested');assert(r.pending>0);
+ }
+ const r=new Infestation();r.sync(0,.9,1,false);r.sync(1,.89,1,false);r.advance(1,0,assert.fail);assert.equal(r.state,'cleanup');r.sync(2,.91,1,false);r.advance(2,0,assert.fail);assert.equal(r.state,'complete');
+});
+
+test('Expansion cannot spawn new insects after crossing 90%, even if a timer is due',()=>{
+ const {update,tick,growth,scene}=growthFixture();
+ update(rect('small',365,100,371,106));tick(0);assert(growth.pending>0);
+ update(rect('near',0,0,351,844),rect('small',365,100,371,106));tick(200);
+ assert.equal(growth.pending,0);assert.equal(scene.created,0);tick(300);assert.equal(scene.created,0);
 });

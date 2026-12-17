@@ -52,6 +52,8 @@ const setFixture = (page, kind) => page.evaluate(kind => {
       rect('top',194.5,0,195.5,y-.4),rect('bottom',194.5,y+.4,195.5,H),
       rect('board',193,y-2,197,y+2,4),
     ]);
+  } else if (kind === 'wave') {
+    f.setMaterial([rect('wave',0,0,347,H)]);
   } else if (kind === 'filled') {
     f.setMaterial([rect('filled',0,0,390,H)]);
   } else {
@@ -218,11 +220,17 @@ try {
   checks('A real weapon makes the first hole and later kills add no guarantee hole');
 
   await reset(page);
-  await setFixture(page, 'island');
+  await setFixture(page, 'wave');
   await waitData(page, 'round', 'infested');
-  await page.waitForFunction(() => {
-    const bugs = JSON.parse(document.querySelector('#bug-overlay').dataset.variants);
-    return bugs.some(b => b.opening);
+  await page.waitForFunction(() => Number(document.querySelector('#game').dataset.waves)>0 && Number(document.querySelector('#game').dataset.birthsPending)>5,undefined,{timeout:30000});
+  await setFixture(page, 'island');
+  await waitData(page, 'round', 'cleanup');
+  assert.equal((await inspect(page)).pending,0);
+  await page.evaluate(()=>{
+    const f=window.infestationTest,s=f.getScene(),c=f.coverage(),p=c.outlet(0,0,()=>.5);
+    if(!p)throw Error('missing real island outlet');
+    for(const b of s.bugs)b.emergence=undefined;
+    s.emerge(390,844,p.lipX??p.x,p.lipY??p.y,p.angle,0,0);
   });
   let island = await inspect(page);
   assert(island.through > .9999 && island.through < 1);
@@ -243,10 +251,8 @@ try {
     return { killed: Boolean(b.dead), canceled: !b.emergence };
   });
   assert.deepEqual(await hit.jsonValue(),{killed:true,canceled:true});
-  await page.waitForFunction(() => Number(document.querySelector('#game').dataset.waves) > 0 &&
-    Number(document.querySelector('#game').dataset.birthsPending) > 5, undefined, { timeout: 14000 });
   island = await inspect(page);
-  assert(island.births > 1 && island.pending > 5);
+  assert(island.waves>0 && island.pending===0);
   await tool(page, 'bomb');
   // Close the final board sliver via the actual weapon rather than advancing
   // a progress variable or injecting a fake completed state.
@@ -258,15 +264,15 @@ try {
     }
   });
   await tap(page, 195, 422);
-  await waitData(page, 'round', 'cleanup');
+  await waitData(page, 'through', '1');
   const cleanup = await inspect(page);
   assert.equal(cleanup.through, 1);
   assert(cleanup.active > 0 && !cleanup.status);
   assert.equal(cleanup.pending, 0);
   await page.waitForTimeout(1000);
   assert.equal((await inspect(page)).births, cleanup.births);
-  assert.equal(await page.locator('#bugs').isDisabled(), true);
-  checks('True late island outlets', 'Actual last board fragment breaks during a wave', 'Cleanup cancels queued births and preserves frozen survivors');
+  assert.equal(await page.locator('#bugs').isDisabled(), false);
+  checks('True late island outlets', '90% cleanup cancels wave reservations and preserves frozen survivors', 'Actual final fragment can still be broken during cleanup');
 
   // Forced returns can be staggered by up to 2.5 simulation seconds.
   // Do not clear emergence or shoot an invisible body at ground coordinates.

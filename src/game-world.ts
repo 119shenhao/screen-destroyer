@@ -14,6 +14,7 @@ type Ports = {
   coverage: Pick<ThroughCoverage, 'fraction' | 'complete' | 'count' | 'outlet'>;
   width: number; height: number;
   population: {total: number; hidden: number};
+  pendingBroodLanding?: boolean;
   open(x: number, y: number, radius: number): void;
   admit?(b:Bug,x:number,y:number,angle:number,heading?:number):void;
   burstBrood(children:readonly BroodChild[],palette:number,x:number,y:number,parentSize:number):number;
@@ -88,15 +89,16 @@ export class GameWorld {
     this.fatalities = 0;
     const fraction = coverage.fraction;
     round.sync(t, fraction, coverage.count, coverage.complete);
-    // Death bursts settle this frame at the mother's position. The material
-    // sync above still cancels new births in cleanup, including same-frame breach.
+    // Automatic hole births stop in cleanup; death broods remain independent.
+    // Settle offspring before checking for zero living bugs.
     let burstBorn=0;
     if(round.manualAllowed)for(const b of this.broods){
       const count=ports.burstBrood(b.children,b.palette,b.x,b.y,b.parentSize);
       if(count>0){this.broodEvents++;round.recordBrood(count);burstBorn+=count;}
     }
     this.broods.length = 0;
-    round.advance(t, population.total+burstBorn, birth => {
+    const pendingLanding = round.state === 'cleanup' && ports.pendingBroodLanding ? 1 : 0;
+    round.advance(t, population.total+burstBorn+pendingLanding, birth => {
       const desired=birth.band??(birth.kind==='first'||birth.kind==='rescue'?0:chooseBand(chooseSize(fraction,random),random));
       const selected=selectSpecies(birth.kind,fraction,random);
       for(let band=desired;band>=(birth.band??0);band--){

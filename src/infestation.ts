@@ -18,6 +18,7 @@ export class Infestation {
   private waveDue = Infinity;
   private rate = 1;
   private needsFirst = true;
+  private completionEligible = false;
   private lastRescue = Infinity;
   waveCount = 0;
   born = 0;
@@ -29,7 +30,7 @@ export class Infestation {
 
   get pending() { return this.queue.length; }
   get broodPending() { return 0; }
-  get manualAllowed() { return this.state === 'initial' || this.state === 'infested'; }
+  get manualAllowed() { return this.state !== 'complete'; }
   get active() { return this.state === 'infested'; }
 
   reset() {
@@ -39,6 +40,7 @@ export class Infestation {
     this.regularDue = this.waveDue = this.lastRescue = Infinity;
     this.rate = 1;
     this.needsFirst = true;
+    this.completionEligible = false;
     this.waveCount = this.born = this.broodBorn = 0;
   }
 
@@ -55,8 +57,10 @@ export class Infestation {
   recordBrood(count:number) { this.born+=count;this.broodBorn+=count; }
 
   sync(now: number, progress: number, holes: number, fullyBreached: boolean) {
-    if (!this.manualAllowed) return;
-    if (fullyBreached) {
+    if (this.state === 'complete') return;
+    this.completionEligible = fullyBreached || progress >= config.cleanupFrom;
+    if (this.state === 'cleanup') return;
+    if (this.completionEligible) {
       this.state = 'cleanup';
       this.queue = [];
       this.regularDue = this.waveDue = this.lastRescue = Infinity;
@@ -88,7 +92,7 @@ export class Infestation {
   }
 
   advance(now: number, living: number, spawn: (birth: Birth) => boolean, exposed = living) {
-    if (this.state === 'cleanup' && living === 0) this.state = 'complete';
+    if (this.state === 'cleanup' && this.completionEligible && living === 0) this.state = 'complete';
     if (!this.active || !this.stage) return;
     const stage = this.stage;
 

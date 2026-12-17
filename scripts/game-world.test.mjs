@@ -34,7 +34,7 @@ test('pause, same-frame breach, cleanup and one-shot completion',()=>{
   world.settle(1,ports);assert.equal(world.kills,0);
   world.clock.resume(10);
   world.settle(1,ports);
-  assert.equal(world.manualAllowed,false);
+  assert.equal(world.manualAllowed,true);
   assert.equal(opened.length,0);
   ports.population.total=0;
   assert.deepEqual(world.settle(2,ports),{type:'completed',generation:1,kills:1});
@@ -61,10 +61,22 @@ test('death brood is born on the same settlement even without an available outle
  assert.equal(world.broodEvents,1);assert.equal(world.round.broodBorn,2);assert.equal(world.round.broodPending,0);
  world.settle(.01,ports);assert.equal(bursts.length,1);
 });
-test('same-frame full breach cancels death burst and NEW clears counters',()=>{
+test('same-frame cleanup preserves death burst and NEW clears counters',()=>{
  const {world,ports,bursts}=fixture();
  world.death(200,300);world.brood([{band:0}],2,200,300,48);
- ports.coverage.complete=true;world.settle(0,ports);
- assert.equal(bursts.length,0);assert.equal(world.round.broodBorn,0);
+ ports.coverage.fraction=.9;ports.coverage.count=1;ports.population.total=0;
+ assert.equal(world.settle(0,ports),undefined);
+ assert.equal(bursts.length,1);assert.equal(world.round.broodBorn,1);assert(world.manualAllowed);
+ assert.deepEqual(world.settle(1,ports),{type:'completed',generation:1,kills:1});
  world.reset();assert.equal(world.broodEvents,0);
+});
+
+
+test('Hidden survivors, manual additions and pending airborne broods block cleanup completion',()=>{
+ const {world,ports}=fixture();ports.coverage.fraction=.95;ports.coverage.count=1;
+ ports.population={total:1,hidden:1};assert.equal(world.settle(0,ports),undefined);assert(world.manualAllowed);
+ ports.population={total:2,hidden:1};assert.equal(world.settle(1,ports),undefined);
+ ports.population={total:0,hidden:0};ports.pendingBroodLanding=true;assert.equal(world.settle(2,ports),undefined);
+ ports.pendingBroodLanding=false;world.brood([{band:0}],1,5,5,43);assert.equal(world.settle(3,ports),undefined);
+ assert.equal(world.round.broodBorn,1);assert.equal(world.settle(4,ports)?.type,'completed');assert(!world.manualAllowed);
 });

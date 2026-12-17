@@ -52,10 +52,11 @@ export class HoleGrowth {
   private revision=-1;
   locked=false;
   private working=0;
+  private cleanup=false;
   private nextStart=0;
   get active(){return this.working;}
   get pending(){return this.timers.size;}
-  reset(){this.working=0;this.nextStart=0;this.locked=false;this.timers.clear();this.revision=-1;}
+  reset(){this.working=0;this.cleanup=false;this.nextStart=0;this.locked=false;this.timers.clear();this.revision=-1;}
 
   private reconcile(t:number,coverage:ThroughCoverage,scale:number,random:()=>number,fx:Effects,completed?:Work){
     if(this.revision===coverage.revision)return;
@@ -63,7 +64,8 @@ export class HoleGrowth {
     const mouths=coverage.mouths;
     if(mouths.filter(m=>m.level===widths.length).length>=c.cap)this.locked=true;
     const current=new Map(mouths.map(m=>[m.id,m]));
-    const stop=this.locked||coverage.complete||!c.enabled;
+    if(coverage.complete||coverage.fraction>=infestationConfig.cleanupFrom)this.cleanup=true;
+    const stop=this.locked||this.cleanup||!c.enabled;
     for(const [id,timer] of this.timers){
       const m=current.get(id),w=timer.work;
       if(stop||!m||m.level!==timer.level||w&&coverage.mouthAt(w.x,w.y)!==m){
@@ -80,8 +82,9 @@ export class HoleGrowth {
   }
 
   tick(t:number,coverage:ThroughCoverage,scale:number,random:()=>number,fx:Effects){
-    if(this.locked)return;
+    if(this.locked||this.cleanup)return;
     this.reconcile(t,coverage,scale,random,fx);
+    if(this.cleanup)return;
     for(const [id,timer] of this.timers){
       if(!timer.work&&t<timer.due)continue;
       const target=timer.level+c.step,from=widths[timer.level-1],to=widths[target-1];
@@ -122,7 +125,7 @@ export class HoleGrowth {
         if(coverage.widen(w.x,w.y,points,target,final)){
           chipped=true;fx.chip(w.lip.lipX!,w.lip.lipY!,w.lip.angle,final,b);
           this.reconcile(t,coverage,scale,random,fx,final?w:undefined);
-          if(this.locked)return;
+          if(this.locked||this.cleanup)return;
           if(this.timers.get(id)!==timer)continue;
         }else if(final){
           fx.cancel?.(b);

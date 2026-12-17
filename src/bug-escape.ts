@@ -119,7 +119,8 @@ export function decide(bugs: Bug[], coverage: ThroughCoverage, dt: number, scale
       if (task.remaining>0 && (task.forced || (!deficit && slots>=0))) continue;
       const exit=task.forced ? coverage.lastRefuge(random)??task.outlet :
         coverage.refuge(b.x/scale,b.y/scale,width,occupied,random,true,
-          random()<c.originalChance?task.outlet:undefined);
+          random()<c.originalChance?task.outlet:undefined) ??
+        (coverage.fraction>=infestationConfig.cleanupFrom ? coverage.lastRefuge(random)??task.outlet : undefined);
       if (!exit) { task.remaining=c.retry; continue; }
       b.escape=undefined;
       const heading=(exit.heading??exit.angle)+(random()-.5)*(task.forced?c.fan:infestationConfig.outlet.aimSpread);

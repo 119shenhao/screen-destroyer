@@ -18,7 +18,7 @@ import {nativeScene} from './engine-native/scene.ts';
 import {NativeLines} from './engine-native/lines.ts';
 import {bakeArt,type ModelPose} from './engine-native/models.ts';
 import {NativeShapes,ink,type Ink,type Point} from './engine-native/shapes.ts';
-import {broodPlan,type BroodChild} from './bug-brood.ts';
+import {BROOD_CAUSES,broodPlan,type BroodChild} from './bug-brood.ts';
 import {infestationConfig} from './infestation-config.ts';
 // Persistent crawling insects, independent of selected tool. Coordinates are CSS pixels.
 export const palettes=[
@@ -813,6 +813,7 @@ export class BugScene{
  bugs:Bug[]=[];marks:Mark[]=[];readonly electricSmoke=new ElectricSmokeField();squashed=0;lastImpact=1;strikes=0;shocks=0;
  created=0;
  get population(){return population(this.bugs);}
+ get pendingBroodLanding(){return this.bugs.some(b=>b.dead&&b.air&&!hidden(b)&&b.birth!=='brood'&&traits(b).brood&&b.size>=37&&b.deathCause!==undefined&&BROOD_CAUSES.has(b.deathCause));}
  rewards?:ReturnType<typeof import("./economy/rewards.ts").rewardScene>;
  private register(b:Bug){b.id=++this.created;this.bugs.push(b);this.rewards?.birth(b);return b;}
  private sizes:number[]=[];private colors:number[]=[];
@@ -1122,7 +1123,7 @@ export function createBugMode(game:HTMLElement,nav:HTMLElement,events:BugEvents,
  }
  resize();scene.start(w,h);if(scene.bugs.length)wake();
  report();return {button,hammer,engine:scene.damageEngine,testScene:import.meta.env.DEV?scene:undefined,
-  get population(){return scene.population;},get created(){return scene.created;},
+  get population(){return scene.population;},get pendingBroodLanding(){return scene.pendingBroodLanding;},get created(){return scene.created;},
   emerge(x:number,y:number,angle:number,band:number,palette?:number,species?:Species,source?:BirthSource,heading?:number){resize();scene.emerge(w,h,x,y,angle,band,palette,species,source,heading);wake();},
   admit(b:Bug,x:number,y:number,angle:number,heading=angle){resize();scene.admit(b,x,y,angle,heading);wake();},
   burstBrood(children:readonly BroodChild[],palette:number,x:number,y:number,parentSize:number){resize();const count=scene.burstBrood(w,h,children,palette,x,y,parentSize);if(count)wake();return count;},

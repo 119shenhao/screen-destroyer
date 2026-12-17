@@ -97,7 +97,7 @@ export async function escapeChecks(page, reset, setFixture, waitData, checks) {
   checks('Normal, scared and injured seekers, tiny aperture, freeze and flight','Entry hit plane, lethal laser, same entity and cooldown','Hidden isolation and lethal ongoing burn');
   await reset(page);
   await setFixture(page,'island');
-  await waitData(page,'round','infested');
+  await waitData(page,'round','cleanup');
   await page.evaluate(async()=>{
     const {decide}=await import('/src/bug-escape.ts');
     const {crawlCapacity}=await import('/src/bugs.ts');
