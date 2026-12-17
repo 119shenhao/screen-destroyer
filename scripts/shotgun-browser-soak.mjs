@@ -22,7 +22,7 @@ const timeout=(p,ms,label)=>{let t;return Promise.race([p,new Promise((_,reject)
 async function run(config){
  const browser=await chromium.launch({executablePath:process.env.SCREEN_DESTROYER_CHROMIUM,timeout:20000,args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--enable-precise-memory-info']});
  let page,shot=0,completed=0,last=null,latestClip=null,peakClip=0,failed=null,peakFrame=0,peakPatches=0,peakHoles=0,renderErrors=[],shotTimes=[],lastActual=0;
- let caseStart=Date.now();
+ let caseStart=Date.now(),previousOver1000=0;
  const name=config.name,dir=out+'/'+name;fs.mkdirSync(dir,{recursive:true});
  const fail=reason=>{renderErrors.push(reason);log('BROWSER_FAULT',{name,shot,reason});};
  try{
@@ -58,7 +58,10 @@ async function run(config){
    s.reset();
    const {w,h}=f.size();for(let i=0;i<config.population;i++)s.place(w*(.08+.84*((i*37%199)/199)),h*(.1+.72*((i*67%199)/199)),w,h);
    window.__soakFrames={count:0,max:0,over50:0,over250:0,over1000:0,prev:0};
-   function tick(t){const r=window.__soakFrames;if(r.prev){const d=t-r.prev;r.count++;r.max=Math.max(r.max,d);r.over50+=Number(d>50);r.over250+=Number(d>250);r.over1000+=Number(d>1000);}r.prev=t;requestAnimationFrame(tick);}
+   window.__soakSteady={count:0,max:0,over50:0,over250:0,over1000:0};
+   window.__soakLongTasks={count:0,max:0,total:0};
+   try{new PerformanceObserver(list=>{for(const e of list.getEntries()){const r=window.__soakLongTasks;r.count++;r.max=Math.max(r.max,e.duration);r.total+=e.duration;}}).observe({type:'longtask',buffered:true});}catch{}
+   function tick(t){const r=window.__soakFrames;if(r.prev){const d=t-r.prev;r.count++;r.max=Math.max(r.max,d);r.over50+=Number(d>50);r.over250+=Number(d>250);r.over1000+=Number(d>1000);if(Number(document.querySelector('#extra-overlay').dataset.shotgunCaseEmitted||0)>5){const q=window.__soakSteady;q.count++;q.max=Math.max(q.max,d);q.over50+=Number(d>50);q.over250+=Number(d>250);q.over1000+=Number(d>1000);}}r.prev=t;requestAnimationFrame(tick);}
    requestAnimationFrame(tick);
    cv.addEventListener('webglcontextlost',()=>console.log('SOAK_FAULT context-lost'));
    const {setClipTrace}=await import('/src/clip.ts');let seq=0,active=0;
@@ -77,10 +80,10 @@ async function run(config){
   },config);
   log('BROWSER_CASE_START',{name,config,info,sha:process.env.GITHUB_SHA});
   assert.equal(info.mode,config.experimental?'remaining':'original');assert.equal(info.alive,config.population);
-  const read=()=>page.evaluate(()=>{
+  const read=(checkGL=false)=>page.evaluate(checkGL=>{
    const g=document.querySelector('#game'),s=document.querySelector('#screen'),mat=document.querySelector('#material-cores'),extra=document.querySelector('#extra-overlay'),gl=s.getContext('webgl2'),f=window.infestationTest;
-   return {hits:Number(g.dataset.hits),actual:Number(extra.dataset.shotgunCaseEmitted||0),patches:Number(mat.dataset.cores||0),holes:Number(g.dataset.outlets||0),alive:f.getScene().bugs.filter(b=>!b.dead).length,marks:f.getScene().marks.length,frames:{...window.__soakFrames},heap:performance.memory?.usedJSHeapSize,upload:Number(s.dataset.nativeStaticUpload||0),logic:f.timing.logic,draw:f.timing.draw,glError:gl.getError(),lost:gl.isContextLost(),ready:g.dataset.ready,hud:document.querySelector('#performance-hud')?.textContent};
-  });
+   return {hits:Number(g.dataset.hits),actual:Number(extra.dataset.shotgunCaseEmitted||0),patches:Number(mat.dataset.cores||0),holes:Number(g.dataset.outlets||0),alive:f.getScene().bugs.filter(b=>!b.dead).length,marks:f.getScene().marks.length,frames:{...window.__soakFrames},heap:performance.memory?.usedJSHeapSize,upload:Number(s.dataset.nativeStaticUpload||0),logic:f.timing.logic,draw:f.timing.draw,steady:{...window.__soakSteady},longTasks:{...window.__soakLongTasks},boardBuildMs:Number(s.dataset.nativeBoardBuildMs||0),boardUploadMs:Number(s.dataset.nativeBoardUploadMs||0),boardBuilds:Number(s.dataset.nativeBoardBuilds||0),boardBytes:Number(s.dataset.nativeBoardBytes||0),glError:checkGL?gl.getError():null,lost:gl.isContextLost(),ready:g.dataset.ready,hud:document.querySelector('#performance-hud')?.textContent};
+  },checkGL);
   // Bounded per-case wall clock; incomplete coverage is explicitly reported.
   caseStart=Date.now();
   for(shot=1;shot<=limit&&Date.now()-caseStart<125000;shot++){
@@ -95,7 +98,7 @@ async function run(config){
    peakFrame=Math.max(peakFrame,last.frames.max);peakPatches=Math.max(peakPatches,last.patches);peakHoles=Math.max(peakHoles,last.holes);
    log('BROWSER_SHOT_END',{name,shot,wallMs:ms,...last});
    if(last.lost||last.glError||last.ready!=='true'||renderErrors.length)throw Error('renderer/game fault');
-   if(last.frames.max>=1000||ms>=1000){log('BROWSER_STALL',{name,shot,wallMs:ms,frame:last.frames.max});}
+   if(last.frames.over1000>previousOver1000||ms>=1000){log('BROWSER_STALL',{name,shot,wallMs:ms,newLongFrames:last.frames.over1000-previousOver1000,frame:last.frames.max});}previousOver1000=last.frames.over1000;
    if(shot%50===0)await timeout(page.screenshot({path:dir+'/shot-'+shot+'.png',timeout:12000}),15000,'screenshot');
    if(config.population&&shot%20===0)await timeout(page.evaluate(config=>{
     const f=window.infestationTest,s=f.getScene(),{w,h}=f.size();let n=s.bugs.filter(b=>!b.dead).length;
@@ -103,10 +106,13 @@ async function run(config){
    },config),15000,'replenish');
    if(shot===1)assert.equal(last.actual,1);
   }
+  const checkpoint=await timeout(read(true),20000,'final GL checkpoint');
+  log('BROWSER_GL_CHECKPOINT',{name,shot:completed,...checkpoint});
+  if(checkpoint.glError||checkpoint.lost)throw Error('renderer fault at final checkpoint');
   await timeout(page.screenshot({path:dir+'/final.png',timeout:12000}),15000,'final screenshot');
  }catch(e){failed=String(e);log('BROWSER_CASE_FAILURE',{name,shot,error:failed,last,latestClip:latestClip&&{id:latestClip.id,kind:latestClip.kind,vertices:latestClip.vertices}});}
  finally{
-  const result={name,completed,requested:limit,wallSeconds:(Date.now()-caseStart)/1000,peakFrame,peakClip,peakPatches,peakHoles,peakShotWall:Math.max(0,...shotTimes),renderErrors,failed,last};
+  const result={name,completed,requested:limit,coverage:completed===limit?'complete':'time-limited',wallSeconds:(Date.now()-caseStart)/1000,peakFrame,peakClip,peakPatches,peakHoles,peakShotWall:Math.max(0,...shotTimes),renderErrors,failed,last};
   summary.push(result);fs.writeFileSync(out+'/summary.json',JSON.stringify(summary,null,2));log('BROWSER_CASE_SUMMARY',result);
   try{await timeout(browser.close(),5000,'close browser');}catch(e){log('BROWSER_CLOSE_FAILURE',{name,error:String(e)});}
  }

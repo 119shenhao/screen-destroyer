@@ -14,7 +14,7 @@ permissions:
   actions: write
 jobs:
   dispatch:
-    if: github.repository == '119shenhao/screen-destroyer' && github.actor == '119shenhao' && github.run_attempt == '1' && github.event.before == '6834dfe3f4862528e7d2de0ff60e30014084a161' && github.event.head_commit.message == 'Dispatch one owner-authorized L3 shotgun diagnostic'
+    if: github.repository == '119shenhao/screen-destroyer' && github.actor == '119shenhao' && github.run_attempt == '1' && github.event.before == '7c3a9223c97fa2cdcc7c771f8802180a51410c85' && github.event.head_commit.message == 'Start exact material state field and isolate stall diagnostics'
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     env:

@@ -151,7 +151,14 @@ export class NativeScene{
   }f.dirty.clear();this.materialHasBoard=false;for(const t of this.materialTiles.values())if(t.board){this.materialHasBoard=true;break;}this.uploads+=bytes;this.staticWork.set('material-cores',{items:rebuilt,bytes});this.staticWorkDirty=true;
  }
  get emptyBoard(){const gl=this.gl;if(!this.dummy){this.dummy=image(gl);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array([0,0,0,255]));}return this.dummy;}
- get boardImage(){const gl=this.gl;if(!this.board){this.board=image(gl);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,makeBoard(this.w,this.h,this.w/390));this.uploads+=this.w*this.h*4;}return this.board;}
+ private boardBuilds=0;
+ get boardImage(){const gl=this.gl;if(!this.board){this.board=image(gl);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);
+  const start=performance.now(),art=makeBoard(this.w,this.h,this.w/390),built=performance.now();
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,art);
+  const bytes=this.w*this.h*4;this.uploads+=bytes;
+  this.metric('nativeBoardBuildMs',built-start);this.metric('nativeBoardUploadMs',performance.now()-built);
+  this.metric('nativeBoardBuilds',++this.boardBuilds);this.metric('nativeBoardBytes',bytes);
+ }return this.board;}
  // The outer compositor still applies frost, dynamic effects and insects.
  // Omit the stencil and all four material draws on proven empty interiors.
  fullyOpen?:(x:number,y:number,X:number,Y:number)=>boolean;
