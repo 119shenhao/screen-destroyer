@@ -29,3 +29,19 @@ test('sparse liquid conserves filtered supports without overlaps or stale runs',
   if(n===4)assert.ok(runs.pixels<b.w*b.h*.15);
  }
 });
+
+import {liquidCapacity} from '../src/engine-native/viscous-liquid.ts';
+test('one allocation covers a spray strip and a taller plume grows without shrinking each frame',()=>{
+ let w=0,h=0,reallocations=0;
+ for(let i=1;i<=390;i++){
+  const W=liquidCapacity(w,i,390,390),H=liquidCapacity(h,Math.ceil(i/2),844,256);
+  if(W!==w||H!==h)reallocations++;
+  w=W;h=H;
+  assert.ok(w>=i&&h>=i/2);
+ }
+ assert.equal(reallocations,1);assert.equal(w*h,99840);
+ h=liquidCapacity(h,270,844,256);assert.equal(h,512);
+ assert.equal(liquidCapacity(h,49,844,256),512);
+ assert.equal(liquidCapacity(h,755,844,256),844);
+ assert.equal(liquidCapacity(h,48,320,256),320);
+});

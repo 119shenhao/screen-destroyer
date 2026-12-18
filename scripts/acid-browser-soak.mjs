@@ -67,10 +67,10 @@ async function run(config){
   page.on('console',m=>{if(m.text()==='ACID_GL_LOST')fault('context lost');});
   await begin('idle');await pause(2500);await timed(page.waitForFunction(()=>window.__acidProbe.sampleCount()>=8,{},{timeout:25000}),28000,'idle RAF samples');await end('idle');
   // Hold and sweep upper half for 22 wall seconds, varying row and direction.
-  // This naturally fills the existing 26-pool limit; never accelerate game time.
+  // Preserve wall time and the existing 26-pool limit.
   await begin('spray');touch=true;await send('touchStart',[point(.12,.16)]);
-  const t=Date.now();let moves=0;
-  while(Date.now()-t<45000){const elapsed=(Date.now()-t)/1000,cycle=elapsed/2.8,frac=cycle%1,u=.12+.76*(Math.floor(cycle)%2?1-frac:frac),v=.15+.19*((Math.floor(cycle)%3)/2);await send('touchMove',[point(u,v)]);moves++;await pause(50);if(elapsed>=22&&moves%3===0){const p=await timed(page.evaluate(()=>window.__acidProbe.peak()),10000,'peak coverage');if(p.pools>=18&&p.falling>=8)break;}}
+  const t=Date.now();let moves=0,lastPoint=point(.12,.16);
+  while(Date.now()-t<45000){const elapsed=(Date.now()-t)/1000,cycle=elapsed/2.8,frac=cycle%1,u=.12+.76*(Math.floor(cycle)%2?1-frac:frac),v=.15+.19*((Math.floor(cycle)%3)/2);lastPoint=point(u,v);await send('touchMove',[lastPoint]);moves++;await pause(50);if(elapsed>=22&&moves%3===0){const p=await timed(page.evaluate(()=>window.__acidProbe.peak()),10000,'peak coverage');if(p.pools>=18&&p.falling>=8)break;}}
   // Keep the full sweep. Also hold at the final point so a slow software
   // GPU can exercise many live streams without constantly opening new rows.
   // No injected drops, timer changes, population reduction or lower DPR.
@@ -82,6 +82,17 @@ async function run(config){
    const peak=await timed(page.evaluate(()=>window.__acidProbe.peak()),10000,'stationary coverage');
    if(peak.pools>=18&&peak.falling>=8)break;
   }while(Date.now()-hold<24000);
+  // Pulsed fire is a second real input pattern. Do not let a release
+  // erase a fault or a dropped hold in the continuous sweep.
+  const continuous=await page.evaluate(()=>({...window.__acidProbe.peak(),held:window.infestationTest.acidState().held}));
+  log('ACID_CONTINUOUS',{case:config.name,...continuous});
+  assert.equal(continuous.held,true);
+  for(let i=0;i<24;i++){
+   await send('touchEnd',[]);touch=false;
+   await send('touchStart',[lastPoint]);touch=true;
+   await pause(65);
+  }
+  await pause(700);
   const spraying=await end('spray');log('ACID_INPUT',{case:config.name,moves,held:spraying.after.held});
   await timed(page.screenshot({path:dir+'/active-viscous.png',timeout:40000}),43000,'active liquid screenshot');
   await begin('release-flow');await send('touchEnd',[]);touch=false;

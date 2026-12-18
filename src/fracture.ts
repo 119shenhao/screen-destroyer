@@ -92,8 +92,22 @@ export function fractureOverlay(screen:HTMLCanvasElement){
   if(!full&&!d.glassDirty.size)return;W=w;H=h;reset=d.resetRevision;
   if(!d.glassSites.length){if(tex)gl.deleteTexture(tex);if(fbo)gl.deleteFramebuffer(fbo);tex=undefined;fbo=undefined;painted.clear();d.glassDirty.clear();host.setStaticPass(layer.id,String(reset),false,()=>{});return;}
   tex??=gl.createTexture()!;fbo??=gl.createFramebuffer()!;shapes??=new NativeShapes(gl);lines??=new NativeLines(gl);
-  gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,tex);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
-  if(resized)gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,w,h,0,gl.RGBA,gl.UNSIGNED_BYTE,null);gl.bindFramebuffer(gl.FRAMEBUFFER,fbo);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,tex,0);if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE)throw Error('fracture target incomplete');
+  // The attachment is stable across impacts. Checking completeness on
+  // every blast can stall the CPU on earlier GPU work.
+  gl.bindFramebuffer(gl.FRAMEBUFFER,fbo);
+  if(resized){
+   gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,tex);
+   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
+   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+   gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,w,h,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
+   gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,tex,0);
+   if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE){
+    gl.bindFramebuffer(gl.FRAMEBUFFER,null);W=H=0;
+    throw Error('fracture target incomplete');
+   }
+  }
   const hh=h/w*390;gl.viewport(0,0,w,h);gl.disable(gl.SCISSOR_TEST);if(full){gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);painted.clear();}
   let bytes=0,levels=0;const tiles=new Set<string>();
   const flush=()=>{bytes+=shapes!.draw(390,hh,host.emptyBoard);bytes+=lines!.draw(390,hh,390/w);};

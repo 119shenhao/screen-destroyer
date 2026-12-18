@@ -65,6 +65,9 @@ void main(){
     float a0=glow*.96;c=mix(c,edgeColor,a0);coverage=mix(coverage,1.,a0);
    }
    float blot=1.-smoothstep(-.9,1.4,edge);dead=max(dead,blot);
+   // A fully dead pixel is overwritten below. Later impacts in this
+   // batch cannot affect its final RGB, coverage or flash.
+   if(dead>=1.)break;
 
   }else{
    float frost=exp(-r*(n==1.?.13:.085));

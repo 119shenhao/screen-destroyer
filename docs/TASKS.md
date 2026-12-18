@@ -689,3 +689,5 @@ L3 [50047318249](https://github.com/119shenhao/screen-destroyer/actions/runs/500
 - [ ] 2026-12-18 DOM 放大镜修复：参考 CLS `src/main/webapp/js/dev/sh/sh_touch_magnifier.js` 的第二次触摸策略，H5 独立 DOM guard 覆盖底部菜单及静态/动态弹窗；保留 #screen 原有输入、首次触摸、普通原生滚动、原生表单和编辑控件。快速第二次触摸如形成滑动则补偿双轴滚动且不补发点击。新增 Node 单测及生产浏览器真实菜单双击。L1 CI 待验，L2/L3 及 iPhone Safari/WKWebView 真机待授权/复测；不改原生壳。
 
 - [ ] 2026-12-18 基于 18df1ed 的 16px 对照及酸液/炸弹压力专项，见 GEOMETRY_RESEARCH.md 第 11 节。旧第 529 枪已定位并复测。L3 新增 200 初始虫、触屏腐蚀、3 轮 24 枚炸弹、霰弹及 NEW 的真实游戏对照，保留原有全部门禁。待候选 CI 与真机，尚未将镜像切为权威状态。
+
+- [ ] 033aa11 L1 与 16px 混合对照已通过，L3 因零初始虫腐蚀覆盖 16/18 未通过。继续优化液体与裂纹缓冲，保留持续按压统计并增加短按压力。详见 GEOMETRY_RESEARCH.md 第 11 节，待新提交 L1、L3 和真机。

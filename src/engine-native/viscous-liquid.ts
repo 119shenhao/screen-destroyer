@@ -60,6 +60,13 @@ export class LiquidRuns{
   this.pixels+=w*h;
  }
 }
+// Reserve one shallow strip for a horizontal sweep. Grow geometrically
+// for taller streams. The viewport remains the exact occupied rectangle.
+export function liquidCapacity(current:number,needed:number,limit:number,initial:number){
+ const max=Math.ceil(limit);
+ if(current>=needed)return Math.min(max,current);
+ return Math.min(max,Math.max(initial,current*2,Math.ceil(needed/32)*32));
+}
 const densityVS=`#version 300 es
 layout(location=0) in vec4 shape;layout(location=1) in float weight;
 uniform vec4 region;out vec2 local;out float mass;
@@ -100,22 +107,23 @@ export class ViscousLiquidRenderer{
   const runs=this.runs;
   runs.build(data,count,b);
   if(!runs.count)return;
-  const w=Math.min(Math.ceil(logicalW),Math.ceil(b.w/32)*32),h=Math.min(Math.ceil(logicalH),Math.ceil(b.h/32)*32);
+  const w=liquidCapacity(this.width,b.w,logicalW,390);
+  const h=liquidCapacity(this.height,b.h,logicalH,256);
   g.activeTexture(g.TEXTURE0);g.bindTexture(g.TEXTURE_2D,this.texture);g.bindFramebuffer(g.FRAMEBUFFER,this.fbo);
-  if(w>this.width||h>this.height||this.width>Math.ceil(logicalW)||this.height>Math.ceil(logicalH)){
-   this.width=Math.min(Math.ceil(logicalW),Math.max(w,this.width));this.height=Math.min(Math.ceil(logicalH),Math.max(h,this.height));
-   g.texImage2D(g.TEXTURE_2D,0,g.R8,this.width,this.height,0,g.RED,g.UNSIGNED_BYTE,null);g.framebufferTexture2D(g.FRAMEBUFFER,g.COLOR_ATTACHMENT0,g.TEXTURE_2D,this.texture,0);
+  if(w!==this.width||h!==this.height){
+   g.texImage2D(g.TEXTURE_2D,0,g.R8,w,h,0,g.RED,g.UNSIGNED_BYTE,null);g.framebufferTexture2D(g.FRAMEBUFFER,g.COLOR_ATTACHMENT0,g.TEXTURE_2D,this.texture,0);
    if(g.checkFramebufferStatus(g.FRAMEBUFFER)!==g.FRAMEBUFFER_COMPLETE){g.bindFramebuffer(g.FRAMEBUFFER,null);throw Error('liquid field incomplete');}
+   this.width=w;this.height=h;
   }
   g.disable(g.SCISSOR_TEST);g.disable(g.BLEND);g.viewport(0,0,b.w,b.h);g.clearColor(0,0,0,0);g.clear(g.COLOR_BUFFER_BIT);
   g.enable(g.BLEND);g.blendEquation(g.FUNC_ADD);g.blendFunc(g.ONE,g.ONE);g.useProgram(this.density);g.bindVertexArray(this.inst);g.bindBuffer(g.ARRAY_BUFFER,this.buffer);
-  const bytes=count*20;if(bytes>this.capacity){this.capacity=Math.max(bytes,Math.ceil(bytes/1024)*1024);g.bufferData(g.ARRAY_BUFFER,this.capacity,g.DYNAMIC_DRAW);}
+  const bytes=count*20;if(bytes>this.capacity){this.capacity=Math.max(4096,Math.ceil(bytes/1024)*1024);g.bufferData(g.ARRAY_BUFFER,this.capacity,g.DYNAMIC_DRAW);}
   g.bufferSubData(g.ARRAY_BUFFER,0,data,0,count*5);g.uniform4f(this.dr,b.x,b.y,b.w,b.h);g.drawArraysInstanced(g.TRIANGLE_STRIP,0,4,count);
   g.bindFramebuffer(g.FRAMEBUFFER,null);g.viewport(0,0,pixelW,pixelH);g.useProgram(this.surface);g.bindVertexArray(this.vao);g.uniform4f(this.sr,b.x,b.y,b.w,b.h);g.uniform2f(this.size,logicalW,logicalH);g.uniform2f(this.scale,1/this.width,1/this.height);g.uniform2f(this.pixel,1/this.width,1/this.height);
   g.activeTexture(g.TEXTURE0);g.bindTexture(g.TEXTURE_2D,this.texture);g.uniform1i(this.field,0);g.activeTexture(g.TEXTURE1);g.bindTexture(g.TEXTURE_2D,sceneImage??this.texture);g.uniform1i(this.scene,1);g.uniform1i(this.useScene,sceneImage?1:0);
   g.bindBuffer(g.ARRAY_BUFFER,this.runBuffer);
   if(runs.data.byteLength>this.runCapacity){
-   this.runCapacity=runs.data.byteLength;
+   this.runCapacity=Math.max(8192,runs.data.byteLength);
    g.bufferData(g.ARRAY_BUFFER,this.runCapacity,g.DYNAMIC_DRAW);
   }
   g.bufferSubData(g.ARRAY_BUFFER,0,runs.data,0,runs.count*4);
