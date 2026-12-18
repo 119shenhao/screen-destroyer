@@ -13,7 +13,7 @@ permissions:
   contents: read
 jobs:
   capture:
-    if: github.repository == '119shenhao/screen-destroyer' && github.actor == '119shenhao' && github.run_attempt == 1 && github.event.head_commit.message == 'Capture seven English tablet gameplay scenes at 2064x2752'
+    if: github.repository == '119shenhao/screen-destroyer' && github.actor == '119shenhao' && github.run_attempt == 1 && github.event.head_commit.message == 'Check the in-game English locale key for tablet captures'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
@@ -71,7 +71,7 @@ jobs:
                   await p.clock.install();
                   await p.goto('http://127.0.0.1:4173/',{waitUntil:'load'});
                   await p.waitForSelector('#game[data-ready="true"]');
-                  assert.equal(await p.locator('#game').getAttribute('data-locale'),'en-US');
+                  assert.equal(await p.locator('#game').getAttribute('data-locale'),'en');
                   const closeMenu=async()=>{if(await p.locator('#tool-menu').isVisible())await p.locator('#tools').click({force:true});};
                   const choose=async id=>{if(!(await p.locator('#tool-menu').isVisible()))await p.locator('#tools').click({force:true});await p.locator('#'+id).click({force:true});if(id==='repair')await p.locator('#restart-accept').click();await closeMenu();if(id!=='repair')assert.equal(await p.locator('#game').getAttribute('data-mode'),id);};
                   const tick=ms=>p.clock.runFor(ms);
@@ -86,7 +86,7 @@ jobs:
                     const s=await state(),live=s.bugs.filter(b=>!b.dead&&b.ground&&b.ground[0]>5&&b.ground[0]<1027&&b.ground[1]>5&&b.ground[1]<1371).length;
                     if(Number(s.bomb.explosions)!==previousBombCount){previousBombCount=Number(s.bomb.explosions);lastBombTime=s.time;}
                     s.blastAgeMs=s.time-lastBombTime;
-                    if(s.locale!=='en-US'||s.gl!==0||s.lost||errors.length||s.w!==1032||s.h!==1376||s.dpr!==2||s.menu||s.dialogs||s.complete||s.debug||s.mode!==theme||s.hits<1)return;
+                    if(s.locale!=='en'||s.gl!==0||s.lost||errors.length||s.w!==1032||s.h!==1376||s.dpr!==2||s.menu||s.dialogs||s.complete||s.debug||s.mode!==theme||s.hits<1)return;
                     const fresh=s.bursts.filter(b=>b.age<.85),freshDrops=fresh.reduce((n,b)=>n+b.drops,0),freshLimbs=fresh.reduce((n,b)=>n+b.fragments,0),burningLive=s.bugs.filter(b=>!b.dead&&b.burnRemaining>0).length;
                     let score=0;
                     if(theme==='smg'){if(s.gun.crosshair!=='true'||!s.models.includes('smg:')||Number(s.gun.muzzleFlash)<.35||Number(s.gun.crosshairFlash)<.6||Number(s.gun.tracerAlpha)<=0||live<8||!(freshDrops+freshLimbs>=4||Number(s.gun.particles)>=12||s.shards>=8))return;score=Number(s.gun.crosshairFlash)*35+Number(s.gun.muzzleFlash)*35+Number(s.gun.tracerAlpha)*25+freshDrops*5+freshLimbs*10+Math.min(80,Number(s.gun.particles))*.7+Math.min(s.shards,80)*.6+live*.5;}
