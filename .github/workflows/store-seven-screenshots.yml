@@ -1,4 +1,10 @@
-name: Capture Simplified Chinese bomb after global flash fades
+# Accepted zh-Hans reference, 1206x2622 RGB. Production game pinned below. No deployment of the capture hook.
+# SMG and shotgun: fresh insect spray/fragment hits, visible flash and tracer, SMG white reticle.
+# Flame: diagonal jet, charred holes, many burning insects. Saw: diagonal burning trench.
+# Bomb: two deep holes, dispersed glass, pending charges, active shock waves after full-screen flash.
+# Hammer: fractured PCB at impact. Acid: overlapping deep channels and live viscous jet.
+# Locale folders match src/locales/home.ts (en-US and zh-Hans already delivered).
+name: Store screenshots - 28 locales from seven frozen gameplay scenes
 on:
   push:
     branches: ['main']
@@ -7,13 +13,13 @@ permissions:
   contents: read
 jobs:
   capture:
-    if: github.repository == '119shenhao/screen-destroyer' && github.actor == '119shenhao' && github.run_attempt == 1 && github.event.head_commit.message == 'Capture authorized zh-Hans bomb without white screen flash'
+    if: github.repository == '119shenhao/screen-destroyer' && github.actor == '119shenhao' && github.run_attempt == 1 && github.event.head_commit.message == 'Capture remaining 28 locales from seven frozen approved gameplay scenes'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        theme: [bomb]
+        theme: [smg, shotgun, bomb, hammer, flamethrower, saw, acid]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -31,12 +37,16 @@ jobs:
         run: |
           npm install --prefix "$RUNNER_TEMP/capture" --no-save --no-package-lock --no-audit --no-fund playwright@1.58.2
           "$RUNNER_TEMP/capture/node_modules/.bin/playwright" install --with-deps chromium
-          sudo apt-get update -q && sudo apt-get install -y fonts-noto-cjk
+          sudo apt-get update -q && sudo apt-get install -y fonts-noto-cjk fonts-noto-core
           fc-match 'sans-serif:lang=zh-cn'
-      - name: Capture actual Simplified Chinese gameplay
+      - name: Freeze approved gameplay and render 28 native locales
         env:
           THEME: ${{ matrix.theme }}
         run: |
+          # Only in the ephemeral runner. Redraw the native desktop at the last tick, without advancing simulation.
+          sed -i '/const hammerAnimated=t-/i\  Object.assign(window,{repaintStoreFrame:()=>{draw(d,t);host.present();}});' src/main.ts
+          grep -q repaintStoreFrame src/main.ts
+          npm run build
           npm run preview -- --host 127.0.0.1 --port 4173 --strictPort >/tmp/game-preview.log 2>&1 &
           mkdir -p screenshot-output
           cat > "$RUNNER_TEMP/capture/store.cjs" <<'JS'
@@ -89,12 +99,36 @@ jobs:
                     if(theme==='saw'){if(s.saw.running!=='true'||Number(s.saw.flames)<2||s.sawThrough<8)return;score=s.sawThrough+Number(s.saw.flames)*6+Number(s.saw.fireParticles)*.04+live*.5;}
                     if(theme==='flamethrower'){if(s.jet!=='flamethrower'||s.extra.held!=='true'||s.burning<12||s.thermalHoles<10||live<5)return;score=s.burning*12+burningLive*10+s.thermalHoles*.35+s.through*500+live;}
                     if(theme==='acid'){if(s.jet!=='acid'||s.extra.held!=='true'||s.acidHoles<1||Number(s.extra.acidInstances)<1||live<4)return;score=s.acidHoles*.5+s.cells*.1+live+Number(s.extra.acidInstances)*.05;}
-                    if(!best||score>best.score){
+                    const selected={smg:'smg-impact-6-0',shotgun:'shotgun-impact-9-0',bomb:'staggered-blast-23',hammer:'hammer-contact-2-1',saw:'burning-cut-0',flamethrower:'fire-many-burning-0',acid:'active-acid-14'};
+                    if(take===0&&label!==selected[theme])return;
+                    if(['smg','shotgun'].includes(theme)&&freshDrops<4)return;
+                    if(theme==='flamethrower'&&burningLive<6)return;
+                    if(!best){
                       const png=await p.screenshot({type:'png',scale:'device',timeout:60000});
                       assert.equal(png.readUInt32BE(16),1206);assert.equal(png.readUInt32BE(20),2622);assert.equal(png[25],2,'RGB PNG required');
+                      const records=[],hashes=new Set();
+                      for(const lang of ["zh-Hant","ja","ko","es-MX","pt-BR","fr","de","ru","it","tr","id","vi","th","hi","ar","pl","nl","uk","ms","sv","da","nb","fi","cs","ro","hu","el","he"]){
+                        await p.evaluate(async lang=>{
+                          const select=document.querySelector('#language-select');select.value=lang;
+                          select.dispatchEvent(new Event('change',{bubbles:true}));
+                          await document.fonts.ready;window.repaintStoreFrame();
+                        },lang);
+                        const after=await state();
+                        assert.equal(after.locale,lang);assert.equal(after.gl,0);assert.equal(after.time,s.time);
+                        for(const key of ['hits','stage','cores','bugs','through','burning','shards','bomb','mode','bursts'])assert.deepEqual(after[key],s[key],key);
+                        const frame=await p.screenshot({type:'png',scale:'device',timeout:60000});
+                        assert.equal(frame.readUInt32BE(16),1206);assert.equal(frame.readUInt32BE(20),2622);assert.equal(frame[25],2);
+                        const hash=createHash('sha256').update(frame).digest('hex');
+                        if(hashes.has(hash))console.warn('CHECK_DUPLICATE',lang);hashes.add(hash);
+                        await fs.mkdir('screenshot-output/'+lang,{recursive:true});
+                        await fs.writeFile('screenshot-output/'+lang+'/'+file,frame);
+                        records.push({lang,hash});console.log('SAVED',theme,lang);
+                      }
+                      assert.equal(errors.length,0);await fs.writeFile('screenshot-output/locales.json',JSON.stringify(records));
                       best={png,score,state:s,take,label};
                       await fs.writeFile('screenshot-output/'+file,png);
                       await fs.writeFile('screenshot-output/report.json',JSON.stringify({sourceCommit:'56c120a212a8f3eee082740948aca33215e5ae41',captureCommit:process.env.GITHUB_SHA,theme,width:1206,height:2622,take,label,score,state:s,sha256:createHash('sha256').update(png).digest('hex')},null,2));
+                      throw Error('STORE_COMPLETE');
                     }
                   };
                   const edges=[[.035,.035],[.26,.028],[.67,.05],[.94,.03],[.97,.083],[.025,.17],[.34,.21],[.75,.15],[.74,.20],[.98,.21],[.05,.28],[.04,.39],[.94,.41],[.97,.48],[.05,.56],[.93,.57],[.05,.66],[.95,.69],[.05,.78],[.75,.79],[.06,.93],[.32,.90],[.64,.90],[.74,.89],[.94,.90],[.97,.86],[.88,.30],[.47,.32],[.49,.49],[.14,.86]];
@@ -162,7 +196,7 @@ jobs:
                     await p.mouse.move(...point(.36,.20));await p.mouse.down();for(let k=0;k<15;k++){await tick(130);await capture('active-acid-'+k);}await p.mouse.up();
                   }
                   const last=await state();attempts.push({take,last,errors});console.log('STORE_TAKE',theme,take,JSON.stringify({...last,bugs:last.bugs.length}),errors);
-                }catch(e){attempts.push({take,error:String(e),errors});console.error('STORE_TAKE_ERROR',theme,take,e);}
+                 }catch(e){if(!best)attempts.push({take,error:String(e),errors});if(!best)console.error('STORE_TAKE_ERROR',theme,take,e);}
                 finally{await ctx.close();}
                 if(best)break;
               }
@@ -176,7 +210,7 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: zh-Hans-${{ matrix.theme }}
+          name: localized-${{ matrix.theme }}
           path: screenshot-output/
           retention-days: 7
           if-no-files-found: warn
