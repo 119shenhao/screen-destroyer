@@ -7,13 +7,13 @@ permissions:
   contents: read
 jobs:
   capture:
-    if: github.repository == '119shenhao/screen-destroyer' && github.actor == '119shenhao' && github.run_attempt == 1 && github.event.head_commit.message == 'Recapture authorized English store screenshots from latest game'
+    if: github.repository == '119shenhao/screen-destroyer' && github.actor == '119shenhao' && github.run_attempt == 1 && github.event.head_commit.message == 'Refine authorized English screenshot compositions'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        theme: [smg, shotgun, bomb, hammer, flamethrower, saw, acid]
+        theme: [shotgun, hammer, saw]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -80,7 +80,7 @@ jobs:
                     if(theme==='shotgun'){if(s.extra.muzzleFlash!=='true'||Number(s.extra.shotgunTracers)<=0||!s.models.includes('extra:')||s.pelletHoles<35||live<10)return;score=s.pelletHoles*.35+Number(s.extra.shotgunTracers)*15+live;}
                     if(theme==='bomb'){if(Number(s.bomb.pending)<2||Number(s.bomb.pending)>4||Number(s.bomb.explosions)<5||s.stage<3||live<4)return;score=s.cores+live+Number(s.bomb.pending=== '3')*45;}
                     if(theme==='hammer'){if(!['contact','rebound'].includes(s.hammer.phase)||s.stage<3||live<5)return;score=s.cores+live+Number(s.hammer.phase==='contact')*10;}
-                    if(theme==='saw'){if(s.saw.running!=='true'||Number(s.saw.flames)<2||s.sawThrough<8)return;score=s.sawThrough+Number(s.saw.flames)*6+Number(s.saw.fireParticles)*.04+live*.5;}
+                    if(theme==='saw'){if(s.saw.running!=='true'||Number(s.saw.flames)<2||s.sawThrough<8||live<4)return;score=s.sawThrough+Number(s.saw.flames)*6+Number(s.saw.fireParticles)*.04+live*.5;}
                     if(theme==='flamethrower'){if(s.jet!=='flamethrower'||s.extra.held!=='true'||s.burning<2||s.thermalHoles<1||live<6)return;score=s.burning*8+s.thermalHoles*.1+live;}
                     if(theme==='acid'){if(s.jet!=='acid'||s.extra.held!=='true'||s.acidHoles<1||Number(s.extra.acidInstances)<1||live<4)return;score=s.acidHoles*.5+s.cells*.1+live+Number(s.extra.acidInstances)*.05;}
                     if(!best||score>best.score){
@@ -105,18 +105,18 @@ jobs:
                   }else if(theme==='shotgun'){
                     // Reference: dense overlapping pellet path from top edge to central/right bottom, large dark crater in lower middle.
                     for(let i=0;i<20;i++){const u=i/19;await tap(.63+.15*Math.sin(i*.39),.04+u*.78,105);}
-                    for(let i=0;i<8;i++)await tap(.74+(i%3)*.025,.63+Math.floor(i/3)*.02,105);
+                    for(let i=0;i<24;i++)await tap(.70+(i%3)*.025,.60+Math.floor(i/8)*.018,105);
                     for(let i=0;i<11;i++)await tap(.13+i*.075,.035+.04*Math.cos(i*1.9),100);
                     for(let i=0;i<8;i++)await tap(.18+i*.045,.57-i*.03,110);
                     await spawn(edges.concat([[.12,.18],[.4,.65],[.25,.49],[.25,.8],[.88,.38],[.9,.6]]));await choose('shotgun');
-                    for(let j=0;j<5;j++){await p.mouse.move(...point(.66,.64));await p.mouse.down();for(let k=0;k<5;k++){await tick(16);await capture('shotgun-live-'+j+'-'+k);}await p.mouse.up();await tick(100);}
+                    for(let j=0;j<5;j++){await p.mouse.move(...point(.47,.64));await p.mouse.down();for(let k=0;k<5;k++){await tick(16);await capture('shotgun-live-'+j+'-'+k);}await p.mouse.up();await tick(100);}
                   }else if(theme==='bomb'){
                     for(const [x,y] of [[.78,.22],[.78,.22],[.25,.54],[.25,.54],[.92,.11],[.58,.22],[.32,.37],[.69,.40],[.38,.14],[.8,.57],[.25,.76],[.13,.41],[.23,.19]]){await tap(x,y);await tick(1290);}
                     await spawn(edges.filter((_,i)=>i%2===0));await choose('bomb');
                     for(const [x,y] of [[.45,.49],[.67,.53],[.69,.49]])await tap(x,y);
                     for(let k=0;k<10;k++){await tick(48);await capture('pending-bombs-'+k);}
                   }else if(theme==='hammer'){
-                    for(let i=0;i<12;i++)await tap(.36,.29,280);
+                    for(let i=0;i<38;i++)await tap(.30+(i%5)*.022,.23+Math.floor(i/5)*.012,280);
                     for(let i=0;i<8;i++)await tap(.28+(i%3)*.06,.58+(i%4)*.075,260);
                     for(const [x,y] of [[.10,.07],[.11,.17],[.22,.44],[.47,.41],[.61,.49],[.36,.66]])await tap(x,y,250);
                     await spawn(edges.filter((_,i)=>i%3!==0));await choose('hammer');
@@ -132,7 +132,7 @@ jobs:
                     for(let k=0;k<15;k++){await tick(100);await capture('active-fire-'+k);}await p.mouse.up();
                   }else if(theme==='saw'){
                     await p.mouse.move(...point(.055,.75));await p.mouse.down();await tick(7100);
-                    await line(.055,.75,.90,.35,37,105);
+                    await line(.055,.75,.90,.35,37,180);
                     for(let k=0;k<8;k++){await tick(80);await capture('burning-cut-'+k);}await p.mouse.up();
                     await spawn(edges.filter((_,i)=>i%2===0));await choose('saw');
                     await p.mouse.move(...point(.87,.37));await p.mouse.down();await tick(150);
