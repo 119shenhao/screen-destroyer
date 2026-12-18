@@ -190,3 +190,67 @@ test('independent compressed assets preload once, play cached variants, and reco
   assert.equal(bank.played,5);assert.deepEqual(requests,urls);
  }finally{Math.random=oldRandom;globalThis.fetch=oldFetch;if(oldWindow===undefined)delete globalThis.window;else globalThis.window=oldWindow;}
 });
+
+import {AudioRecovery} from '../src/audio-recovery.ts';
+import {fixture} from './audio-fixture.mjs';
+
+function audioHarness(t,mode='normal'){
+ const old=globalThis.window,contexts=[],states=[],timers=new Map();
+ t.after(()=>{if(old===undefined)delete globalThis.window;else globalThis.window=old;});
+ fixture();
+ let seq=0,allowed=true;
+ window.setTimeout=(cb,ms)=>{timers.set(++seq,{cb,ms});return seq;};
+ window.clearTimeout=id=>timers.delete(id);
+ window.AudioContext=class extends window.AudioContext{
+  resumes=0;
+  constructor(){super();contexts.push(this);}
+  async suspend(){
+   if(mode==='hung')return new Promise(()=>{});
+   this.state='suspended';this.onstatechange?.();
+  }
+  async resume(){this.resumes++;this.state='running';this.onstatechange?.();}
+ };
+ const bank=new SoundBank({coin:[new Float32Array(3)]},24000);
+ const recovery=new AudioRecovery(bank,()=>allowed,s=>states.push(s));
+ function tick(ms){
+  assert.equal(timers.size,1);
+  const [id,{cb,ms:delay}]=[...timers][0];
+  assert.equal(delay,ms);timers.delete(id);cb();
+ }
+ return {contexts,states,timers,bank,recovery,tick,block:()=>{allowed=false;}};
+}
+test('running but frozen after foreground restarts, then verifies actual clock movement',async t=>{
+ const {contexts,recovery,tick,timers,states,bank}=audioHarness(t);
+ recovery.foreground();recovery.background();recovery.foreground();recovery.foreground();
+ assert.equal(contexts.length,2);
+ bank.play('coin');tick(240);await Promise.resolve();
+ assert.equal(contexts[1].resumes,1);assert.equal(bank.snapshot().active,0);
+ contexts[1].currentTime+=.3;tick(500);
+ assert.equal(states.at(-1),'advancing');assert.equal(timers.size,0);
+ assert.equal(contexts.length,2);
+});
+test('hung suspend cannot block bounded rebuild, repeated gestures do not pile up timers',t=>{
+ const {contexts,recovery,tick,timers,states}=audioHarness(t,'hung');
+ recovery.foreground();tick(240);tick(500);
+ assert.equal(contexts.length,2);assert.equal(contexts[0].state,'closed');
+ tick(900);assert.equal(states.at(-1),'awaiting-gesture');
+ for(let i=0;i<30;i++)recovery.gesture(true);
+ assert.equal(contexts.length,2);assert.equal(timers.size,0);
+});
+test('late check, mute, pause and interrupted state cannot resurrect stale sounds',t=>{
+ const {contexts,recovery,tick,timers,bank,block}=audioHarness(t);
+ recovery.foreground();const late=[...timers.values()][0].cb;
+ recovery.background();late();assert.equal(bank.state,'background');
+ recovery.foreground();contexts[1].currentTime+=.2;tick(240);
+ contexts[1].state='interrupted';contexts[1].onstatechange();
+ bank.mute(true);tick(900);assert.equal(timers.size,0);
+ bank.mute(false);recovery.foreground();block();tick(240);
+ assert.equal(timers.size,0);assert.equal(contexts.length,2);
+});
+test('first later gesture probes again and can recover a context that froze after activation',t=>{
+ const {contexts,recovery,tick,timers,states}=audioHarness(t,'hung');
+ recovery.foreground();contexts[0].currentTime+=.2;tick(240);
+ recovery.gesture(true);tick(240);tick(500);
+ contexts[1].currentTime+=.2;tick(900);
+ assert.equal(states.at(-1),'advancing');assert.equal(timers.size,0);
+});

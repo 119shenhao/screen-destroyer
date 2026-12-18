@@ -293,7 +293,15 @@ export function setupMonetization(select:(id:string)=>void,stop:()=>void,playCue
  };
  for(const prefix of ['fromAndroid_','fromiOS_']){
   const bind=(name:string,callback:(data:any)=>void)=>Object.assign(w,{[prefix+name]:(raw:string)=>{if(native)callback(parse(raw));}});
-  bind('BillingReady',reload);bind('RewardedResult',r=>{if(audioAdRequest&&r?.weapon==='coins'&&r?.requestId===audioAdRequest&&typeof r?.earned==='boolean')onAdAudio(false);ads?.result(r);});bind('CoinPrices',r=>{configured(r);if(config&&r?.endpoint===config.endpoint&&r?.env===config.env&&r?.platform===config.platform&&r?.autoEnvironment===config.autoEnvironment)gotPrices(r);});
+  bind('BillingReady',reload);bind('RewardedResult',r=>{
+   // The iOS earned event settles the wallet while the video can still own audio.
+   if(audioAdRequest&&r?.requestId===audioAdRequest&&typeof r?.earned==='boolean'&&
+      !(prefix==='fromiOS_'&&r.status==='earned')){
+    if(prefix==='fromiOS_')audioAdRequest='';
+    onAdAudio(false);
+   }
+   ads?.result(r);
+  });bind('CoinPrices',r=>{configured(r);if(config&&r?.endpoint===config.endpoint&&r?.env===config.env&&r?.platform===config.platform&&r?.autoEnvironment===config.autoEnvironment)gotPrices(r);});
   bind('CoinResult',transaction);bind('Privacy',r=>{privacy.hidden=!(r===true||r?.required===true);});
   for(const name of ['GooglePlayResult','UnlockAllRestoreResult','RestoreResult','PurchaseResult'])bind(name,restoreState);
  }

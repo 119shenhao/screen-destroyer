@@ -64,6 +64,14 @@ jobs:
           fi
       - run: npm run test:release
       - run: npm run build
+      - name: Retain checked production assets for the iOS audio integration
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[ios-audio-bundle]')
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: ios-audio-production
+          path: dist/
+          if-no-files-found: error
+          retention-days: 2
       - name: Prepare isolated browser with conditional system dependencies
         if: github.event_name == 'workflow_dispatch' && inputs.owner_approved == true && github.run_attempt == '1' && (inputs.validation_level == 'L2' || inputs.validation_level == 'L3')
         run: |

@@ -31,6 +31,7 @@ import {GameWorld} from './game-world.ts';
 import {ThroughCoverage} from './through-coverage.ts';
 import {squashSamples} from './squash-audio';
 import {createSMG,shotSamples,SHOT_INTERVAL,smgImpactPoint} from './smg';
+import {AudioRecovery} from './audio-recovery.ts';
 import {SoundBank} from './sound-bank';
 import {SMG_CASE_FILES,SMG_CASE_AUDIO} from './smg-case-audio.ts';
 import {shotgunCue,shotgunSamples,SHOTGUN_CASE_FILES,SHOTGUN_CASE_AUDIO} from './shotgun-audio.ts';
@@ -141,37 +142,53 @@ if(import.meta.env.DEV)Object.assign(window,{bugAudioStats:()=>audio.snapshot()}
 void audio.preloadAssets();
 game.dataset.audioState='locked';
 function play(n:number){audio.play(n>=2?'hammer-glass':'hammer',.55);}
-const canResumeAudio=()=>enabled&&!document.hidden&&!gameClock.paused&&!isLandscape();
-let audioRetry=0,rewardCueTimer=0,rewardCueDeadline=0,rewardCuePending=false;
+let nativeInactive=false,interrupted=false,waitForTap=false,iosAd=false;
+const canResumeAudio=()=>enabled&&!document.hidden&&!gameClock.paused&&!isLandscape()&&
+ !nativeInactive&&!interrupted&&!waitForTap&&!iosAd;
+const recoveryAudio=new AudioRecovery(audio,canResumeAudio,status=>{
+ game.dataset.audioRecovery=status;
+ if(status==='advancing')flushRewardCue();
+});
+let rewardCueTimer=0,rewardCueDeadline=0,rewardCuePending=false;
 function flushRewardCue(){
  clearTimeout(rewardCueTimer);rewardCueTimer=0;
  if(!rewardCuePending)return;
  if(!enabled){rewardCuePending=false;rewardCueDeadline=0;return;}
  if(!canResumeAudio()||audio.state==='background'){rewardCueDeadline=0;return;}
  if(!rewardCueDeadline)rewardCueDeadline=performance.now()+3000;
- if(audio.state==='running'){
+ if(audio.state==='running'&&!recoveryAudio.checking&&game.dataset.audioRecovery!=='awaiting-gesture'){
   rewardCuePending=false;rewardCueDeadline=0;audio.play('coin',.48);return;
  }
  if(performance.now()>=rewardCueDeadline){rewardCuePending=false;rewardCueDeadline=0;return;}
  rewardCueTimer=window.setTimeout(flushRewardCue,100);
 }
 function suspendAudio(){
- clearTimeout(audioRetry);audioRetry=0;clearTimeout(rewardCueTimer);rewardCueTimer=0;rewardCueDeadline=0;
- audio.background();
+ clearTimeout(rewardCueTimer);rewardCueTimer=0;rewardCueDeadline=0;
+ recoveryAudio.background();
 }
 function restoreAudio(){
  if(!canResumeAudio())return;
- audio.foreground();
- if(audio.state!=='running'&&!audioRetry)audioRetry=window.setTimeout(()=>{
-  audioRetry=0;if(canResumeAudio()){audio.retryForeground();flushRewardCue();}
- },900);
- flushRewardCue();
+ recoveryAudio.foreground();flushRewardCue();
 }
 function resumeAudio(force=false){
+ // iOS does not guarantee a matching interruption-ended notification.
+ if(!document.hidden&&!nativeInactive&&!iosAd){waitForTap=false;interrupted=false;}
  if(!canResumeAudio())return;
- if(audio.state==='background'){restoreAudio();return;}
- audio.unlock(force);if(rewardCuePending)flushRewardCue();
+ recoveryAudio.gesture(force);if(rewardCuePending)flushRewardCue();
 }
+window.addEventListener('sd-audio',event=>{
+ switch((event as CustomEvent<string>).detail){
+  case 'inactive':nativeInactive=true;suspendAudio();return;
+  case 'active':nativeInactive=false;break;
+  case 'interrupted':interrupted=true;suspendAudio();return;
+  case 'manual':interrupted=false;waitForTap=true;suspendAudio();return;
+  case 'resumed':interrupted=false;break;
+  case 'reset':interrupted=false;suspendAudio();break;
+  case 'route':break;
+  default:return;
+ }
+ restoreAudio();
+});
 for(const event of ['pointerup','touchend','click'] as const)document.addEventListener(event,()=>resumeAudio(true),{capture:true,passive:true});
 window.addEventListener('focus',restoreAudio);
 window.addEventListener('pageshow',restoreAudio);
@@ -282,10 +299,9 @@ try{
   if(!enabled)return;
   rewardCuePending=true;rewardCueDeadline=0;flushRewardCue();
  },active=>{
-  if(active){suspendAudio();return;}
-  // iOS emits at dismissal. Android may also emit while the ad is still onscreen.
-  // Focus/visibility and the later dismissal callback are alternative recovery signals.
   const ios=!!(window as Window & {jsbridge_ios?:unknown}).jsbridge_ios;
+  iosAd=ios&&active;
+  if(active){suspendAudio();return;}
   if(ios||document.hasFocus())window.setTimeout(restoreAudio,120);
  },__SD_DEVELOPER_BUILD__?()=>{
   if(gameClock.paused||isLandscape()||!completion.hidden)return;
@@ -615,7 +631,7 @@ try{
    if(wallpaperDialog.open)wallpaperDialog.close();customPhoto=cv;game.dataset.background='photo';resetRound();
   }catch{if(request===photoRequest){photoStatus.textContent=t('photoError');photoStatus.hidden=false;menu(true);}}finally{URL.revokeObjectURL(url);}
  });
- sound.addEventListener('click',()=>{enabled=!enabled;soundChanged=true;updateSettings({sound:enabled});audio.mute(!enabled);if(!enabled){clearTimeout(audioRetry);audioRetry=0;game.dataset.teslaAudio='false';game.dataset.drillFireAudio='false';game.dataset.sawFireAudio='false';game.dataset.sawMotorAudio='false';}sound.setAttribute('aria-pressed',String(enabled));sound.textContent=t('sound')+' · '+t(enabled?'on':'off');if(enabled)restoreAudio();else {rewardCuePending=false;flushRewardCue();}});
+ sound.addEventListener('click',()=>{enabled=!enabled;soundChanged=true;updateSettings({sound:enabled});audio.mute(!enabled);if(!enabled){recoveryAudio.cancel();game.dataset.teslaAudio='false';game.dataset.drillFireAudio='false';game.dataset.sawFireAudio='false';game.dataset.sawMotorAudio='false';}sound.setAttribute('aria-pressed',String(enabled));sound.textContent=t('sound')+' · '+t(enabled?'on':'off');if(enabled)restoreAudio();else {rewardCuePending=false;flushRewardCue();}});
  function syncPortrait(){
   if(isLandscape()){
    if(wallpaperDialog.open)wallpaperDialog.close();

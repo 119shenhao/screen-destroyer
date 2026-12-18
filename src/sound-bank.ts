@@ -28,6 +28,9 @@ export class SoundBank{
  private started=0;
  constructor(samples:Samples,rate:number,report:(state:string)=>void=()=>{},assets:SoundAssets={}){this.samples=samples;this.rate=rate;this.report=report;this.assets=assets;}
  get state(){return this.backgrounded?'background':this.ctx?.state??'locked';}
+ get clock(){return this.ctx?.currentTime??0;}
+ get available(){return this.enabled&&!this.backgrounded;}
+ onInterrupted?:()=>void;
  get played(){return this.started;}
  isLooping(slot:string){return this.loops.has(slot)&&this.enabled&&!this.backgrounded&&this.ctx?.state==='running';}
  get cached(){return Array.from(this.buffers.values()).reduce((n,b)=>n+b.length,0);}
@@ -70,7 +73,7 @@ export class SoundBank{
    this.buffers.set(kind,(this.samples[kind]??[]).map(data=>{const b=ctx.createBuffer(1,data.length,this.rate);b.getChannelData(0).set(data);return b;}));
   }
   this.decodeAssets(ctx);
-  ctx.onstatechange=()=>{if(this.ctx===ctx&&!this.backgrounded){this.report(ctx.state);if(ctx.state==='running')this.flush();}};
+  ctx.onstatechange=()=>{if(this.ctx===ctx&&!this.backgrounded){this.report(ctx.state);if(ctx.state==='running')this.flush();else if(this.enabled)this.onInterrupted?.();}};
   this.report(ctx.state);return ctx;
  }
  // Native shells allow startup playback; real user gestures remain a browser/iOS fallback.
@@ -222,8 +225,18 @@ export class SoundBank{
   if(this.backgrounded){this.backgrounded=false;this.resetContext();this.report('locked');}
   this.unlock(true);
  }
- retryForeground(){
-  if(!this.enabled||this.backgrounded||this.state==='running')return;
+ restartClock(){
+  const ctx=this.ctx;
+  if(!ctx||!this.ready)return;
+  this.discardVoices();
+  try{
+   void ctx.suspend().then(()=>{
+    if(this.ctx===ctx&&this.available)return ctx.resume();
+   }).catch(()=>{}); // A stalled promise cannot block the independent recovery timer.
+  }catch{}
+ }
+ retryForeground(stalled=false){
+  if(!this.available||(!stalled&&this.state==='running'))return;
   this.resetContext();this.unlock(true);
  }
  mute(on:boolean){
