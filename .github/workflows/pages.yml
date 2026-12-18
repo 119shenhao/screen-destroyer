@@ -123,6 +123,29 @@ jobs:
             probe_browser
             echo "BROWSER_SYSTEM_DEPS_INSTALLED"
           fi
+      - name: Compare late round residue and bombs against fa89693 in WebGL2
+        if: github.event_name == 'workflow_dispatch' && inputs.owner_approved == true && github.run_attempt == '1' && inputs.validation_level == 'L3'
+        timeout-minutes: 10
+        run: |
+          set -euo pipefail
+          baseline="$RUNNER_TEMP/late-round-fa89693"
+          mkdir -p "$baseline"
+          git archive fa89693d4e909b299a171c7cbfe394073d5c7a9d | tar -x -C "$baseline"
+          cp -a "$PWD/node_modules" "$baseline/node_modules"
+          node --check scripts/late-round-browser.mjs
+          for label in baseline candidate; do
+            root="$PWD"
+            if [ "$label" = baseline ]; then root="$baseline"; fi
+            node node_modules/vite/bin/vite.js "$root" --host 127.0.0.1 --port 4174 --strictPort > "/tmp/late-$label.log" 2>&1 &
+            pid=$!
+            trap 'kill "$pid" 2>/dev/null || true' EXIT
+            curl -fsS --retry 12 --retry-connrefused --retry-delay 1 http://127.0.0.1:4174/ >/dev/null
+            kill -0 "$pid"
+            node scripts/late-round-browser.mjs "$label"
+            kill "$pid"
+            wait "$pid" || true
+            trap - EXIT
+          done
       - name: Diagnose prolonged shotgun stalls in real WebGL2
         if: github.event_name == 'workflow_dispatch' && inputs.owner_approved == true && github.run_attempt == '1' && inputs.validation_level == 'L3'
         timeout-minutes: 10

@@ -338,7 +338,7 @@ try{
   if(bugs.attack({source:kind,x,y,radius,amount}).affected)extraBug=bugs.impactStrength||.5;
  }
  function extraStatus(){if(extraHits!==extra.state.hits||extraStage!==extra.state.stage){extraHits=extra.state.hits;extraStage=extra.state.stage;materialStage=surface.field.deepest;update();}}
- let baseRevision=-1,baseWidth=0,baseHeight=0,baseDpr=0,baseAnimated=false,baseMode='';
+ let baseRevision=-1,baseCoverage=-1,baseWidth=0,baseHeight=0,baseDpr=0,baseAnimated=false,baseMode='';
  const toolPaintKeys=new Map<string,string>(),toolWasAnimated=new Map<string,boolean>();
  function drawTool(key:string,revision:number,active:boolean,animated:boolean,t:number,paint:(t:number)=>void){const signature=[revision,active,game.clientWidth,game.clientHeight,devicePixelRatio].join(':');if(animated||toolWasAnimated.get(key)||toolPaintKeys.get(key)!==signature){paint(t);toolPaintKeys.set(key,signature);}toolWasAnimated.set(key,animated);}
  const monitor=__SD_DEVELOPER_BUILD__
@@ -452,8 +452,8 @@ try{
   updateRound(t);
   if(measure)timing.logic=performance.now()-start;
   const hammerAnimated=t-Math.max(d.time,d.swingTime)<2.12,w=canvas.clientWidth,h=canvas.clientHeight,ratio=devicePixelRatio||1;
-  if(hammerAnimated||baseAnimated||baseRevision!==d.revision||baseWidth!==w||baseHeight!==h||baseDpr!==ratio||baseMode!==game.dataset.mode){draw(d,t);baseRevision=d.revision;baseWidth=w;baseHeight=h;baseDpr=ratio;baseMode=game.dataset.mode??'';}
-  baseAnimated=hammerAnimated;
+  if(hammerAnimated||baseAnimated||(baseCoverage!==coverage.revision&&Number(canvas.dataset.deferredLcd)>0)||baseRevision!==d.revision||baseWidth!==w||baseHeight!==h||baseDpr!==ratio||baseMode!==game.dataset.mode){draw(d,t);baseRevision=d.revision;baseWidth=w;baseHeight=h;baseDpr=ratio;baseMode=game.dataset.mode??'';}
+  baseCoverage=coverage.revision;baseAnimated=hammerAnimated;
   game.dataset.sawShake='false';
   const blastShake=bomb.shake(t);
   if(blastShake>0){game.style.transform='translate('+Math.sin(t*TAU*19)*blastShake*10+'px,'+Math.cos(t*TAU*23)*blastShake*13+'px) scale('+(1+blastShake*.07)+')';game.dataset.drillShake='false';}

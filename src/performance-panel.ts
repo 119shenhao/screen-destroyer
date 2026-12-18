@@ -78,6 +78,9 @@ export function mountPerformance(settings:HTMLElement,canvas:HTMLCanvasElement){
     (cn?'长帧':'Slow')+' '+long+'  max '+ms(peak)+' ms  '+count+(cn?' 洞':' holes'),
     (cn?'静态上传 ':'Upload ')+Math.round(Number(canvas.dataset.nativeStaticUpload??0)/1024)+' KiB  JS '+errors+
     '  Clip '+clipStats.retries+'/'+clipStats.fallbacks,
+    (cn?'残骸/复用/批次 ':'Marks/reuse/batches ')+[canvas.dataset.remains,canvas.dataset.settled,canvas.dataset.remainsPasses].map(v=>v??'0').join('/')+
+     '  '+Math.round(Number(canvas.dataset.remainsBytes??0)/1024)+' KiB',
+    (cn?'跳过黑区/延后液晶 ':'Void tiles/deferred LCD ')+(canvas.dataset.nativeVoidTiles??0)+'/'+(canvas.dataset.deferredLcd??0),
     lastLong?(cn?'最长帧 ':'Max gap ')+lastLong:'',
     work?(cn?'最忙帧(不含输入) ':'Max work (no input) ')+work:'',
     shot?(cn?'最慢齐射 ':'Slowest volley ')+ms(shot.duration)+'ms '+shot.detail+' / hit ×'+(shot.metrics.hit?.calls??0):'',

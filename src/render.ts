@@ -95,6 +95,7 @@ export function renderer(canvas:HTMLCanvasElement,photo:()=>HTMLCanvasElement|un
  const shards=shardOverlay(canvas);
  const res=u('resolution'),imp=u('impacts[0]'),count=u('count'),last=u('last'),elapsed=u('elapsed'),overlayMode=u('overlay'),batch=new Float32Array(16*4);
  // Retain the sharp LCD image between actual damage changes and short flashes.
+ const deferredLCD=new Set<string>();
  let lcdReset=-1,lcdFlash=false,lcdDraws=0,flashAt:[number,number]=[0,0];
  return (d:Damage,t:number)=>{
   const cssW=canvas.clientWidth,cssH=canvas.clientHeight;if(!cssW||!cssH)return;
@@ -115,6 +116,22 @@ export function renderer(canvas:HTMLCanvasElement,photo:()=>HTMLCanvasElement|un
   for(const p of d.lcdDirty)dirtyAt(p.x,p.y,support);
   if(flash)dirtyAt(d.last[0],d.last[1],100);
   if(lcdFlash)dirtyAt(flashAt[0],flashAt[1],100);
+  // Do not shade LCD impacts hidden by a proven opaque opening. Keep
+  // pending work until the underlying pixels can be seen again. Leave a
+  // texel on each side for linear filtering at the neighboring boundary.
+  if(full)deferredLCD.clear();
+  else{
+   for(const key of deferredLCD)tiles.add(key);
+   for(const key of tiles){
+    const [i,j]=key.split(':').map(Number),x=i*64,y=j*64;
+    if(x<0||y<0||x>=390||y>=H){tiles.delete(key);deferredLCD.delete(key);continue;}
+    if(host.openPixels(Math.floor(x*w/390),Math.floor(y*h/H),
+     Math.min(w,Math.floor((x+64)*w/390+.000001)),Math.min(h,Math.floor((y+64)*h/H+.000001)),1)){
+     deferredLCD.add(key);tiles.delete(key);
+    }else deferredLCD.delete(key);
+   }
+  }
+  if(canvas.dataset.deferredLcd!==String(deferredLCD.size))canvas.dataset.deferredLcd=String(deferredLCD.size);
   if(full||tiles.size){
    host.beginLCD(full?undefined:tiles);gl.useProgram(program);gl.bindVertexArray(vao);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,tex);gl.uniform2f(res,w,h);gl.uniform2f(last,...d.last);
    const regions=full?[{x:0,y:0,w:390,h:H}]:damageRegions(tiles,64,390,H);
@@ -147,8 +164,9 @@ export function renderer(canvas:HTMLCanvasElement,photo:()=>HTMLCanvasElement|un
      gl.drawArrays(gl.TRIANGLES,0,3);
     }
    }
-   gl.disable(gl.SCISSOR_TEST);gl.disable(gl.BLEND);host.endLCD();lcdReset=d.resetRevision;d.lcdDirty.clear();lcdFlash=flash;flashAt=[...d.last];canvas.dataset.lcdDraws=String(++lcdDraws);
+   gl.disable(gl.SCISSOR_TEST);gl.disable(gl.BLEND);host.endLCD();lcdReset=d.resetRevision;canvas.dataset.lcdDraws=String(++lcdDraws);
   }
+  d.lcdDirty.clear();lcdFlash=flash;flashAt=[...d.last];
   canvas.dataset.renderRatio=ratio.toFixed(3);
   fractures(d,w,h);board(d,w,h);faults(d,w,h);
   const model=renderSize(cssW,cssH,'model'),particles=renderSize(cssW,cssH,'motion');

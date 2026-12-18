@@ -20,6 +20,28 @@ export class NativeLines{
  dispose(){this.gl.deleteBuffer(this.buffer);this.gl.deleteVertexArray(this.vao);this.retained?.dispose();}
  retain(append=false){if(!this.n&&!this.retained)return 0;this.retained??=new RetainedBuffer(this.gl,[[0,4,0],[1,4,16],[2,1,32]],36,true);const bytes=this.retained.update(this.data,this.n,append);this.retainedCount=this.retained.length/9;this.n=0;return bytes;}
  drawRetained(w:number,h:number,pixel:number){if(!this.retainedCount)return false;const gl=this.gl;gl.useProgram(this.p);gl.bindVertexArray(this.retained!.vao);gl.uniform2f(this.size,w,h);gl.uniform1f(this.pixel,pixel);gl.enable(gl.BLEND);gl.blendEquation(gl.FUNC_ADD);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,this.retainedCount);return true;}
+ // A dedicated instance packs all residue passes before the first draw.
+ get packedCount(){return this.n/9;}
+ uploadPacked(){
+  const gl=this.gl,bytes=this.n*4;
+  if(!bytes)return 0;
+  gl.bindBuffer(gl.ARRAY_BUFFER,this.buffer);
+  if(this.capacity<bytes||this.capacity>bytes*4)this.capacity=Math.ceil(bytes/16384)*16384;
+  gl.bufferData(gl.ARRAY_BUFFER,this.capacity,gl.STREAM_DRAW);
+  gl.bufferSubData(gl.ARRAY_BUFFER,0,this.data,0,this.n);
+  this.n=this.offset=0;
+  return bytes;
+ }
+ drawPacked(w:number,h:number,pixel:number,start:number,count:number){
+  const gl=this.gl;
+  gl.useProgram(this.p);gl.bindVertexArray(this.vao);gl.bindBuffer(gl.ARRAY_BUFFER,this.buffer);
+  for(const [i,n,off] of [[0,4,0],[1,4,16],[2,1,32]]){
+   gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,n,gl.FLOAT,false,36,start*36+off);gl.vertexAttribDivisor(i,1);
+  }
+  gl.uniform2f(this.size,w,h);gl.uniform1f(this.pixel,pixel);
+  gl.enable(gl.BLEND);gl.blendEquation(gl.FUNC_ADD);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
+  gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,count);
+ }
  draw(w:number,h:number,pixel:number){if(!this.n)return 0;const gl=this.gl,bytes=this.n*4;gl.useProgram(this.p);gl.bindVertexArray(this.vao);gl.bindBuffer(gl.ARRAY_BUFFER,this.buffer);if(this.capacity<bytes||this.offset+bytes>this.capacity){this.capacity=Math.ceil(Math.max(262144,bytes*2)/36)*36;this.offset=0;gl.bufferData(gl.ARRAY_BUFFER,this.capacity,gl.DYNAMIC_DRAW);}
  for(const [i,n,off] of [[0,4,0],[1,4,16],[2,1,32]]){gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,n,gl.FLOAT,false,36,this.offset+off);gl.vertexAttribDivisor(i,1);}
  gl.bufferSubData(gl.ARRAY_BUFFER,this.offset,this.data,0,this.n);gl.uniform2f(this.size,w,h);gl.uniform1f(this.pixel,pixel);gl.enable(gl.BLEND);gl.blendEquation(gl.FUNC_ADD);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,this.n/9);this.offset+=bytes;this.n=0;return bytes;

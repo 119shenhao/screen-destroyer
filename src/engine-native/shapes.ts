@@ -70,6 +70,25 @@ export class NativeShapes{
  }
  get vertexCount(){return this.n/7;}
  drawRetained(w:number,h:number,board:WebGLTexture,lcd?:WebGLTexture,pass?:{draw(gl:WebGL2RenderingContext,maskOnly:WebGLUniformLocation|null):void}){if(!this.staticCount)return;const gl=this.gl;gl.useProgram(this.p);gl.bindVertexArray(this.retained!.vao);if(lcd){gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,lcd);}gl.uniform1i(this.lcd,lcd?2:1);gl.uniform2f(this.size,w,h);gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,board);gl.uniform1i(this.board,1);gl.enable(gl.BLEND);gl.blendEquation(gl.FUNC_ADD);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);if(pass)pass.draw(gl,this.maskOnly);else gl.drawArrays(gl.TRIANGLES,0,this.staticCount);gl.activeTexture(gl.TEXTURE0);}
+ // A dedicated instance packs all residue passes before the first draw.
+ get packedCount(){return this.n/7;}
+ uploadPacked(){
+  const gl=this.gl,bytes=this.n*4;
+  if(!bytes)return 0;
+  gl.bindBuffer(gl.ARRAY_BUFFER,this.buffer);
+  if(this.capacity<bytes||this.capacity>bytes*4)this.capacity=Math.ceil(bytes/16384)*16384;
+  gl.bufferData(gl.ARRAY_BUFFER,this.capacity,gl.STREAM_DRAW);
+  gl.bufferSubData(gl.ARRAY_BUFFER,0,this.data,0,this.n);
+  this.n=this.offset=0;
+  return bytes;
+ }
+ drawPacked(w:number,h:number,board:WebGLTexture,start:number,count:number){
+  const gl=this.gl;
+  gl.useProgram(this.p);gl.uniform1i(this.lcd,1);gl.bindVertexArray(this.vao);
+  gl.uniform2f(this.size,w,h);gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,board);gl.uniform1i(this.board,1);
+  gl.enable(gl.BLEND);gl.blendEquation(gl.FUNC_ADD);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
+  gl.drawArrays(gl.TRIANGLES,start,count);gl.activeTexture(gl.TEXTURE0);
+ }
  draw(w:number,h:number,board:WebGLTexture,erase=false){if(!this.n)return 0;const gl=this.gl,bytes=this.n*4;gl.useProgram(this.p);gl.uniform1i(this.lcd,1);gl.bindVertexArray(this.vao);gl.bindBuffer(gl.ARRAY_BUFFER,this.buffer);
   if(this.capacity<bytes||this.offset+bytes>this.capacity){this.capacity=Math.ceil(Math.max(this.capacity,524288,bytes*2)/28)*28;this.offset=0;gl.bufferData(gl.ARRAY_BUFFER,this.capacity,gl.DYNAMIC_DRAW);}
   gl.bufferSubData(gl.ARRAY_BUFFER,this.offset,this.data,0,this.n);gl.uniform2f(this.size,w,h);gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,board);gl.uniform1i(this.board,1);gl.enable(gl.BLEND);gl.blendEquation(gl.FUNC_ADD);gl.blendFunc(erase?gl.ZERO:gl.ONE,gl.ONE_MINUS_SRC_ALPHA);gl.drawArrays(gl.TRIANGLES,this.offset/28,this.n/7);this.n=0;this.offset+=bytes;gl.activeTexture(gl.TEXTURE0);return bytes;

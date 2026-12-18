@@ -1,4 +1,5 @@
 import type {Feedback} from './bug-audio.ts';
+import {RemainsBatch,RemainsList} from './engine-native/remains.ts';
 import {DropBatch} from './engine-native/drops.ts';
 import {fly,height,reachable,wingHealth} from './flight.ts';
 import {hitPose,localPose,posture,shell} from './posture.ts';
@@ -419,7 +420,14 @@ const curve=(a:Point,b:Point,c:Point,d:Point):Point[]=>{const pts:Point[]=[];for
 const ovalUnit=Array.from({length:32},(_,i)=>[Math.cos(i*TAU/32),Math.sin(i*TAU/32)]);
 const dropColors=[ink(0xa9872f,.76),ink(0xd3b553,.68),ink(0x694b1c,.68)];
 const glint=ink(0xffeca7,.45);
-class BugDraw {
+export class BugDraw {
+ private recording?:RemainsList;
+ private batches=new RemainsBatch();
+ private settled=new WeakMap<Mark,{body:Mark['body'];x:number;y:number;a:number;s:number;list:RemainsList}>();
+ cachedMarks=0;
+ markPasses=0;
+ markBytes=0;
+ resetRemains(){this.batches.dispose();this.settled=new WeakMap();this.cachedMarks=this.markPasses=this.markBytes=0;}
  private drops?:DropBatch;
  private host:ReturnType<typeof nativeScene>;private lines:NativeLines;private shapes:NativeShapes;
  private W=390;private H=844;private s=1;private items:ModelPose[]=[];
@@ -437,6 +445,7 @@ class BugDraw {
   const path=pts.map(q=>this.point(...q));
   const thickness=width*Math.sqrt(Math.abs(this.sx*this.sy));
   const tint:Ink=[color[0],color[1],color[2],color[3]*this.alpha];
+  if(this.recording){this.recording.line(path,thickness,tint);return;}
   if(!this.clip){this.lines.path(path,thickness,tint);return;}
   for(let i=1;i<path.length;i++){
    const a=path[i-1],b=path[i],da=this.signed(a),db=this.signed(b);
@@ -462,11 +471,14 @@ class BugDraw {
   if(p.length<3)return;
   let x=0,y=0;
   for(const q of p){x+=q[0];y+=q[1];}
-  this.shapes.polygon(x/p.length,y/p.length,p,[color[0],color[1],color[2],color[3]*this.alpha]);}
+  const tint:Ink=[color[0],color[1],color[2],color[3]*this.alpha];
+  if(this.recording)this.recording.fill(x/p.length,y/p.length,p,tint);
+  else this.shapes.polygon(x/p.length,y/p.length,p,tint);
+ }
  private oval(x:number,y:number,rx:number,ry:number,color:Ink){this.fill(ovalUnit.map(([u,v])=>[x+u*rx,y+v*ry]),color);}
- private flushShapes(){this.shapes.draw(this.W,this.H,this.host.emptyBoard);}
- private flushLines(){this.lines.draw(this.W,this.H,390/this.host.canvas.width);}
- private flushArt(){this.host.modelAtlas.draw(this.items,this.W,this.H);this.items.length=0;}
+ private flushShapes(){if(this.recording)return this.recording.flushFills();this.shapes.draw(this.W,this.H,this.host.emptyBoard);}
+ private flushLines(){if(this.recording)return this.recording.flushLines();this.lines.draw(this.W,this.H,390/this.host.canvas.width);}
+ private flushArt(){if(this.recording)this.recording.art(this.items);else this.host.modelAtlas.draw(this.items,this.W,this.H);this.items.length=0;}
  private stamp(key:string,make:()=>HTMLCanvasElement,x:number,y:number,w:number,h:number,opacity=1){const p=this.point(x,y),asset=this.host.modelAtlas.asset(key,make);this.items.push({asset,x:p[0],y:p[1],left:-w/2,top:-h/2,w,h,angle:this.a,sx:this.sx,sy:this.sy,alpha:opacity*this.alpha,clip:this.clip});}
  private faunaLimbs(def:Species,phase:number,missing:(i:number)=>boolean,headless:boolean,strike=0,curl=0){
   const id=def.id;
@@ -713,12 +725,40 @@ class BugDraw {
   }
   this.clip=undefined;
  }
+ private remains(marks:Mark[]){
+  this.cachedMarks=this.markPasses=this.markBytes=0;
+  if(marks.length<4){if(this.batches.draws)this.resetRemains();for(const m of marks)this.mark(m);return;}
+  const batch=this.batches;
+  let lists:RemainsList[]=[];
+  const submit=()=>{
+   batch.render(this.host.gl,this.W,this.H,390/this.host.canvas.width,lists,this.host.modelAtlas,this.host.emptyBoard);
+   this.markPasses+=batch.draws;this.markBytes+=batch.bytes;
+   lists=[];
+  };
+  for(const m of marks){
+   // Bound transient staging even in a very large blast. Never discard a mark.
+   if(lists.length===256)submit();
+   // Only reuse immutable, fully opaque poses. A second hit resets age,
+   // resize changes scale/position, and fade needs fresh per-part alpha.
+   const stable=m.age>=.095&&m.age<=3.6&&m.age>=(m.death?.duration??0)&&m.spray.every(f=>m.age>=f.duration);
+   const saved=stable?this.settled.get(m):undefined;
+   if(saved&&saved.body===m.body&&saved.x===m.x&&saved.y===m.y&&saved.a===m.angle&&saved.s===this.s){
+    lists.push(saved.list);this.cachedMarks++;continue;
+   }
+   const list=this.recording=new RemainsList();
+   try{this.mark(m);}finally{this.recording=undefined;}
+   if(stable)this.settled.set(m,{body:m.body,x:m.x,y:m.y,a:m.angle,s:this.s,list});
+   else this.settled.delete(m);
+   lists.push(list);
+  }
+  submit();
+ }
  private mark(m:Mark){
   const fade=clamp((5-m.age)/1.4,0,1),s=m.size/36*this.s,p=palettes[m.palette],grow=.35+.65*(1-Math.pow(1-clamp(m.age/.095,0,1),3)),st=m.body==='head'?.57:m.body==='stain'?.73:1,x=m.x*this.s,y=m.y*this.s;
   this.pose(x,y,m.angle,s*grow*st,s*grow*st,fade);const rim:Point[]=m.rim.map((r,j)=>[Math.cos(j*TAU/m.rim.length)*20*r,Math.sin(j*TAU/m.rim.length)*12*r]);this.fill(rim,ink(0x97762a,.48));this.stroke([...rim,rim[0]],.75,ink(0x594119,.34));this.oval(-3,1,12,6,ink(0xcdb050,.42));this.flushShapes();this.flushLines();
   for(const f of m.spray){const u=clamp(m.age/f.duration,0,1),pos=fragmentPose(f,m.age,m.size/36);this.pose(x+pos.x*this.s,y+pos.y*this.s,pos.rotation,this.s,this.s,fade);const r=f.radius;
    if(f.kind==='drop'){
-    const batch=this.drops??=new DropBatch(this.host.gl);
+    const batch=this.recording??(this.drops??=new DropBatch(this.host.gl));
     batch.add(this.x,this.y,this.C,this.S,r*(1+(f.stretch-1)*(1-u*.65))*this.s,r*.75*this.s,dropColors[f.tone],fade);
     if(r>1.4){
      const [cx,cy]=this.point(-r*.35,-r*.28);
@@ -730,7 +770,7 @@ class BugDraw {
   }
   // makeSquash emits all drops before shell fragments. Flush in the same
   // painter order before this mark's outlines and the next insect.
-  this.drops?.draw(this.W,this.H);this.flushShapes();this.flushLines();
+  if(!this.recording)this.drops?.draw(this.W,this.H);this.flushShapes();this.flushLines();
   if(m.body==='stain')return;
   this.pose(x,y,m.angle,s,s,fade);
   if(m.species&&m.species!==roach&&m.body!=='head'){
@@ -750,7 +790,7 @@ class BugDraw {
   const collapse=clamp(m.age/.055,0,1),shift=this.point(m.shift*collapse,0);this.pose(...shift,m.angle,s*(1+.18*collapse),s*(1-(1-m.flatten)*collapse),fade);this.oval(-3,0,13,7,rgb(p.dark));this.oval(m.headless?5:8,0,m.headless?4.5:6,5,rgb(p.mid));this.stroke([[-15,-1],[-4,2],[1,-2],[8,1]],1.15,rgb(p.edge));for(const side of [-1,1])for(let j=0;j<3;j++){if(m.lostLegs.includes((side===-1?3:6)+j))continue;this.stroke([[7-j*7,side*3],[12-j*10,side*13],[5-j*10,side*19]],1.3,rgb(p.dark));}this.flushShapes();this.flushLines();
  }
  private fire(b:BodyBurn|undefined,x:number,y:number,size:number,a:number){const power=bodyFirePower(b);if(!b||power<=0)return;const s=size/36*this.s;for(let i=0;i<3;i++){const d=(i-1)*9*s,w=(22+i%2*5)*s,h=(32+i%2*8)*s*(.78+.22*power),frame=Math.floor((b.clock*24+b.seed*16+i*5)%16);this.pose(x*this.s+Math.cos(a)*d,y*this.s+Math.sin(a)*d-h/2+5*s,0,1,1,power);this.stamp('bug-fire:'+frame,()=>bodyFlameTexture(frame),0,0,w,h);}}
- draw(scene:BugScene,cssW:number,ms:number){this.s=390/cssW;this.H=this.host.canvas.height/this.host.canvas.width*390;for(const m of scene.marks)this.mark(m);const visible=scene.bugs.filter(b=>!hidden(b));this.live(visible,ms);for(const m of scene.marks)this.fire(m.burn,m.x,m.y,m.size,m.angle);for(const b of visible){this.clipBug(b);this.fire(b.burn,b.x,visualY(b),b.size*liftScale(b),b.angle);}this.clip=undefined;
+ draw(scene:BugScene,cssW:number,ms:number){this.s=390/cssW;this.H=this.host.canvas.height/this.host.canvas.width*390;this.remains(scene.marks);const visible=scene.bugs.filter(b=>!hidden(b));this.live(visible,ms);for(const m of scene.marks)this.fire(m.burn,m.x,m.y,m.size,m.angle);for(const b of visible){this.clipBug(b);this.fire(b.burn,b.x,visualY(b),b.size*liftScale(b),b.angle);}this.clip=undefined;
   for(const p of scene.electricSmoke.puffs){const u=p.age/p.life,alpha=clamp(p.age/.07,0,1)*Math.pow(1-u,1.45)*p.opacity,r=p.radius*(1+u*2.5)*this.s,i=Math.floor(p.seed*10)%4;this.pose(p.x*this.s,p.y*this.s,p.angle,1,1,alpha);this.stamp('bug-smoke:'+i,()=>scene.electricSmoke.texture(i),0,0,2*r,2*r);}this.flushArt();
  }
 }
@@ -1100,11 +1140,19 @@ export function createBugMode(game:HTMLElement,nav:HTMLElement,events:BugEvents,
  function report(){overlay.dataset.active=String(scene.bugs.length);overlay.dataset.squashed=String(scene.squashed);overlay.dataset.deadAirborne=String(scene.bugs.filter(b=>b.dead&&b.air).length);overlay.dataset.strikes=String(scene.strikes);overlay.dataset.stunned=String(scene.bugs.filter(b=>!b.dead&&(b.electric?.stun??0)>0).length);overlay.dataset.electricSmoke=String(scene.electricSmoke.puffs.length);overlay.dataset.burnSmoke=String(scene.electricSmoke.puffs.length);overlay.dataset.deathAnimations=JSON.stringify(scene.marks.filter(m=>m.death).map(m=>({kind:m.death!.kind,age:m.age,duration:m.death!.duration,activity:deathPose(m.death!,m.age).activity,x:m.x,y:m.y})));overlay.dataset.fireTransfers=String(scene.fireTransfers);overlay.dataset.burning=String([...scene.bugs,...scene.marks].filter(b=>bodyFirePower(b.burn)>0).length);overlay.dataset.afterFireSmoke=String([...scene.bugs,...scene.marks].filter(b=>!bodyFirePower(b.burn)&&bodySmokePower(b.burn)>0).length);overlay.dataset.charged=String(scene.bugs.filter(b=>!b.dead&&electricPower(b.electric)>0).length);overlay.dataset.shocks=String(scene.shocks);overlay.dataset.airborne=String(scene.bugs.filter(b=>b.air&&b.air.z>.5).length);overlay.dataset.injured=String(scene.bugs.filter(b=>b.injury).length);overlay.dataset.headless=String(scene.bugs.filter(b=>b.injury?.headless).length);overlay.dataset.spray=String(scene.marks.reduce((n,m)=>n+m.spray.filter(f=>f.kind==='drop').length,0));overlay.dataset.fragments=String(scene.marks.reduce((n,m)=>n+m.spray.filter(f=>f.kind!=='drop').length,0));overlay.dataset.bursts=JSON.stringify(scene.marks.map(m=>({pattern:m.pattern,age:m.age,drops:m.spray.filter(f=>f.kind==='drop').length,fragments:m.spray.filter(f=>f.kind!=='drop').length})));overlay.dataset.targets=JSON.stringify(scene.bugs.filter(b=>!hidden(b)).map(b=>[Math.round(b.x),Math.round(visualY(b))]));overlay.dataset.variants=JSON.stringify(scene.bugs.filter(b=>!hidden(b)).map(b=>({id:b.id,species:traits(b).id,state:b.escape?.state??(b.emergence?'emerging':'normal'),size:b.size,color:palettes[b.palette].name,dead:!!b.dead,limbMotion:limbMotion(b),injured:!!b.injury,headless:!!b.injury?.headless,angle:b.angle,shape:b.shape,emerging:b.emergence?.age,opening:b.emergence&&[b.emergence.x,b.emergence.y],height:b.air?.z??0,panic:panicLevel(b),capacity:crawlCapacity(b),drive:crawlDrive(b),baseSpeed:b.speed,ground:[b.x,b.y],electricAfter:b.electric?.after??0,electricPower:electricPower(b.electric),electricMobility:electricMobility(b.electric),thermal:b.thermal??0,burnRemaining:b.burn?.remaining??0,burnSmokeRemaining:b.burn?.smoke??0,damage:b.damage??Array(traits(b).zones.length).fill(0)})));if(selected)game.dataset.mode='bugs';else if(!game.dataset.mode||game.dataset.mode==='bugs')game.dataset.mode='hammer';}
  function visibility(on:boolean){overlay.hidden=!on;overlay.style.display=on?'block':'none';}
  function wake(){if(!frame){last=0;frame=1;}wakeMain?.();}
- function reset(){frame=0;last=0;scene.reset();resize();scene.start(w,h);host.setBugs(undefined);visibility(false);report();wake();}
+ function reset(){frame=0;last=0;nativeDraw?.resetRemains();
+  if(__SD_DEVELOPER_BUILD__)Object.assign(host.canvas.dataset,{remains:'0',settled:'0',remainsPasses:'0',remainsBytes:'0'});
+  scene.reset();resize();scene.start(w,h);host.setBugs(undefined);visibility(false);report();wake();}
  function tick(ms:number,coverage:ThroughCoverage){
   resize();const dt=last?Math.max(0,Math.min(.05,(ms-last)/1000)):0;last=ms;
   scene.advance(dt,w,h,coverage);rewards?.draw();
-  visibility(false);overlay.dataset.renderer='native-skeleton';host.setBugs(()=>{nativeDraw??=new BugDraw(host);nativeDraw.draw(scene,w,ms);});
+  visibility(false);overlay.dataset.renderer='native-skeleton';host.setBugs(()=>{nativeDraw??=new BugDraw(host);nativeDraw.draw(scene,w,ms);
+   if(__SD_DEVELOPER_BUILD__){
+    const data=host.canvas.dataset;
+    data.remains=String(scene.marks.length);data.settled=String(nativeDraw.cachedMarks);
+    data.remainsPasses=String(nativeDraw.markPasses);data.remainsBytes=String(nativeDraw.markBytes);
+   }
+  });
   if(scene.bugs.length||scene.marks.length||scene.electricSmoke.puffs.length)frame=1;else{frame=0;visibility(false);host.setBugs(undefined);}
  }
  function setActive(on:boolean){
