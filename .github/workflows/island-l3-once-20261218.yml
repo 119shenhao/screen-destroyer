@@ -1,0 +1,48 @@
+# One explicitly owner-authorized L3 request, 2026-12-18.
+# This is a dispatch-only helper, not a browser test or an L1 upgrade.
+# The normal Pages workflow, its authorization checks and all gates are unchanged.
+# The exact preceding main SHA, path, owner, message and first attempt bind this
+# request to one push. Future pushes and retries cannot authorize another run.
+name: One-shot authorized island L3 dispatch
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/island-l3-once-20261218.yml'
+permissions:
+  contents: read
+  actions: write
+jobs:
+  dispatch:
+    if: github.repository == '119shenhao/screen-destroyer' && github.actor == '119shenhao' && github.run_attempt == '1' && github.event.before == '17439d60ef2d84e76bcec3d6545b32d28f723a45' && github.event.head_commit.message == 'Check the rendered island arrival and hit the same returning insect'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      REQUEST_SHA: ${{ github.sha }}
+    steps:
+      - name: Confirm exact candidate and successful default L1
+        shell: bash
+        run: |
+          set -euo pipefail
+          for i in $(seq 1 40); do
+            current="$(gh api "repos/$GH_REPO/git/ref/heads/main" --jq '.object.sha')"
+            test "$current" = "$REQUEST_SHA"
+            result="$(gh api --method GET "repos/$GH_REPO/actions/workflows/pages.yml/runs" -f head_sha="$REQUEST_SHA" -f event=push --jq '.workflow_runs[0] | if . == null then "missing" elif .status != "completed" then .status else .conclusion end')"
+            echo "L1 exact candidate $REQUEST_SHA: $result"
+            case "$result" in
+              success) exit 0 ;;
+              failure|cancelled|timed_out|action_required|skipped) exit 1 ;;
+            esac
+            sleep 15
+          done
+          exit 1
+      - name: Send a fresh exact-main L3 request with explicit owner approval
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GH_REPO/git/ref/heads/main" --jq '.object.sha')" = "$REQUEST_SHA"
+          gh workflow run pages.yml --repo "$GH_REPO" --ref main -f validation_level=L3 -f owner_approved=true
+          echo "Dispatched existing Pages L3 for $REQUEST_SHA (one owner-authorized request)."
+          echo "The new workflow must report its own exact SHA, actual L3 and result." >> "$GITHUB_STEP_SUMMARY"

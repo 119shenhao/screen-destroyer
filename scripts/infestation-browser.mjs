@@ -228,21 +228,28 @@ try {
   await setFixture(page, 'island');
   await waitData(page, 'round', 'cleanup');
   assert.equal((await inspect(page)).pending,0);
-  await page.evaluate(()=>{
+  const islandId=await page.evaluate(()=>{
     const f=window.infestationTest,s=f.getScene(),c=f.coverage(),p=c.outlet(0,0,()=>.5);
     if(!p)throw Error('missing real island outlet');
     for(const b of s.bugs)b.emergence=undefined;
-    s.emerge(390,844,p.lipX??p.x,p.lipY??p.y,p.angle,0,0);
+    return s.emerge(390,844,p.lipX??p.x,p.lipY??p.y,p.angle,0,0).id;
   });
+  // Scene mutations are published to the overlay by the next game tick.
+  // Do not examine the previous wave or accidentally pass with no openings.
+  const snapshot=await page.waitForFunction(id=>{
+    const variants=JSON.parse(document.querySelector('#bug-overlay').dataset.variants);
+    return variants.some(b=>b.id===id&&b.opening)&&variants;
+  },islandId,{timeout:12000});
+  const arrivals=await snapshot.jsonValue();
   let island = await inspect(page);
   assert(island.through > .9999 && island.through < 1);
-  for (const b of island.variants.filter(b => b.opening)) {
-    assert(Math.abs(b.opening[0]-195)<2 && Math.abs(b.opening[1]-422)<2);
+  for (const b of arrivals.filter(b => b.opening)) {
+    assert(Math.abs(b.opening[0]-195)<2 && Math.abs(b.opening[1]-422)<2,JSON.stringify({islandId,id:b.id,opening:b.opening,state:b.state}));
   }
   // Destroy one emerging insect with real anatomical hit testing.
-  const hit = await page.waitForFunction(() => {
+  const hit = await page.waitForFunction(id => {
     const s = window.infestationTest.getScene();
-    const b = s.bugs.find(b => !b.dead && b.emergence && b.emergence.age / b.emergence.duration > .54);
+    const b = s.bugs.find(b => b.id===id && !b.dead && b.emergence && b.emergence.age / b.emergence.duration > .54);
     if (!b) return false;
     for (const other of s.bugs) if (other !== b && Math.hypot(other.x-b.x,other.y-b.y)<85) {
       other.x=48;other.y=86;other.emergence=undefined;
@@ -251,7 +258,7 @@ try {
       s.strike(b.x+Math.cos(b.angle)*b.size*.2,b.y+Math.sin(b.angle)*b.size*.2,() => .5,18,'hammer');
     }
     return { killed: Boolean(b.dead), canceled: !b.emergence };
-  });
+  },islandId);
   assert.deepEqual(await hit.jsonValue(),{killed:true,canceled:true});
   island = await inspect(page);
   assert(island.waves>0 && island.pending===0);
