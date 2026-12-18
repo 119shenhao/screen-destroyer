@@ -108,7 +108,7 @@ try{
    const now=await next();
    if(phase.startsWith('fuse-')&&+bomb.blasts>0)phase=phase.replace('fuse-','blast-');
    rows.push({phase,ms:now-last,calls,bytes,logic:f.timing.logic,submit:f.timing.draw,
-    living:s.population.total,marks:s.marks.length,pending:+bomb.pending,blasts:+bomb.blasts,
+    geom:+cv.dataset.remainsBytes||0,living:s.population.total,marks:s.marks.length,pending:+bomb.pending,blasts:+bomb.blasts,
     exploded:+bomb.explosions,cached:+cv.dataset.settled||0,passes:+cv.dataset.remainsPasses||0,
     skipped:+cv.dataset.nativeVoidTiles||0,deferred:+cv.dataset.deferredLcd||0,staticBytes:+cv.dataset.nativeStaticUpload});
    last=now;
@@ -120,17 +120,23 @@ try{
   // Recreate the same initial remains before each sample so the 24-bomb
   // group cannot accidentally measure an empty scene after natural fading.
   const seedRemains=()=>{
-  s.marks.length=0;
-  seed=177;
-  for(let i=0;i<200;i++){
-   const b=spawnBug(w,h,i%5,i%5,{x:18+Math.random()*(w-36),y:55+Math.random()*(h-132)},roster[i%roster.length]);
-   const m=makeSquash(b,i%2?'collapse':'stain',1,undefined,3);
-   m.age=.8+Math.random()*.25;
-   s.marks.push(m);
-  }
+   s.marks.length=0;
+   seed=177;
+   for(let i=0;i<200;i++){
+    const b=spawnBug(w,h,i%5,i%5,{x:18+Math.random()*(w-36),y:55+Math.random()*(h-132)},roster[i%roster.length]);
+    const m=makeSquash(b,i%2?'collapse':'stain',1,undefined,3);
+    m.age=.8+Math.random()*.25;
+    s.marks.push(m);
+   }
   };
   seedRemains();
   await frames('remains-no-bombs',24);
+  seedRemains();
+  for(let i=0;i<s.marks.length;i++)s.marks[i].age=(i%50)*.075;
+  await frames('mixed-ages',24);
+  seedRemains();
+  for(const m of s.marks)m.age=3.04;
+  await frames('resting',10);
   // Do not count time waiting for the next frame as time spent placing a bomb.
   for(const count of [3,24]){
    seedRemains();
@@ -151,11 +157,14 @@ try{
  assert.equal(result.exploded,27);assert.equal(result.gl+result.loss+result.errors,0);
  assert.equal(result.ready,'true');assert.equal(result.clip.recoveryFailures+result.clip.unhandled,0);
  assert(result.rows.some(r=>r.phase==='remains-no-bombs'&&r.marks>=200&&r.pending===0&&r.blasts===0));
- if(label==='candidate')assert(result.rows.some(r=>r.cached>0&&r.skipped>0));
+ if(label==='candidate'){
+  assert(result.rows.some(r=>r.cached>0&&r.skipped>0));
+  assert(result.rows.some(r=>r.phase==='resting'&&r.cached>=200&&r.geom===0));
+ }
  for(const phase of new Set(result.rows.map(r=>r.phase))){
   const rows=result.rows.filter(r=>r.phase===phase);
   const q=(k,p=.5)=>+rows.map(r=>r[k]).sort((a,b)=>a-b)[Math.ceil(p*rows.length)-1].toFixed(2);
-  console.log('LATE_RESULT '+JSON.stringify({label,phase,frames:rows.length,ms:q('ms'),p95:q('ms',.95),max:q('ms',1),calls:q('calls'),bytes:q('bytes'),logic:q('logic'),submit:q('submit'),marks:q('marks'),living:q('living'),cached:q('cached'),passes:q('passes'),skipped:q('skipped'),deferred:q('deferred',1),staticMax:q('staticBytes',1)}));
+  console.log('LATE_RESULT '+JSON.stringify({label,phase,frames:rows.length,ms:q('ms'),p95:q('ms',.95),max:q('ms',1),calls:q('calls'),bytes:q('bytes'),logic:q('logic'),submit:q('submit'),marks:q('marks'),living:q('living'),cached:q('cached'),passes:q('passes'),geom:q('geom'),skipped:q('skipped'),deferred:q('deferred',1),staticMax:q('staticBytes',1)}));
  }
  await select('repair');await page.locator('#restart-accept').click();
  await page.waitForFunction(()=>window.infestationTest.getScene().marks.length===0&&window.infestationTest.materialField().count===0&&document.querySelector('#game').dataset.round==='initial');

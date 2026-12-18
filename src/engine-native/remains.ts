@@ -1,31 +1,88 @@
 // Order-preserving batches for residue, shell, legs and corpse sprites.
 // Each cell stores the last paint pass touching it. A later primitive may
 // join an earlier batch only where their padded screen bounds are disjoint.
-import {type Ink, type Point, NativeShapes} from './shapes.ts';
+import {NativeShapes} from './shapes.ts';
 import {NativeLines} from './lines.ts';
 import type {ModelPose, ModelBatch} from './models.ts';
 import {DropBatch} from './drops.ts';
 
-type Fill={kind:0;x:number;y:number;points:Point[];color:Ink};
-type Line={kind:1;points:Point[];width:number;color:Ink};
-type Drop={kind:2;x:number;y:number;c:number;s:number;rx:number;ry:number;color:Ink;fade:number};
-type Sprite={kind:3;item:ModelPose};
-type Command=Fill|Line|Drop|Sprite;
+type Command={kind:number;x:number;y:number;X:number;Y:number;data:Float32Array;items?:ModelPose[];opacity:number};
+const empty=new Float32Array(0);
 
-// The old painter accumulates shell geometry during the droplet loop,
-// then flushes fills, strokes and atlas art in that order. Keep that order.
+// Record a single packed run per original flush. Do not retain temporary
+// points or rebuild the tessellation of a resting mark when a neighbor moves.
 export class RemainsList{
  readonly commands:Command[]=[];
- private fills:Fill[]=[];
- private lines:Line[]=[];
- fill(x:number,y:number,points:Point[],color:Ink){this.fills.push({kind:0,x,y,points,color});}
- line(points:Point[],width:number,color:Ink){this.lines.push({kind:1,points,width,color});}
- add(x:number,y:number,c:number,s:number,rx:number,ry:number,color:Ink,fade:number){
-  this.commands.push({kind:2,x,y,c,s,rx,ry,color,fade});
+ changed=true;
+ private n=0;
+ private buffers:Float32Array[]=[];
+ private cursor=0;
+ private ends:number[][]=[[],[]];
+ boundary(kind:0|1,end:number){this.ends[kind].push(end*(kind?9:7));}
+ private opacity=1;
+ begin(){this.n=this.cursor=0;this.changed=true;}
+ end(){this.commands.length=this.n;this.buffers.length=this.cursor;}
+ fade(opacity:number){
+  if(this.opacity===opacity)return;
+  this.changed=true;this.opacity=opacity;
+  for(const c of this.commands)c.opacity=opacity;
  }
- flushFills(){for(const f of this.fills)this.commands.push(f);this.fills.length=0;}
- flushLines(){for(const l of this.lines)this.commands.push(l);this.lines.length=0;}
- art(items:ModelPose[]){for(const item of items)this.commands.push({kind:3,item});}
+ private run(kind:number){
+  const c:Command=this.commands[this.n++]??={kind,x:0,y:0,X:0,Y:0,data:empty,opacity:1};
+  c.kind=kind;c.opacity=this.opacity;
+  c.x=c.y=Infinity;c.X=c.Y=-Infinity;
+  return c;
+ }
+ capture(kind:0|1|2,src:NativeShapes|NativeLines|DropBatch){
+  const ends=kind===2?undefined:this.ends[kind];
+  if(!src.packedCount){if(ends)ends.length=0;return;}
+  const idx=this.cursor++;
+  const a=this.buffers[idx]=src.takePacked(this.buffers[idx]);
+  if(ends&&ends[ends.length-1]!==a.length)throw Error('Missing residue path boundary');
+  for(let start=0,j=0;start<a.length;j++){
+   const end=ends?ends[j]:start+10;
+   if(end===start)continue;
+   const c=this.run(kind);
+   if(c.data.buffer!==a.buffer||c.data.byteOffset!==start*4||c.data.length!==end-start){
+    c.data=a.subarray(start,end);
+   }
+   c.items=undefined;
+   this.bounds(c,kind,c.data);
+   start=end;
+  }
+  if(ends)ends.length=0;
+ }
+ private bounds(c:Command,kind:number,a:Float32Array){
+  let x=Infinity,y=Infinity,X=-Infinity,Y=-Infinity;
+  if(kind===0){
+   // Each triangle is center, edge start, edge end. The next edge
+   // repeats the end, and the center lies within the polygon bounds.
+   for(let i=7;i<a.length;i+=21){
+    x=Math.min(x,a[i]);X=Math.max(X,a[i]);y=Math.min(y,a[i+1]);Y=Math.max(Y,a[i+1]);
+   }
+  }else if(kind===1){
+   for(let i=0;i<a.length;i+=9){
+    const r=a[i+8]*Math.SQRT2;
+    x=Math.min(x,a[i]-r,a[i+2]-r);X=Math.max(X,a[i]+r,a[i+2]+r);
+    y=Math.min(y,a[i+1]-r,a[i+3]-r);Y=Math.max(Y,a[i+1]+r,a[i+3]+r);
+   }
+  }else{
+   for(let i=0;i<a.length;i+=10){
+    const dx=Math.abs(a[i+2])+Math.abs(a[i+4]),dy=Math.abs(a[i+3])+Math.abs(a[i+5]);
+    x=Math.min(x,a[i]-dx);X=Math.max(X,a[i]+dx);y=Math.min(y,a[i+1]-dy);Y=Math.max(Y,a[i+1]+dy);
+   }
+  }
+  c.x=x;c.y=y;c.X=X;c.Y=Y;
+ }
+ art(items:ModelPose[]){
+  if(!items.length)return;
+  const c=this.run(3);c.items=items.slice();c.data=empty;
+  for(const a of items){
+   const r=Math.hypot(Math.max(Math.abs(a.left),Math.abs(a.left+a.w))*a.sx,
+    Math.max(Math.abs(a.top),Math.abs(a.top+a.h))*a.sy);
+   c.x=Math.min(c.x,a.x-r);c.X=Math.max(c.X,a.x+r);c.y=Math.min(c.y,a.y-r);c.Y=Math.max(c.Y,a.y+r);
+  }
+ }
 }
 
 const cell=8;
@@ -55,25 +112,8 @@ export class RemainsBatch{
  }
  enqueue(list:RemainsList){
   for(const cmd of list.commands){
-   let x:number,y:number,X:number,Y:number;
-   if(cmd.kind===2){
-    const r=Math.max(cmd.rx,cmd.ry);
-    x=cmd.x-r;X=cmd.x+r;y=cmd.y-r;Y=cmd.y+r;
-   }else if(cmd.kind===3){
-    const a=cmd.item;
-    const r=Math.hypot(Math.max(Math.abs(a.left),Math.abs(a.left+a.w))*a.sx,
-     Math.max(Math.abs(a.top),Math.abs(a.top+a.h))*a.sy);
-    x=a.x-r;X=a.x+r;y=a.y-r;Y=a.y+r;
-   }else{
-    x=y=Infinity;X=Y=-Infinity;
-    for(const p of cmd.points){
-     x=Math.min(x,p[0]);X=Math.max(X,p[0]);y=Math.min(y,p[1]);Y=Math.max(Y,p[1]);
-    }
-    if(cmd.kind===1){
-     const pad=(cmd.width*.5+this.pixel)*Math.SQRT2;
-     x-=pad;X+=pad;y-=pad;Y+=pad;
-    }
-   }
+   const pad=cmd.kind===1?this.pixel*Math.SQRT2:0;
+   const x=cmd.x-pad,X=cmd.X+pad,y=cmd.y-pad,Y=cmd.Y+pad;
    // Include a device pixel for Float32 transforms and edge rounding.
    const l=Math.max(0,Math.floor((x-this.pixel)/cell)),r=Math.min(this.columns-1,Math.floor((X+this.pixel)/cell));
    const t=Math.max(0,Math.floor((y-this.pixel)/cell)),b=Math.min(this.rows-1,Math.floor((Y+this.pixel)/cell));
@@ -96,11 +136,11 @@ export class RemainsBatch{
  render(gl:WebGL2RenderingContext,w:number,h:number,pixel:number,lists:RemainsList[],atlas:ModelBatch,board:WebGLTexture){
   const {shapes,lines,drops}=this.streams??={shapes:new NativeShapes(gl),lines:new NativeLines(gl),drops:new DropBatch(gl)};
   const reuse=this.viewport[0]===w&&this.viewport[1]===h&&this.viewport[2]===pixel&&
-   this.previous.length===lists.length&&lists.every((list,i)=>list===this.previous[i]);
+   this.previous.length===lists.length&&lists.every((list,i)=>!list.changed&&list===this.previous[i]);
   this.bytes=0;
   if(!reuse){
    this.begin(w,h,pixel);
-   for(const list of lists)this.enqueue(list);
+   for(const list of lists){this.enqueue(list);list.changed=false;}
    this.spans.length=0;
    for(let i=0;i<=this.last;i++){
     const group=this.passes[i];
@@ -108,11 +148,10 @@ export class RemainsBatch{
     const kind=i&3,stream=kind===0?shapes:kind===1?lines:drops;
     const start=stream.packedCount;
     const items:ModelPose[]|undefined=kind===3?[]:undefined;
-    for(const c of group)switch(c.kind){
-     case 0:shapes.polygon(c.x,c.y,c.points,c.color);break;
-     case 1:lines.path(c.points,c.width,c.color);break;
-     case 2:drops.add(c.x,c.y,c.c,c.s,c.rx,c.ry,c.color,c.fade);break;
-     case 3:items!.push(c.item);break;
+    for(const c of group){
+     if(items){
+      for(const a of c.items!)items.push(c.opacity===1?a:{...a,alpha:(a.alpha??1)*c.opacity});
+     }else stream.appendPacked(c.data,c.opacity);
     }
     this.spans.push({kind,start,count:stream.packedCount-start,items});
     group.length=0;

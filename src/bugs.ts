@@ -423,7 +423,7 @@ const glint=ink(0xffeca7,.45);
 export class BugDraw {
  private recording?:RemainsList;
  private batches=new RemainsBatch();
- private settled=new WeakMap<Mark,{body:Mark['body'];x:number;y:number;a:number;s:number;list:RemainsList}>();
+ private settled=new WeakMap<Mark,{body:Mark['body'];x:number;y:number;a:number;s:number;stable:boolean;list:RemainsList}>();
  cachedMarks=0;
  markPasses=0;
  markBytes=0;
@@ -441,12 +441,24 @@ export class BugDraw {
   const u=da/(da-db);
   return [a[0]+(b[0]-a[0])*u,a[1]+(b[1]-a[1])*u];
  }
+ // These vertices are consumed synchronously by the native streams.
+ // Reuse the scratch arrays across paths, including moving remains.
+ private scratch:Point[][]=[];
+ private ellipse:Point[]=ovalUnit.map(()=>[0,0]);
+ private project(points:Point[]){
+  const n=points.length,out=this.scratch[n]??=Array.from({length:n},():Point=>[0,0]);
+  for(let i=0;i<n;i++){
+   const x=points[i][0],y=points[i][1],p=out[i];
+   p[0]=this.x+this.C*x*this.sx-this.S*y*this.sy;
+   p[1]=this.y+this.S*x*this.sx+this.C*y*this.sy;
+  }
+  return out;
+ }
  private stroke(pts:Point[],width:number,color:Ink){
-  const path=pts.map(q=>this.point(...q));
+  const path=this.project(pts);
   const thickness=width*Math.sqrt(Math.abs(this.sx*this.sy));
   const tint:Ink=[color[0],color[1],color[2],color[3]*this.alpha];
-  if(this.recording){this.recording.line(path,thickness,tint);return;}
-  if(!this.clip){this.lines.path(path,thickness,tint);return;}
+  if(!this.clip){this.lines.path(path,thickness,tint);this.recording?.boundary(1,this.lines.packedCount);return;}
   for(let i=1;i<path.length;i++){
    const a=path[i-1],b=path[i],da=this.signed(a),db=this.signed(b);
    if(da<0&&db<0)continue;
@@ -458,7 +470,7 @@ export class BugDraw {
   }
  }
  private fill(pts:Point[],color:Ink){
-  const world=pts.map(q=>this.point(...q));
+  const world=this.project(pts);
   let p=world;
   if(this.clip){
    p=[];
@@ -472,12 +484,17 @@ export class BugDraw {
   let x=0,y=0;
   for(const q of p){x+=q[0];y+=q[1];}
   const tint:Ink=[color[0],color[1],color[2],color[3]*this.alpha];
-  if(this.recording)this.recording.fill(x/p.length,y/p.length,p,tint);
-  else this.shapes.polygon(x/p.length,y/p.length,p,tint);
+  this.shapes.polygon(x/p.length,y/p.length,p,tint);this.recording?.boundary(0,this.shapes.packedCount);
  }
- private oval(x:number,y:number,rx:number,ry:number,color:Ink){this.fill(ovalUnit.map(([u,v])=>[x+u*rx,y+v*ry]),color);}
- private flushShapes(){if(this.recording)return this.recording.flushFills();this.shapes.draw(this.W,this.H,this.host.emptyBoard);}
- private flushLines(){if(this.recording)return this.recording.flushLines();this.lines.draw(this.W,this.H,390/this.host.canvas.width);}
+ private oval(x:number,y:number,rx:number,ry:number,color:Ink){
+  for(let i=0;i<ovalUnit.length;i++){
+   this.ellipse[i][0]=x+ovalUnit[i][0]*rx;
+   this.ellipse[i][1]=y+ovalUnit[i][1]*ry;
+  }
+  this.fill(this.ellipse,color);
+ }
+ private flushShapes(){if(this.recording)return this.recording.capture(0,this.shapes);this.shapes.draw(this.W,this.H,this.host.emptyBoard);}
+ private flushLines(){if(this.recording)return this.recording.capture(1,this.lines);this.lines.draw(this.W,this.H,390/this.host.canvas.width);}
  private flushArt(){if(this.recording)this.recording.art(this.items);else this.host.modelAtlas.draw(this.items,this.W,this.H);this.items.length=0;}
  private stamp(key:string,make:()=>HTMLCanvasElement,x:number,y:number,w:number,h:number,opacity=1){const p=this.point(x,y),asset=this.host.modelAtlas.asset(key,make);this.items.push({asset,x:p[0],y:p[1],left:-w/2,top:-h/2,w,h,angle:this.a,sx:this.sx,sy:this.sy,alpha:opacity*this.alpha,clip:this.clip});}
  private faunaLimbs(def:Species,phase:number,missing:(i:number)=>boolean,headless:boolean,strike=0,curl=0){
@@ -738,27 +755,28 @@ export class BugDraw {
   for(const m of marks){
    // Bound transient staging even in a very large blast. Never discard a mark.
    if(lists.length===256)submit();
-   // Only reuse immutable, fully opaque poses. A second hit resets age,
-   // resize changes scale/position, and fade needs fresh per-part alpha.
-   const stable=m.age>=.095&&m.age<=3.6&&m.age>=(m.death?.duration??0)&&m.spray.every(f=>m.age>=f.duration);
-   const saved=stable?this.settled.get(m):undefined;
-   if(saved&&saved.body===m.body&&saved.x===m.x&&saved.y===m.y&&saved.a===m.angle&&saved.s===this.s){
-    lists.push(saved.list);this.cachedMarks++;continue;
+   // Reuse geometry after landing, including during the final fade.
+   // Movement, impact and resize invalidate the saved pose.
+   const stable=m.age>=.095&&m.age>=(m.death?.duration??0)&&m.spray.every(f=>m.age>=f.duration);
+   const saved=this.settled.get(m),list=saved?.list??new RemainsList();
+   if(stable&&saved?.stable&&saved.body===m.body&&saved.x===m.x&&saved.y===m.y&&saved.a===m.angle&&saved.s===this.s){
+    this.cachedMarks++;
+   }else{
+    this.recording=list;list.begin();
+    try{this.mark(m,1);}finally{this.recording=undefined;list.end();}
+    this.settled.set(m,{body:m.body,x:m.x,y:m.y,a:m.angle,s:this.s,stable,list});
    }
-   const list=this.recording=new RemainsList();
-   try{this.mark(m);}finally{this.recording=undefined;}
-   if(stable)this.settled.set(m,{body:m.body,x:m.x,y:m.y,a:m.angle,s:this.s,list});
-   else this.settled.delete(m);
+   list.fade(clamp((5-m.age)/1.4,0,1));
    lists.push(list);
   }
   submit();
  }
- private mark(m:Mark){
-  const fade=clamp((5-m.age)/1.4,0,1),s=m.size/36*this.s,p=palettes[m.palette],grow=.35+.65*(1-Math.pow(1-clamp(m.age/.095,0,1),3)),st=m.body==='head'?.57:m.body==='stain'?.73:1,x=m.x*this.s,y=m.y*this.s;
+ private mark(m:Mark,fade=clamp((5-m.age)/1.4,0,1)){
+  const s=m.size/36*this.s,p=palettes[m.palette],grow=.35+.65*(1-Math.pow(1-clamp(m.age/.095,0,1),3)),st=m.body==='head'?.57:m.body==='stain'?.73:1,x=m.x*this.s,y=m.y*this.s;
   this.pose(x,y,m.angle,s*grow*st,s*grow*st,fade);const rim:Point[]=m.rim.map((r,j)=>[Math.cos(j*TAU/m.rim.length)*20*r,Math.sin(j*TAU/m.rim.length)*12*r]);this.fill(rim,ink(0x97762a,.48));this.stroke([...rim,rim[0]],.75,ink(0x594119,.34));this.oval(-3,1,12,6,ink(0xcdb050,.42));this.flushShapes();this.flushLines();
   for(const f of m.spray){const u=clamp(m.age/f.duration,0,1),pos=fragmentPose(f,m.age,m.size/36);this.pose(x+pos.x*this.s,y+pos.y*this.s,pos.rotation,this.s,this.s,fade);const r=f.radius;
    if(f.kind==='drop'){
-    const batch=this.recording??(this.drops??=new DropBatch(this.host.gl));
+    const batch=this.drops??=new DropBatch(this.host.gl);
     batch.add(this.x,this.y,this.C,this.S,r*(1+(f.stretch-1)*(1-u*.65))*this.s,r*.75*this.s,dropColors[f.tone],fade);
     if(r>1.4){
      const [cx,cy]=this.point(-r*.35,-r*.28);
@@ -770,7 +788,9 @@ export class BugDraw {
   }
   // makeSquash emits all drops before shell fragments. Flush in the same
   // painter order before this mark's outlines and the next insect.
-  if(!this.recording)this.drops?.draw(this.W,this.H);this.flushShapes();this.flushLines();
+  if(this.recording&&this.drops)this.recording.capture(2,this.drops);
+  else this.drops?.draw(this.W,this.H);
+  this.flushShapes();this.flushLines();
   if(m.body==='stain')return;
   this.pose(x,y,m.angle,s,s,fade);
   if(m.species&&m.species!==roach&&m.body!=='head'){

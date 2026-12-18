@@ -1,3 +1,4 @@
+import {snapshot,appendRun} from './packed.ts';
 import {program} from './renderer.ts';
 import {RetainedBuffer} from './retained-buffer.ts';
 import {lcdMaterialGLSL} from './lcd-material.ts';
@@ -72,6 +73,14 @@ export class NativeShapes{
  drawRetained(w:number,h:number,board:WebGLTexture,lcd?:WebGLTexture,pass?:{draw(gl:WebGL2RenderingContext,maskOnly:WebGLUniformLocation|null):void}){if(!this.staticCount)return;const gl=this.gl;gl.useProgram(this.p);gl.bindVertexArray(this.retained!.vao);if(lcd){gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,lcd);}gl.uniform1i(this.lcd,lcd?2:1);gl.uniform2f(this.size,w,h);gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,board);gl.uniform1i(this.board,1);gl.enable(gl.BLEND);gl.blendEquation(gl.FUNC_ADD);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);if(pass)pass.draw(gl,this.maskOnly);else gl.drawArrays(gl.TRIANGLES,0,this.staticCount);gl.activeTexture(gl.TEXTURE0);}
  // A dedicated instance packs all residue passes before the first draw.
  get packedCount(){return this.n/7;}
+ takePacked(previous?:Float32Array){
+  const out=snapshot(this.data,this.n,previous);this.n=0;
+  return out;
+ }
+ appendPacked(data:Float32Array,opacity:number){
+  this.data=appendRun(this.data,this.n,data,opacity,7,5);
+  this.n+=data.length;
+ }
  uploadPacked(){
   const gl=this.gl,bytes=this.n*4;
   if(!bytes)return 0;

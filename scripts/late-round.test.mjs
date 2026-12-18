@@ -4,6 +4,9 @@ import {BugDraw,makeSquash,spawnBug} from '../src/bugs.ts';
 import {MaterialField,patch} from '../src/material-surface.ts';
 import {ThroughCoverage} from '../src/through-coverage.ts';
 import {NativeScene} from '../src/engine-native/scene.ts';
+import {NativeShapes} from '../src/engine-native/shapes.ts';
+import {NativeLines} from '../src/engine-native/lines.ts';
+import {DropBatch} from '../src/engine-native/drops.ts';
 import {RemainsBatch,RemainsList} from '../src/engine-native/remains.ts';
 
 const fake=()=>{
@@ -19,14 +22,17 @@ const fake=()=>{
 test('overlapping translucent passes keep painter order, disjoint drops join the first batch',()=>{
  const batch=new RemainsBatch(),list=new RemainsList(),color=[1,0,0,.7];
  const box=[[8,8],[12,8],[12,12],[8,12]];
- list.fill(10,10,box,color);list.flushFills();
- list.line(box,1,color);list.flushLines();
- list.add(10,10,1,0,3,2,color,1);
- list.fill(10,10,box,color);list.flushFills();
- list.add(300,300,1,0,2,2,color,1);
+ const {host}=fake(),shapes=new NativeShapes(host.gl),lines=new NativeLines(host.gl),drops=new DropBatch(host.gl);
+ const fill=()=>{shapes.polygon(10,10,box,color);list.boundary(0,shapes.packedCount);list.capture(0,shapes);};
+ const drop=x=>{drops.add(x,x,1,0,3,2,color,1);list.capture(2,drops);};
+ list.begin();
+ fill();
+ lines.path(box,1,color);list.boundary(1,lines.packedCount);list.capture(1,lines);
+ drop(10);fill();drop(300);
+ list.end();
  batch.begin(390,844,.3);batch.enqueue(list);
  assert.deepEqual(batch.passes.flat().map(c=>c.kind),[0,1,2,2,0]);
- assert.deepEqual(batch.passes[2].map(d=>d.x),[10,300]);
+ assert.deepEqual(batch.passes[2].map(d=>d.data[0]),[10,300]);
 });
 test('200 remains retain all visible geometry, reuse settled poses, invalidate on impact, fade, resize and NEW',()=>{
  const {host,totals}=fake(),draw=new BugDraw(host),saved=Math.random;
@@ -49,7 +55,12 @@ test('200 remains retain all visible geometry, reuse settled poses, invalidate o
   assert.equal(draw.cachedMarks,200);
   marks[1].age=0;marks[1].body='stain';marks[1].death=undefined;
   marks[3].age=4.2;
-  run([marks]);assert.equal(draw.cachedMarks,198);
+  run([marks]);assert.equal(draw.cachedMarks,199);
+  marks[1].age=3.2;run([marks]);
+  const beforeFade=run([marks]);assert.equal(beforeFade.bytes,0);
+  marks[3].age=4.5;
+  assert(run([marks]).bytes>0);
+  assert.equal(draw.cachedMarks,200);
   run([marks],390);assert.equal(draw.cachedMarks,0);
   assert.deepEqual(run([[]]),{calls:0,bytes:0});assert.equal(draw.cachedMarks,0);
  }finally{Math.random=saved;}
@@ -71,4 +82,19 @@ test('fully open tiles discard meshes and uploads, then recover on replacement a
  field.replace('cut',[block(64.000001)]);paint();
  assert(host.materialTiles.has(key)&&!host.voidTiles.has(key));assert(totals.bytes>0);
  field.reset();paint();assert.equal(host.voidTiles.size+host.materialTiles.size,0);
+});
+test('packed fade affects only alpha, never mutates the saved run or its neighbors',()=>{
+ const {host}=fake();
+ for(const [stream,stride,alpha] of [[new NativeShapes(host.gl),7,5],[new NativeLines(host.gl),9,7],[new DropBatch(host.gl),10,9]]){
+  const data=Float32Array.from({length:stride*2},(_,i)=>(i+1)/32),copy=data.slice();
+  stream.appendPacked(data,1);
+  stream.appendPacked(data,.25);
+  stream.appendPacked(data,1);
+  const packed=stream.takePacked();
+  assert.deepEqual(data,copy);
+  assert.deepEqual(packed.slice(0,stride*2),copy);
+  assert.deepEqual(packed.slice(stride*2,stride*4),copy.map((v,i)=>i%stride===alpha?v*.25:v));
+  assert.deepEqual(packed.slice(stride*4),copy);
+  assert.equal(stream.packedCount,0);
+ }
 });

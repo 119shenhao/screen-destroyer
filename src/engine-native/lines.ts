@@ -1,3 +1,4 @@
+import {snapshot,appendRun} from './packed.ts';
 import {program} from './renderer.ts';
 import {RetainedBuffer} from './retained-buffer.ts';
 import type {Ink,Point} from './shapes.ts';
@@ -22,6 +23,14 @@ export class NativeLines{
  drawRetained(w:number,h:number,pixel:number){if(!this.retainedCount)return false;const gl=this.gl;gl.useProgram(this.p);gl.bindVertexArray(this.retained!.vao);gl.uniform2f(this.size,w,h);gl.uniform1f(this.pixel,pixel);gl.enable(gl.BLEND);gl.blendEquation(gl.FUNC_ADD);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,this.retainedCount);return true;}
  // A dedicated instance packs all residue passes before the first draw.
  get packedCount(){return this.n/9;}
+ takePacked(previous?:Float32Array){
+  const out=snapshot(this.data,this.n,previous);this.n=0;
+  return out;
+ }
+ appendPacked(data:Float32Array,opacity:number){
+  this.data=appendRun(this.data,this.n,data,opacity,9,7);
+  this.n+=data.length;
+ }
  uploadPacked(){
   const gl=this.gl,bytes=this.n*4;
   if(!bytes)return 0;

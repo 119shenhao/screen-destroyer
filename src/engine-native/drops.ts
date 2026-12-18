@@ -1,3 +1,4 @@
+import {snapshot,appendRun} from './packed.ts';
 import {program} from './renderer.ts';
 import type {Ink} from './shapes.ts';
 
@@ -58,6 +59,14 @@ export class DropBatch{
  }
  // A dedicated instance packs all residue passes before the first draw.
  get packedCount(){return this.used/10;}
+ takePacked(previous?:Float32Array){
+  const out=snapshot(this.data,this.used,previous);this.used=0;
+  return out;
+ }
+ appendPacked(data:Float32Array,opacity:number){
+  this.data=appendRun(this.data,this.used,data,opacity,10,9);
+  this.used+=data.length;
+ }
  uploadPacked(){
   const gl=this.gl,bytes=this.used*4;
   if(!bytes)return 0;
