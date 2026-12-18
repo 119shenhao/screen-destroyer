@@ -48,3 +48,32 @@ test('oversized and unknown operations propagate without fabricated empty result
  assert.equal(geometryStatsSnapshot().recoveries,0);
  assert.deepEqual(clipping.union(box),[box]);
 });
+
+test('a stuck neighbor or output ring is bounded inside the first sweep, with strict recovery',async()=>{
+ const source=new URL(prepareBoundedFloat(true));
+ const original=fs.readFileSync(source,'utf8');
+ const box=[[[0,0],[4,0],[4,4],[0,4],[0,0]]];
+ for(const [anchor,reason] of [
+  ['prevNode = this.tree.prev(prevNode);','prev neighbor cycle'],
+  ['nextNode = this.tree.next(nextNode);','next neighbor cycle'],
+  ['prevEvent = event;','inner traversal budget'],
+ ]){
+  // Only the temporary test module stalls. Never mutate the game kernel.
+  const url=new URL('test-walk-'+process.pid+'.mjs',source);
+  const body='let sdInjected=0;\n'+original.replace(anchor,'if(++sdInjected>20000)throw Error("test limit");continue;');
+  assert.notEqual(body,original);
+  assert.ok(body.includes(reason));
+  try{
+   fs.writeFileSync(url,body);url.search='?case='+encodeURIComponent(reason);
+   const stuck=(await import(url.href)).default;
+   const guarded=resilient(stuck.union.bind(stuck),'union');
+   resetGeometryStats();
+   const result=guarded(box);
+   assert.deepEqual(result,[[[[4,4],[0,4],[0,0],[4,0],[4,4]]]]);
+   const stats=geometryStatsSnapshot();
+   assert.ok(stats.lastReason.includes(reason),stats.lastReason);
+   assert.equal(stats.budgetFailures,1);assert.equal(stats.recoveryFailures,0);
+   assert.deepEqual(clipping.union(box),[box]);
+  }finally{fs.rmSync(url,{force:true});}
+ }
+});

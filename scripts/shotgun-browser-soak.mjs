@@ -80,6 +80,22 @@ async function run(config){
   },config);
   log('BROWSER_CASE_START',{name,config,info,sha:process.env.GITHUB_SHA});
   assert.equal(info.mode,'remaining');assert.equal(info.alive,config.population);assert.equal(info.clipEngine.engine,'bounded-hybrid');
+  // A stalled touch may never deliver the next in-page counter. Only
+  // attach the debugger after 10 seconds, well beyond a normal volley.
+  // The original wall clock watchdog stays in force during collection.
+  const cdp=await page.context().newCDPSession(page);
+  cdp.on('Debugger.paused',event=>{
+   const frames=event.callFrames.slice(0,20).map(f=>[f.functionName,f.url,f.location.lineNumber+1]);
+   void cdp.send('Debugger.resume').catch(()=>{});
+   log('BROWSER_STALL_STACK',{name,shot,frames});
+  });
+  const sampleStall=async n=>{
+   log('BROWSER_TOUCH_PENDING',{name,shot:n});
+   try{
+    await cdp.send('Debugger.enable');
+    if(shot===n&&completed<n)await cdp.send('Debugger.pause');
+   }catch(e){log('BROWSER_STACK_UNAVAILABLE',{name,shot:n,error:String(e)});}
+  };
   const read=(checkGL=false)=>page.evaluate(checkGL=>{
    const g=document.querySelector('#game'),s=document.querySelector('#screen'),mat=document.querySelector('#material-cores'),extra=document.querySelector('#extra-overlay'),gl=s.getContext('webgl2'),f=window.infestationTest;
    return {hits:Number(g.dataset.hits),actual:Number(extra.dataset.shotgunCaseEmitted||0),patches:Number(mat.dataset.cores||0),holes:Number(g.dataset.outlets||0),alive:f.getScene().bugs.filter(b=>!b.dead).length,marks:f.getScene().marks.length,frames:{...window.__soakFrames},heap:performance.memory?.usedJSHeapSize,upload:Number(s.dataset.nativeStaticUpload||0),logic:f.timing.logic,draw:f.timing.draw,steady:{...window.__soakSteady},longTasks:{...window.__soakLongTasks},boardBuildMs:Number(s.dataset.nativeBoardBuildMs||0),boardUploadMs:Number(s.dataset.nativeBoardUploadMs||0),boardBuilds:Number(s.dataset.nativeBoardBuilds||0),boardBytes:Number(s.dataset.nativeBoardBytes||0),glError:checkGL?gl.getError():null,lost:gl.isContextLost(),ready:g.dataset.ready,geometryEngine:f.clipEngine(),frameErrors:Number(g.dataset.frameErrors||0),hud:document.querySelector('#performance-hud')?.textContent};
@@ -90,7 +106,9 @@ async function run(config){
    const [x,y]=aims[shot-1],px=x*428/390,py=y*926/844;
    log('BROWSER_SHOT_BEGIN',{name,shot,x:px,y:py,lastActual,patches:last?.patches,holes:last?.holes});
    const t=performance.now();
-   await timeout(page.touchscreen.tap(px,py),20000,'touch');
+   const probe=setTimeout(sampleStall,10000,shot);
+   try{await timeout(page.touchscreen.tap(px,py),20000,'touch');}
+   finally{clearTimeout(probe);}
    await timeout(page.waitForFunction(prev=>Number(document.querySelector('#extra-overlay').dataset.shotgunCaseEmitted||0)>prev,lastActual,{timeout:15000}),20000,'actual volley');
    last=await timeout(read(),20000,'read state');
    assert.equal(last.actual,lastActual+1,'must execute exactly one volley per tap');lastActual=last.actual;

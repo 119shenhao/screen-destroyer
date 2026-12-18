@@ -695,3 +695,5 @@ L3 [50047318249](https://github.com/119shenhao/screen-destroyer/actions/runs/500
 - [ ] 834262d 已通过 L1、混合对照、腐蚀、独立渲染及正式浏览器测试。L3 撤离队列取样时机修正并补充出生数断言，见 GEOMETRY_RESEARCH.md 第 11 节。待完整 L3 与真机。
 
 - [ ] 17439d6 撤离验证通过，岛屿出口断言失败。跟踪出虫身份与画面记录后重新验证。
+
+- [ ] 1dfee5f 通过虫群与混合负载，L3 第三组霰弹枪第 133 次触摸超时。补内层循环预算和浏览器调用栈取证，见 GEOMETRY_RESEARCH.md 第 11 节。

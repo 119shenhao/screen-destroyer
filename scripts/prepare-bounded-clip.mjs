@@ -25,6 +25,26 @@ export function prepareBoundedFloat(compact=false){
   '    var sdEventLimit = Math.min(200000, Math.max(2048, 16 * sdVertexCount));\n');
  s=one(s,/while\s*\(node\)\s*\{\s*(?:const|let|var)\s+evt\s*=\s*node\.key\s*;/,m=>
   'var sdEvents = 0;\n    '+m.replace(/\{\s*/,'{\n      if (++sdEvents > sdEventLimit) throw new Error("Infinite loop protection: sweep event budget");\n      '));
+ // A queue bound alone cannot interrupt a cycle inside a single event.
+ // Each tree walk may visit at most the currently occupied nodes. Keep
+ // a separate budget for consumed chains, ring assembly and nesting.
+ if(compact){
+  s=one(s,/var sdEventLimit = [^;]+;/,m=>m+'\n    operation.sdWalkLeft = 8 * sdEventLimit;');
+  const guard='if (--operation.sdWalkLeft < 0) throw new Error("Infinite loop protection: inner traversal budget");';
+  for(const name of ['consumer','consumee']){
+   const loop='while ('+name+'.consumedBy) '+name+' = '+name+'.consumedBy;';
+   s=one(s,new RegExp(loop.replace(/[().]/g,'\\$&')),()=> 'while ('+name+'.consumedBy) { '+guard+' '+name+' = '+name+'.consumedBy; }');
+  }
+  for(const direction of ['prev','next']){
+   const re=new RegExp('while \\('+direction+'Seg === undefined\\) \\{');
+   const limit='sd'+direction+'Left';
+   s=one(s,re,m=>'let '+limit+' = this.tree.size;\n    '+m+
+    '\n      if (--'+limit+' < 0) throw new Error("Infinite loop protection: '+direction+' neighbor cycle");');
+  }
+  const rings=/while \(true\) \{/g;
+  assert.equal([...s.matchAll(rings)].length,3,'unexpected polygon ring walks');
+  s=s.replace(rings,m=>m+' '+guard);
+ }
  assert(!/process\.env\.POLYGON_CLIPPING_MAX_/.test(s));
  if(compact){
   // The singleton is initialized by its constructor. Every completed call
