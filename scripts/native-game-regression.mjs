@@ -89,6 +89,23 @@ try{
  }
  assert.deepEqual(await page.evaluate(()=>window.__gesturePointers.slice(4)),['pointerdown','pointerup']);
  if(!await page.locator('#tool-menu').isVisible())await page.locator('#tools').click();
+ // Two real DOM taps must both activate the same stable menu button, but the
+ // second touchstart must cancel native magnification before its click.
+ await page.locator('#settings').click();
+ await page.evaluate(()=>{
+  window.__dockTapEvents=[];
+  document.addEventListener('touchstart',e=>{if(e.target.closest?.('#sound'))window.__dockTapEvents.push(e.defaultPrevented);},{passive:true});
+ });
+ const soundBefore=await page.locator('#sound').getAttribute('aria-pressed');
+ const soundBox=await page.locator('#sound').boundingBox();
+ assert.ok(soundBox);
+ const sx=soundBox.x+soundBox.width/2,sy=soundBox.y+soundBox.height/2;
+ await page.touchscreen.tap(sx,sy);
+ assert.notEqual(await page.locator('#sound').getAttribute('aria-pressed'),soundBefore);
+ await page.touchscreen.tap(sx,sy);
+ assert.equal(await page.locator('#sound').getAttribute('aria-pressed'),soundBefore);
+ assert.deepEqual(await page.evaluate(()=>window.__dockTapEvents),[false,true]);
+ await page.locator('#settings-close').click();
  await page.waitForFunction(()=>document.querySelector('#game').dataset.audioState==='running');
  const menuPlayed=()=>page.locator('#game').evaluate(g=>Number(g.dataset.menuPlayed??0));
  const expectCue=async(id,kind)=>{const before=await menuPlayed();await page.locator('#'+id).click();assert.equal(await page.locator('#game').getAttribute('data-menu-cue'),kind);assert.ok(await menuPlayed()>before,id+' cue must actually start');};

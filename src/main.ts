@@ -1,3 +1,4 @@
+import {installDomTouchGuard} from './dom-touch-guard.ts';
 import {prepareDialog} from './webkit.ts';
 import {loadSettings,updateSettings} from './settings-save.ts';
 import {installFeedback} from "./feedback.ts";
@@ -47,6 +48,7 @@ import {createBomb,bombSamples} from './bomb';
 import {createTesla,teslaSamples} from './tesla';
 import {createExtras,EXTRA_MODES,type ExtraMode} from './extra-weapons';
 const game=document.querySelector<HTMLElement>('#game')!,canvas=document.querySelector<HTMLCanvasElement>('#screen')!,status=document.querySelector<HTMLElement>('#status')!,sound=document.querySelector<HTMLButtonElement>('#sound')!;
+installDomTouchGuard(document);
 const tools=document.querySelector<HTMLButtonElement>('#tools')!,nav=document.querySelector<HTMLElement>('nav')!;
 initDockNeon(document.querySelector<HTMLElement>('#tool-dock')!,tools,nav);
 const settings=document.querySelector<HTMLButtonElement>('#settings')!,settingsPanel=document.querySelector<HTMLElement>('#settings-panel')!;
@@ -484,12 +486,6 @@ try{
  const cancelCanvasGesture=(e:Event)=>{if(e.cancelable)e.preventDefault();};
  for(const name of ['touchstart','touchmove'] as const)canvas.addEventListener(name,cancelCanvasGesture,{passive:false});
  for(const name of ['contextmenu','selectstart','dblclick','gesturestart','gesturechange'])canvas.addEventListener(name,cancelCanvasGesture);
- // Suppress WebKit text selection/callout only on game controls, never native
- // touchstart/touchmove: horizontal pan and ordinary taps remain intact.
- for(const root of [dock,restartDialog,document.querySelector<HTMLDialogElement>('#wallpaper-dialog')!])for(const name of ['contextmenu','selectstart'])root.addEventListener(name,e=>{
-  if(e.target instanceof Element&&e.target.closest('input,select,textarea,[contenteditable=true]'))return;
-  cancelCanvasGesture(e);
- },{capture:true});
  canvas.addEventListener('pointerdown',e=>{
   const inputStart=monitor?.enabled?performance.now():0;
   try{
