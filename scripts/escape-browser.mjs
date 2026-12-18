@@ -121,11 +121,16 @@ export async function escapeChecks(page, reset, setFixture, waitData, checks) {
   });
   await setFixture(page,'filled');
   await waitData(page,'round','cleanup');
-  await page.evaluate(()=>{
-    const s=window.infestationTest.getScene();
+  // Cleanup was already active on the island. Wait for the scheduled tick
+  // to apply the filled geometry and enqueue returning insects together.
+  await page.waitForFunction(()=>{
+    const f=window.infestationTest,s=f.getScene();
+    if(!f.coverage().complete||!s.population.forced)return false;
     window.escapeVerify(s.population.forced>0&&!s.population.seeking&&!s.population.entering,'final queue');
+    window.escapeVerify(s.created===window.baseCreated,'birth before evacuation');
     window.cleanupCreated=s.created;
-  });
+    return true;
+  },undefined,{timeout:12000});
   await page.waitForFunction(()=>!window.infestationTest.getScene().population.hidden);
   await page.evaluate(()=>{
     const s=window.infestationTest.getScene();

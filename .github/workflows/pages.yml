@@ -123,6 +123,18 @@ jobs:
             probe_browser
             echo "BROWSER_SYSTEM_DEPS_INSTALLED"
           fi
+      - name: Verify infestation, escape and 100/150/200 living insects
+        if: github.event_name == 'workflow_dispatch' && inputs.owner_approved == true && github.run_attempt == '1' && inputs.validation_level == 'L3'
+        timeout-minutes: 7
+        run: |
+          set -euo pipefail
+          node node_modules/vite/bin/vite.js --host 127.0.0.1 --port 4174 --strictPort > /tmp/infestation-dev.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          curl -fsS --retry 12 --retry-connrefused --retry-delay 1 http://127.0.0.1:4174/ >/dev/null
+          kill -0 "$pid"
+          node scripts/infestation-browser.mjs
+          test -s native-game-results/infestation.json
       - name: Verify 16px material shadow, 200 bugs, acid, 72 bombs and shotgun
         if: github.event_name == 'workflow_dispatch' && inputs.owner_approved == true && github.run_attempt == '1' && inputs.validation_level == 'L3'
         timeout-minutes: 5
@@ -176,18 +188,6 @@ jobs:
           else
             node scripts/native-game-regression.mjs --smoke
           fi
-      - name: Verify infestation, escape and 100/150/200 living insects
-        if: github.event_name == 'workflow_dispatch' && inputs.owner_approved == true && github.run_attempt == '1' && inputs.validation_level == 'L3'
-        timeout-minutes: 7
-        run: |
-          set -euo pipefail
-          node node_modules/vite/bin/vite.js --host 127.0.0.1 --port 4174 --strictPort > /tmp/infestation-dev.log 2>&1 &
-          pid=$!
-          trap 'kill "$pid" 2>/dev/null || true' EXIT
-          curl -fsS --retry 12 --retry-connrefused --retry-delay 1 http://127.0.0.1:4174/ >/dev/null
-          kill -0 "$pid"
-          node scripts/infestation-browser.mjs
-          test -s native-game-results/infestation.json
       - name: Diagnose prolonged shotgun stalls in real WebGL2
         if: github.event_name == 'workflow_dispatch' && inputs.owner_approved == true && github.run_attempt == '1' && inputs.validation_level == 'L3'
         timeout-minutes: 10

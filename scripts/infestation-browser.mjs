@@ -64,6 +64,8 @@ const pageFor = async (width, height, locale='en-US', deviceScaleFactor=1) => {
   const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor, isMobile: true, hasTouch: true, locale });
   page.on('pageerror', error => errors.push(error.stack));
   page.on('console', m => { if (m.type()==='error') errors.push(m.text()); });
+  // Use the same offline clock as the other L3 weapon suites.
+  await page.route('https://idcenter.nbn369.com/api/time',r=>r.fulfill({status:200,contentType:'text/plain',headers:{'access-control-allow-origin':'*'},body:'1800000000000'}));
   await page.goto(base + '/?infestation-test');
   await page.waitForSelector('#game[data-ready=true]');
   await waitData(page, 'round', 'initial');
