@@ -13,13 +13,13 @@ permissions:
   contents: read
 jobs:
   capture:
-    if: github.repository == '119shenhao/screen-destroyer' && github.actor == '119shenhao' && github.run_attempt == 1 && github.event.head_commit.message == 'Check the in-game English locale key for tablet captures'
+    if: github.repository == '119shenhao/screen-destroyer' && github.actor == '119shenhao' && github.run_attempt == 1 && github.event.head_commit.message == 'Capture tablet SMG with visible spray around the illuminated sight'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        theme: [smg, shotgun, bomb, hammer, flamethrower, saw, acid]
+        theme: [smg]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -100,7 +100,7 @@ jobs:
                       if(s.spray<190||freshDrops<35||freshLimbs<3||s.fragments<20)return;
 
                     }
-                    if(['smg','shotgun'].includes(theme)&&freshDrops<12)return;
+                    if(theme==='smg'&&(s.spray<135||freshDrops<26||s.fragments<17))return;
                     if(theme==='flamethrower'&&burningLive<6)return;
                     if(!best){
                       const png=await p.screenshot({type:'png',scale:'device',timeout:60000});
@@ -122,8 +122,8 @@ jobs:
                     for(const [x,y] of [[.06,.03],[.15,.12],[.30,.15],[.47,.16],[.71,.04],[.76,.09],[.2,.2],[.14,.28],[.08,.42],[.20,.45],[.45,.48],[.61,.60],[.16,.61],[.60,.18],[.87,.12]])await hold(x,y,240+take*70);
                     await drag(.12,.58,.48,.28,21,92);
                     await spawn(edges.concat([[.25,.14],[.35,.4],[.1,.3],[.21,.7],[.32,.75],[.49,.70],[.87,.65],[.73,.60]]));
-                    await spawn(Array.from({length:25},(_,i)=>[.387+(i%5)*.016,.29+Math.floor(i/5)*.015]));await choose('smg');
-                    for(let j=0;j<10;j++){const t=await target(.42,.32);await fireFrames(t.x,t.y,15,'smg-impact-'+j);}
+                    await spawn(Array.from({length:42},(_,i)=>[.39+(i%7)*.010,.30+Math.floor(i/7)*.009]));await choose('smg');
+                    for(let j=0;j<15;j++){const t=await target(.42,.32);await fireFrames(t.x,t.y,15,'smg-impact-'+j);}
                   }else if(theme==='shotgun'){
                     // Reference: dense overlapping pellet path from top edge to central/right bottom, large dark crater in lower middle.
                     for(let i=0;i<20;i++){const u=i/19;await tap(.63+.15*Math.sin(i*.39),.04+u*.78,105);}
