@@ -13,13 +13,13 @@ permissions:
   contents: read
 jobs:
   capture:
-    if: github.repository == '119shenhao/screen-destroyer' && github.actor == '119shenhao' && github.run_attempt == 1 && github.event.head_commit.message == 'Capture remaining chainsaw locales after confirming sustained fire'
+    if: github.repository == '119shenhao/screen-destroyer' && github.actor == '119shenhao' && github.run_attempt == 1 && github.event.head_commit.message == 'Select a dense shotgun impact for the 28 remaining locales'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        theme: [saw]
+        theme: [shotgun]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -100,7 +100,10 @@ jobs:
                     if(theme==='flamethrower'){if(s.jet!=='flamethrower'||s.extra.held!=='true'||s.burning<12||s.thermalHoles<10||live<5)return;score=s.burning*12+burningLive*10+s.thermalHoles*.35+s.through*500+live;}
                     if(theme==='acid'){if(s.jet!=='acid'||s.extra.held!=='true'||s.acidHoles<1||Number(s.extra.acidInstances)<1||live<4)return;score=s.acidHoles*.5+s.cells*.1+live+Number(s.extra.acidInstances)*.05;}
                     const selected={smg:'smg-impact-6-0',shotgun:'shotgun-impact-9-0',bomb:'staggered-blast-23',hammer:'hammer-contact-2-1',saw:'burning-cut-0',flamethrower:'fire-many-burning-0',acid:'active-acid-14'};
-                    if(take===0&&label!==selected[theme])return;
+                    if(theme==='shotgun'){
+                      if(s.spray<190||freshDrops<35||freshLimbs<3||s.fragments<20)return;
+                      if(take===0&&s.spray<300)return;
+                    }else if(take===0&&label!==selected[theme])return;
                     if(['smg','shotgun'].includes(theme)&&freshDrops<4)return;
                     if(theme==='flamethrower'&&burningLive<6)return;
                     if(!best){
