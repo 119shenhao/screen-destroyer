@@ -922,7 +922,7 @@ export class BugScene{
    const b=this.bugs[hit];
    if(b.dead){this.feedback?.(b,'remnant',weapon,.45,this.resolving);this.strikes++;this.lastImpact=.45;this.marks.push(makeSquash(b,'stain',.45,{x,y},0));return true;}
    const oldFatal=b.injury?.remaining??Infinity;
-   const result=applyLocalImpact(b,x,y,radius,random,weapon==='smg'?1.3:1);
+   const result=applyLocalImpact(b,x,y,radius,random,weapon==='smg'?1.5:1);
    this.lastImpact=result.intensity;this.strikes++;
    if(result.dead||(b.injury?.remaining??Infinity)<oldFatal){b.fatalOrigin=this.origin();b.deathCause=weapon==='smg'?'gun':weapon==='drill'?'mechanical':'hammer';}
    if(result.dead){
