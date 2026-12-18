@@ -1,4 +1,4 @@
-// Independent experimental current-state model. NOT connected to gameplay.
+// Current-state candidate. Compared against live gameplay in test runs only.
 // Each channel is empty, proven full, or the exact current union in one tile.
 // No event list, fan pieces, raster sampling or arbitrary history eviction.
 import type {MultiPolygon,Polygon,Pair} from 'polygon-clipping';
@@ -54,10 +54,33 @@ export class MaterialStateField{
   if(!Number.isSafeInteger(this.cols*this.rows))throw Error('too many tiles');
  }
  private bounds(i:number){const x=i%this.cols*this.size,y=Math.floor(i/this.cols)*this.size;return [x,y,Math.min(this.width,x+this.size),Math.min(this.height,y+this.size)] as const;}
- // Only accepted irreversible geometry. Replacement, resize, exclusions,
- // dose, cosmetic ordering and exact boundary policy require adapters.
+ // Apply accepted irreversible geometry. Replacement and resize use the
+ // revision adapter. Exclusions and cosmetic ordering remain external.
  // Stage each stamp atomically; an error cannot leave half a cut committed.
- stamp(p:MaterialPatch){
+ // An update either publishes a complete revision or leaves the previous
+ // one readable. Changed tiles use fresh channel arrays and immutable unions.
+ revise(active:Set<MaterialPatch>,previous:Set<MaterialPatch>){
+  const invalid=new Set<number>();
+  for(const p of previous)if(!active.has(p)){
+   const [x,y,X,Y]=p.bounds;
+   for(let b=Math.max(0,Math.floor(y/this.size));b<=Math.min(this.rows-1,Math.floor(Y/this.size));b++)
+    for(let a=Math.max(0,Math.floor(x/this.size));a<=Math.min(this.cols-1,Math.floor(X/this.size));a++)
+     invalid.add(b*this.cols+a);
+  }
+  const next=new MaterialStateField(this.width,this.height,this.size,this.clipper,this.compact);
+  next.tiles=new Map(this.tiles);
+  for(const k of invalid)next.tiles.delete(k);
+  for(const p of active){
+   if(!previous.has(p))next.stamp(p);
+   else if(invalid.size)next.stamp(p,invalid);
+  }
+  this.tiles=next.tiles;
+  for(const k of invalid)this.dirty.add(k);
+  for(const k of next.dirty)this.dirty.add(k);
+  for(const key of Object.keys(this.stats) as (keyof typeof this.stats)[])this.stats[key]+=next.stats[key];
+  return invalid.size;
+ }
+ stamp(p:MaterialPatch,only?:ReadonlySet<number>){
   if(p.points.length<3||p.points.some(q=>!q.every(Number.isFinite)))throw Error('invalid cut');
   const cut=cutFor(p),mask=cut.removed|(cut.damaged<<4),affected=bits.map((bit,i)=>mask&bit?i:-1).filter(i=>i>=0);
   let x=Infinity,y=Infinity,X=-Infinity,Y=-Infinity;
@@ -72,8 +95,10 @@ export class MaterialStateField{
   };
   for(let b=Math.max(0,Math.floor(y/this.size));b<=Math.min(this.rows-1,Math.floor(Y/this.size));b++)
    for(let a=Math.max(0,Math.floor(x/this.size));a<=Math.min(this.cols-1,Math.floor(X/this.size));a++){
+    const k=b*this.cols+a;
+    if(only&&!only.has(k))continue;
     this.stats.tileVisits++;
-    const k=b*this.cols+a,prev=this.tiles.get(k);
+    const prev=this.tiles.get(k);
     if(this.compact&&prev&&affected.every(i=>prev.channels[i]===true)){this.stats.fullSkips++;continue;}
     const channels=prev?.channels.slice()??Array<Region>(8).fill(undefined);
     // Damage flags under absent sheets are retained for raw mask parity.

@@ -123,6 +123,28 @@ jobs:
             probe_browser
             echo "BROWSER_SYSTEM_DEPS_INSTALLED"
           fi
+      - name: Verify 16px material shadow, 200 bugs, acid, 72 bombs and shotgun
+        if: github.event_name == 'workflow_dispatch' && inputs.owner_approved == true && github.run_attempt == '1' && inputs.validation_level == 'L3'
+        timeout-minutes: 5
+        run: |
+          set -euo pipefail
+          node node_modules/vite/bin/vite.js --host 127.0.0.1 --port 4174 --strictPort > /tmp/material-mixed-dev.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          curl -fsS --retry 12 --retry-connrefused --retry-delay 1 http://127.0.0.1:4174/ >/dev/null
+          node --check scripts/material-mixed-browser.mjs
+          node scripts/material-mixed-browser.mjs
+      - name: Diagnose dense acid liquid and runoff in real WebGL2
+        if: github.event_name == 'workflow_dispatch' && inputs.owner_approved == true && github.run_attempt == '1' && inputs.validation_level == 'L3'
+        timeout-minutes: 10
+        run: |
+          set -euo pipefail
+          node node_modules/vite/bin/vite.js --host 127.0.0.1 --port 4174 --strictPort > /tmp/acid-soak-dev.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          curl -fsS --retry 12 --retry-connrefused --retry-delay 1 http://127.0.0.1:4174/ >/dev/null
+          node --check scripts/acid-browser-soak.mjs
+          node scripts/acid-browser-soak.mjs
       - name: Compare isolated viscous liquid renderers 26-300 in real WebGL2
         if: github.event_name == 'workflow_dispatch' && inputs.owner_approved == true && github.run_attempt == '1' && inputs.validation_level == 'L3'
         timeout-minutes: 10
@@ -143,17 +165,6 @@ jobs:
           trap 'kill "$pid" 2>/dev/null || true' EXIT
           curl -fsS --retry 12 --retry-connrefused --retry-delay 1 http://127.0.0.1:4174/acid-lab.html >/dev/null
           node scripts/acid-liquid-lab-browser.mjs --heavy
-      - name: Diagnose dense acid liquid and runoff in real WebGL2
-        if: github.event_name == 'workflow_dispatch' && inputs.owner_approved == true && github.run_attempt == '1' && inputs.validation_level == 'L3'
-        timeout-minutes: 10
-        run: |
-          set -euo pipefail
-          node node_modules/vite/bin/vite.js --host 127.0.0.1 --port 4174 --strictPort > /tmp/acid-soak-dev.log 2>&1 &
-          pid=$!
-          trap 'kill "$pid" 2>/dev/null || true' EXIT
-          curl -fsS --retry 12 --retry-connrefused --retry-delay 1 http://127.0.0.1:4174/ >/dev/null
-          node --check scripts/acid-browser-soak.mjs
-          node scripts/acid-browser-soak.mjs
       - name: Verify the exact production game before deployment
         if: github.event_name == 'workflow_dispatch' && inputs.owner_approved == true && github.run_attempt == '1' && (inputs.validation_level == 'L2' || inputs.validation_level == 'L3')
         run: |

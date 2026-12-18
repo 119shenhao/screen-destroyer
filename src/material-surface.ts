@@ -216,6 +216,10 @@ export class MaterialField{
  // Independent point-query bins. A busy render tile can contain thousands
  // of thin fan pieces. A contact only needs polygons crossing its own bin.
  private probes=new Map<string,Set<MaterialPatch>>();
+ // A 12px bin contains at most nine 5px grid probes (center and edges
+ // of the 10px continuous-weapon footprint). Track exact coordinates only.
+ // No caching of arbitrary trajectories, wear/dose or excluded sources.
+ private probeMasks=new WeakMap<Set<MaterialPatch>,Int16Array>();
  private probeBin(x:number,y:number){return this.probes.get(Math.floor(x/12)+':'+Math.floor(y/12));}
  private indexProbes(p:MaterialPatch,add:boolean){
   const [x,y,X,Y]=p.bounds;
@@ -223,6 +227,7 @@ export class MaterialField{
    for(let b=Math.floor(y/12);b<=Math.floor(Y/12);b++){
     const key=a+':'+b;
     let set=this.probes.get(key);
+    if(set)this.probeMasks.delete(set);
     if(add){
      if(!set)this.probes.set(key,set=new Set());
      set.add(p);
@@ -277,8 +282,17 @@ export class MaterialField{
  }
  private sample(x:number,y:number,exclude=''){
   return mp.run('query',()=>{
+  const bin=this.probeBin(x,y);
+  if(!bin)return 0;
+  let cache:Int16Array|undefined,slot=0;
+  if(!exclude&&x>=0&&y>=0&&x%5===0&&y%5===0){
+   slot=(x/5)%3+3*((y/5)%3);
+   cache=this.probeMasks.get(bin);
+   if(!cache)this.probeMasks.set(bin,cache=new Int16Array(9).fill(-1));
+   if(cache[slot]>=0)return cache[slot];
+  }
   let removed=0,damaged=0;
-  for(const p of this.probeBin(x,y)??[]){
+  for(const p of bin){
    if(exclude&&(p.id.startsWith(exclude+':')||p.id.startsWith(exclude+'-')))continue;
    const cut=this.sheets.get(p);
    if(((cut.removed&~removed)||(cut.damaged&~damaged))&&contains(p,x,y)){
@@ -286,7 +300,9 @@ export class MaterialField{
     if(removed===ALL)break;
    }
   }
-  return removed|(damaged<<4);
+  const value=removed|(damaged<<4);
+  if(cache)cache[slot]=value;
+  return value;
   },()=> 'bin '+(this.probeBin(x,y)?.size??0));
  }
  layers(x:number,y:number){

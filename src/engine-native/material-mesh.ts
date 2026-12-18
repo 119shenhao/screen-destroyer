@@ -16,7 +16,14 @@ export class MaterialMesh{
  count=0;
  generated=0;
  private shape:NativeShapes;
- constructor(shape:NativeShapes){this.shape=shape;}
+ private x:number;private y:number;private pad:number;
+ constructor(shape:NativeShapes,x:number,y:number,viewWidth:number){
+  this.shape=shape;this.x=x;this.y=y;
+  // Both the unshifted color pass and the shifted stencil pass sample
+  // this mesh. Include the viewport shift plus two device pixels for scissor
+  // rounding and rasterization. Resize discards all meshes.
+  this.pad=(Math.max(1,Math.round(viewWidth/390*1.25))+2)*390/viewWidth;
+ }
  begin(){
   this.compact=this.allocated>this.count*1.5;
   if(this.compact){this.ranges=new WeakMap();this.allocated=0;}
@@ -29,6 +36,7 @@ export class MaterialMesh{
   if(!range){
    const before=this.shape.vertexCount;
    emit();
+   this.shape.filterTile(before,this.x,this.y,this.pad);
    range={start:this.allocated+before,count:this.shape.vertexCount-before};
    roles.set(role,range);this.generated++;
   }

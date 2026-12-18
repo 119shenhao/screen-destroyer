@@ -16,3 +16,23 @@ test('remaining geometry agrees with production coverage for slit and final cut'
  }
  assert.equal(m.complete,true);
 });
+
+import {readFileSync} from 'node:fs';
+import {subtractCuts} from '../src/through-coverage.ts';
+import bounded,{geometryStatsSnapshot} from '../src/clip.ts';
+test('shot 529: all 43 fragments, including tiny rings, survive the bounded sweep without failed recovery',()=>{
+ const {first,rest}=JSON.parse(readFileSync(new URL('./fixtures/remaining-529.json',import.meta.url)));
+ const before=geometryStatsSnapshot(),remaining=subtractCuts(first,rest);
+ const single=rest.reduce((g,p)=>bounded.difference(g,p),first);
+ assert.equal(rest.length,43);
+ assert.ok(remaining.length);
+ assert.equal(geometryStatsSnapshot().recoveries,before.recoveries);
+ const area=g=>g.reduce((total,p)=>total+p.reduce((a,r,i)=>a+(i?-1:1)*Math.abs(r.slice(1).reduce((n,[x,y],j)=>n+x*r[j][1]-y*r[j][0],0))/2,0),0);
+ assert.ok(Math.abs(area(single)-area(remaining))<1e-8);
+ const inside=(g,x,y)=>g.some(p=>p.reduce((v,r)=>r.slice(1).reduce((bit,[X,Y],j)=>{
+  const [a,b]=r[j];
+  return (b>y)!==(Y>y)&&x<a+(y-b)*(X-a)/(Y-b)?!bit:bit;
+ },v),false));
+ for(let x=64.013;x<75;x+=.21)for(let y=36.01;y<52;y+=.17)
+  assert.equal(inside(remaining,x,y),inside(single,x,y));
+});

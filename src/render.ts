@@ -124,7 +124,21 @@ export function renderer(canvas:HTMLCanvasElement,photo:()=>HTMLCanvasElement|un
     if(right<=left||bottom<=top)continue;gl.scissor(left,h-bottom,right-left,bottom-top);
     const sites=d.inRegion(xx-support,yy-support,rw+2*support,rh+2*support,H);
     for(let offset=0;offset<Math.max(1,sites.length);offset+=16){
-     const n=Math.min(16,sites.length-offset),over=offset>0;for(let j=0;j<n;j++){const p=sites[offset+j];batch.set([p.x,p.y,p.strength,p.seed],j*4);}
+     // Keep each 16-site group intact: moving an impact to a different
+     // overlay changes LCD blending. Skip only proven shader no-ops.
+     const over=offset>0;
+     let n=0;
+     for(let j=offset;j<Math.min(offset+16,sites.length);j++){
+      const p=sites[j];
+      if(p.strength>=3){
+       const x=p.x*390,y=p.y*H,dx=Math.max(0,xx-x,x-xx-rw),dy=Math.max(0,yy-y,y-yy-rh);
+       const limit=102+2*390/w;
+       if(dx*dx+dy*dy>limit*limit)continue;
+      }
+      const k=n++*4;
+      batch[k]=p.x;batch[k+1]=p.y;batch[k+2]=p.strength;batch[k+3]=p.seed;
+     }
+     if(over&&!n)continue;
      gl.uniform4fv(imp,batch);gl.uniform1i(count,n);gl.uniform1i(overlayMode,Number(over));gl.uniform1f(elapsed,flash&&!over?age:-10);
      if(over){gl.enable(gl.BLEND);gl.blendEquation(gl.FUNC_ADD);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);}else gl.disable(gl.BLEND);
      gl.drawArrays(gl.TRIANGLES,0,3);

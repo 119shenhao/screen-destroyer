@@ -71,8 +71,19 @@ async function run(config){
   await begin('spray');touch=true;await send('touchStart',[point(.12,.16)]);
   const t=Date.now();let moves=0;
   while(Date.now()-t<45000){const elapsed=(Date.now()-t)/1000,cycle=elapsed/2.8,frac=cycle%1,u=.12+.76*(Math.floor(cycle)%2?1-frac:frac),v=.15+.19*((Math.floor(cycle)%3)/2);await send('touchMove',[point(u,v)]);moves++;await pause(50);if(elapsed>=22&&moves%3===0){const p=await timed(page.evaluate(()=>window.__acidProbe.peak()),10000,'peak coverage');if(p.pools>=18&&p.falling>=8)break;}}
+  // Keep the full sweep. Also hold at the final point so a slow software
+  // GPU can exercise many live streams without constantly opening new rows.
+  // No injected drops, timer changes, population reduction or lower DPR.
+  const sweep=await page.evaluate(()=>window.__acidProbe.peak());
+  log('ACID_SWEEP',{case:config.name,...sweep});
+  const hold=Date.now();
+  do{
+   await pause(4000);
+   const peak=await timed(page.evaluate(()=>window.__acidProbe.peak()),10000,'stationary coverage');
+   if(peak.pools>=18&&peak.falling>=8)break;
+  }while(Date.now()-hold<24000);
   const spraying=await end('spray');log('ACID_INPUT',{case:config.name,moves,held:spraying.after.held});
-  await timed(page.screenshot({path:dir+'/active-viscous.png',timeout:10000}),12000,'active liquid screenshot');
+  await timed(page.screenshot({path:dir+'/active-viscous.png',timeout:40000}),43000,'active liquid screenshot');
   await begin('release-flow');await send('touchEnd',[]);touch=false;
   await pause(7500);const runoff=await end('release-flow');
   await begin('settled');await pause(2500);await timed(page.waitForFunction(()=>window.__acidProbe.sampleCount()>=8,{},{timeout:25000}),28000,'settled RAF samples');await end('settled');
@@ -82,7 +93,7 @@ async function run(config){
   assert.ok(spraying.peakPools>=18&&spraying.peakFalling>=8,'insufficient dense natural runoff; not a passing reproduction');
   assert.ok(runoff.flowingFrames.n>0,'release runoff not exercised');
   assert.ok(phases.every(p=>p.frames.n>0),'no RAF observations');
-  await timed(page.screenshot({path:dir+'/final.png',timeout:10000}),12000,'screenshot');
+  await timed(page.screenshot({path:dir+'/final.png',timeout:40000}),43000,'screenshot');
  }catch(e){failed=String(e);log('ACID_CASE_FAILURE',{name:config.name,failed});}
  finally{
   if(touch&&cdp)try{await timed(cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]}),2000,'release');}catch{}

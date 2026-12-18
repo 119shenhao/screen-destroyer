@@ -88,11 +88,15 @@ export class NativeScene{
  private staticLayer(id:string){const p=this.staticPasses.get(id);if(p?.has)p.draw(this.gl,this.w,this.h);}
  drawRetainedImage(t:WebGLTexture){this.blit(t,false,true);}
  private blit(t:WebGLTexture,flip=false,blend=true){const gl=this.gl;gl.useProgram(this.copy);gl.bindVertexArray(this.vao);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,t);gl.uniform1i(this.flip,Number(flip));if(blend){gl.enable(gl.BLEND);gl.blendEquation(gl.FUNC_ADD);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);}else gl.disable(gl.BLEND);gl.drawArrays(gl.TRIANGLES,0,3);}
+ private tileStaging=new Float32Array(2048);
  private updateMaterial(){const f=this.material;if(!f||f.revision===this.materialRevision)return;const full=this.materialRevision===-1;this.materialRevision=f.revision;const dirty=new Set(full?[...this.materialTiles.keys(),...f.keys()]:f.dirty);if(full)this.dirty=true;let rebuilt=0,bytes=0;
-  for(const key of dirty){this.dirtyTiles.add(key);const old=this.materialTiles.get(key),patches=[...f.inTile(key)].sort(compare);if(!patches.length){old?.mesh.dispose(this.gl);this.materialTiles.delete(key);continue;}
+  for(const key of dirty){this.dirtyTiles.add(key);const [tx,ty]=key.split(':').map(Number);
+   if(tx<0||ty<0||tx*64>=390||ty*64>=this.h/this.w*390)continue;
+   const old=this.materialTiles.get(key),patches=[...f.inTile(key)].sort(compare);if(!patches.length){old?.mesh.dispose(this.gl);this.materialTiles.delete(key);continue;}
 
-   const shape=old?.shape??new NativeShapes(this.gl),[tx,ty]=key.split(':').map(Number),bounds={x:tx*64,y:ty*64,w:64,h:64};let board=false;const center=(p:MaterialPatch)=>{let x=0,y=0;for(const q of p.points){x+=q[0];y+=q[1];}return [x/p.points.length,y/p.points.length] as const;};
-   const mesh=old?.mesh??new MaterialMesh(shape),pass=new MaterialStencil(mesh);
+   const shape=old?.shape??new NativeShapes(this.gl),bounds={x:tx*64,y:ty*64,w:64,h:64};let board=false;const center=(p:MaterialPatch)=>{let x=0,y=0;for(const q of p.points){x+=q[0];y+=q[1];}return [x/p.points.length,y/p.points.length] as const;};
+   const mesh=old?.mesh??new MaterialMesh(shape,bounds.x,bounds.y,this.w),pass=new MaterialStencil(mesh);
+   shape.beginTile(this.tileStaging);
    mesh.begin();
    // Compose the UNION of all rims at a given depth before any core.
    // Adjacent bomb fragments and ordinary mechanical cuts must never draw
@@ -154,7 +158,7 @@ export class NativeScene{
    }
    pass.shadeAt(mesh.count);
    mesh.block(mesh,'shadow',()=>shape.rect(bounds.x-1,bounds.y-1,66,66,ink(0x090716,.39)));
-   bytes+=mesh.upload(this.gl);rebuilt+=mesh.generated;this.materialTiles.set(key,{pass,mesh,shape,bounds,board});
+   bytes+=mesh.upload(this.gl);this.tileStaging=shape.endTile();rebuilt+=mesh.generated;this.materialTiles.set(key,{pass,mesh,shape,bounds,board});
   }f.dirty.clear();this.materialHasBoard=false;for(const t of this.materialTiles.values())if(t.board){this.materialHasBoard=true;break;}this.uploads+=bytes;this.staticWork.set('material-cores',{items:rebuilt,bytes});this.staticWorkDirty=true;
  }
  get emptyBoard(){const gl=this.gl;if(!this.dummy){this.dummy=image(gl);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array([0,0,0,255]));}return this.dummy;}
@@ -162,6 +166,7 @@ export class NativeScene{
  get boardImage(){const gl=this.gl;if(!this.board){this.board=image(gl);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);
   const start=performance.now(),art=makeBoard(this.w,this.h,this.w/390),built=performance.now();
   gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,art);
+  art.width=art.height=0; // Upload consumed the temporary board bitmap.
   const bytes=this.w*this.h*4;this.uploads+=bytes;
   this.metric('nativeBoardBuildMs',built-start);this.metric('nativeBoardUploadMs',performance.now()-built);
   this.metric('nativeBoardBuilds',++this.boardBuilds);this.metric('nativeBoardBytes',bytes);

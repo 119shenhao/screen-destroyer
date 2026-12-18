@@ -7,6 +7,23 @@ export type Ink=[number,number,number,number];
 export const ink=(rgb:number,a=1):Ink=>[(rgb>>16&255)/255,(rgb>>8&255)/255,(rgb&255)/255,a];
 // Explicit native material geometry. No Canvas-style path API, no per-shape
 // uniform changes. Board sampling is aligned to the entire logical screen.
+// Keep the original triangle order and full Float32 attributes. A triangle
+// entirely outside one side of the padded scissor cannot touch its pixels.
+// No polygon clipping, coordinate rounding or damage-state changes.
+export function filterTileTriangles(data:Float32Array,start:number,end:number,
+ left:number,top:number,right:number,bottom:number){
+ let write=start;
+ for(let i=start;i<end;i+=21){
+  const ax=data[i],ay=data[i+1],bx=data[i+7],by=data[i+8],cx=data[i+14],cy=data[i+15];
+  if((ax<left&&bx<left&&cx<left)||(ax>right&&bx>right&&cx>right)||
+     (ay<top&&by<top&&cy<top)||(ay>bottom&&by>bottom&&cy>bottom)||
+     (ax===bx&&ay===by)||(ax===cx&&ay===cy)||(bx===cx&&by===cy))continue;
+  if(write!==i)data.copyWithin(write,i,i+21);
+  write+=21;
+ }
+ return write;
+}
+const emptyStaging=new Float32Array(0);
 export class NativeShapes{
  private p:WebGLProgram;private vao:WebGLVertexArrayObject;private buffer:WebGLBuffer;
  private maskOnly:WebGLUniformLocation|null;private lcd:WebGLUniformLocation|null;private size:WebGLUniformLocation|null;private board:WebGLUniformLocation|null;
@@ -37,6 +54,20 @@ export class NativeShapes{
  seal(){this.retained?.seal();}
  dispose(){this.gl.deleteBuffer(this.buffer);this.gl.deleteVertexArray(this.vao);this.retained?.dispose();}
  retain(append=false){if(!this.n&&!this.retained)return 0;this.retained??=new RetainedBuffer(this.gl,[[0,2,0],[1,4,8],[2,1,24]],28,false);const bytes=this.retained.update(this.data,this.n,append);this.staticCount=this.retained.length/7;this.n=0;return bytes;}
+ // Material tiles upload synchronously in sequence. Hand back the staging
+ // allocation after upload instead of pinning each tile's peak on the JS heap.
+ beginTile(staging:Float32Array<ArrayBuffer>){
+  this.n=0;
+  this.data=staging;
+ }
+ endTile(){
+  const staging=this.data;
+  this.data=emptyStaging;
+  return staging;
+ }
+ filterTile(first:number,x:number,y:number,pad:number){
+  this.n=filterTileTriangles(this.data,first*7,this.n,x-pad,y-pad,x+64+pad,y+64+pad);
+ }
  get vertexCount(){return this.n/7;}
  drawRetained(w:number,h:number,board:WebGLTexture,lcd?:WebGLTexture,pass?:{draw(gl:WebGL2RenderingContext,maskOnly:WebGLUniformLocation|null):void}){if(!this.staticCount)return;const gl=this.gl;gl.useProgram(this.p);gl.bindVertexArray(this.retained!.vao);if(lcd){gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,lcd);}gl.uniform1i(this.lcd,lcd?2:1);gl.uniform2f(this.size,w,h);gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,board);gl.uniform1i(this.board,1);gl.enable(gl.BLEND);gl.blendEquation(gl.FUNC_ADD);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);if(pass)pass.draw(gl,this.maskOnly);else gl.drawArrays(gl.TRIANGLES,0,this.staticCount);gl.activeTexture(gl.TEXTURE0);}
  draw(w:number,h:number,board:WebGLTexture,erase=false){if(!this.n)return 0;const gl=this.gl,bytes=this.n*4;gl.useProgram(this.p);gl.uniform1i(this.lcd,1);gl.bindVertexArray(this.vao);gl.bindBuffer(gl.ARRAY_BUFFER,this.buffer);

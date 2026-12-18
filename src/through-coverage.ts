@@ -98,6 +98,22 @@ function box(poly:Polygon){
 }
 const overlaps=([x,y,X,Y]:Box,[l,t,r,b]:Box)=>l<=X&&x<=r&&t<=Y&&y<=b;
 const areaOf=([outer,...holes]:Polygon)=>area(outer)-holes.reduce((a,ring)=>a+area(ring),0);
+// A minus the union of cuts equals successive differences. Keep the
+// original order, including sub-grid slivers. Bound the simultaneous sweep
+// of neighboring fragments before attempting any integer recovery.
+export function subtractCuts(before:MultiPolygon,cuts:readonly Polygon[]){
+  // Preserve the usual single operation unless a component is narrower
+  // than the 1e-8 recovery grid. Never discard such a component.
+  if(cuts.length<=8||!cuts.some(p=>{
+    const [x,y,X,Y]=box(p);
+    return X-x<1e-8||Y-y<1e-8;
+  }))return cuts.length?clipping.difference(before,...cuts):before;
+  let remaining=before;
+  for(let i=0;i<cuts.length&&remaining.length;i+=8){
+    remaining=clipping.difference(remaining,...cuts.slice(i,i+8));
+  }
+  return remaining;
+}
 const BIN=12;
 const bin=(x:number,y:number)=>x+y*64;
 
@@ -233,7 +249,7 @@ export class ThroughCoverage {
         let candidate: {remaining:MultiPolygon;covered:MultiPolygon}|undefined;
         try{
           const before=old.remaining??clipping.difference(bounds,old.covered);
-          const remaining=added.length?clipping.difference(before,...added.map(p=>polygon(p))):before;
+          const remaining=subtractCuts(before,added.map(p=>polygon(p)));
           const covered=remaining.length?clipping.difference(bounds,remaining):[bounds];
           candidate={remaining,covered};
         }catch{

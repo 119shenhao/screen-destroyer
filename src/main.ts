@@ -667,6 +667,7 @@ try{
    size:()=>({w:canvas.clientWidth,h:canvas.clientHeight,H:logicalH()}),
    time:gameTime,timing,clipEngine:geometryStatsSnapshot,
    acidState:()=>({pools:extra.state.pools.length,falling:extra.state.pools.filter(p=>p.y>(p.oy??p.y)+2).length,cells:extra.state.cells.size,patches:surface.field.count,holes:coverage.count,held:extra.state.held,alive:bugs.testScene?.bugs.filter(b=>!b.dead).length??0}),
+   materialField:()=>surface.field,
    layers:(x:number,y:number)=>surface.field.layers(x,y),
    material:(x:number,y:number)=>surface.atLogical(x,y),
    setMaterial(patches:MaterialPatch[]){surface.field.replace('test-fixture',patches);render();},
