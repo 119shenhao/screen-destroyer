@@ -1,4 +1,4 @@
-name: Capture seven Simplified Chinese iPhone store screenshots
+name: Retry Simplified Chinese acid screenshot
 on:
   push:
     branches: ['main']
@@ -7,13 +7,13 @@ permissions:
   contents: read
 jobs:
   capture:
-    if: github.repository == '119shenhao/screen-destroyer' && github.actor == '119shenhao' && github.run_attempt == 1 && github.event.head_commit.message == 'Capture authorized zh-Hans store screenshots from real gameplay'
+    if: github.repository == '119shenhao/screen-destroyer' && github.actor == '119shenhao' && github.run_attempt == 1 && github.event.head_commit.message == 'Retry authorized zh-Hans acid screenshot after menu timeout'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        theme: [smg, shotgun, bomb, hammer, flamethrower, saw, acid]
+        theme: [acid]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -53,7 +53,7 @@ jobs:
             const browser=await chromium.launch({args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
             let best=null;const attempts=[];
             try{
-              for(let take=0;take<2;take++){
+              for(let take=0;take<1;take++){
                 const ctx=await browser.newContext({viewport:{width:402,height:874},deviceScaleFactor:3,isMobile:true,hasTouch:true,locale:'zh-Hans'});
                 const errors=[];
                 try{
@@ -65,8 +65,8 @@ jobs:
                   await p.goto('http://127.0.0.1:4173/',{waitUntil:'load'});
                   await p.waitForSelector('#game[data-ready="true"]');
                   assert.equal(await p.locator('#game').getAttribute('data-locale'),'zh-Hans');
-                  const closeMenu=async()=>{if(await p.locator('#tool-menu').isVisible())await p.locator('#tools').click();};
-                  const choose=async id=>{if(!(await p.locator('#tool-menu').isVisible()))await p.locator('#tools').click();await p.locator('#'+id).click();if(id==='repair')await p.locator('#restart-accept').click();await closeMenu();if(id!=='repair')assert.equal(await p.locator('#game').getAttribute('data-mode'),id);};
+                  const closeMenu=async()=>{if(await p.locator('#tool-menu').isVisible())await p.locator('#tools').click({force:true});};
+                  const choose=async id=>{if(!(await p.locator('#tool-menu').isVisible()))await p.locator('#tools').click({force:true});await p.locator('#'+id).click({force:true});if(id==='repair')await p.locator('#restart-accept').click();await closeMenu();if(id!=='repair')assert.equal(await p.locator('#game').getAttribute('data-mode'),id);};
                   const tick=ms=>p.clock.runFor(ms);
                   const point=(x,y)=>[Math.round(x*402),Math.round(y*874)];
                   const tap=async(x,y,ms=0)=>{await p.touchscreen.tap(...point(x,y));if(ms)await tick(ms);};
@@ -142,7 +142,7 @@ jobs:
                   }else if(theme==='acid'){
                     await drag(.28,.69,.92,.08,28,340,900);
                     await drag(.34,.46,.94,.18,25,300,700);
-                    await drag(.33,.67,.75,.38,18,320,450);
+                    await drag(.33,.67,.62,.43,12,260,450);
                     await spawn(edges.filter((_,i)=>i%2===0).concat([[.2,.12],[.46,.31],[.17,.5],[.65,.75],[.28,.81],[.72,.94]]));await choose('acid');
                     await p.mouse.move(...point(.36,.20));await p.mouse.down();for(let k=0;k<15;k++){await tick(130);await capture('active-acid-'+k);}await p.mouse.up();
                   }
