@@ -1,0 +1,165 @@
+name: Capture seven English iPhone store screenshots (2026-12-18)
+on:
+  push:
+    branches: ['main']
+    paths: ['.github/workflows/store-seven-screenshots.yml']
+permissions:
+  contents: read
+jobs:
+  capture:
+    if: github.repository == '119shenhao/screen-destroyer' && github.actor == '119shenhao' && github.run_attempt == 1 && github.event.head_commit.message == 'Recapture authorized English store screenshots from latest game'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        theme: [smg, shotgun, bomb, hammer, flamethrower, saw, acid]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: 56c120a212a8f3eee082740948aca33215e5ae41
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Verify and build unchanged production game
+        run: |
+          test "$(git rev-parse HEAD)" = 56c120a212a8f3eee082740948aca33215e5ae41
+          npm ci --no-audit --no-fund
+          npm run check:precommit
+      - name: Install capture browser
+        run: |
+          npm install --prefix "$RUNNER_TEMP/capture" --no-save --no-package-lock --no-audit --no-fund playwright@1.58.2
+          "$RUNNER_TEMP/capture/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Capture actual English gameplay
+        env:
+          THEME: ${{ matrix.theme }}
+        run: |
+          npm run preview -- --host 127.0.0.1 --port 4173 --strictPort >/tmp/game-preview.log 2>&1 &
+          mkdir -p screenshot-output
+          cat > "$RUNNER_TEMP/capture/store.cjs" <<'JS'
+          const {chromium}=require('playwright');
+          const fs=require('node:fs/promises');
+          const assert=require('node:assert/strict');
+          const {createHash}=require('node:crypto');
+          const theme=process.env.THEME;
+          const names={smg:'SMG',shotgun:'Shotgun',bomb:'Bomb',hammer:'Hammer',flamethrower:'Flamethrower',saw:'Chainsaw',acid:'Acid'};
+          const file=names[theme]+'.png';
+          const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+          (async()=>{
+            let ready=false;for(let i=0;i<60;i++){try{if((await fetch('http://127.0.0.1:4173/')).ok){ready=true;break;}}catch{}await sleep(500);}assert(ready);
+            const browser=await chromium.launch({args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+            let best=null;const attempts=[];
+            try{
+              for(let take=0;take<2;take++){
+                const ctx=await browser.newContext({viewport:{width:402,height:874},deviceScaleFactor:3,isMobile:true,hasTouch:true,locale:'en-US'});
+                const errors=[];
+                try{
+                  const p=await ctx.newPage();
+                  p.on('pageerror',e=>errors.push(e.message));
+                  await p.addInitScript(seed=>{let n=seed;Math.random=()=>((n=(Math.imul(n,1664525)+1013904223)>>>0)/4294967296);},813+take*7919);
+                  await p.route('https://idcenter.nbn369.com/api/time',r=>r.fulfill({status:200,contentType:'text/plain',headers:{'access-control-allow-origin':'*'},body:'1800000000000'}));
+                  await p.clock.install();
+                  await p.goto('http://127.0.0.1:4173/',{waitUntil:'load'});
+                  await p.waitForSelector('#game[data-ready="true"]');
+                  assert.equal(await p.locator('#game').getAttribute('data-locale'),'en');
+                  const closeMenu=async()=>{if(await p.locator('#tool-menu').isVisible())await p.locator('#tools').click();};
+                  const choose=async id=>{if(!(await p.locator('#tool-menu').isVisible()))await p.locator('#tools').click();await p.locator('#'+id).click();if(id==='repair')await p.locator('#restart-accept').click();await closeMenu();if(id!=='repair')assert.equal(await p.locator('#game').getAttribute('data-mode'),id);};
+                  const tick=ms=>p.clock.runFor(ms);
+                  const point=(x,y)=>[Math.round(x*402),Math.round(y*874)];
+                  const tap=async(x,y,ms=0)=>{await p.touchscreen.tap(...point(x,y));if(ms)await tick(ms);};
+                  const hold=async(x,y,ms)=>{await p.mouse.move(...point(x,y));await p.mouse.down();await tick(ms);await p.mouse.up();await tick(55);};
+                  const line=async(x0,y0,x1,y1,n,ms)=>{for(let i=1;i<=n;i++){await p.mouse.move(...point(x0+(x1-x0)*i/n,y0+(y1-y0)*i/n));await tick(ms);}};
+                  const drag=async(x0,y0,x1,y1,n,ms,initial=0)=>{await p.mouse.move(...point(x0,y0));await p.mouse.down();if(initial)await tick(initial);await line(x0,y0,x1,y1,n,ms);await p.mouse.up();await tick(40);};
+                  const state=()=>p.evaluate(()=>{const d=id=>document.getElementById(id)?.dataset??{},g=d('game'),m=d('material-cores'),b=d('bug-overlay'),s=d('screen'),e=d('extra-overlay'),f=d('extra-flames'),x=d('extra-damage'),gun=d('smg-overlay'),sd=d('shot-damage'),sa=d('saw-overlay'),sc=d('saw-damage'),bo=d('bomb-overlay'),pe=d('shotgun-damage'),im=d('impact-overlay');return{locale:g.locale,mode:g.mode,hits:Number(g.hits),stage:Number(m.materialStage),cores:Number(m.cores),bugs:JSON.parse(b.variants||'[]'),bursts:JSON.parse(b.bursts||'[]').length,burning:Number(b.burning||0),models:s.nativeModelGroups||'',extra:{...e},jet:f.nativeJet||'',acidHoles:Number(x.acidHoles||0),cells:Number(x.cells||0),thermalHoles:Number(x.thermalHoles||0),gun:{...gun},bulletHoles:Number(sd.holes||0),pelletHoles:Number(pe.holes||0),saw:{...sa},sawThrough:Number(sc.throughCells||0),bomb:{...bo},hammer:{...im},menu:!document.querySelector('#tool-menu').hidden,dialogs:document.querySelectorAll('dialog[open]').length,complete:!document.querySelector('#round-complete').hidden,debug:!!document.querySelector('#performance-hud:not([hidden])'),w:innerWidth,h:innerHeight,dpr:devicePixelRatio,gl:document.querySelector('#screen').getContext('webgl2').getError(),lost:document.querySelector('#screen').getContext('webgl2').isContextLost()};});
+                  const capture=async(label)=>{
+                    const s=await state(),live=s.bugs.filter(b=>!b.dead&&b.ground&&b.ground[0]>5&&b.ground[0]<397&&b.ground[1]>5&&b.ground[1]<865).length;
+                    if(s.locale!=='en'||s.gl!==0||s.lost||errors.length||s.w!==402||s.h!==874||s.dpr!==3||s.menu||s.dialogs||s.complete||s.debug||s.mode!==theme||s.hits<1)return;
+                    let score=0;
+                    if(theme==='smg'){if(s.gun.crosshair!=='true'||!s.models.includes('smg:')||Number(s.gun.muzzleFlash)<.35||Number(s.gun.crosshairFlash)<.6||Number(s.gun.tracerAlpha)<=0||live<12)return;score=s.bulletHoles*.2+Number(s.gun.crosshairFlash)*35+Number(s.gun.muzzleFlash)*35+Number(s.gun.tracerAlpha)*25+live*.5;}
+                    if(theme==='shotgun'){if(s.extra.muzzleFlash!=='true'||Number(s.extra.shotgunTracers)<=0||!s.models.includes('extra:')||s.pelletHoles<35||live<10)return;score=s.pelletHoles*.35+Number(s.extra.shotgunTracers)*15+live;}
+                    if(theme==='bomb'){if(Number(s.bomb.pending)<2||Number(s.bomb.pending)>4||Number(s.bomb.explosions)<5||s.stage<3||live<4)return;score=s.cores+live+Number(s.bomb.pending=== '3')*45;}
+                    if(theme==='hammer'){if(!['contact','rebound'].includes(s.hammer.phase)||s.stage<3||live<5)return;score=s.cores+live+Number(s.hammer.phase==='contact')*10;}
+                    if(theme==='saw'){if(s.saw.running!=='true'||Number(s.saw.flames)<2||s.sawThrough<8)return;score=s.sawThrough+Number(s.saw.flames)*6+Number(s.saw.fireParticles)*.04+live*.5;}
+                    if(theme==='flamethrower'){if(s.jet!=='flamethrower'||s.extra.held!=='true'||s.burning<2||s.thermalHoles<1||live<6)return;score=s.burning*8+s.thermalHoles*.1+live;}
+                    if(theme==='acid'){if(s.jet!=='acid'||s.extra.held!=='true'||s.acidHoles<1||Number(s.extra.acidInstances)<1||live<4)return;score=s.acidHoles*.5+s.cells*.1+live+Number(s.extra.acidInstances)*.05;}
+                    if(!best||score>best.score){
+                      const png=await p.screenshot({type:'png',scale:'device',timeout:60000});
+                      assert.equal(png.readUInt32BE(16),1206);assert.equal(png.readUInt32BE(20),2622);assert.equal(png[25],2,'RGB PNG required');
+                      best={png,score,state:s,take,label};
+                      await fs.writeFile('screenshot-output/'+file,png);
+                      await fs.writeFile('screenshot-output/report.json',JSON.stringify({sourceCommit:'56c120a212a8f3eee082740948aca33215e5ae41',captureCommit:process.env.GITHUB_SHA,theme,width:1206,height:2622,take,label,score,state:s,sha256:createHash('sha256').update(png).digest('hex')},null,2));
+                    }
+                  };
+                  const edges=[[.035,.035],[.26,.028],[.67,.05],[.94,.03],[.97,.083],[.025,.17],[.34,.21],[.75,.15],[.74,.20],[.98,.21],[.05,.28],[.04,.39],[.94,.41],[.97,.48],[.05,.56],[.93,.57],[.05,.66],[.95,.69],[.05,.78],[.75,.79],[.06,.93],[.32,.90],[.64,.90],[.74,.89],[.94,.90],[.97,.86],[.88,.30],[.47,.32],[.49,.49],[.14,.86]];
+                  const spawn=async(points)=>{await choose('bugs');for(const [x,y] of points)await tap(x,y);await tick(32);};
+                  const fireFrames=async(x,y,n,tag)=>{await p.mouse.move(...point(x,y));await p.mouse.down();for(let k=0;k<n;k++){await tick(16);await capture(tag+'-'+k);}await p.mouse.up();await tick(45);};
+                  await choose('repair');await choose(theme);
+                  await p.clock.pauseAt(new Date(await p.evaluate(()=>Date.now()+100)));
+                  if(theme==='smg'){
+                    // Reference: scattered individual bullet craters and clustered chips across upper/left screen, open lower-right area.
+                    for(const [x,y] of [[.06,.03],[.15,.12],[.30,.15],[.47,.16],[.71,.04],[.76,.09],[.2,.2],[.14,.28],[.08,.42],[.20,.45],[.45,.48],[.61,.60],[.16,.61],[.60,.18],[.87,.12]])await hold(x,y,240+take*70);
+                    await drag(.12,.58,.48,.28,21,92);
+                    await spawn(edges.concat([[.25,.14],[.35,.4],[.1,.3],[.21,.7],[.32,.75],[.49,.70],[.87,.65],[.73,.60]]));
+                    await choose('smg');await fireFrames(.42,.32,25,'smg-live');
+                  }else if(theme==='shotgun'){
+                    // Reference: dense overlapping pellet path from top edge to central/right bottom, large dark crater in lower middle.
+                    for(let i=0;i<20;i++){const u=i/19;await tap(.63+.15*Math.sin(i*.39),.04+u*.78,105);}
+                    for(let i=0;i<8;i++)await tap(.74+(i%3)*.025,.63+Math.floor(i/3)*.02,105);
+                    for(let i=0;i<11;i++)await tap(.13+i*.075,.035+.04*Math.cos(i*1.9),100);
+                    for(let i=0;i<8;i++)await tap(.18+i*.045,.57-i*.03,110);
+                    await spawn(edges.concat([[.12,.18],[.4,.65],[.25,.49],[.25,.8],[.88,.38],[.9,.6]]));await choose('shotgun');
+                    for(let j=0;j<5;j++){await p.mouse.move(...point(.66,.64));await p.mouse.down();for(let k=0;k<5;k++){await tick(16);await capture('shotgun-live-'+j+'-'+k);}await p.mouse.up();await tick(100);}
+                  }else if(theme==='bomb'){
+                    for(const [x,y] of [[.78,.22],[.78,.22],[.25,.54],[.25,.54],[.92,.11],[.58,.22],[.32,.37],[.69,.40],[.38,.14],[.8,.57],[.25,.76],[.13,.41],[.23,.19]]){await tap(x,y);await tick(1290);}
+                    await spawn(edges.filter((_,i)=>i%2===0));await choose('bomb');
+                    for(const [x,y] of [[.45,.49],[.67,.53],[.69,.49]])await tap(x,y);
+                    for(let k=0;k<10;k++){await tick(48);await capture('pending-bombs-'+k);}
+                  }else if(theme==='hammer'){
+                    for(let i=0;i<12;i++)await tap(.36,.29,280);
+                    for(let i=0;i<8;i++)await tap(.28+(i%3)*.06,.58+(i%4)*.075,260);
+                    for(const [x,y] of [[.10,.07],[.11,.17],[.22,.44],[.47,.41],[.61,.49],[.36,.66]])await tap(x,y,250);
+                    await spawn(edges.filter((_,i)=>i%3!==0));await choose('hammer');
+                    for(let j=0;j<3;j++){await tap(.30,.54);for(let k=0;k<8;k++){await tick(k===0?35:16);await capture('hammer-contact-'+j+'-'+k);}await tick(250);}
+                  }else if(theme==='flamethrower'){
+                    await hold(.71,.14,2600);await hold(.59,.36,3800);await hold(.30,.30,3000);
+                    await drag(.27,.26,.58,.44,12,180,200);
+                    await spawn(edges.concat([[.43,.23],[.64,.10],[.62,.18],[.43,.31],[.53,.39],[.63,.47],[.2,.68],[.88,.47]]));await choose(theme);
+                    await p.mouse.move(...point(.72,.14));await p.mouse.down();
+                    await line(.72,.14,.52,.61,16,105);
+                    await line(.52,.61,.72,.18,12,105);
+                    await p.mouse.move(...point(.70,.19));
+                    for(let k=0;k<15;k++){await tick(100);await capture('active-fire-'+k);}await p.mouse.up();
+                  }else if(theme==='saw'){
+                    await p.mouse.move(...point(.055,.75));await p.mouse.down();await tick(7100);
+                    await line(.055,.75,.90,.35,37,105);
+                    for(let k=0;k<8;k++){await tick(80);await capture('burning-cut-'+k);}await p.mouse.up();
+                    await spawn(edges.filter((_,i)=>i%2===0));await choose('saw');
+                    await p.mouse.move(...point(.87,.37));await p.mouse.down();await tick(150);
+                    for(let k=0;k<6;k++){await tick(80);await capture('burning-cut-bugs-'+k);}await p.mouse.up();
+                  }else if(theme==='acid'){
+                    await drag(.28,.69,.92,.08,28,340,900);
+                    await drag(.34,.46,.94,.18,25,300,700);
+                    await drag(.33,.67,.75,.38,18,320,450);
+                    await spawn(edges.filter((_,i)=>i%2===0).concat([[.2,.12],[.46,.31],[.17,.5],[.65,.75],[.28,.81],[.72,.94]]));await choose('acid');
+                    await p.mouse.move(...point(.36,.20));await p.mouse.down();for(let k=0;k<15;k++){await tick(130);await capture('active-acid-'+k);}await p.mouse.up();
+                  }
+                  const last=await state();attempts.push({take,last,errors});console.log('STORE_TAKE',theme,take,JSON.stringify({...last,bugs:last.bugs.length}),errors);
+                }catch(e){attempts.push({take,error:String(e),errors});console.error('STORE_TAKE_ERROR',theme,take,e);}
+                finally{await ctx.close();}
+                if(best)break;
+              }
+              await fs.writeFile('screenshot-output/attempts.json',JSON.stringify(attempts,null,2));
+              assert(best,'No frame passed real gameplay state checks: '+theme);
+              console.log('STORE_CAPTURE_OK',theme,best.label,best.score,JSON.stringify({...best.state,bugs:best.state.bugs.length}));
+            }finally{await browser.close();}
+          })().catch(e=>{console.error(e);process.exitCode=1;});
+          JS
+          node "$RUNNER_TEMP/capture/store.cjs"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: en-US-${{ matrix.theme }}
+          path: screenshot-output/
+          retention-days: 7
+          if-no-files-found: warn
