@@ -1,0 +1,198 @@
+# English tablet screenshots at 1032 x 1376 CSS pixels, DPR 2. Same production build as phone captures.
+# SMG and shotgun: fresh insect spray/fragment hits, visible flash and tracer, SMG white reticle.
+# Flame: diagonal jet, charred holes, many burning insects. Saw: diagonal burning trench.
+# Bomb: two deep holes, dispersed glass, pending charges, active shock waves after full-screen flash.
+# Hammer: fractured PCB at impact. Acid: overlapping deep channels and live viscous jet.
+
+name: Store screenshots - iPad English
+on:
+  push:
+    branches: ['main']
+    paths: ['.github/workflows/store-ipad-en.yml']
+permissions:
+  contents: read
+jobs:
+  capture:
+    if: github.repository == '119shenhao/screen-destroyer' && github.actor == '119shenhao' && github.run_attempt == 1 && github.event.head_commit.message == 'Capture seven English tablet gameplay scenes at 2064x2752'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        theme: [smg, shotgun, bomb, hammer, flamethrower, saw, acid]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: 56c120a212a8f3eee082740948aca33215e5ae41
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Verify and build unchanged production game
+        run: |
+          test "$(git rev-parse HEAD)" = 56c120a212a8f3eee082740948aca33215e5ae41
+          npm ci --no-audit --no-fund
+          npm run check:precommit
+      - name: Install capture browser
+        run: |
+          npm install --prefix "$RUNNER_TEMP/capture" --no-save --no-package-lock --no-audit --no-fund playwright@1.58.2
+          "$RUNNER_TEMP/capture/node_modules/.bin/playwright" install --with-deps chromium
+          sudo apt-get update -q && sudo apt-get install -y fonts-noto-cjk fonts-noto-core
+          fc-match 'sans-serif:lang=zh-cn'
+      - name: Capture native English tablet gameplay
+        env:
+          THEME: ${{ matrix.theme }}
+        run: |
+          npm run build
+          npm run preview -- --host 127.0.0.1 --port 4173 --strictPort >/tmp/game-preview.log 2>&1 &
+          mkdir -p screenshot-output
+          cat > "$RUNNER_TEMP/capture/store.cjs" <<'JS'
+          const {chromium}=require('playwright');
+          const fs=require('node:fs/promises');
+          const assert=require('node:assert/strict');
+          const {createHash}=require('node:crypto');
+          const theme=process.env.THEME;
+          const names={smg:'SMG',shotgun:'Shotgun',bomb:'Bomb',hammer:'Hammer',flamethrower:'Flamethrower',saw:'Chainsaw',acid:'Acid'};
+          const file=names[theme]+'.png';
+          const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+          (async()=>{
+            let ready=false;for(let i=0;i<60;i++){try{if((await fetch('http://127.0.0.1:4173/')).ok){ready=true;break;}}catch{}await sleep(500);}assert(ready);
+            const browser=await chromium.launch({args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+            let best=null;const attempts=[];
+            try{
+              for(let take=0;take<3;take++){
+                const ctx=await browser.newContext({viewport:{width:1032,height:1376},deviceScaleFactor:2,isMobile:true,hasTouch:true,locale:'en-US'});
+                const errors=[];
+                try{
+                  const p=await ctx.newPage();
+                  p.on('pageerror',e=>errors.push(e.message));
+                  await p.addInitScript(seed=>{let n=seed;Math.random=()=>((n=(Math.imul(n,1664525)+1013904223)>>>0)/4294967296);},813+take*7919);
+                  await p.route('https://idcenter.nbn369.com/api/time',r=>r.fulfill({status:200,contentType:'text/plain',headers:{'access-control-allow-origin':'*'},body:'1800000000000'}));
+                  await p.clock.install();
+                  await p.goto('http://127.0.0.1:4173/',{waitUntil:'load'});
+                  await p.waitForSelector('#game[data-ready="true"]');
+                  assert.equal(await p.locator('#game').getAttribute('data-locale'),'en-US');
+                  const closeMenu=async()=>{if(await p.locator('#tool-menu').isVisible())await p.locator('#tools').click({force:true});};
+                  const choose=async id=>{if(!(await p.locator('#tool-menu').isVisible()))await p.locator('#tools').click({force:true});await p.locator('#'+id).click({force:true});if(id==='repair')await p.locator('#restart-accept').click();await closeMenu();if(id!=='repair')assert.equal(await p.locator('#game').getAttribute('data-mode'),id);};
+                  const tick=ms=>p.clock.runFor(ms);
+                  const point=(x,y)=>[Math.round(x*1032),Math.round(y*1376)];
+                  const tap=async(x,y,ms=0)=>{await p.touchscreen.tap(...point(x,y));if(ms)await tick(ms);};
+                  const hold=async(x,y,ms)=>{await p.mouse.move(...point(x,y));await p.mouse.down();await tick(ms);await p.mouse.up();await tick(55);};
+                  const line=async(x0,y0,x1,y1,n,ms)=>{for(let i=1;i<=n;i++){await p.mouse.move(...point(x0+(x1-x0)*i/n,y0+(y1-y0)*i/n));await tick(ms);}};
+                  const drag=async(x0,y0,x1,y1,n,ms,initial=0)=>{await p.mouse.move(...point(x0,y0));await p.mouse.down();if(initial)await tick(initial);await line(x0,y0,x1,y1,n,ms);await p.mouse.up();await tick(40);};
+                  const state=()=>p.evaluate(()=>{const d=id=>document.getElementById(id)?.dataset??{},g=d('game'),m=d('material-cores'),b=d('bug-overlay'),s=d('screen'),e=d('extra-overlay'),f=d('extra-flames'),x=d('extra-damage'),gun=d('smg-overlay'),sd=d('shot-damage'),sa=d('saw-overlay'),sc=d('saw-damage'),bo=d('bomb-overlay'),pe=d('shotgun-damage'),im=d('impact-overlay');return{time:performance.now(),locale:g.locale,mode:g.mode,hits:Number(g.hits),stage:Number(m.materialStage),cores:Number(m.cores),bugs:JSON.parse(b.variants||'[]'),bursts:JSON.parse(b.bursts||'[]'),spray:Number(b.spray||0),fragments:Number(b.fragments||0),shards:Number(d('glass-shards').active||0),through:Number(g.through||0),boardDebris:Number(g.boardDebrisActive||0),boardContacts:Number(g.bombBoardContacts||0),burning:Number(b.burning||0),models:s.nativeModelGroups||'',extra:{...e},jet:f.nativeJet||'',acidHoles:Number(x.acidHoles||0),cells:Number(x.cells||0),thermalHoles:Number(x.thermalHoles||0),gun:{...gun},bulletHoles:Number(sd.holes||0),pelletHoles:Number(pe.holes||0),saw:{...sa},sawThrough:Number(sc.throughCells||0),bomb:{...bo},hammer:{...im},menu:!document.querySelector('#tool-menu').hidden,dialogs:document.querySelectorAll('dialog[open]').length,complete:!document.querySelector('#round-complete').hidden,debug:!!document.querySelector('#performance-hud:not([hidden])'),w:innerWidth,h:innerHeight,dpr:devicePixelRatio,gl:document.querySelector('#screen').getContext('webgl2').getError(),lost:document.querySelector('#screen').getContext('webgl2').isContextLost()};});
+                  let previousBombCount=-1,lastBombTime=-Infinity;
+                  const capture=async(label)=>{
+                    const s=await state(),live=s.bugs.filter(b=>!b.dead&&b.ground&&b.ground[0]>5&&b.ground[0]<1027&&b.ground[1]>5&&b.ground[1]<1371).length;
+                    if(Number(s.bomb.explosions)!==previousBombCount){previousBombCount=Number(s.bomb.explosions);lastBombTime=s.time;}
+                    s.blastAgeMs=s.time-lastBombTime;
+                    if(s.locale!=='en-US'||s.gl!==0||s.lost||errors.length||s.w!==1032||s.h!==1376||s.dpr!==2||s.menu||s.dialogs||s.complete||s.debug||s.mode!==theme||s.hits<1)return;
+                    const fresh=s.bursts.filter(b=>b.age<.85),freshDrops=fresh.reduce((n,b)=>n+b.drops,0),freshLimbs=fresh.reduce((n,b)=>n+b.fragments,0),burningLive=s.bugs.filter(b=>!b.dead&&b.burnRemaining>0).length;
+                    let score=0;
+                    if(theme==='smg'){if(s.gun.crosshair!=='true'||!s.models.includes('smg:')||Number(s.gun.muzzleFlash)<.35||Number(s.gun.crosshairFlash)<.6||Number(s.gun.tracerAlpha)<=0||live<8||!(freshDrops+freshLimbs>=4||Number(s.gun.particles)>=12||s.shards>=8))return;score=Number(s.gun.crosshairFlash)*35+Number(s.gun.muzzleFlash)*35+Number(s.gun.tracerAlpha)*25+freshDrops*5+freshLimbs*10+Math.min(80,Number(s.gun.particles))*.7+Math.min(s.shards,80)*.6+live*.5;}
+                    if(theme==='shotgun'){if(s.extra.muzzleFlash!=='true'||Number(s.extra.shotgunTracers)<=0||!s.models.includes('extra:')||s.pelletHoles<35||live<8||!(freshDrops+freshLimbs>=4||Number(s.extra.particles)>=12||s.shards>=8))return;score=freshDrops*5+freshLimbs*10+Math.min(100,Number(s.extra.particles))*.7+Math.min(80,s.shards)*.7+Number(s.extra.shotgunTracers)*15+live;}
+                    if(theme==='bomb'){if(Number(s.bomb.pending)<2||Number(s.bomb.pending)>4||Number(s.bomb.explosions)<10||s.stage!==5||s.through<=0||Number(s.bomb.blasts)<2||s.shards<60||s.blastAgeMs<180||s.blastAgeMs>360)return;score=Math.min(s.shards,250)*2+s.boardDebris*2+s.through*4000+freshDrops+freshLimbs*3+live+Number(s.bomb.pending==='3')*30-Math.abs(s.blastAgeMs-224)*.2;}
+                    if(theme==='hammer'){if(!['contact','rebound'].includes(s.hammer.phase)||s.stage<3||live<5)return;score=s.cores+live+Number(s.hammer.phase==='contact')*10;}
+                    if(theme==='saw'){if(s.saw.running!=='true'||Number(s.saw.flames)<15||s.sawThrough<8)return;score=s.sawThrough+Number(s.saw.flames)*6+Number(s.saw.fireParticles)*.04+live*.5;}
+                    if(theme==='flamethrower'){if(s.jet!=='flamethrower'||s.extra.held!=='true'||s.burning<12||s.thermalHoles<10||live<5)return;score=s.burning*12+burningLive*10+s.thermalHoles*.35+s.through*500+live;}
+                    if(theme==='acid'){if(s.jet!=='acid'||s.extra.held!=='true'||s.acidHoles<1||Number(s.extra.acidInstances)<1||live<4)return;score=s.acidHoles*.5+s.cells*.1+live+Number(s.extra.acidInstances)*.05;}
+                    if(theme==='shotgun'){
+                      if(s.spray<190||freshDrops<35||freshLimbs<3||s.fragments<20)return;
+
+                    }
+                    if(['smg','shotgun'].includes(theme)&&freshDrops<12)return;
+                    if(theme==='flamethrower'&&burningLive<6)return;
+                    if(!best){
+                      const png=await p.screenshot({type:'png',scale:'device',timeout:60000});
+                      assert.equal(png.readUInt32BE(16),2064);assert.equal(png.readUInt32BE(20),2752);assert.equal(png[25],2,'RGB PNG required');
+                      best={png,score,state:s,take,label};
+                      await fs.writeFile('screenshot-output/'+file,png);
+                      await fs.writeFile('screenshot-output/report.json',JSON.stringify({sourceCommit:'56c120a212a8f3eee082740948aca33215e5ae41',captureCommit:process.env.GITHUB_SHA,theme,width:2064,height:2752,take,label,score,state:s,sha256:createHash('sha256').update(png).digest('hex')},null,2));
+                      throw Error('STORE_COMPLETE');
+                    }
+                  };
+                  const edges=[[.035,.035],[.26,.028],[.67,.05],[.94,.03],[.97,.083],[.025,.17],[.34,.21],[.75,.15],[.74,.20],[.98,.21],[.05,.28],[.04,.39],[.94,.41],[.97,.48],[.05,.56],[.93,.57],[.05,.66],[.95,.69],[.05,.78],[.75,.79],[.06,.93],[.32,.90],[.64,.90],[.74,.89],[.94,.90],[.97,.86],[.88,.30],[.47,.32],[.49,.49],[.14,.86]];
+                  const spawn=async(points)=>{await choose('bugs');for(const [x,y] of points)await tap(x,y);await tick(32);};
+                  const fireFrames=async(x,y,n,tag)=>{await p.mouse.move(...point(x,y));await p.mouse.down();for(let k=0;k<n;k++){await tick(16);await capture(tag+'-'+k);}await p.mouse.up();await tick(45);};
+                  const target=async(cx,cy,radius=.30)=>{const t=(await state()).bugs.filter(b=>!b.dead&&b.ground&&b.ground[0]>30&&b.ground[0]<526&&b.ground[1]>100&&b.ground[1]<1060).map(b=>({x:b.ground[0]/1032,y:b.ground[1]/1376,size:b.size,d:Math.hypot(b.ground[0]/1032-cx,(b.ground[1]/1376-cy)*1.25)})).filter(b=>b.d<radius).sort((a,b)=>(a.d-a.size*.0007)-(b.d-b.size*.0007));return t[0]||{x:cx,y:cy};};
+                  await choose('repair');await choose(theme);
+                  await p.clock.pauseAt(new Date(await p.evaluate(()=>Date.now()+100)));
+                  if(theme==='smg'){
+                    // Reference: scattered individual bullet craters and clustered chips across upper/left screen, open lower-right area.
+                    for(const [x,y] of [[.06,.03],[.15,.12],[.30,.15],[.47,.16],[.71,.04],[.76,.09],[.2,.2],[.14,.28],[.08,.42],[.20,.45],[.45,.48],[.61,.60],[.16,.61],[.60,.18],[.87,.12]])await hold(x,y,240+take*70);
+                    await drag(.12,.58,.48,.28,21,92);
+                    await spawn(edges.concat([[.25,.14],[.35,.4],[.1,.3],[.21,.7],[.32,.75],[.49,.70],[.87,.65],[.73,.60]]));
+                    await spawn(Array.from({length:25},(_,i)=>[.387+(i%5)*.016,.29+Math.floor(i/5)*.015]));await choose('smg');
+                    for(let j=0;j<10;j++){const t=await target(.42,.32);await fireFrames(t.x,t.y,15,'smg-impact-'+j);}
+                  }else if(theme==='shotgun'){
+                    // Reference: dense overlapping pellet path from top edge to central/right bottom, large dark crater in lower middle.
+                    for(let i=0;i<20;i++){const u=i/19;await tap(.63+.15*Math.sin(i*.39),.04+u*.78,105);}
+                    for(let i=0;i<24;i++)await tap(.70+(i%3)*.025,.60+Math.floor(i/8)*.018,105);
+                    for(let i=0;i<11;i++)await tap(.13+i*.075,.035+.04*Math.cos(i*1.9),100);
+                    for(let i=0;i<8;i++)await tap(.18+i*.045,.57-i*.03,110);
+                    await spawn(edges.concat([[.12,.18],[.4,.65],[.25,.49],[.25,.8],[.88,.38],[.9,.6]]));await choose('shotgun');
+                    await spawn(Array.from({length:35},(_,i)=>[.378+(i%7)*.017,.40+Math.floor(i/7)*.018]));await choose('shotgun');
+                    for(let j=0;j<12;j++){const t=await target(.43,.44,.34);await p.mouse.move(...point(t.x,t.y));await p.mouse.down();for(let k=0;k<6;k++){await tick(16);await capture('shotgun-impact-'+j+'-'+k);}await p.mouse.up();await tick(100);}
+                  }else if(theme==='bomb'){
+                    // Two repeated local blasts reach the PCB and then break through; retain prominent voids at the reference locations.
+                    for(const site of [[.84,.20],[.30,.55]])for(let j=0;j<6;j++){await tap(site[0]+((j%3)-1)*.008,site[1]+((j%2)-.5)*.008);await tick(1240);}
+                    for(const [x,y] of [[.94,.06],[.60,.21],[.34,.34],[.72,.40],[.30,.14],[.81,.57],[.23,.76],[.13,.41],[.14,.88]]){await tap(x,y);await tick(1240);}
+                    await spawn(edges.filter((_,i)=>i%2===0).concat([[.57,.42],[.59,.39],[.62,.43],[.65,.44],[.73,.47]]));await choose('bomb');
+                    // Lead explosion on fresh glass. Three staggered fuses stay visible while the first one explodes.
+                    await tap(.67,.35);await tick(240);await tap(.61,.43);await tick(670);
+                    for(const [x,y] of [[.45,.49],[.67,.53],[.72,.49]])await tap(x,y);
+                    for(let k=0;k<28;k++){await tick(32);await capture('staggered-blast-'+k);}
+                    if(!best){await tick(1250);await tap(.51,.40);await tick(240);await tap(.47,.30);await tick(670);for(const [x,y] of [[.45,.49],[.67,.53],[.72,.49]])await tap(x,y);for(let k=0;k<24;k++){await tick(32);await capture('active-second-blast-'+k);}}
+                  }else if(theme==='hammer'){
+                    for(let i=0;i<38;i++)await tap(.30+(i%5)*.022,.23+Math.floor(i/5)*.012,280);
+                    for(let i=0;i<8;i++)await tap(.28+(i%3)*.06,.58+(i%4)*.075,260);
+                    for(const [x,y] of [[.10,.07],[.11,.17],[.22,.44],[.47,.41],[.61,.49],[.36,.66]])await tap(x,y,250);
+                    await spawn(edges.filter((_,i)=>i%3!==0));await choose('hammer');
+                    for(let j=0;j<3;j++){await tap(.30,.54);for(let k=0;k<8;k++){await tick(k===0?35:16);await capture('hammer-contact-'+j+'-'+k);}await tick(250);}
+                  }else if(theme==='flamethrower'){
+                    // Reference: separated black holes upper-right, left-middle and lower center; keep the lower half comparatively open.
+                    await hold(.71,.14,3100);await hold(.59,.36,3400);await hold(.30,.30,3300);
+                    await hold(.36,.38,1900);await drag(.31,.31,.46,.48,10,210,150);
+                    const fireBugs=Array.from({length:42},(_,i)=>[.31+(i%7)*.067,.22+Math.floor(i/7)*.057]);
+                    await spawn(edges.concat(fireBugs,[[.75,.67],[.84,.76],[.91,.68],[.15,.70]]));await choose(theme);
+                    await p.mouse.move(...point(.29,.28));await p.mouse.down();
+                    await line(.29,.28,.66,.46,18,90);
+                    await line(.66,.46,.84,.73,13,75);
+                    await line(.84,.73,.70,.19,16,75);
+                    await p.mouse.move(...point(.70,.19));
+                    for(let k=0;k<22;k++){await tick(80);await capture('fire-many-burning-'+k);}await p.mouse.up();
+                  }else if(theme==='saw'){
+                    await p.mouse.move(...point(.055,.75));await p.mouse.down();await tick(5800);
+                    for(let i=0;i<50&&(await state()).saw.burnCarry!=='true';i++)await tick(200);
+                    console.log('SAW_PRIMED',(await state()).saw);
+                    await line(.055,.75,.90,.35,58,80);
+                    for(let k=0;k<8;k++){await tick(80);await capture('burning-cut-'+k);}await p.mouse.up();
+                    await spawn(edges.filter((_,i)=>i%2===0));await choose('saw');
+                    await p.mouse.move(...point(.87,.37));await p.mouse.down();await tick(150);
+                    for(let k=0;k<6;k++){await tick(80);await capture('burning-cut-bugs-'+k);}await p.mouse.up();
+                  }else if(theme==='acid'){
+                    await drag(.28,.69,.92,.08,28,340,900);
+                    await drag(.34,.46,.94,.18,25,300,700);
+                    await drag(.33,.67,.62,.43,12,260,450);
+                    await spawn(edges.filter((_,i)=>i%2===0).concat([[.2,.12],[.46,.31],[.17,.5],[.65,.75],[.28,.81],[.72,.94]]));await choose('acid');
+                    await p.mouse.move(...point(.36,.20));await p.mouse.down();for(let k=0;k<15;k++){await tick(130);await capture('active-acid-'+k);}await p.mouse.up();
+                  }
+                  const last=await state();attempts.push({take,last,errors});console.log('STORE_TAKE',theme,take,JSON.stringify({...last,bugs:last.bugs.length}),errors);
+                 }catch(e){if(!best)attempts.push({take,error:String(e),errors});if(!best)console.error('STORE_TAKE_ERROR',theme,take,e);}
+                finally{await ctx.close();}
+                if(best)break;
+              }
+              await fs.writeFile('screenshot-output/attempts.json',JSON.stringify(attempts,null,2));
+              assert(best,'No frame passed real gameplay state checks: '+theme);
+              console.log('STORE_CAPTURE_OK',theme,best.label,best.score,JSON.stringify({...best.state,bugs:best.state.bugs.length}));
+            }finally{await browser.close();}
+          })().catch(e=>{console.error(e);process.exitCode=1;});
+          JS
+          node "$RUNNER_TEMP/capture/store.cjs"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: ipad-${{ matrix.theme }}
+          path: screenshot-output/
+          retention-days: 7
+          if-no-files-found: warn
