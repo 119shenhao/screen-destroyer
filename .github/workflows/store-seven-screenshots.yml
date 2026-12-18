@@ -1,4 +1,4 @@
-name: Capture seven English iPhone store screenshots (2026-12-18)
+name: Capture seven Simplified Chinese iPhone store screenshots
 on:
   push:
     branches: ['main']
@@ -7,13 +7,13 @@ permissions:
   contents: read
 jobs:
   capture:
-    if: github.repository == '119shenhao/screen-destroyer' && github.actor == '119shenhao' && github.run_attempt == 1 && github.event.head_commit.message == 'Refine authorized English screenshot compositions'
+    if: github.repository == '119shenhao/screen-destroyer' && github.actor == '119shenhao' && github.run_attempt == 1 && github.event.head_commit.message == 'Capture authorized zh-Hans store screenshots from real gameplay'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        theme: [shotgun, hammer, saw]
+        theme: [smg, shotgun, bomb, hammer, flamethrower, saw, acid]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -31,7 +31,9 @@ jobs:
         run: |
           npm install --prefix "$RUNNER_TEMP/capture" --no-save --no-package-lock --no-audit --no-fund playwright@1.58.2
           "$RUNNER_TEMP/capture/node_modules/.bin/playwright" install --with-deps chromium
-      - name: Capture actual English gameplay
+          sudo apt-get update -q && sudo apt-get install -y fonts-noto-cjk
+          fc-match 'sans-serif:lang=zh-cn'
+      - name: Capture actual Simplified Chinese gameplay
         env:
           THEME: ${{ matrix.theme }}
         run: |
@@ -52,7 +54,7 @@ jobs:
             let best=null;const attempts=[];
             try{
               for(let take=0;take<2;take++){
-                const ctx=await browser.newContext({viewport:{width:402,height:874},deviceScaleFactor:3,isMobile:true,hasTouch:true,locale:'en-US'});
+                const ctx=await browser.newContext({viewport:{width:402,height:874},deviceScaleFactor:3,isMobile:true,hasTouch:true,locale:'zh-Hans'});
                 const errors=[];
                 try{
                   const p=await ctx.newPage();
@@ -62,7 +64,7 @@ jobs:
                   await p.clock.install();
                   await p.goto('http://127.0.0.1:4173/',{waitUntil:'load'});
                   await p.waitForSelector('#game[data-ready="true"]');
-                  assert.equal(await p.locator('#game').getAttribute('data-locale'),'en');
+                  assert.equal(await p.locator('#game').getAttribute('data-locale'),'zh-Hans');
                   const closeMenu=async()=>{if(await p.locator('#tool-menu').isVisible())await p.locator('#tools').click();};
                   const choose=async id=>{if(!(await p.locator('#tool-menu').isVisible()))await p.locator('#tools').click();await p.locator('#'+id).click();if(id==='repair')await p.locator('#restart-accept').click();await closeMenu();if(id!=='repair')assert.equal(await p.locator('#game').getAttribute('data-mode'),id);};
                   const tick=ms=>p.clock.runFor(ms);
@@ -74,13 +76,13 @@ jobs:
                   const state=()=>p.evaluate(()=>{const d=id=>document.getElementById(id)?.dataset??{},g=d('game'),m=d('material-cores'),b=d('bug-overlay'),s=d('screen'),e=d('extra-overlay'),f=d('extra-flames'),x=d('extra-damage'),gun=d('smg-overlay'),sd=d('shot-damage'),sa=d('saw-overlay'),sc=d('saw-damage'),bo=d('bomb-overlay'),pe=d('shotgun-damage'),im=d('impact-overlay');return{locale:g.locale,mode:g.mode,hits:Number(g.hits),stage:Number(m.materialStage),cores:Number(m.cores),bugs:JSON.parse(b.variants||'[]'),bursts:JSON.parse(b.bursts||'[]').length,burning:Number(b.burning||0),models:s.nativeModelGroups||'',extra:{...e},jet:f.nativeJet||'',acidHoles:Number(x.acidHoles||0),cells:Number(x.cells||0),thermalHoles:Number(x.thermalHoles||0),gun:{...gun},bulletHoles:Number(sd.holes||0),pelletHoles:Number(pe.holes||0),saw:{...sa},sawThrough:Number(sc.throughCells||0),bomb:{...bo},hammer:{...im},menu:!document.querySelector('#tool-menu').hidden,dialogs:document.querySelectorAll('dialog[open]').length,complete:!document.querySelector('#round-complete').hidden,debug:!!document.querySelector('#performance-hud:not([hidden])'),w:innerWidth,h:innerHeight,dpr:devicePixelRatio,gl:document.querySelector('#screen').getContext('webgl2').getError(),lost:document.querySelector('#screen').getContext('webgl2').isContextLost()};});
                   const capture=async(label)=>{
                     const s=await state(),live=s.bugs.filter(b=>!b.dead&&b.ground&&b.ground[0]>5&&b.ground[0]<397&&b.ground[1]>5&&b.ground[1]<865).length;
-                    if(s.locale!=='en'||s.gl!==0||s.lost||errors.length||s.w!==402||s.h!==874||s.dpr!==3||s.menu||s.dialogs||s.complete||s.debug||s.mode!==theme||s.hits<1)return;
+                    if(s.locale!=='zh-Hans'||s.gl!==0||s.lost||errors.length||s.w!==402||s.h!==874||s.dpr!==3||s.menu||s.dialogs||s.complete||s.debug||s.mode!==theme||s.hits<1)return;
                     let score=0;
                     if(theme==='smg'){if(s.gun.crosshair!=='true'||!s.models.includes('smg:')||Number(s.gun.muzzleFlash)<.35||Number(s.gun.crosshairFlash)<.6||Number(s.gun.tracerAlpha)<=0||live<12)return;score=s.bulletHoles*.2+Number(s.gun.crosshairFlash)*35+Number(s.gun.muzzleFlash)*35+Number(s.gun.tracerAlpha)*25+live*.5;}
                     if(theme==='shotgun'){if(s.extra.muzzleFlash!=='true'||Number(s.extra.shotgunTracers)<=0||!s.models.includes('extra:')||s.pelletHoles<35||live<10)return;score=s.pelletHoles*.35+Number(s.extra.shotgunTracers)*15+live;}
                     if(theme==='bomb'){if(Number(s.bomb.pending)<2||Number(s.bomb.pending)>4||Number(s.bomb.explosions)<5||s.stage<3||live<4)return;score=s.cores+live+Number(s.bomb.pending=== '3')*45;}
                     if(theme==='hammer'){if(!['contact','rebound'].includes(s.hammer.phase)||s.stage<3||live<5)return;score=s.cores+live+Number(s.hammer.phase==='contact')*10;}
-                    if(theme==='saw'){if(s.saw.running!=='true'||Number(s.saw.flames)<2||s.sawThrough<8||live<4)return;score=s.sawThrough+Number(s.saw.flames)*6+Number(s.saw.fireParticles)*.04+live*.5;}
+                    if(theme==='saw'){if(s.saw.running!=='true'||Number(s.saw.flames)<2||s.sawThrough<8)return;score=s.sawThrough+Number(s.saw.flames)*6+Number(s.saw.fireParticles)*.04+live*.5;}
                     if(theme==='flamethrower'){if(s.jet!=='flamethrower'||s.extra.held!=='true'||s.burning<2||s.thermalHoles<1||live<6)return;score=s.burning*8+s.thermalHoles*.1+live;}
                     if(theme==='acid'){if(s.jet!=='acid'||s.extra.held!=='true'||s.acidHoles<1||Number(s.extra.acidInstances)<1||live<4)return;score=s.acidHoles*.5+s.cells*.1+live+Number(s.extra.acidInstances)*.05;}
                     if(!best||score>best.score){
@@ -132,7 +134,7 @@ jobs:
                     for(let k=0;k<15;k++){await tick(100);await capture('active-fire-'+k);}await p.mouse.up();
                   }else if(theme==='saw'){
                     await p.mouse.move(...point(.055,.75));await p.mouse.down();await tick(7100);
-                    await line(.055,.75,.90,.35,37,180);
+                    await line(.055,.75,.90,.35,37,105);
                     for(let k=0;k<8;k++){await tick(80);await capture('burning-cut-'+k);}await p.mouse.up();
                     await spawn(edges.filter((_,i)=>i%2===0));await choose('saw');
                     await p.mouse.move(...point(.87,.37));await p.mouse.down();await tick(150);
@@ -159,7 +161,7 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: en-US-${{ matrix.theme }}
+          name: zh-Hans-${{ matrix.theme }}
           path: screenshot-output/
           retention-days: 7
           if-no-files-found: warn
