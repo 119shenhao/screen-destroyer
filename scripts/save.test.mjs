@@ -193,3 +193,19 @@ test('wallpaper survives reopening, rejects stale changes and clears independent
   assert.equal(await wallpaperAsset(store).read(),a);
  }
 });
+
+import {layout,center} from '../src/wallpaper-crop.ts';
+import {unpack} from '../src/wallpaper.ts';
+test('wallpaper cover, normalized pan, quality boundaries and legacy assets',()=>{
+ const src='data:image/jpeg;base64,YQ==';
+ assert.deepEqual(unpack(src).crop,center());
+ for(const z of [1,2,4]){
+  const crop={x:1,y:0,z};
+  assert.deepEqual(unpack(JSON.stringify({version:2,src,crop})).crop,crop);
+  const view=layout({width:1200,height:800},crop,400,800);
+  assert.equal(view.x,view.width-400);
+  assert.equal(view.y,0);
+  assert.equal(view.quality,1/z);
+ }
+ assert.throws(()=>unpack(JSON.stringify({version:2,src,crop:{x:1,y:1,z:5}})));
+});

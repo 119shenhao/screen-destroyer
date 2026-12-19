@@ -1,0 +1,20 @@
+#wallpaper-dialog #wallpaper-adjust{width:100%;padding:12px;margin:0 0 10px}
+#wallpaper-adjust[hidden],#wallpaper-editor canvas[hidden]{display:none}
+#wallpaper-editor[open]{position:fixed;inset:0;margin:0;padding:0;width:100%;height:100%;max-width:none;max-height:none;border:none;border-radius:0;background:#101923;color:white;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+#wallpaper-editor .crop-stage{position:absolute;inset:0;overflow:hidden;touch-action:none;cursor:grab;direction:ltr}
+#wallpaper-editor canvas{pointer-events:none}
+#wallpaper-editor canvas:first-child{width:auto;height:auto;max-width:none;max-height:none;inset:0 auto auto 0;transform-origin:0 0}
+#wallpaper-editor header,#wallpaper-editor footer{position:absolute;left:0;right:0;padding:12px;pointer-events:none;text-align:center;font:600 clamp(13px,3.7vw,17px)/1.25 system-ui;text-shadow:0 2px 4px #090327}
+#wallpaper-editor header,#wallpaper-editor footer div{display:flex;align-items:center;justify-content:space-between;gap:10px}
+#wallpaper-editor header{top:0;padding-top:calc(12px + env(safe-area-inset-top));background:linear-gradient(#100d42ec,transparent)}
+#wallpaper-editor footer{bottom:0;padding-bottom:calc(14px + env(safe-area-inset-bottom));background:linear-gradient(transparent,#130e47d9)}
+#wallpaper-editor button,#wallpaper-editor label,#wallpaper-editor output,#wallpaper-editor aside{border-radius:16px;background:#171344cf;padding:8px 12px;display:inline-block}
+#wallpaper-editor button,#wallpaper-editor label{display:flex;align-items:center;justify-content:center;gap:6px;pointer-events:auto;min-height:44px;color:white;font:inherit;letter-spacing:normal;white-space:normal;overflow-wrap:anywhere;border:1px solid #bcabff;background:linear-gradient(#6148aaa8,#151957ed 60%,#453a89e6);box-shadow:inset 0 0 10px #b59fff88;touch-action:manipulation}
+#wallpaper-editor #crop-done{background:linear-gradient(#356fe5,#122360);border-color:#74faff;box-shadow:0 0 12px #55cdffa6}
+#wallpaper-editor button:disabled{opacity:.45}
+#wallpaper-editor input{width:20px;height:20px;flex:none;accent-color:#5752ea}
+#wallpaper-editor output{font-size:13px;margin-bottom:12px;white-space:pre-wrap}
+#wallpaper-editor output[data-quality=low]{color:#ffb9b6}
+#wallpaper-editor output[data-quality=soft]{color:#ffe7a1}
+#wallpaper-editor aside{position:absolute;bottom:130%;left:50%;width:max-content;max-width:85%;transform:translateX(-50%);animation:crop-tip .5s 3s forwards}
+@keyframes crop-tip{to{opacity:0}}

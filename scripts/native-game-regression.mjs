@@ -116,8 +116,41 @@ try{
  await expectCue('repair','ui-new');await expectCue('restart-accept','ui-new');await page.waitForFunction(()=>document.querySelector('#game').dataset.hits==='0');
  console.log('GAME_TOUCH_GESTURES',JSON.stringify(report.touchGestures));
  // Exercise the actual picker-to-texture path for both source orientations.
- for(const [width,height] of [[120,40],[40,120]]){
+ const openWallpaper=async()=>{
+  if(!await page.locator('#tool-menu').isVisible())await page.locator('#tools').click();
+  await page.locator('#photo').click();await page.waitForSelector('#wallpaper-dialog[open]');
+ };
+ for(const [width,height] of [[120,40],[1200,600],[600,1200]]){
+  await openWallpaper();
   await page.locator('#photo-file').setInputFiles({name:'local-test.svg',mimeType:'image/svg+xml',buffer:Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="'+width+'" height="'+height+'"><rect width="100%" height="100%" fill="#ff5533"/></svg>')});
+  await page.waitForSelector('#wallpaper-editor[open]');
+  const done=page.locator('#crop-done');
+  if(width===120){
+   assert(await done.isDisabled());await page.locator('#crop-cancel').click();
+   assert.equal(await page.locator('#game').getAttribute('data-background'),'default');
+   await page.locator('#wallpaper-close').click();continue;
+  }
+  if(width===1200){
+   const session=await page.context().newCDPSession(page);
+   const touch=(type,...xs)=>session.send('Input.dispatchTouchEvent',{type,touchPoints:xs.map((x,id)=>({x,y:390,id}))});
+   await touch('touchStart',145,245);await touch('touchMove',95,295);await touch('touchEnd');
+   await page.waitForSelector('output[data-quality=soft]');
+   await page.mouse.move(190,400);await page.mouse.wheel(0,-800);
+   await page.waitForSelector('output[data-quality=low]');assert(await done.isDisabled());
+   await page.locator('#crop-reset').click();
+   await touch('touchStart',190);await touch('touchMove',270);await touch('touchEnd');
+   await session.detach();
+  }
+  const position=await page.locator('.crop-stage canvas').first().evaluate(el=>el.style.transform);
+  await done.click();
+  await page.waitForSelector('#game[data-background=photo]');
+  if(width===1200){
+   await page.reload({waitUntil:'networkidle'});await page.waitForSelector('#game[data-ready=true][data-background=photo]');
+  }
+  await openWallpaper();await page.locator('#wallpaper-adjust').click();
+  await page.waitForSelector('#crop-done');
+  assert.equal(await page.locator('.crop-stage canvas').first().evaluate(el=>el.style.transform),position);
+  await page.locator('#crop-cancel').click();await page.locator('#wallpaper-close').click();
   await page.waitForFunction(()=>document.querySelector('#game').dataset.background==='photo');
   await choose('repair');assert.equal(await page.locator('#game').getAttribute('data-background'),'photo');
   if(!await page.locator('#tool-menu').isVisible())await page.locator('#tools').click();

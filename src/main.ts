@@ -1,4 +1,7 @@
-import {wallpaperAsset,decodeWallpaper,encodeWallpaper} from './wallpaper.ts';
+import {editWallpaper} from './wallpaper-editor.ts';
+import {editorLabels} from './wallpaper-labels.ts';
+import {center,bake} from './wallpaper-crop.ts';
+import {unpack,wallpaperAsset,decodeWallpaper,encodeWallpaper} from './wallpaper.ts';
 import {bounded} from './save.ts';
 import {installDomTouchGuard} from './dom-touch-guard.ts';
 import {prepareDialog} from './webkit.ts';
@@ -590,13 +593,20 @@ try{
  vibrationButton.addEventListener('click',()=>{vibration=!vibration;vibrationChanged=true;updateSettings({vibration});haptics.setEnabled(vibration);vibrationButton.setAttribute('aria-pressed',String(vibration));vibrationButton.textContent=t('vibration')+' · '+t(vibration?'on':'off');});
  const wallpaperDialog=document.querySelector<HTMLDialogElement>('#wallpaper-dialog')!;
  prepareDialog(wallpaperDialog);
+ const adjust=document.createElement('button');
+ adjust.id='wallpaper-adjust';adjust.type='button';adjust.hidden=true;
+ wallpaperDialog.querySelector('.wallpaper-picker')!.after(adjust);
+ adjust.onclick=()=>void changePhoto(undefined,true);
+ const warning=document.createElement('p');
+ warning.setAttribute('role','alert');warning.hidden=true;wallpaperDialog.append(warning);
  const wallpaperIcons=document.querySelector<HTMLInputElement>('#wallpaper-icons')!;
  const photoInput=document.querySelector<HTMLInputElement>('#photo-file')!,photoStatus=document.querySelector<HTMLElement>('#photo-status')!;
  wallpaperIcons.checked=showDesktopIcons;
  bindMenuButtonCue(wallpaperDialog,playMenuCue);
  document.querySelector('#photo')!.addEventListener('click',()=>{
   if(gameClock.paused||isLandscape()||wallpaperDialog.open)return;
-  stopFire();showSettings(false);photoStatus.hidden=true;wallpaperDialog.showModal();
+  stopFire();showSettings(false);photoStatus.hidden=true;warning.hidden=true;
+  adjust.hidden=!customPhoto;adjust.textContent=editorLabels()[0];wallpaperDialog.showModal();
  });
  document.querySelector('#wallpaper-close')!.addEventListener('click',()=>wallpaperDialog.close());
  document.querySelector('#default-screen')!.addEventListener('click',()=>void changePhoto());
@@ -618,7 +628,11 @@ try{
    vibrationButton.textContent=t('vibration')+' · '+t('off');
   }
  });
- const restorePhoto=wallpaper.read().then(url=>url?decodeWallpaper(url):undefined);
+ const restorePhoto=wallpaper.read().then(async raw=>{
+  if(!raw)return;
+  const {src,crop}=unpack(raw),image=await decodeWallpaper(src);
+  return bake(image,crop,game.clientWidth,game.clientHeight);
+ });
  void bounded(Promise.all([desktopSettings,restorePhoto.catch(()=>undefined)]),3500)
   .then(([,photo])=>{
    if(photo){customPhoto=photo;game.dataset.background='photo';baseRevision=-1;}
@@ -636,24 +650,48 @@ try{
   const file=photoInput.files?.[0];photoInput.value='';
   if(file)void changePhoto(file);
  });
- async function changePhoto(file?:File){
+ async function changePhoto(file?:File,editing=false){
   if(loadingDesktop||writingPhoto)return;
   const request=++photoRequest;
-  writingPhoto=true;photoInput.disabled=true;photoStatus.hidden=true;
-  let url:string|undefined;
+  writingPhoto=true;photoInput.disabled=true;photoStatus.hidden=true;warning.hidden=true;
+  let url:string|undefined,paused=false,applied=false;
   try{
-   const cv=file?await decodeWallpaper(url=URL.createObjectURL(file)):undefined;
-   const data=cv?await encodeWallpaper(cv):null;
+   if(!file&&!editing){
+    await wallpaper.replace(null);
+    customPhoto=undefined;game.dataset.background='default';applied=true;
+    return;
+   }
+   const raw=editing?await wallpaper.read():null;
+   const previous=raw?unpack(raw):undefined;
+   const image=await decodeWallpaper(file?(url=URL.createObjectURL(file)):previous!.src);
    if(request!==photoRequest||gameClock.paused||isLandscape()||!wallpaperDialog.open)return;
-   await wallpaper.replace(data);
-   customPhoto=cv;game.dataset.background=cv?'photo':'default';baseRevision=-1;
-   if(wallpaperDialog.open)wallpaperDialog.close();
-   if(!gameClock.paused&&!isLandscape())resetRound();
+   stopFire();gameClock.pause(performance.now(),'wallpaper');paused=true;audio.mute(true);
+   if(frame){cancelAnimationFrame(frame);frame=0;}
+   await editWallpaper(image,previous?.crop??center(),showDesktopIcons,async(crop,icons)=>{
+    const src=previous?.src??await encodeWallpaper(image);
+    if(isLandscape()||request!==photoRequest)throw Error('Interrupted');
+    const texture=bake(image,crop,game.clientWidth,game.clientHeight);
+    await wallpaper.replace(JSON.stringify({version:2,src,crop}));
+    customPhoto=texture;game.dataset.background='photo';applied=true;
+    if(icons!==showDesktopIcons){
+     wallpaperIcons.checked=showDesktopIcons=icons;iconsChanged=true;
+     game.dataset.desktopIcons=String(icons);updateSettings({icons});
+    }
+   });
   }catch{
-   photoStatus.textContent=t('photoError');photoStatus.hidden=false;
+   warning.textContent=t('photoError');warning.hidden=false;
   }finally{
    if(url)URL.revokeObjectURL(url);
    photoInput.disabled=false;writingPhoto=false;
+   if(paused){
+    gameClock.resume(performance.now(),'wallpaper');
+    audio.mute(!enabled||gameClock.paused);restoreAudio();render();
+   }
+   if(applied){
+    baseRevision=-1;
+    if(wallpaperDialog.open)wallpaperDialog.close();
+    if(!gameClock.paused&&!isLandscape())resetRound();
+   }
   }
  }
  sound.addEventListener('click',()=>{enabled=!enabled;soundChanged=true;updateSettings({sound:enabled});audio.mute(!enabled);if(!enabled){recoveryAudio.cancel();game.dataset.teslaAudio='false';game.dataset.drillFireAudio='false';game.dataset.sawFireAudio='false';game.dataset.sawMotorAudio='false';}sound.setAttribute('aria-pressed',String(enabled));sound.textContent=t('sound')+' · '+t(enabled?'on':'off');if(enabled)restoreAudio();else {rewardCuePending=false;flushRewardCue();}});

@@ -12,11 +12,11 @@ const apps:Tile[]=[
  ['Fitness','#dc8352','fitness'],['Market','#388b8e','market'],['Calculator','#62718c','calc'],['Arcade','#a65ec3','arcade']
 ];
 const dock:Tile[]=[['Connect','#24a84e','connect'],['Browse','#287bd4','browse'],['Chat','#20a95c','chat'],['Beats','#e63e67','beats']];
-export function homeTexture(w:number,h:number,cssW=w,cssH=h,showIcons=true,photo?:HTMLCanvasElement){
+export function homeTexture(w:number,h:number,cssW=w,cssH=h,showIcons=true,photo?:HTMLCanvasElement,iconsOnly=false){
  const locale=getLocale(),f=desktopFormats(locale,navigator.language);const cv=document.createElement('canvas');cv.width=w;cv.height=h;const c=cv.getContext('2d')!;const tablet=tabletPortrait(cssW,cssH),layoutW=tablet?620:390;const s=Math.min(w/layoutW,h/620),H=h/s,W=w/s;c.scale(s,s);c.direction=isRTL(locale)?'rtl':'ltr';
  // Aurora wallpaper: original procedural recreation of the approved purple/cyan concept.
  // Normalized viewport coordinates keep the two color accents on opposite edges at every aspect ratio.
- if(photo){paintPhoto(c,photo,w,h);}else{
+ if(photo){paintPhoto(c,photo,w,h);}else if(!iconsOnly){
  const bg=c.createLinearGradient(0,0,W*.70,H);
  bg.addColorStop(0,'#48217f');bg.addColorStop(.34,'#283d9a');bg.addColorStop(.66,'#30339b');bg.addColorStop(1,'#6235bc');
  c.fillStyle=bg;c.fillRect(0,0,W,H);
