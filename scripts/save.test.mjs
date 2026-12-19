@@ -173,3 +173,23 @@ test('Safari 15 texture baking works without roundRect',async()=>{
  roundedPath({moveTo(){},arcTo(...args){calls.push(args);},closePath(){}},0,0,60,60,13);
  assert.equal(calls.length,4);assert(calls.every(a=>a[4]===13));
 });
+
+import {wallpaperAsset} from '../src/wallpaper.ts';
+
+test('wallpaper survives reopening, rejects stale changes and clears independently',async()=>{
+ const memoryStore=memory();
+ for(const store of [memoryStore.call,await browserStore(database())]){
+  const first=wallpaperAsset(store),old=wallpaperAsset(store);
+  const a='data:image/jpeg;base64,YQ==',b='data:image/jpeg;base64,Yg==';
+  assert.equal(await first.read(),null);
+  await first.replace(a);
+  assert.equal(await old.read(),a);
+  await first.replace(b);
+  await assert.rejects(old.replace(null));
+  assert.equal(await wallpaperAsset(store).read(),b);
+  await wallpaperAsset(store).replace(null);
+  assert.equal(await wallpaperAsset(store).read(),null);
+  await wallpaperAsset(store).replace(a);
+  assert.equal(await wallpaperAsset(store).read(),a);
+ }
+});

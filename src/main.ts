@@ -1,3 +1,5 @@
+import {wallpaperAsset,decodeWallpaper,encodeWallpaper} from './wallpaper.ts';
+import {bounded} from './save.ts';
 import {installDomTouchGuard} from './dom-touch-guard.ts';
 import {prepareDialog} from './webkit.ts';
 import {loadSettings,updateSettings} from './settings-save.ts';
@@ -227,6 +229,8 @@ function shake(t:number){
  game.style.transform='translate('+x.toFixed(2)+'px,'+y.toFixed(2)+'px) scale('+scale.toFixed(4)+')';
 }
 try{
+ const wallpaper=wallpaperAsset();
+ let loadingDesktop=true,writingPhoto=false;
  let customPhoto:HTMLCanvasElement|undefined;
  let showDesktopIcons=true,iconsChanged=false,soundChanged=false,vibrationChanged=false;
  const draw=renderer(canvas,()=>customPhoto,()=>showDesktopIcons);game.dataset.background='default';game.dataset.desktopIcons=String(showDesktopIcons);
@@ -479,11 +483,11 @@ try{
   game.dataset.drillFireAudio=String(audio.isLooping('drill-fire'));
   if(t-Math.max(d.time,d.swingTime,shotTime)<2.12||pending.size||held!==undefined||gun.animating||drill.animating||saw.animating||bomb.animating||extra.animating||bugs.animating||round.active||pcb.animating)frame=requestAnimationFrame(tick);else {frame=0;monitor?.idle();}
  };
- const render=()=>{if(!frame&&!recovery&&!gameClock.paused&&!isLandscape())frame=requestAnimationFrame(tick);};bugs.setWake(render);
+ const render=()=>{if(!loadingDesktop&&!frame&&!recovery&&!gameClock.paused&&!isLandscape())frame=requestAnimationFrame(tick);};bugs.setWake(render);
  document.addEventListener('game-language-change',()=>{baseRevision=-1;killTotal.textContent=formatNumber(world.kills);showRoundThrough();render();});
  // Cold start selects the free SMG without closing the initially open dock.
  select(defaults.defaultWeapon==='hammer'?'hammer':'smg',true);
- render();game.dataset.ready='true';
+
  // WebKit can start its native magnifier even when pointerdown is canceled.
  // Keep Pointer Events as the sole gameplay input; Touch Events only cancel native gestures.
  const cancelCanvasGesture=(e:Event)=>{if(e.cancelable)e.preventDefault();};
@@ -595,14 +599,12 @@ try{
   stopFire();showSettings(false);photoStatus.hidden=true;wallpaperDialog.showModal();
  });
  document.querySelector('#wallpaper-close')!.addEventListener('click',()=>wallpaperDialog.close());
- document.querySelector('#default-screen')!.addEventListener('click',()=>{
-  wallpaperDialog.close();customPhoto=undefined;game.dataset.background='default';resetRound();
- });
+ document.querySelector('#default-screen')!.addEventListener('click',()=>void changePhoto());
  document.querySelector('#wallpaper-choose')!.addEventListener('click',()=>{
   photoStatus.hidden=true;photoInput.click();
  });
  photoInput.addEventListener('click',()=>{photoStatus.hidden=true;});
- void loadSettings().then(s=>{
+ const desktopSettings=loadSettings().then(s=>{
   if(!s)return;
   if(!iconsChanged&&showDesktopIcons!==s.icons){
    wallpaperIcons.checked=showDesktopIcons=s.icons;game.dataset.desktopIcons=String(s.icons);
@@ -616,20 +618,44 @@ try{
    vibrationButton.textContent=t('vibration')+' · '+t('off');
   }
  });
+ const restorePhoto=wallpaper.read().then(url=>url?decodeWallpaper(url):undefined);
+ void bounded(Promise.all([desktopSettings,restorePhoto.catch(()=>undefined)]),3500)
+  .then(([,photo])=>{
+   if(photo){customPhoto=photo;game.dataset.background='photo';baseRevision=-1;}
+  }).catch(()=>{/* Storage unavailable: start with the default desktop. */})
+  .finally(()=>{
+   loadingDesktop=false;
+   if(!recovery){render();game.dataset.ready='true';}
+  });
  wallpaperIcons.addEventListener('change',()=>{
   showDesktopIcons=wallpaperIcons.checked;game.dataset.desktopIcons=String(showDesktopIcons);
   iconsChanged=true;updateSettings({icons:showDesktopIcons});
   baseRevision=-1;playMenuCue('wallpaper-icons');render();
  });
- photoInput.addEventListener('change',async()=>{
-  const file=photoInput.files?.[0];photoInput.value='';if(!file)return;const request=++photoRequest;
-  const url=URL.createObjectURL(file);
-  try{const image=new Image();image.src=url;await image.decode();if(request!==photoRequest||gameClock.paused||isLandscape())return;
-   if(!image.naturalWidth||!image.naturalHeight)throw Error('Invalid image');
-   const s=Math.min(1,2048/Math.max(image.naturalWidth,image.naturalHeight)),cv=document.createElement('canvas');cv.width=Math.max(1,Math.round(image.naturalWidth*s));cv.height=Math.max(1,Math.round(image.naturalHeight*s));cv.getContext('2d')!.drawImage(image,0,0,cv.width,cv.height);
-   if(wallpaperDialog.open)wallpaperDialog.close();customPhoto=cv;game.dataset.background='photo';resetRound();
-  }catch{if(request===photoRequest){photoStatus.textContent=t('photoError');photoStatus.hidden=false;menu(true);}}finally{URL.revokeObjectURL(url);}
+ photoInput.addEventListener('change',()=>{
+  const file=photoInput.files?.[0];photoInput.value='';
+  if(file)void changePhoto(file);
  });
+ async function changePhoto(file?:File){
+  if(loadingDesktop||writingPhoto)return;
+  const request=++photoRequest;
+  writingPhoto=true;photoInput.disabled=true;photoStatus.hidden=true;
+  let url:string|undefined;
+  try{
+   const cv=file?await decodeWallpaper(url=URL.createObjectURL(file)):undefined;
+   const data=cv?await encodeWallpaper(cv):null;
+   if(request!==photoRequest||gameClock.paused||isLandscape()||!wallpaperDialog.open)return;
+   await wallpaper.replace(data);
+   customPhoto=cv;game.dataset.background=cv?'photo':'default';baseRevision=-1;
+   if(wallpaperDialog.open)wallpaperDialog.close();
+   if(!gameClock.paused&&!isLandscape())resetRound();
+  }catch{
+   photoStatus.textContent=t('photoError');photoStatus.hidden=false;
+  }finally{
+   if(url)URL.revokeObjectURL(url);
+   photoInput.disabled=false;writingPhoto=false;
+  }
+ }
  sound.addEventListener('click',()=>{enabled=!enabled;soundChanged=true;updateSettings({sound:enabled});audio.mute(!enabled);if(!enabled){recoveryAudio.cancel();game.dataset.teslaAudio='false';game.dataset.drillFireAudio='false';game.dataset.sawFireAudio='false';game.dataset.sawMotorAudio='false';}sound.setAttribute('aria-pressed',String(enabled));sound.textContent=t('sound')+' · '+t(enabled?'on':'off');if(enabled)restoreAudio();else {rewardCuePending=false;flushRewardCue();}});
  function syncPortrait(){
   if(isLandscape()){
