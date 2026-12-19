@@ -45,8 +45,7 @@ test('L1 default installs and launches no browser; L2/L3 require fresh explicit 
  }
  assert(pages.includes('name: Verify infestation, escape and 100/150/200 living insects\n        if: '+full+'\n'));
  assert.equal((pages.match(/node scripts\/infestation-browser\.mjs/g)??[]).length,1);
- assert(pages.includes('name: Build isolated developer preview for authorized browser checks\n        if: '+browser+'\n')); 
- assert(pages.includes('name: Restore verified production assets\n        if: '+browser+'\n'));
+ assert(pages.includes('name: Build developer preview (all levels)\n        run: npm run build:preview'));
  assert(pages.includes('node scripts/native-game-regression.mjs --smoke'));
  assert(pages.includes('node scripts/developer-preview-browser.mjs --smoke'));
  assert(lab.includes('foundation:\n    if: '+"github.event_name == 'workflow_dispatch' && inputs.approve_heavy_validation == true && github.run_attempt == '1'"+'\n'));
