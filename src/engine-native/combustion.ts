@@ -40,7 +40,7 @@ class Combustion{
  private density:WebGLTexture;private colored:WebGLTexture;private noise:WebGLTexture;private densityFbo:WebGLFramebuffer;private colorFbo:WebGLFramebuffer;private w=0;private h=0;private encode=1;
  private fieldSize:WebGLUniformLocation|null;private fieldEncode:WebGLUniformLocation|null;private fieldEmber:WebGLUniformLocation|null;private shadeSize:WebGLUniformLocation|null;private shadeClock:WebGLUniformLocation|null;private shadeEncode:WebGLUniformLocation|null;
  private fireTiles=new Set<string>();private arrays:(readonly FireParticle[])[]=[];
- private visible=false;private jets?:NativeJets;private effects?:EffectSprites;
+ visible=false;private jets?:NativeJets;private effects?:EffectSprites;
  private canvas:HTMLCanvasElement;
  constructor(canvas:HTMLCanvasElement,gl:WebGL2RenderingContext){this.canvas=canvas;this.gl=gl;
   this.field=program(gl,vertex,fieldFragment);this.shade=program(gl,quad,shade);this.copy=program(gl,quad,copy);
@@ -97,6 +97,10 @@ class Combustion{
 const renderers=new WeakMap<HTMLCanvasElement,Combustion>();
 export function renderSharedFire(game:HTMLElement,canvas:HTMLCanvasElement,t:number,w:number,h:number,jet:Jet|undefined,stamps:readonly EffectStamp[],host:NativeScene){
  const map=sources.get(game);if(!map)return;let renderer=renderers.get(canvas);
- if(!renderer){if(!jet&&!stamps.length&&![...map.values()].some(p=>p.length)){host.setEffects(undefined);return;}renderer=new Combustion(canvas,host.gl);renderers.set(canvas,renderer);}
+ if(!jet&&!stamps.length&&![...map.values()].some(p=>p.length)){
+  if(renderer?.visible)renderer.draw(map.values(),t,w,h);
+  host.setEffects(undefined);return;
+ }
+ if(!renderer){renderer=new Combustion(canvas,host.gl);renderers.set(canvas,renderer);}
  const current=renderer;host.setEffects((_gl,tw,th)=>current.draw(map.values(),t,w,h,jet,stamps,tw,th));
 }

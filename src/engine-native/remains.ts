@@ -6,7 +6,7 @@ import {NativeLines} from './lines.ts';
 import type {ModelPose, ModelBatch} from './models.ts';
 import {DropBatch} from './drops.ts';
 
-type Command={kind:number;x:number;y:number;X:number;Y:number;data:Float32Array;items?:ModelPose[];opacity:number};
+export type Command={kind:number;x:number;y:number;X:number;Y:number;data:Float32Array;items?:ModelPose[];opacity:number};
 const empty=new Float32Array(0);
 
 // Record a single packed run per original flush. Do not retain temporary
@@ -14,17 +14,20 @@ const empty=new Float32Array(0);
 export class RemainsList{
  readonly commands:Command[]=[];
  changed=true;
+ revision=0;
+ cacheable=false;
+ stationary=false;
  private n=0;
  private buffers:Float32Array[]=[];
  private cursor=0;
  private ends:number[][]=[[],[]];
  boundary(kind:0|1,end:number){this.ends[kind].push(end*(kind?9:7));}
  private opacity=1;
- begin(){this.n=this.cursor=0;this.changed=true;}
+ begin(){this.revision++;this.n=this.cursor=0;this.changed=true;}
  end(){this.commands.length=this.n;this.buffers.length=this.cursor;}
  fade(opacity:number){
   if(this.opacity===opacity)return;
-  this.changed=true;this.opacity=opacity;
+  this.revision++;this.changed=true;this.opacity=opacity;
   for(const c of this.commands)c.opacity=opacity;
  }
  private run(kind:number){

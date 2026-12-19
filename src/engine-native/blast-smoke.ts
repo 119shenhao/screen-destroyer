@@ -71,12 +71,12 @@ export class BlastSmoke{
   writePuffs(this.data,blasts,t,h);
   gl.bufferSubData(gl.ARRAY_BUFFER,0,this.data,0,n);
  }
- draw(index:number,h:number){
+ draw(index:number,h:number,count=1){
   const gl=this.gl;
   gl.useProgram(this.shader);gl.uniform2f(this.size,390,h);
   gl.bindVertexArray(this.vao);gl.bindBuffer(gl.ARRAY_BUFFER,this.stream);
   gl.vertexAttribPointer(1,4,gl.FLOAT,false,16,index*puffs*16);
   gl.enable(gl.BLEND);gl.blendEquation(gl.FUNC_ADD);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
-  gl.drawArraysInstanced(gl.TRIANGLE_FAN,0,segments+2,puffs);
+  gl.drawArraysInstanced(gl.TRIANGLE_FAN,0,segments+2,puffs*count);
  }
 }

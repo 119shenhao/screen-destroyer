@@ -123,7 +123,7 @@ jobs:
             probe_browser
             echo "BROWSER_SYSTEM_DEPS_INSTALLED"
           fi
-      - name: Compare late round residue and bombs against fa89693 in WebGL2
+      - name: Compare late round residue and bombs against fa89693 and bbde91d in WebGL2
         if: github.event_name == 'workflow_dispatch' && inputs.owner_approved == true && github.run_attempt == '1' && inputs.validation_level == 'L3'
         timeout-minutes: 10
         run: |
@@ -133,9 +133,14 @@ jobs:
           git archive fa89693d4e909b299a171c7cbfe394073d5c7a9d | tar -x -C "$baseline"
           cp -a "$PWD/node_modules" "$baseline/node_modules"
           node --check scripts/late-round-browser.mjs
-          for label in baseline candidate; do
+          previous="$RUNNER_TEMP/late-round-bbde91d"
+          mkdir -p "$previous"
+          git archive bbde91d401a8bb9345321cdaf6b99e6e0ce874de | tar -x -C "$previous"
+          cp -a "$PWD/node_modules" "$previous/node_modules"
+          for label in baseline bbde91d candidate; do
             root="$PWD"
             if [ "$label" = baseline ]; then root="$baseline"; fi
+            if [ "$label" = bbde91d ]; then root="$previous"; fi
             node node_modules/vite/bin/vite.js "$root" --host 127.0.0.1 --port 4174 --strictPort > "/tmp/late-$label.log" 2>&1 &
             pid=$!
             trap 'kill "$pid" 2>/dev/null || true' EXIT

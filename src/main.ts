@@ -467,7 +467,7 @@ try{
   host.setRevision('fracture-overlay',d.revision,d.count>0);host.setRevision('internal-board',d.revision,d.count>0);host.setRevision('display-faults',d.faults.revision,d.faults.lines.length>0);host.setRevision('shot-damage',gun.state.revision,gun.state.holes.length>0);host.setRevision('drill-damage',drill.state.revision,drill.state.holes.length>0);host.setRevision('saw-damage',saw.state.revision,saw.state.count>0||saw.state.lines.length>0);host.setRevision('tesla-damage',tesla.state.revision,tesla.state.scars.size>0);host.setRevision('shotgun-damage',extra.state.pelletHoles.length,extra.state.pelletHoles.length>0);pcb.draw(t);if(acidProfile)mp.run('acid-present',()=>host.present(),undefined,true);else host.present();
   if(measure){
    timing.draw=performance.now()-start-timing.logic;
-   monitor?.record(start,timing.logic,materialMs,holeMs,growthMs,timing.draw,inputMs,coverage.count,inputMaterial);
+   monitor?.record(start,timing.logic,materialMs,holeMs,growthMs,timing.draw,inputMs,coverage.count,inputMaterial,bomb.state.blasts.length);
    inputMs=materialMs=0;
   }
   if(drill.fireVolume>0&&!document.hidden)audio.loop('drill-fire','drill-fire',drill.fireVolume);else audio.stopLoop('drill-fire');

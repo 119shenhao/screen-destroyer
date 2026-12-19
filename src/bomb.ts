@@ -39,11 +39,19 @@ export function createBomb(game:HTMLElement,nav:HTMLElement){
     smoke??=new BlastSmoke(host.gl);
     smoke.prepare(state.blasts,t,hh);
    }
-   let index=0;
-   for(const b of state.blasts){const a=Math.max(0,t-b.at),x=b.x*390,y=b.y*hh;if(a<.13){const k=1-a/.13;f.shapes.rect(0,0,390,hh,ink(0xfff6cf,k*.16));f.shapes.radial(x,y,45+a*600,[[0,ink(0xfffff5,k)],[.3,ink(0xffd166,k*.85)],[1,ink(0xff7216,0)]]);}
+   // From 410 ms on there are no more flashes or rings. Adjacent
+   // smoke fans can share a draw, but never cross another flash/ring.
+   let index=0,start=0;
+   const flushSmoke=()=>{if(index>start)smoke!.draw(start,f.H,index-start);start=index;};
+   for(const b of state.blasts){
+    const a=Math.max(0,t-b.at),x=b.x*390,y=b.y*hh;
+    if(a>.411){index++;continue;}
+    flushSmoke();
+    if(a<.13){const k=1-a/.13;f.shapes.rect(0,0,390,hh,ink(0xfff6cf,k*.16));f.shapes.radial(x,y,45+a*600,[[0,ink(0xfffff5,k)],[.3,ink(0xffd166,k*.85)],[1,ink(0xff7216,0)]]);}
     for(let i=0;i<3;i++){const p=(a-i*.035)/.34;if(p<0||p>1)continue;f.ring(x,y,8+145*p,2.7*(1-p)+.5,ink(0xffebba,(1-p)*.55));}f.flush();
-    smoke!.draw(index++,f.H);
+    index++;
    }
+   flushSmoke();
   });
   layer.dataset.pending=String(state.charges.length);layer.dataset.explosions=String(state.count);layer.dataset.blasts=String(state.blasts.length);dirty=false;
  }

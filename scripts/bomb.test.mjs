@@ -25,3 +25,16 @@ test('mesh filtering keeps complete crossing triangles, stencil margin, tint and
  const end=filterTileTriangles(d,21,d.length,-2,-2,66,66);
  assert.deepEqual([...d.slice(0,end)],[...prefix,...cross,...margin]);
 });
+
+import {BlastSmoke} from '../src/engine-native/blast-smoke.ts';
+test('a run of 24 adjacent late smoke groups draws all 528 instances once and respects group offsets',()=>{
+ const calls=[],offsets=[];
+ const gl=new Proxy({
+  drawArraysInstanced:(...a)=>calls.push(a),
+  vertexAttribPointer:(i,n,t,f,stride,off)=>{if(i===1)offsets.push(off);},
+ },{get:(o,k)=>o[k]??(typeof k==='string'&&k.toUpperCase()===k?k:()=>({}))});
+ const smoke=new BlastSmoke(gl);
+ smoke.draw(0,844,24);smoke.draw(5,844,3);
+ assert.deepEqual(calls,[[gl.TRIANGLE_FAN,0,22,528],[gl.TRIANGLE_FAN,0,22,66]]);
+ assert.deepEqual(offsets,[0,5*22*16]);
+});

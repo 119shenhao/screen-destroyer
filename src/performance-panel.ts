@@ -11,7 +11,15 @@ export function mountPerformance(settings:HTMLElement,canvas:HTMLCanvasElement){
  settings.insertBefore(toggle,settings.querySelector('#developer-panel'));document.body.append(hud);
  let enabled=false,previous=0,refresh=0,peak=0,long=0,errors=0,reason='',lastLong='';
  let prior=[0,0,0,0,0],work='',worst=0;
- const intervals:number[]=[];
+ // An interval belongs to the previously submitted frame. Preserve both
+ // an isolated hitch and the slowest full 90-frame window across recovery.
+ const intervals:number[]=[],loads:number[][]=[];
+ let previousLoad=[0,0,0],peakLoad='',slowest='',maxWindow=0,windowMs=0;
+ const clearHistory=()=>{
+  previous=refresh=peak=long=worst=maxWindow=windowMs=0;
+  work=lastLong=peakLoad=slowest='';intervals.length=loads.length=0;
+  prior=[0,0,0,0,0];previousLoad=[0,0,0];
+ };
  const zh=()=>getLocale().startsWith('zh');
  const label=()=>{
   const tw=getLocale()==='zh-Hant';
@@ -19,7 +27,7 @@ export function mountPerformance(settings:HTMLElement,canvas:HTMLCanvasElement){
   toggle.setAttribute('aria-pressed',String(enabled));
  };
  toggle.onclick=()=>{
-  enabled=!enabled;mp.setEnabled(enabled);hud.hidden=!enabled;label();previous=refresh=peak=long=worst=0;work=lastLong='';intervals.length=0;
+  enabled=!enabled;mp.setEnabled(enabled);hud.hidden=!enabled;label();clearHistory();
  };
  label();document.addEventListener('game-language-change',label);
  const fail=(error:unknown)=>{
@@ -32,13 +40,22 @@ export function mountPerformance(settings:HTMLElement,canvas:HTMLCanvasElement){
  const build=document.querySelector<HTMLMetaElement>('meta[name="build-commit"]')?.content.slice(0,7)??'dev';
  return {
   get enabled(){return enabled;},fail,
-  resetSamples(){mp.reset();previous=refresh=peak=long=worst=0;work=lastLong='';intervals.length=0;prior=[0,0,0,0,0];},
+  resetSamples(){mp.reset();clearHistory();},
   idle(){previous=0;},
-  record(start:number,logic:number,material:number,holes:number,growth:number,draw:number,input:number,count:number,inputMaterial:number){
+  record(start:number,logic:number,material:number,holes:number,growth:number,draw:number,input:number,count:number,inputMaterial:number,blasts:number){
    if(!enabled)return;
    const delta=previous?start-previous:0;
    previous=start;
-   if(delta>0){intervals.push(delta);if(intervals.length>90)intervals.shift();}
+   if(delta>0){
+    intervals.push(delta);loads.push(previousLoad);windowMs+=delta;
+    if(intervals.length>90){windowMs-=intervals.shift()!;loads.shift();}
+    if(intervals.length===90&&windowMs>maxWindow){
+     maxWindow=windowMs;
+     const maxima=[0,0,0];
+     for(const load of loads)for(let i=0;i<3;i++)maxima[i]=Math.max(maxima[i],load[i]);
+     slowest=Math.round(90000/windowMs)+' FPS · '+maxima.join('/');
+    }
+   }
    // RAF delta ends at this callback's START. Match it to the previous
    // callback and the input received in between. The residual includes
    // vsync, scheduling and other work, and is not a GPU timer.
@@ -47,12 +64,13 @@ export function mountPerformance(settings:HTMLElement,canvas:HTMLCanvasElement){
     const gap=Math.max(0,delta-input-prior[0]-prior[4]);
     const detail=[input,prior[0],prior[1]+inputMaterial,...prior.slice(2)].map(ms).join('/');
     if(delta>peak){
-     peak=delta;
+     peak=delta;peakLoad=previousLoad.join('/');
      lastLong=detail+' '+(zh()?'间隔余量 ':'other ')+ms(gap)+' ms';
     }
     if(long<=3||long%30===0)console.info('Slow frame ms',ms(delta),detail,'gap',ms(gap));
    }
    peak=Math.max(peak,delta);
+   previousLoad=[Number(canvas.dataset.remains??0),Number(canvas.dataset.remainsComposite??0),blasts];
    prior=[logic,Math.max(0,material-inputMaterial),holes,growth,draw];
    if(logic+draw>worst){
     worst=logic+draw;
@@ -81,6 +99,8 @@ export function mountPerformance(settings:HTMLElement,canvas:HTMLCanvasElement){
     (cn?'残骸/复用/批次 ':'Marks/reuse/batches ')+[canvas.dataset.remains,canvas.dataset.settled,canvas.dataset.remainsPasses].map(v=>v??'0').join('/')+
      '  '+Math.round(Number(canvas.dataset.remainsBytes??0)/1024)+' KiB',
     (cn?'跳过黑区/延后液晶 ':'Void tiles/deferred LCD ')+(canvas.dataset.nativeVoidTiles??0)+'/'+(canvas.dataset.deferredLcd??0),
+    slowest?(cn?'最低90帧均值 · 残骸/合成复用/爆炸峰值 ':'Min 90f · peak marks/composite/blasts ')+slowest:'',
+    peakLoad?(cn?'最长帧 残骸/合成复用/爆炸 ':'Max gap marks/composite/blasts ')+peakLoad:'',
     lastLong?(cn?'最长帧 ':'Max gap ')+lastLong:'',
     work?(cn?'最忙帧(不含输入) ':'Max work (no input) ')+work:'',
     shot?(cn?'最慢齐射 ':'Slowest volley ')+ms(shot.duration)+'ms '+shot.detail+' / hit ×'+(shot.metrics.hit?.calls??0):'',

@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import {createRequire} from 'node:module';
 const {chromium}=createRequire(import.meta.url)(process.env.RUNNER_TEMP+'/native-engine-test/node_modules/playwright');
 const label=process.argv[2];
-assert(['baseline','candidate'].includes(label));
+assert(['baseline','bbde91d','candidate'].includes(label));
 const out='native-game-results/late-round';
 fs.mkdirSync(out,{recursive:true});
 const browser=await chromium.launch({args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
@@ -44,10 +44,18 @@ try{
    });
    Math.random=oldRandom;
    const draw=new BugDraw(host),empty={bugs:[],electricSmoke:{puffs:[]}};
-   function paint(groups){
+   const composite=new BugDraw(host);
+   const base={revision:1,paint(image){
+    if(image)host.blit(image,false,false);
+    else gl.clear(gl.COLOR_BUFFER_BIT);
+   }};
+   function paint(groups,useBase=false){
     gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,cv.width,cv.height);
     gl.disable(gl.SCISSOR_TEST);gl.clearColor(.1,.2,.3,1);gl.clear(gl.COLOR_BUFFER_BIT);
-    for(const marks of groups)draw.draw({...empty,marks},428,0);
+    for(const marks of groups){
+     if(useBase)composite.draw({...empty,marks},428,0,base);
+     else draw.draw({...empty,marks},428,0);
+    }
     const bytes=new Uint8Array(1024*960*4);
     gl.readPixels(100,900,1024,960,gl.RGBA,gl.UNSIGNED_BYTE,bytes);
     return bytes;
@@ -64,11 +72,36 @@ try{
     }
     results.push({age,diff,ink,max,bytes:draw.markBytes,cached:draw.cachedMarks});
    }
-   draw.resetRemains();return results;
+   // Compare the actual opaque FBO, first bake and reuse, against the
+   // independent direct renderer. Keep the same one-channel tolerance.
+   for(const m of marks)m.age=3.1;
+   paint([marks],true);
+   const compare=stage=>{
+    const ref=paint(marks.map(m=>[m])),bytes=paint([marks],true);
+    let max=0,ink=0;
+    for(let i=0;i<ref.length;i++){
+     max=Math.max(max,Math.abs(bytes[i]-ref[i]));
+     if(ref[i]!==ref[i%4])ink++;
+    }
+    results.push({stage,max,ink,reused:composite.composite.reused,baked:composite.composite.baked});
+   };
+   compare('bake');compare('hit');
+   marks.at(-1).age=.03;
+   compare('impact');
+   for(let i=0;i<6;i++)paint([marks],true);
+   marks.at(-1).age=.09;
+   compare('motion');
+   marks[0].age=4.3;compare('fade');
+   draw.resetRemains();composite.resetRemains();return results;
   });
   console.log('LATE_PIXELS',JSON.stringify(pixels));
   assert(pixels.every(p=>p.ink>10000&&p.max<=1));
   assert.equal(pixels[2].bytes,0);
+  assert.equal(pixels.find(p=>p.stage==='bake').baked,92);
+  assert.equal(pixels.find(p=>p.stage==='hit').reused,92);
+  assert.equal(pixels.find(p=>p.stage==='impact').reused,0);
+  assert.equal(pixels.find(p=>p.stage==='motion').reused,91);
+  assert.equal(pixels.find(p=>p.stage==='fade').reused,0);
  }
  const result=await page.evaluate(async()=>{
   const {spawnBug,makeSquash}=await import('/src/bugs.ts');
@@ -108,6 +141,7 @@ try{
    const now=await next();
    if(phase.startsWith('fuse-')&&+bomb.blasts>0)phase=phase.replace('fuse-','blast-');
    rows.push({phase,ms:now-last,calls,bytes,logic:f.timing.logic,submit:f.timing.draw,
+    composite:+cv.dataset.remainsComposite||0,baked:+cv.dataset.remainsBaked||0,
     geom:+cv.dataset.remainsBytes||0,living:s.population.total,marks:s.marks.length,pending:+bomb.pending,blasts:+bomb.blasts,
     exploded:+bomb.explosions,cached:+cv.dataset.settled||0,passes:+cv.dataset.remainsPasses||0,
     skipped:+cv.dataset.nativeVoidTiles||0,deferred:+cv.dataset.deferredLcd||0,staticBytes:+cv.dataset.nativeStaticUpload});
@@ -164,7 +198,7 @@ try{
  for(const phase of new Set(result.rows.map(r=>r.phase))){
   const rows=result.rows.filter(r=>r.phase===phase);
   const q=(k,p=.5)=>+rows.map(r=>r[k]).sort((a,b)=>a-b)[Math.ceil(p*rows.length)-1].toFixed(2);
-  console.log('LATE_RESULT '+JSON.stringify({label,phase,frames:rows.length,ms:q('ms'),p95:q('ms',.95),max:q('ms',1),calls:q('calls'),bytes:q('bytes'),logic:q('logic'),submit:q('submit'),marks:q('marks'),living:q('living'),cached:q('cached'),passes:q('passes'),geom:q('geom'),skipped:q('skipped'),deferred:q('deferred',1),staticMax:q('staticBytes',1)}));
+  console.log('LATE_RESULT '+JSON.stringify({label,phase,frames:rows.length,ms:q('ms'),p95:q('ms',.95),max:q('ms',1),calls:q('calls'),bytes:q('bytes'),logic:q('logic'),submit:q('submit'),marks:q('marks'),living:q('living'),cached:q('cached'),composite:q('composite'),hits:rows.filter(r=>r.composite>0).length,builds:rows.filter(r=>r.baked>0).length,passes:q('passes'),geom:q('geom'),skipped:q('skipped'),deferred:q('deferred',1),staticMax:q('staticBytes',1)}));
  }
  await select('repair');await page.locator('#restart-accept').click();
  await page.waitForFunction(()=>window.infestationTest.getScene().marks.length===0&&window.infestationTest.materialField().count===0&&document.querySelector('#game').dataset.round==='initial');
