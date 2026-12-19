@@ -64,6 +64,14 @@ jobs:
           fi
       - run: npm run test:release
       - run: npm run build
+      - name: Retain checked production assets for native integration
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[native-h5-bundle]')
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: native-h5-production
+          path: dist/
+          if-no-files-found: error
+          retention-days: 2
       - name: Retain checked production assets for the iOS audio integration
         if: github.event_name == 'push' && github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[ios-audio-bundle]')
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -231,8 +239,11 @@ jobs:
           else
             node scripts/native-game-regression.mjs --smoke
           fi
-      - name: Build developer preview (all levels)
-        run: npm run build:preview
+      - name: Build isolated developer preview for authorized browser checks
+        if: github.event_name == 'workflow_dispatch' && inputs.owner_approved == true && github.run_attempt == '1' && (inputs.validation_level == 'L2' || inputs.validation_level == 'L3')
+        run: |
+          mv dist "$RUNNER_TEMP/sd-production-dist"
+          npm run build:preview
       - name: Verify developer preview in browser
         if: github.event_name == 'workflow_dispatch' && inputs.owner_approved == true && github.run_attempt == '1' && (inputs.validation_level == 'L2' || inputs.validation_level == 'L3')
         run: |
@@ -252,6 +263,11 @@ jobs:
           path: native-game-results/
           if-no-files-found: warn
           retention-days: 7
+      - name: Restore verified production assets
+        if: github.event_name == 'workflow_dispatch' && inputs.owner_approved == true && github.run_attempt == '1' && (inputs.validation_level == 'L2' || inputs.validation_level == 'L3')
+        run: |
+          rm -rf dist
+          mv "$RUNNER_TEMP/sd-production-dist" dist
       - name: Stamp exact release and redirect obsolete preview URLs
         run: |
           node --input-type=module <<'NODE'
@@ -265,6 +281,7 @@ jobs:
           }
           NODE
           node scripts/check-dist.mjs dist
+          node scripts/check-developer-artifact.mjs
       - name: Upload validated production game
         if: github.ref == 'refs/heads/main'
         uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa
