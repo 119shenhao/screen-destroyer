@@ -13,6 +13,10 @@ const fake=()=>{
  const totals={calls:0,bytes:0,disposed:0};
  const gl=new Proxy({
   drawArrays(){totals.calls++;},drawArraysInstanced(){totals.calls++;},
+  uniform4fv(_,a){totals.bytes+=a.byteLength;},
+  texSubImage2D(t,level,x,y,w,h,format,type){
+   if(type==='FLOAT')totals.bytes+=w*h*16;
+  },
   bufferSubData(t,off,a,start,n){totals.bytes+=(n??a.length)*a.BYTES_PER_ELEMENT;},
   deleteBuffer(){totals.disposed++;},
  },{get:(o,k)=>o[k]??(typeof k==='string'&&k.toUpperCase()===k?k:()=>({}))});
@@ -50,7 +54,15 @@ test('200 remains retain all visible geometry, reuse settled poses, invalidate o
   const single=run(marks.map(m=>[m])),combined=run([marks]);
   console.log('REMAINS_SUBMISSION',JSON.stringify({single,combined}));
   assert(combined.calls<single.calls*.5);
-  assert.equal(combined.bytes,single.bytes);
+  assert(combined.bytes>0&&combined.bytes<single.bytes/2);
+  assert.equal(draw.markBytes,combined.bytes);
+  assert.equal(draw.markWrites,200);
+  // The reference packed stream is retained as the exact fallback.
+  const legacy=new RemainsBatch();
+  totals.bytes=0;
+  legacy.render(host.gl,390,390*2778/1284,390/1284,marks.map(m=>draw.settled.get(m).list),host.modelAtlas,host.emptyBoard);
+  assert.equal(totals.bytes,single.bytes);
+  legacy.dispose();
   assert.deepEqual(run([marks]),{calls:combined.calls,bytes:0});
   assert.equal(draw.cachedMarks,200);
   marks[1].age=0;marks[1].body='stain';marks[1].death=undefined;
@@ -59,7 +71,7 @@ test('200 remains retain all visible geometry, reuse settled poses, invalidate o
   marks[1].age=3.2;run([marks]);
   const beforeFade=run([marks]);assert.equal(beforeFade.bytes,0);
   marks[3].age=4.5;
-  assert(run([marks]).bytes>0);
+  assert.equal(run([marks]).bytes,1024);assert.equal(draw.markWrites,0);
   assert.equal(draw.cachedMarks,200);
   run([marks],390);assert.equal(draw.cachedMarks,0);
   assert.deepEqual(run([[]]),{calls:0,bytes:0});assert.equal(draw.cachedMarks,0);
@@ -103,8 +115,8 @@ test('200 settled marks replace their draws with the base blit, keeping new moti
  const {host,totals}=fake(),gl=host.gl,draw=new BugDraw(host);
  let targets=0,deleted=0;
  gl.checkFramebufferStatus=()=>gl.FRAMEBUFFER_COMPLETE;
- gl.texStorage2D=(t,n,f,w,h)=>{targets++;assert.equal(f,gl.RGBA8);assert.equal(w,1284);assert.equal(h,2778);};
- gl.deleteTexture=()=>deleted++;
+ gl.texStorage2D=(t,n,f,w,h)=>{if(f===gl.RGBA32F){assert.equal(w*h*16,4194304);return;}targets++;assert.equal(f,gl.RGBA8);assert.equal(w,1284);assert.equal(h,2778);};
+ gl.deleteTexture=t=>{if(t===draw.composite.image)deleted++;};
  gl.isContextLost=()=>false;
  const saved=Math.random;
  let seed=177;Math.random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
@@ -199,4 +211,106 @@ test('rapidly interleaved motion skips cache construction, then promotes the set
  lists[0].fade(.95);lists[0].cacheable=false;lists[0].stationary=true;
  for(let k=0;k<8;k++)cache.draw(base,lists,1284,2778,part=>assert.equal(part.length,200));
  assert.equal(cache.reused,0);assert.equal(targets,1);
+});
+
+test('local material edits redraw only intersecting cached commands, with full fallback for a revision gap',()=>{
+ const {host}=fake(),gl=host.gl,rects=[];
+ gl.checkFramebufferStatus=()=>gl.FRAMEBUFFER_COMPLETE;
+ gl.scissor=(...rect)=>rects.push(rect);
+ const cache=new RemainsComposite(gl);
+ const marks=Array.from({length:40},(_,i)=>{
+  const m=new RemainsList();m.cacheable=true;
+  const x=i<8?25:260;
+  m.commands.push({kind:0,x,X:x+3,y:22,Y:24,version:1});
+  return m;
+ });
+ const base={revision:1,paint:()=>{}};
+ const frame=()=>{
+  const parts=[];cache.draw(base,marks,1170,2532,lists=>parts.push(lists.length));
+  return parts;
+ };
+ frame();frame();assert.deepEqual(frame(),[]);assert.equal(cache.reused,40);
+ base.regions=[{x:15,y:12,w:30,h:36}];base.revision++;
+ assert.deepEqual(frame(),[8]);assert.deepEqual(rects,[[0,2340,192,192]]);
+ assert.equal(cache.tiles.retained,97);assert.equal(cache.tiles.updated,1);
+ assert.deepEqual(frame(),[]);
+ base.revision+=2;assert.deepEqual(frame(),[40]);assert.equal(cache.reused,0);
+ assert.equal(rects.length,1);
+});
+
+import {RemainsTiles} from '../src/engine-native/remains-tiles.ts';
+test('tile snapshots invalidate both sides of a movement, local paint order and same-object mutations',()=>{
+ const cache=new RemainsTiles(),base={revision:5},list=new RemainsList();
+ const a={kind:0,x:12,X:20,y:10,Y:20,version:1},b={...a};
+ list.commands.push(a,b);
+ const plan=()=>cache.plan(base,[list],1170,2532);
+ assert.equal(plan(),undefined);assert.deepEqual(plan(),[]);
+ list.commands.reverse();assert.equal(plan().length,1);
+ b.x=270;b.X=278;b.version++;
+ assert.deepEqual(plan().map(p=>p.rect.x),[0,256]);
+ a.version++;assert.deepEqual(plan().map(p=>p.rect.x),[0]);
+ list.commands.length=0;assert(plan().every(p=>p.lists.length===0));
+});
+
+test('209 marks with 38 moving and 58 fading rewrite only moving rows, retain all fan edges, recycle and reset',()=>{
+ const {host}=fake(),draw=new BugDraw(host),gl=host.gl;
+ let seed=177;const random=Math.random;
+ Math.random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
+ const rows=new Map();let ages;
+ gl.texSubImage2D=(t,l,x,y,w,h,f,type,data)=>rows.set(y,data.slice(0,w*4));
+ gl.uniform4fv=(_,v)=>ages=v.slice();
+ try{
+  const marks=Array.from({length:209},(_,i)=>{
+   const b=spawnBug(428,926,i%5,i%5,{x:18+Math.random()*392,y:55+Math.random()*794});
+   const m=makeSquash(b,i%2?'collapse':'stain',1,undefined,3);
+   m.age=i<38?.03:i<96?4.1:3.1;return m;
+  });
+  const run=()=>draw.draw({marks,bugs:[],electricSmoke:{puffs:[]}},428,100);
+  run();assert.equal(draw.markWrites,209);
+  for(const m of marks){
+   const list=draw.settled.get(m).list;
+   for(const c of list.commands){
+    const row=c.address>>10,start=(c.address&1023)*4,d=rows.get(row),a=c.data;
+    assert.equal(ages[row],m.age>3.6?Math.fround(m.age):0);
+    if(c.kind===0){
+     assert.deepEqual(d.slice(start,start+6),a.slice(0,6));
+     assert.equal(d[start+6],a.length/21);
+     for(let j=0;j<a.length/21;j++){
+      assert.equal(d[start+8+2*j],a[j*21+7]);assert.equal(d[start+9+2*j],a[j*21+8]);
+     }
+    }else{
+     const stride=c.kind===1?9:10;
+     for(let j=0;j<a.length/stride;j++)assert.deepEqual(d.slice(start+12*j,start+12*j+stride),a.slice(j*stride,(j+1)*stride));
+    }
+   }
+  }
+  for(const m of marks)m.age+=.016;
+  rows.clear();run();
+  console.log('MIXED_209',JSON.stringify({bytes:draw.markBytes,rows:draw.markWrites,cached:draw.cachedMarks}));
+  assert.equal(rows.size,38);assert.equal(draw.cachedMarks,171);
+  assert(draw.markBytes<250*1024);
+  for(const m of marks)m.age=4.2;
+  run();rows.clear();for(const m of marks)m.age=4.25;
+  run();assert.equal(rows.size,0);assert.equal(draw.markBytes,1024);
+  const expired=marks.shift(),slot=draw.settled.get(expired).list.commands[0].address>>10;
+  marks.push({...expired,age:3.1});run();
+  assert.deepEqual([...rows.keys()],[slot]);assert.equal(ages[slot],0);
+  draw.resetRemains();run();assert.equal(draw.markWrites,209);
+ }finally{Math.random=random;}
+});
+
+import {GpuSampler} from '../src/engine-native/gpu-sampler.ts';
+test('GPU samples respect phase, cap pending work, skip unavailable/disjoint timers and release queries',()=>{
+ const absent=new GpuSampler({getExtension:()=>null});absent.start(0);absent.end();assert(!absent.supported);
+ let available=false,disjoint=false,created=0,deleted=0,reads=0;
+ const gl={getExtension:()=>({TIME_ELAPSED_EXT:1,GPU_DISJOINT_EXT:2}),isContextLost:()=>false,
+  createQuery:()=>({i:++created}),deleteQuery:()=>deleted++,beginQuery(){},endQuery(){},
+  QUERY_RESULT_AVAILABLE:5,QUERY_RESULT:6,getParameter:()=>disjoint,
+  getQueryParameter(q,key){if(key===5)return available;assert(available&&!disjoint);reads++;return q.i*2500000;}};
+ const timer=new GpuSampler(gl);
+ const frames=(phase,n)=>{for(let i=0;i<n;i++){timer.start(phase);timer.end();}};
+ frames(1,64);assert.equal(created,3);assert.equal(reads,0);
+ available=true;frames(2,8);assert.deepEqual(timer.maxima,[0,2.5,0]);
+ disjoint=true;frames(0,8);assert.equal(reads,1);assert.equal(deleted,4);
+ timer.reset();assert.equal(created,deleted);assert.deepEqual(timer.maxima,[0,0,0]);
 });

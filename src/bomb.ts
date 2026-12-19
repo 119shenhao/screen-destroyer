@@ -1,3 +1,4 @@
+import {BlastFlash} from './engine-native/blast-flash.ts';
 import {BlastSmoke} from './engine-native/blast-smoke.ts';
 import {paintBombOrb,TOOL_ART_REV} from './engine-native/tool-art.ts';
 import {weaponFX,muzzle} from './engine-native/weapon-fx.ts';
@@ -26,7 +27,10 @@ export function createBomb(game:HTMLElement,nav:HTMLElement){
  const button=nav.querySelector<HTMLButtonElement>('#bomb')!,state=new BombState();
  const layer=document.createElement('canvas');layer.id='bomb-overlay';layer.setAttribute('aria-hidden','true');layer.style.pointerEvents='none';game.append(layer);
  layer.width=layer.height=1;const host=nativeScene(game.querySelector<HTMLCanvasElement>('#screen')!);let active=false,dirty=true;
- let smoke:BlastSmoke|undefined;
+ let smoke:BlastSmoke|undefined,flash:BlastFlash|undefined;
+ const ends:number[]=[];
+ const unit=Array.from({length:65},(_,i)=>[Math.cos(i*TAU/64),Math.sin(i*TAU/64)]);
+ const ring:Point[]=unit.map(()=>[0,0]);
  function draw(t:number){
   if(!dirty&&!state.animating&&!active)return;
   const w=game.clientWidth,h=game.clientHeight,r=renderRatio(w,h,'motion');const W=Math.round(w*r),H=Math.round(h*r);
@@ -39,6 +43,24 @@ export function createBomb(game:HTMLElement,nav:HTMLElement){
     smoke??=new BlastSmoke(host.gl);
     smoke.prepare(state.blasts,t,hh);
    }
+   // Upload all shock-wave segments together, then draw ranges at their
+   // original positions between the flash and smoke of each explosion.
+   ends.length=0;
+   for(const b of state.blasts){
+    const a=Math.max(0,t-b.at);
+    for(let i=0;i<3;i++){
+     const p=(a-i*.035)/.34;
+     if(p<0||p>1)continue;
+     const radius=8+145*p;
+     for(let j=0;j<ring.length;j++){
+      ring[j][0]=b.x*390+unit[j][0]*radius;
+      ring[j][1]=b.y*hh+unit[j][1]*radius;
+     }
+     f.lines.path(ring,2.7*(1-p)+.5,ink(0xffebba,(1-p)*.55));
+    }
+    ends.push(f.lines.packedCount);
+   }
+   if(ends.length)f.lines.uploadPacked();
    // From 410 ms on there are no more flashes or rings. Adjacent
    // smoke fans can share a draw, but never cross another flash/ring.
    let index=0,start=0;
@@ -47,8 +69,9 @@ export function createBomb(game:HTMLElement,nav:HTMLElement){
     const a=Math.max(0,t-b.at),x=b.x*390,y=b.y*hh;
     if(a>.411){index++;continue;}
     flushSmoke();
-    if(a<.13){const k=1-a/.13;f.shapes.rect(0,0,390,hh,ink(0xfff6cf,k*.16));f.shapes.radial(x,y,45+a*600,[[0,ink(0xfffff5,k)],[.3,ink(0xffd166,k*.85)],[1,ink(0xff7216,0)]]);}
-    for(let i=0;i<3;i++){const p=(a-i*.035)/.34;if(p<0||p>1)continue;f.ring(x,y,8+145*p,2.7*(1-p)+.5,ink(0xffebba,(1-p)*.55));}f.flush();
+    if(a<.13)(flash??=new BlastFlash(host.gl)).draw(x,y,a,hh);
+    const first=ends[index-1]??0,count=ends[index]-first;
+    if(count)f.lines.drawPacked(390,hh,390/host.canvas.width,first,count);
     index++;
    }
    flushSmoke();

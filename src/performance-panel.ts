@@ -1,9 +1,10 @@
+import {GpuSampler} from './engine-native/gpu-sampler.ts';
 import {clipStats,geometryStatsSnapshot} from './clip.ts';
 import {materialProfiler as mp,type MaterialSpan} from './material-profiler.ts';
 import {getLocale} from './i18n';
 
 const ms=(value:number)=>value.toFixed(1);
-export function mountPerformance(settings:HTMLElement,canvas:HTMLCanvasElement){
+export function mountPerformance(settings:HTMLElement,canvas:HTMLCanvasElement,gl:WebGL2RenderingContext){
  const toggle=document.createElement('button'),hud=document.createElement('output');
  toggle.id='developer-performance';toggle.type='button';
  hud.id='performance-hud';hud.hidden=true;hud.setAttribute('aria-live','off');
@@ -15,7 +16,10 @@ export function mountPerformance(settings:HTMLElement,canvas:HTMLCanvasElement){
  // an isolated hitch and the slowest full 90-frame window across recovery.
  const intervals:number[]=[],loads:number[][]=[];
  let previousLoad=[0,0,0],peakLoad='',slowest='',maxWindow=0,windowMs=0;
+ let gpu:GpuSampler|undefined,recoverUntil=0,largestUpload=0,uploadMs=0,peakRows=0,peakTiles=0;
+ let heap=0,drop=0;
  const clearHistory=()=>{
+  gpu?.reset();recoverUntil=largestUpload=uploadMs=peakRows=peakTiles=heap=drop=0;
   previous=refresh=peak=long=worst=maxWindow=windowMs=0;
   work=lastLong=peakLoad=slowest='';intervals.length=loads.length=0;
   prior=[0,0,0,0,0];previousLoad=[0,0,0];
@@ -40,10 +44,20 @@ export function mountPerformance(settings:HTMLElement,canvas:HTMLCanvasElement){
  const build=document.querySelector<HTMLMetaElement>('meta[name="build-commit"]')?.content.slice(0,7)??'dev';
  return {
   get enabled(){return enabled;},fail,
+  beginDraw(blasts:number,start:number){
+   if(!enabled)return;
+   if(blasts)recoverUntil=start+1200;
+   (gpu??=new GpuSampler(gl)).start(blasts?1:start<recoverUntil?2:0);
+  },
+  endDraw(){gpu?.end();},
   resetSamples(){mp.reset();clearHistory();},
   idle(){previous=0;},
   record(start:number,logic:number,material:number,holes:number,growth:number,draw:number,input:number,count:number,inputMaterial:number,blasts:number){
    if(!enabled)return;
+   const uploaded=Number(canvas.dataset.remainsBytes??0);
+   if(uploaded>largestUpload){largestUpload=uploaded;peakRows=Number(canvas.dataset.remainsWrites??0);}
+   uploadMs=Math.max(uploadMs,Number(canvas.dataset.remainsPrep??0));
+   peakTiles=Math.max(peakTiles,Number(canvas.dataset.remainsTiles??0));
    const delta=previous?start-previous:0;
    previous=start;
    if(delta>0){
@@ -78,6 +92,8 @@ export function mountPerformance(settings:HTMLElement,canvas:HTMLCanvasElement){
    }
    if(start<refresh)return;
    refresh=start+300;
+   const used=(performance as Performance&{memory?:{usedJSHeapSize:number}}).memory?.usedJSHeapSize;
+   if(used){drop=Math.max(drop,heap-used);heap=used;}
    const sorted=intervals.slice().sort((a,b)=>a-b),p95=sorted[Math.ceil(sorted.length*.95)-1]??0;
    const fps=Math.round(1000*intervals.length/(intervals.reduce((a,b)=>a+b,0)||1));
    const cn=zh();
@@ -99,6 +115,9 @@ export function mountPerformance(settings:HTMLElement,canvas:HTMLCanvasElement){
     (cn?'残骸/复用/批次 ':'Marks/reuse/batches ')+[canvas.dataset.remains,canvas.dataset.settled,canvas.dataset.remainsPasses].map(v=>v??'0').join('/')+
      '  '+Math.round(Number(canvas.dataset.remainsBytes??0)/1024)+' KiB',
     (cn?'跳过黑区/延后液晶 ':'Void tiles/deferred LCD ')+(canvas.dataset.nativeVoidTiles??0)+'/'+(canvas.dataset.deferredLcd??0),
+    (cn?'残骸峰值 上传/行/准备/复用块 ':'Peak KiB/rows/prep/tiles ')+Math.round(largestUpload/1024)+' KiB/'+peakRows+'/'+ms(uploadMs)+'ms/'+peakTiles,
+    (cn?'GPU峰值 常规/爆炸/恢复 ':'GPU max base/blast/post ')+(gpu?.supported?gpu.maxima.map(v=>v?ms(v):'–').join('/')+' ms':(cn?'不支持':'n/a'))+
+     (heap?'  '+(cn?'堆降幅 ':'heap drop ')+ms(drop/1048576)+' MiB':''),
     slowest?(cn?'最低90帧均值 · 残骸/合成复用/爆炸峰值 ':'Min 90f · peak marks/composite/blasts ')+slowest:'',
     peakLoad?(cn?'最长帧 残骸/合成复用/爆炸 ':'Max gap marks/composite/blasts ')+peakLoad:'',
     lastLong?(cn?'最长帧 ':'Max gap ')+lastLong:'',

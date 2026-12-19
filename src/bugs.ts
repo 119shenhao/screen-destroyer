@@ -1,3 +1,4 @@
+import {materialProfiler as mp} from './material-profiler.ts';
 import type {Feedback} from './bug-audio.ts';
 import {RemainsComposite} from './engine-native/remains-composite.ts';
 import type {RemainsBase} from './engine-native/scene.ts';
@@ -425,12 +426,15 @@ const glint=ink(0xffeca7,.45);
 export class BugDraw {
  private recording?:RemainsList;
  private batches=new RemainsBatch();
+ private overflow?:RemainsBatch;
  readonly composite:RemainsComposite;
  private settled=new WeakMap<Mark,{body:Mark['body'];x:number;y:number;a:number;s:number;stable:boolean;list:RemainsList}>();
  cachedMarks=0;
  markPasses=0;
  markBytes=0;
- resetRemains(){this.composite.dispose();this.batches.dispose();this.settled=new WeakMap();this.cachedMarks=this.markPasses=this.markBytes=0;}
+ markWrites=0;
+ markPrep=0;
+ resetRemains(){this.overflow?.dispose();this.overflow=undefined;this.composite.dispose();this.batches.dispose();this.settled=new WeakMap();this.cachedMarks=this.markPasses=this.markBytes=this.markWrites=this.markPrep=0;}
  private drops?:DropBatch;
  private host:ReturnType<typeof nativeScene>;private lines:NativeLines;private shapes:NativeShapes;
  private W=390;private H=844;private s=1;private items:ModelPose[]=[];
@@ -746,9 +750,9 @@ export class BugDraw {
   this.clip=undefined;
  }
  private remains(marks:Mark[],base?:RemainsBase){
-  this.cachedMarks=this.markPasses=this.markBytes=0;
+  this.cachedMarks=this.markPasses=this.markBytes=this.markWrites=this.markPrep=0;
   if(marks.length<4){base?.paint();if(this.batches.draws||this.composite.reused||this.composite.baked)this.resetRemains();for(const m of marks)this.mark(m);return;}
-  const batch=this.batches;
+  let batch=this.batches;
   let lists:RemainsList[]=[];
   const render=(part:RemainsList[])=>{
    batch.render(this.host.gl,this.W,this.H,390/this.host.canvas.width,part,this.host.modelAtlas,this.host.emptyBoard);
@@ -756,6 +760,12 @@ export class BugDraw {
   };
   let first=true;
   const submit=()=>{
+   if(!first)batch=this.overflow??=new RemainsBatch();
+   const timed=mp.enabled,started=timed?performance.now():0;
+   if(first)this.markBytes+=batch.prepare(this.host.gl,lists);
+   else for(const list of lists)list.applyOpacity();
+   if(timed)this.markPrep+=performance.now()-started;
+   this.markWrites+=batch.writes;
    if(first)this.composite.draw(base,lists,this.host.canvas.width,this.host.canvas.height,render);
    else render(lists);
    first=false;lists=[];
@@ -774,11 +784,12 @@ export class BugDraw {
     try{this.mark(m,1);}finally{this.recording=undefined;list.end();}
     this.settled.set(m,{body:m.body,x:m.x,y:m.y,a:m.angle,s:this.s,stable,list});
    }
-   list.fade(clamp((5-m.age)/1.4,0,1));
-   list.stationary=stable;list.cacheable=stable&&m.age<=3.2; // avoid baking just before fade begins at 3.6 s
+   list.fade(clamp((5-m.age)/1.4,0,1),true);
+   list.age=m.age;list.stationary=stable;list.cacheable=stable&&m.age<=3.2; // avoid baking just before fade begins at 3.6 s
    lists.push(list);
   }
   submit();
+  if(this.overflow&&marks.length<=256){this.overflow.dispose();this.overflow=undefined;}
  }
  private mark(m:Mark,fade=clamp((5-m.age)/1.4,0,1)){
   const s=m.size/36*this.s,p=palettes[m.palette],grow=.35+.65*(1-Math.pow(1-clamp(m.age/.095,0,1),3)),st=m.body==='head'?.57:m.body==='stain'?.73:1,x=m.x*this.s,y=m.y*this.s;
@@ -1170,7 +1181,7 @@ export function createBugMode(game:HTMLElement,nav:HTMLElement,events:BugEvents,
  function visibility(on:boolean){overlay.hidden=!on;overlay.style.display=on?'block':'none';}
  function wake(){if(!frame){last=0;frame=1;}wakeMain?.();}
  function clearRemainsStats(){
-  if(__SD_DEVELOPER_BUILD__)Object.assign(host.canvas.dataset,{remains:'0',settled:'0',remainsPasses:'0',remainsBytes:'0',remainsComposite:'0',remainsBaked:'0'});
+  if(__SD_DEVELOPER_BUILD__)Object.assign(host.canvas.dataset,{remains:'0',settled:'0',remainsPasses:'0',remainsBytes:'0',remainsComposite:'0',remainsBaked:'0',remainsWrites:'0',remainsPrep:'0',remainsTiles:'0'});
  }
  function reset(){frame=0;last=0;nativeDraw?.resetRemains();
   clearRemainsStats();
@@ -1183,6 +1194,9 @@ export function createBugMode(game:HTMLElement,nav:HTMLElement,events:BugEvents,
     const data=host.canvas.dataset;
     data.remains=String(scene.marks.length);data.settled=String(nativeDraw.cachedMarks);
     data.remainsComposite=String(nativeDraw.composite.reused);data.remainsBaked=String(nativeDraw.composite.baked);
+    data.remainsTiles=String(nativeDraw.composite.tiles.retained);
+    data.remainsPrep=nativeDraw.markPrep.toFixed(2);
+    data.remainsWrites=String(nativeDraw.markWrites);
     data.remainsPasses=String(nativeDraw.markPasses);data.remainsBytes=String(nativeDraw.markBytes);
    }
   });

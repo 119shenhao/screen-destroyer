@@ -25,7 +25,7 @@ function image(gl:WebGL2RenderingContext){const t=gl.createTexture()!;gl.activeT
 type NativePass=(gl:WebGL2RenderingContext,w:number,h:number)=>void;
 // BugDraw can replace the opaque base blit with a cached composite only
 // when there is no moving layer between the material and the remains.
-export type RemainsBase={revision:number;paint:(composite?:WebGLTexture)=>void};
+export type RemainsBase={revision:number;regions?:readonly Bounds[];paint:(composite?:WebGLTexture)=>void};
 type BugPass=(base?:RemainsBase)=>void;
 type StaticPass={key:string;draw:NativePass;has:boolean};
 const lowerIds=STATIC_DAMAGE_ORDER;
@@ -251,7 +251,7 @@ export class NativeScene{
   this.metric('nativeVoidTiles',this.voidTiles.size);this.metric('nativeVoidSkips',this.elided);this.metric('nativeStaticPixels',area);this.metric('nativeStaticPasses',this.staticPasses.size);this.metric('nativeDynamicPasses',Array.from(this.overlays.keys()).join(','));
   gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,this.w,this.h);gl.disable(gl.SCISSOR_TEST);
   if(this.bugs&&!this.liquid&&!this.effect){
-   this.bugs({revision:this.staticBuilds,paint:(image=this.staticImage)=>this.blit(image,false,false)});
+   this.bugs({revision:this.staticBuilds,regions,paint:(image=this.staticImage)=>this.blit(image,false,false)});
   }else{
    this.blit(this.staticImage,false,false);
    this.liquid?.(gl,this.w,this.h);this.effect?.(gl,this.w,this.h);this.bugs?.();

@@ -1,12 +1,13 @@
 // Order-preserving batches for residue, shell, legs and corpse sprites.
 // Each cell stores the last paint pass touching it. A later primitive may
 // join an earlier batch only where their padded screen bounds are disjoint.
+import {ResidentRemains} from './resident-remains.ts';
 import {NativeShapes} from './shapes.ts';
 import {NativeLines} from './lines.ts';
 import type {ModelPose, ModelBatch} from './models.ts';
 import {DropBatch} from './drops.ts';
 
-export type Command={kind:number;x:number;y:number;X:number;Y:number;data:Float32Array;items?:ModelPose[];opacity:number};
+export type Command={version?:number;address?:number;kind:number;x:number;y:number;X:number;Y:number;data:Float32Array;items?:ModelPose[];opacity:number};
 const empty=new Float32Array(0);
 
 // Record a single packed run per original flush. Do not retain temporary
@@ -15,6 +16,8 @@ export class RemainsList{
  readonly commands:Command[]=[];
  changed=true;
  revision=0;
+ geometryRevision=0;
+ age=0;
  cacheable=false;
  stationary=false;
  private n=0;
@@ -23,16 +26,19 @@ export class RemainsList{
  private ends:number[][]=[[],[]];
  boundary(kind:0|1,end:number){this.ends[kind].push(end*(kind?9:7));}
  private opacity=1;
- begin(){this.revision++;this.n=this.cursor=0;this.changed=true;}
+ begin(){this.geometryRevision++;this.revision++;this.n=this.cursor=0;this.changed=true;}
  end(){this.commands.length=this.n;this.buffers.length=this.cursor;}
- fade(opacity:number){
+ fade(opacity:number,defer=false){
   if(this.opacity===opacity)return;
   this.revision++;this.changed=true;this.opacity=opacity;
-  for(const c of this.commands)c.opacity=opacity;
+  if(!defer)this.applyOpacity();
+ }
+ applyOpacity(){
+  for(const c of this.commands)c.opacity=this.opacity;
  }
  private run(kind:number){
   const c:Command=this.commands[this.n++]??={kind,x:0,y:0,X:0,Y:0,data:empty,opacity:1};
-  c.kind=kind;c.opacity=this.opacity;
+  c.version=this.geometryRevision;c.kind=kind;c.opacity=this.opacity;
   c.x=c.y=Infinity;c.X=c.Y=-Infinity;
   return c;
  }
@@ -100,7 +106,27 @@ export class RemainsBatch{
  private viewport=[0,0,0];
  private spans:{kind:number;start:number;count:number;items?:ModelPose[]}[]=[];
  bytes=0;
+ private resident?:ResidentRemains;
+ private usingRows=false;
+ private ordered:RemainsList[]=[];
+ private revisions:number[]=[];
+ private rowViewport=[0,0,0];
+ prepare(gl:WebGL2RenderingContext,lists:RemainsList[]){
+  this.usingRows=false;
+  if(lists.length<32){
+   if(this.resident){this.resident.dispose();this.resident=undefined;this.ordered=[];}
+   for(const list of lists)if(list.changed)list.applyOpacity();
+   return 0;
+  }
+  const store=this.resident??=new ResidentRemains(gl);
+  this.usingRows=store.prepare(lists);
+  if(!this.usingRows){this.ordered=[];for(const list of lists)list.applyOpacity();}
+  // Unusual oversized paths retain the original unbounded-per-mark stream.
+  return store.bytes;
+ }
+ get writes(){return this.usingRows?this.resident!.writes:0;}
  dispose(){
+  this.resident?.dispose();this.resident=undefined;this.usingRows=false;this.ordered=[];
   this.streams?.shapes.dispose();this.streams?.lines.dispose();this.streams?.drops.dispose();
   this.streams=undefined;this.previous.length=this.spans.length=0;this.bytes=this.draws=0;
  }
@@ -137,6 +163,25 @@ export class RemainsBatch{
   }
  }
  render(gl:WebGL2RenderingContext,w:number,h:number,pixel:number,lists:RemainsList[],atlas:ModelBatch,board:WebGLTexture){
+  if(this.usingRows){
+   const store=this.resident!;
+   const reuse=this.rowViewport[0]===w&&this.rowViewport[1]===h&&this.rowViewport[2]===pixel&&
+    this.ordered.length===lists.length&&lists.every((list,i)=>list===this.ordered[i]&&list.geometryRevision===this.revisions[i]);
+   if(reuse){
+    this.bytes=store.render(w,h,pixel,board);this.draws=store.draws;return;
+   }
+   this.rowViewport=[w,h,pixel];this.ordered=lists;
+   for(let i=0;i<lists.length;i++)this.revisions[i]=lists[i].geometryRevision;
+   this.begin(w,h,pixel);store.begin();
+   for(const list of lists)this.enqueue(list);
+   for(let i=0;i<=this.last;i++){
+    const group=this.passes[i];
+    if(!group?.length)continue;
+    store.group(i&3,group);group.length=0;
+   }
+   this.bytes=store.render(w,h,pixel,board);this.draws=store.draws;
+   return;
+  }
   const {shapes,lines,drops}=this.streams??={shapes:new NativeShapes(gl),lines:new NativeLines(gl),drops:new DropBatch(gl)};
   const reuse=this.viewport[0]===w&&this.viewport[1]===h&&this.viewport[2]===pixel&&
    this.previous.length===lists.length&&lists.every((list,i)=>!list.changed&&list===this.previous[i]);

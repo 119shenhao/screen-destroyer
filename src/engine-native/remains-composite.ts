@@ -1,3 +1,4 @@
+import {RemainsTiles} from './remains-tiles.ts';
 import {RemainsList,type Command} from './remains.ts';
 import type {RemainsBase} from './scene.ts';
 
@@ -9,6 +10,8 @@ type Entry={source:RemainsList;revision:number;rest?:RemainsList};
 
 export class RemainsComposite{
  private gl:WebGL2RenderingContext;
+ readonly tiles=new RemainsTiles();
+ private layer:RemainsList[]=[];
  private image?:WebGLTexture;
  private target?:WebGLFramebuffer;
  private width=0;
@@ -26,11 +29,15 @@ export class RemainsComposite{
  reused=0;
  baked=0;
  constructor(gl:WebGL2RenderingContext){this.gl=gl;}
+ private invalidate(){
+  this.entries.length=this.layer.length=0;this.tiles.reset();
+ }
  dispose(){
+  this.invalidate();
   if(this.target)this.gl.deleteFramebuffer(this.target);
   if(this.image)this.gl.deleteTexture(this.image);
   this.target=this.image=undefined;
-  this.entries.length=0;this.revision=-1;this.cooldown=this.reused=this.baked=0;
+  this.revision=-1;this.cooldown=this.reused=this.baked=0;
  }
  private allocate(w:number,h:number){
   if(this.image)return true;
@@ -131,13 +138,34 @@ export class RemainsComposite{
   this.reused=count;
   return live;
  }
+ private paint(base:RemainsBase,layer:RemainsList[],w:number,h:number,submit:(part:RemainsList[])=>void){
+  const gl=this.gl;
+  const parts=this.tiles.plan(base,layer,w,h);
+  gl.bindFramebuffer(gl.FRAMEBUFFER,this.target!);
+  try{
+   if(!parts){base.paint();submit(layer);}
+   else{
+    gl.enable(gl.SCISSOR_TEST);
+    for(const {rect:r,lists} of parts){
+     const scale=w/390;
+     const x=Math.round(r.x*scale),y=Math.round(r.y*scale);
+     const right=Math.round((r.x+r.w)*scale),bottom=Math.round((r.y+r.h)*scale);
+     gl.scissor(x,h-bottom,right-x,bottom-y);
+     base.paint();
+     if(lists.length)submit(lists);
+    }
+   }
+  }catch(e){this.invalidate();throw e;}
+  finally{gl.disable(gl.SCISSOR_TEST);gl.bindFramebuffer(gl.FRAMEBUFFER,null);}
+  this.layer=layer;
+ }
  // The first bounded set of marks owns the layer. Later batches, live
  // insects, smoke and weapon effects always render above it as before.
  draw(base:RemainsBase|undefined,lists:RemainsList[],w:number,h:number,submit:(part:RemainsList[])=>void){
-  this.reused=this.baked=0;
+  this.reused=this.baked=this.tiles.retained=this.tiles.updated=0;
   if(this.image&&(this.width!==w||this.height!==h||lists.length<minMarks))this.dispose();
   if(!base||this.disabled||lists.length<minMarks||w*h>maxPixels){
-   this.entries.length=0;base?.paint();submit(lists);return;
+   this.invalidate();base?.paint();submit(lists);return;
   }
   if(this.cooldown>0)this.cooldown--;
   // As more bodies land, occasionally fold them into the existing layer.
@@ -145,9 +173,17 @@ export class RemainsComposite{
   const eligible=lists.reduce((n,m)=>n+Number(m.cacheable),0);
   const refresh=!this.cooldown&&(eligible>=this.eligible+24||
    (eligible>this.eligible&&eligible>=lists.length-1));
-  if(!refresh&&this.revision===base.revision&&this.entries.length){
+  const local=base.regions?.length&&base.revision===this.revision+1&&
+   base.regions.reduce((n,b)=>n+b.w*b.h,0)<390*390*h/w*.4;
+  if(!refresh&&(this.revision===base.revision||local)&&this.entries.length){
    const live=this.replay(lists);
-   if(live){base.paint(this.image);if(live.length)submit(live);return;}
+   if(live){
+    if(local){
+     this.paint(base,this.layer,w,h,submit);
+     this.revision=base.revision;this.reused=0;this.baked=this.layer.length;
+    }
+    base.paint(this.image);if(live.length)submit(live);return;
+   }
   }
   this.entries.length=0;
   // Avoid baking on continuously changing material or repeated impacts.
@@ -156,17 +192,13 @@ export class RemainsComposite{
   // In rolling bursts most marks can be moving or about to fade. Avoid
   // repeatedly partitioning a short-lived minority, unless the first
   // contiguous run already gives us a safe, substantial base.
-  if(!changed&&!this.cooldown&&eligible>=minMarks&&
+  if((!changed||local)&&!this.cooldown&&eligible>=minMarks&&
    (eligible*2>=lists.length||lists.slice(0,minMarks).every(m=>m.cacheable))){
    this.eligible=eligible;
    const {layer,live,total,saved}=this.split(lists,w,h);
    this.cooldown=5;
    if(layer.length>=minMarks&&saved*4>=total&&this.allocate(w,h)){
-    const gl=this.gl;
-    gl.bindFramebuffer(gl.FRAMEBUFFER,this.target!);
-    try{base.paint();submit(layer);}
-    catch(e){this.entries.length=0;throw e;}
-    finally{gl.bindFramebuffer(gl.FRAMEBUFFER,null);}
+    this.paint(base,layer,w,h,submit);
     this.baked=layer.length;
     base.paint(this.image);
     if(live.length)submit(live);

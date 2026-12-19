@@ -700,3 +700,5 @@ L3 [50047318249](https://github.com/119shenhao/screen-destroyer/actions/runs/500
 - [ ] 1dfee5f 通过虫群与混合负载，L3 第三组霰弹枪第 133 次触摸超时。补内层循环预算和浏览器调用栈取证，见 GEOMETRY_RESEARCH.md 第 11 节。
 
 - [ ] 2026-12-19 终局静态残骸合成、连续爆炸余烟合批和最低 90 帧均值记录。bbde91d L3 已通过，本轮需核对新候选 CI、合成像素和混合年龄对照，另待 iPhone 测温、内存与帧率复测。见 GEOMETRY_RESEARCH.md 第 11 节。
+
+- [ ] 2026-12-19 106c0db 实机仍有 19 FPS。本轮实现 64 像素残骸缓存分块、按行更新几何、GPU 淡出、爆炸闪光与冲击波复用、异步 GPU 取样。L1、另行授权 L3、iPhone 持续爆炸和内存待核对。详见 GEOMETRY_RESEARCH.md 第 11 节。

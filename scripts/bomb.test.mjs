@@ -38,3 +38,16 @@ test('a run of 24 adjacent late smoke groups draws all 528 instances once and re
  assert.deepEqual(calls,[[gl.TRIANGLE_FAN,0,22,528],[gl.TRIANGLE_FAN,0,22,66]]);
  assert.deepEqual(offsets,[0,5*22*16]);
 });
+
+import {flashMesh} from '../src/engine-native/blast-flash.ts';
+import {NativeShapes,ink} from '../src/engine-native/shapes.ts';
+test('flash triangle covers the viewport and retains both original gradient bands in the same order',()=>{
+ const gl=new Proxy({},{get:()=>()=>({})});
+ const mesh=flashMesh(),ref=new NativeShapes(gl);
+ assert.deepEqual([mesh[0],mesh[1],mesh[6],mesh[7],mesh[12],mesh[13]],[-1,-1,3,-1,-1,3]);
+ for(let i=0;i<3;i++)assert.deepEqual(mesh.slice(i*6+2,i*6+6),Float32Array.from(ink(0xfff6cf,.16)));
+ ref.radial(0,0,1,[[0,ink(0xfffff5)],[.3,ink(0xffd166,.85)],[1,ink(0xff7216,0)]]);
+ const orig=ref.takePacked();
+ assert.equal(mesh.length/6-3,orig.length/7);
+ for(let i=0;i<orig.length/7;i++)assert.deepEqual(mesh.slice(18+i*6,24+i*6),orig.slice(i*7,i*7+6));
+});

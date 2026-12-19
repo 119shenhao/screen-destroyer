@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import {createRequire} from 'node:module';
 const {chromium}=createRequire(import.meta.url)(process.env.RUNNER_TEMP+'/native-engine-test/node_modules/playwright');
 const label=process.argv[2];
-assert(['baseline','bbde91d','candidate'].includes(label));
+assert(['baseline','bbde91d','106c0db','candidate'].includes(label));
 const out='native-game-results/late-round';
 fs.mkdirSync(out,{recursive:true});
 const browser=await chromium.launch({args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
@@ -86,12 +86,44 @@ try{
     results.push({stage,max,ink,reused:composite.composite.reused,baked:composite.composite.baked});
    };
    compare('bake');compare('hit');
+   base.revision++;base.regions=[{x:120,y:320,w:64,h:64}];
+   compare('partial');
+   if(!composite.composite.tiles.retained)throw Error('No local tile repair');
    marks.at(-1).age=.03;
    compare('impact');
    for(let i=0;i<6;i++)paint([marks],true);
    marks.at(-1).age=.09;
    compare('motion');
    marks[0].age=4.3;compare('fade');
+   // Force overlapping, different fade ages on the resident path.
+   marks.forEach((m,i)=>m.age=i<20?.08:i<53?3.7+.02*i:3.1);
+   compare('different ages');
+   const {NativeShapes,ink}=await import('/src/engine-native/shapes.ts');
+   const {BlastFlash}=await import('/src/engine-native/blast-flash.ts');
+   const flash=new BlastFlash(gl),shapes=new NativeShapes(gl),h=cv.height/cv.width*390;
+   const flashes=fast=>{
+    gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,cv.width,cv.height);
+    gl.disable(gl.SCISSOR_TEST);gl.clearColor(.2,.1,.4,1);gl.clear(gl.COLOR_BUFFER_BIT);
+    for(let i=0;i<6;i++){
+     const x=140+i*20,y=350+i*22,a=i*.021,k=1-a/.13;
+     if(fast)flash.draw(x,y,a,h);
+     else{
+      shapes.rect(0,0,390,h,ink(0xfff6cf,k*.16));
+      shapes.radial(x,y,45+a*600,[[0,ink(0xfffff5,k)],[.3,ink(0xffd166,k*.85)],[1,ink(0xff7216,0)]]);
+      shapes.draw(390,h,host.emptyBoard);
+     }
+    }
+    const pixels=new Uint8Array(1024*960*4);
+    gl.readPixels(100,900,1024,960,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
+    return pixels;
+   };
+   const reference=flashes(false),actual=flashes(true);
+   let max=0,inked=0;
+   for(let i=0;i<actual.length;i++){
+    max=Math.max(max,Math.abs(reference[i]-actual[i]));
+    if(reference[i]!==reference[i%4])inked++;
+   }
+   results.push({stage:'six flashes',max,ink:inked});
    draw.resetRemains();composite.resetRemains();return results;
   });
   console.log('LATE_PIXELS',JSON.stringify(pixels));
@@ -125,10 +157,13 @@ try{
   s.reset();
   for(let i=0;i<96;i++)s.spawn(w,h,{source:'scene',species:roster[i%roster.length],team:'late',band:i%5,point:{x:34+i%10*39,y:59+Math.floor(i/10)*82}});
   f.setMaterial(cuts);
-  for(const key of ['drawArrays','drawElements','drawArraysInstanced','drawElementsInstanced','bufferSubData']){
+  for(const key of ['drawArrays','drawElements','drawArraysInstanced','drawElementsInstanced','bufferSubData','texSubImage2D','uniform4fv']){
    const fn=gl[key].bind(gl);
    gl[key]=(...args)=>{
     if(key==='bufferSubData')bytes+=(args[4]??args[2].length)*args[2].BYTES_PER_ELEMENT;
+    else if(key==='texSubImage2D'){
+     if(args[6]===gl.RGBA&&args[7]===gl.FLOAT)bytes+=args[4]*args[5]*16;
+    }else if(key==='uniform4fv')bytes+=args[1].length*4;
     else calls++;
     return fn(...args);
    };
@@ -141,6 +176,7 @@ try{
    const now=await next();
    if(phase.startsWith('fuse-')&&+bomb.blasts>0)phase=phase.replace('fuse-','blast-');
    rows.push({phase,ms:now-last,calls,bytes,logic:f.timing.logic,submit:f.timing.draw,
+    writes:+cv.dataset.remainsWrites||0,retained:+cv.dataset.remainsTiles||0,
     composite:+cv.dataset.remainsComposite||0,baked:+cv.dataset.remainsBaked||0,
     geom:+cv.dataset.remainsBytes||0,living:s.population.total,marks:s.marks.length,pending:+bomb.pending,blasts:+bomb.blasts,
     exploded:+bomb.explosions,cached:+cv.dataset.settled||0,passes:+cv.dataset.remainsPasses||0,
@@ -153,10 +189,10 @@ try{
   await frames('live-only',24);
   // Recreate the same initial remains before each sample so the 24-bomb
   // group cannot accidentally measure an empty scene after natural fading.
-  const seedRemains=()=>{
+  const seedRemains=(n=200)=>{
    s.marks.length=0;
    seed=177;
-   for(let i=0;i<200;i++){
+   for(let i=0;i<n;i++){
     const b=spawnBug(w,h,i%5,i%5,{x:18+Math.random()*(w-36),y:55+Math.random()*(h-132)},roster[i%roster.length]);
     const m=makeSquash(b,i%2?'collapse':'stain',1,undefined,3);
     m.age=.8+Math.random()*.25;
@@ -172,8 +208,11 @@ try{
   for(const m of s.marks)m.age=3.04;
   await frames('resting',10);
   // Do not count time waiting for the next frame as time spent placing a bomb.
-  for(const count of [3,24]){
-   seedRemains();
+  for(const count of [3,24,5,6]){
+   if(count===5||count===6){
+    seedRemains(209);
+    s.marks.forEach((m,i)=>m.age=i<38?.03:i<96?3.65+.01*(i-38):1.9);
+   }else seedRemains();
    const start=+bomb.explosions;
    for(let i=0;i<count;i++)f.placeBomb(w*(.20+(i%6)*.115),h*(.35+Math.floor(i/6)*.1));
    const deadline=performance.now()+65000;
@@ -181,14 +220,16 @@ try{
     await sample(+bomb.explosions===start?'fuse-'+count:'blast-'+count);}
    while(+bomb.explosions<start+count||+bomb.blasts>0);
    await frames('after-'+count,5);
+   if(count===24)await frames('recovery',18);
   }
-  await frames('recovery',18);
+  await frames('mixed-recovery',18);
   return {initial,rows,errors:+game.frameErrors||0,ready:game.ready,loss,gl:gl.getError(),clip:f.clipEngine(),exploded:+bomb.explosions};
  });
  fs.writeFileSync(out+'/'+label+'.json',JSON.stringify(result,null,2));
  console.log('LATE_SETUP',label,JSON.stringify({...result,rows:undefined}));
  assert.equal(result.initial.patches,17593);assert.equal(result.initial.holes,4);
- assert.equal(result.exploded,27);assert.equal(result.gl+result.loss+result.errors,0);
+ assert.equal(result.exploded,38);assert.equal(result.gl+result.loss+result.errors,0);
+ for(const count of [3,24,5,6])assert(result.rows.some(r=>r.phase==='blast-'+count&&r.blasts>=count));
  assert.equal(result.ready,'true');assert.equal(result.clip.recoveryFailures+result.clip.unhandled,0);
  assert(result.rows.some(r=>r.phase==='remains-no-bombs'&&r.marks>=200&&r.pending===0&&r.blasts===0));
  if(label==='candidate'){
@@ -198,7 +239,7 @@ try{
  for(const phase of new Set(result.rows.map(r=>r.phase))){
   const rows=result.rows.filter(r=>r.phase===phase);
   const q=(k,p=.5)=>+rows.map(r=>r[k]).sort((a,b)=>a-b)[Math.ceil(p*rows.length)-1].toFixed(2);
-  console.log('LATE_RESULT '+JSON.stringify({label,phase,frames:rows.length,ms:q('ms'),p95:q('ms',.95),max:q('ms',1),calls:q('calls'),bytes:q('bytes'),logic:q('logic'),submit:q('submit'),marks:q('marks'),living:q('living'),cached:q('cached'),composite:q('composite'),hits:rows.filter(r=>r.composite>0).length,builds:rows.filter(r=>r.baked>0).length,passes:q('passes'),geom:q('geom'),skipped:q('skipped'),deferred:q('deferred',1),staticMax:q('staticBytes',1)}));
+  console.log('LATE_RESULT '+JSON.stringify({label,phase,frames:rows.length,ms:q('ms'),p95:q('ms',.95),max:q('ms',1),calls:q('calls'),bytes:q('bytes'),logic:q('logic'),submit:q('submit'),marks:q('marks'),living:q('living'),cached:q('cached'),composite:q('composite'),hits:rows.filter(r=>r.composite>0).length,builds:rows.filter(r=>r.baked>0).length,passes:q('passes'),geom:q('geom'),rowsWritten:q('writes'),retained:q('retained',1),skipped:q('skipped'),deferred:q('deferred',1),staticMax:q('staticBytes',1)}));
  }
  await select('repair');await page.locator('#restart-accept').click();
  await page.waitForFunction(()=>window.infestationTest.getScene().marks.length===0&&window.infestationTest.materialField().count===0&&document.querySelector('#game').dataset.round==='initial');
