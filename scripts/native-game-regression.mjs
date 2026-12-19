@@ -105,7 +105,7 @@ try{
  await page.touchscreen.tap(sx,sy);
  assert.equal(await page.locator('#sound').getAttribute('aria-pressed'),soundBefore);
  assert.deepEqual(await page.evaluate(()=>window.__dockTapEvents),[false,true]);
- await page.locator('#settings-close').click();
+ await page.locator('#settings').click();
  await page.waitForFunction(()=>document.querySelector('#game').dataset.audioState==='running');
  const menuPlayed=()=>page.locator('#game').evaluate(g=>Number(g.dataset.menuPlayed??0));
  const expectCue=async(id,kind)=>{const before=await menuPlayed();await page.locator('#'+id).click();assert.equal(await page.locator('#game').getAttribute('data-menu-cue'),kind);assert.ok(await menuPlayed()>before,id+' cue must actually start');};

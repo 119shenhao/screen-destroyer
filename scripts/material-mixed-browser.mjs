@@ -25,7 +25,7 @@ try{
  };
  await tool('settings');
  await page.locator('#developer-unlock-all').click();
- await page.locator('#settings-close').click();
+ await page.locator('#settings').click();
  await tool('acid');
  if(await page.locator('#tool-menu').isVisible())await page.locator('#tools').click();
  const initial=await page.evaluate(async()=>{

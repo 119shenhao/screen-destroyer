@@ -20,7 +20,8 @@ export async function verifyCommerce(browser,url){
    await action('close');await action('buy');
    await page.waitForFunction(()=>JSON.parse(sessionStorage.money).balance===0);
    await page.reload();await page.waitForFunction(()=>document.querySelectorAll('[data-locked=true]').length===8);
-   await page.click('#settings');await page.click('#restore-purchases');
+   await page.click('#settings');assert.equal(await page.locator('#restore-purchases, #settings-close, #simulation-mark').count(),0);
+   await page.evaluate(platform=>window['jsbridge_'+platform].restoreUnlockAll(),platform);
    await page.waitForFunction(()=>document.querySelectorAll('[data-locked=true]').length===0);
    assert.deepEqual(errors,[]);
    console.log('COIN_BRIDGE_OK',platform);

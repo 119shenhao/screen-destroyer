@@ -26,7 +26,7 @@ export async function installFeedback(pause:()=>void,resume:()=>void,idle:()=>bo
  const account=mode==='full'||mode==='ordinary'?await economy:null;
  const trigger=document.createElement('button'),modal=document.createElement('dialog');
  trigger.type='button';trigger.id='support';modal.id='support-modal';
- document.querySelector('#settings-close')!.before(trigger);
+ document.querySelector('#discord')!.before(trigger);
  modal.innerHTML='<h2 id="support-title"></h2><textarea rows="5" dir="auto" aria-labelledby="support-title"></textarea><p role="status"></p><div class="support-rewards" hidden><div class="support-reward coins-reward" hidden><span class="reward-icon"></span><div><span class="reward-label"></span><strong dir="ltr"></strong></div></div><div class="support-reward rubies-reward" hidden><span class="reward-icon"></span><div><span class="reward-label"></span><strong dir="ltr"></strong></div></div></div><footer><button class="cancel"></button><button class="send"></button></footer>';
  modal.setAttribute('aria-labelledby','support-title');document.body.append(modal);prepareDialog(modal);
  const input=modal.querySelector('textarea')!,status=modal.querySelector('p')!;

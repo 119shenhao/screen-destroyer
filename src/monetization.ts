@@ -131,9 +131,8 @@ export function setupMonetization(select:(id:string)=>void,stop:()=>void,playCue
  const locks=Array.from(document.querySelectorAll<HTMLButtonElement>('.weapon-row button'));
  const settings=document.querySelector('#settings-panel')!;
  const privacy=document.createElement('button');privacy.hidden=true;
- privacy.onclick=()=>native?.privacyOptions?.();settings.insertBefore(privacy,settings.querySelector('#settings-close'));
- const restore=document.createElement('button'),balance=document.createElement('button');
- restore.id='restore-purchases';settings.insertBefore(restore,settings.querySelector('#settings-close'));
+ privacy.onclick=()=>native?.privacyOptions?.();settings.insertBefore(privacy,settings.querySelector('#discord'));
+ const balance=document.createElement('button');
  balance.id='wallet';document.querySelector('#tool-menu')!.prepend(balance);
  const panel=document.createElement('dialog');panel.className='weapon-unlock coins';panel.setAttribute('aria-labelledby','coin-title');
  panel.innerHTML=`<header><span class="coin-sum"></span><h2 id="coin-title"></h2><button data-action="close">×</button></header>
@@ -170,7 +169,7 @@ export function setupMonetization(select:(id:string)=>void,stop:()=>void,playCue
   const l=monetizationText[getLocale()],c=shopCopy[getLocale()],state=account?.wallet.snapshot();
   const d=currencyCopy[getLocale()];
   paintBalance(state);balance.setAttribute('aria-label',d[0]+' '+c[11]+' '+(state?.balance??'—')+' '+d[1]+' '+(state?.rubies??'—'));
-  privacy.textContent=privacyText[getLocale()];restore.textContent=l[4];restore.disabled=busy;
+  privacy.textContent=privacyText[getLocale()];
   for(const b of locks){
    const locked=!allowed(b.id);
    b.classList.toggle('weapon-locked',locked);b.dataset.locked=String(locked);
@@ -286,11 +285,6 @@ export function setupMonetization(select:(id:string)=>void,stop:()=>void,playCue
    }else throw Error('Store unavailable');
   }catch{complete(true);}
  }
- restore.onclick=()=>{
-  if(busy)return;
-  try{native?.restoreUnlockAll();}catch{notice=6;}
-  readOwned();refresh();
- };
  for(const prefix of ['fromAndroid_','fromiOS_']){
   const bind=(name:string,callback:(data:any)=>void)=>Object.assign(w,{[prefix+name]:(raw:string)=>{if(native)callback(parse(raw));}});
   bind('BillingReady',reload);bind('RewardedResult',r=>{

@@ -25,7 +25,7 @@ try{
  await select('settings');
  await page.locator('#developer-unlock-all').click();
  await page.locator('#developer-performance').click();
- await page.locator('#settings-close').click();
+ await page.locator('#settings').click();
  await select('bomb');
  if(await page.locator('#tool-menu').isVisible())await page.locator('#tools').click();
  // Compare the new batched path to single-mark rendering in the same

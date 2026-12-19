@@ -48,7 +48,7 @@ test('restart can stop gameplay audio then play UI cues from the same cache',()=
 test('menu cues are distinct, short, bounded and assigned to every button',()=>{
  const kinds=['ui-tap','ui-hammer','ui-smg','ui-bugs','ui-new'];
  assert.deepEqual(['settings','hammer','smg','bugs','repair'].map(menuCue),kinds);
- for(const id of ['tools','photo','sound','vibration','settings-close','default-screen','restart-cancel'])assert.equal(menuCue(id),'ui-tap');
+ for(const id of ['tools','photo','sound','vibration','discord','default-screen','restart-cancel'])assert.equal(menuCue(id),'ui-tap');
  assert.equal(menuCue('restart-accept'),'ui-new');
  const pcm=kinds.map(k=>menuSamples(24000,k,()=>.65));
  for(const s of pcm){assert(s.length<=4320);assert(s.every(v=>Number.isFinite(v)&&Math.abs(v)<=1));assert(s.some(v=>Math.abs(v)>.1));assert.equal(s[0],0);assert.equal(s.at(-1),0);}

@@ -60,8 +60,6 @@ export function initLocale(){
   document.querySelector<HTMLElement>('#game')!.dataset.locale=lang;
   document.querySelectorAll<HTMLElement>('[data-i18n]').forEach(e=>{e.textContent=t(e.dataset.i18n as Key);e.dir='auto';});
   document.querySelectorAll<HTMLElement>('[data-i18n-aria]').forEach(e=>e.setAttribute('aria-label',t(e.dataset.i18nAria as Key)));
-  document.querySelector<HTMLElement>('#simulation-title')!.textContent=lang==='en'?t('title').toUpperCase():t('title');
-  document.querySelector<HTMLElement>('#simulation-label')!.textContent=' · '+(lang==='en'?t('simulation').toUpperCase():t('simulation'));
   for(const [id,key] of [['sound','sound'],['vibration','vibration']] as const){const b=document.querySelector<HTMLButtonElement>('#'+id)!;b.textContent=t(key)+' · '+t(b.getAttribute('aria-pressed')==='true'?'on':'off');}
   select.value=choice;
  };

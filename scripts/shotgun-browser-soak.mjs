@@ -46,7 +46,7 @@ async function run(config){
   const settings=async()=>{if(!await page.locator('#tool-menu').isVisible())await page.locator('#tools').click();if(!await page.locator('#settings-panel').isVisible())await page.locator('#settings').click();};
   await settings();await page.locator('#developer-unlock-all').click();
   assert.equal(await page.locator('#developer-coverage-experiment').count(),0);
-  await page.locator('#developer-performance').click();await page.locator('#settings-close').click();
+  await page.locator('#developer-performance').click();await page.locator('#settings').click();
   if(!await page.locator('#tool-menu').isVisible())await page.locator('#tools').click();
   await page.locator('#shotgun').click();
   assert.equal(await page.locator('#game').getAttribute('data-mode'),'shotgun');

@@ -25,7 +25,7 @@ async function run(config){
   await page.goto(url,{waitUntil:'domcontentloaded',timeout:30000});await page.waitForSelector('#game[data-ready=true]');
   if(!await page.locator('#tool-menu').isVisible())await page.locator('#tools').click();
   if(!await page.locator('#settings-panel').isVisible())await page.locator('#settings').click();
-  await page.locator('#developer-unlock-all').click();await page.locator('#settings-close').click();
+  await page.locator('#developer-unlock-all').click();await page.locator('#settings').click();
   if(!await page.locator('#tool-menu').isVisible())await page.locator('#tools').click();
   await page.locator('#acid').click();assert.equal(await page.locator('#game').getAttribute('data-mode'),'acid');
   if(await page.locator('#tool-menu').isVisible())await page.locator('#tools').click();

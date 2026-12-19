@@ -588,7 +588,9 @@ try{
  restartDialog.addEventListener('cancel',e=>{e.preventDefault();finishRestart(false);});
  playAgain.addEventListener('click',resetRound);
  settings.addEventListener('click',()=>{stopFire();showSettings(settingsPanel.hidden);});
- document.querySelector('#settings-close')!.addEventListener('click',()=>showSettings(false));
+ document.querySelector('#discord')!.addEventListener('click',()=>{
+  window.open('https://discord.gg/afeFgQ7KMr','_blank','noopener,noreferrer');
+ });
  const vibrationButton=document.querySelector<HTMLButtonElement>('#vibration')!;
  vibrationButton.addEventListener('click',()=>{vibration=!vibration;vibrationChanged=true;updateSettings({vibration});haptics.setEnabled(vibration);vibrationButton.setAttribute('aria-pressed',String(vibration));vibrationButton.textContent=t('vibration')+' · '+t(vibration?'on':'off');});
  const wallpaperDialog=document.querySelector<HTMLDialogElement>('#wallpaper-dialog')!;
