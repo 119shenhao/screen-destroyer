@@ -1,3 +1,4 @@
+import {renderSize} from './resolution.ts';
 import {homeTexture} from './home.ts';
 import {prepareDialog} from './webkit.ts';
 import {t} from './i18n.ts';
@@ -40,12 +41,17 @@ export function editWallpaper(image:HTMLCanvasElement,crop:Crop,icons:boolean,sa
   status.dataset.quality=veryLow?'low':box.quality<.5?'soft':'ok';
   stage.dataset.zoom=String(crop.z);
  }
+ function releaseOverlay(){
+  if(!overlay)return;
+  overlay.remove();overlay.width=overlay.height=0;overlay=undefined;
+ }
  function resize(){
   points.clear();
   w=stage.clientWidth;h=stage.clientHeight;
   if(!w||!h)return;
-  overlay?.remove();
-  overlay=homeTexture(w,h,w,h,true,undefined,true);
+  releaseOverlay();
+  const target=renderSize(w,h,'detail');
+  overlay=homeTexture(target.width,target.height,w,h,true,undefined,true);
   overlay.hidden=!toggle.checked;stage.append(overlay);draw();
  }
  toggle.onchange=()=>{if(overlay)overlay.hidden=!toggle.checked;};
@@ -93,7 +99,7 @@ export function editWallpaper(image:HTMLCanvasElement,crop:Crop,icons:boolean,sa
  return new Promise<void>(resolve=>{
   function exit(){
    window.removeEventListener('resize',resize);
-   dialog.close();dialog.remove();overlay?.remove();image.remove();resolve();
+   dialog.close();dialog.remove();releaseOverlay();image.remove();resolve();
   }
   back.onclick=()=>{if(!busy)exit();};
   dialog.oncancel=e=>{e.preventDefault();if(!busy)exit();};
