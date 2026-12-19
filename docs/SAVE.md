@@ -27,4 +27,4 @@ Node 覆盖三端协议替身、同一安装换入口、正式 V1 初值、V1→
 
 壁纸使用独立 wallpaper-v1 键，存在有效 JPEG 时启用。长边最多 2048 像素，单键原子替换，恢复默认执行 remove。首帧等待设置与壁纸最多 3.5 秒，失败退回默认，不删除原记录。图标仍由 settings.icons 管理。
 
-壁纸编辑 V2 沿用 wallpaper-v1 单键。兼容 JPEG data URL，编辑后原子保存 {version:2,src,crop:{x,y,z}}，x/y 是图像归一化中心，z 为 cover 的 1–4 倍。新图保留完整构图，长边上限 3200 且最多 600 万像素。低于 detail 目标线性分辨率 50% 提示，低于 25% 不允许确认。图标继续使用 settings.icons。
+壁纸编辑 V2 沿用 wallpaper-v1 单键。兼容 JPEG data URL，编辑后原子保存 {version:2,src,crop:{x,y,z}}，x/y 是图像归一化中心，z 为 cover 的 1–4 倍。新图保留完整构图，长边上限 3200 且最多 600 万像素。低于 detail 目标线性分辨率 50% 提示，低于 25% 加强提示。任何分辨率均可点击完成，保存期间防止重复提交。图标继续使用 settings.icons。

@@ -126,9 +126,8 @@ try{
   await page.waitForSelector('#wallpaper-editor[open]');
   const done=page.locator('#crop-done');
   if(width===120){
-   assert(await done.isDisabled());await page.locator('#crop-cancel').click();
-   assert.equal(await page.locator('#game').getAttribute('data-background'),'default');
-   await page.locator('#wallpaper-close').click();continue;
+   await page.waitForSelector('output[data-quality=low]');
+   assert(await done.isEnabled());
   }
   if(width===1200){
    const session=await page.context().newCDPSession(page);
@@ -136,7 +135,7 @@ try{
    await touch('touchStart',145,245);await touch('touchMove',95,295);await touch('touchEnd');
    await page.waitForSelector('output[data-quality=soft]');
    await page.mouse.move(190,400);await page.mouse.wheel(0,-800);
-   await page.waitForSelector('output[data-quality=low]');assert(await done.isDisabled());
+   await page.waitForSelector('output[data-quality=low]');assert(await done.isEnabled());
    await page.locator('#crop-reset').click();
    await touch('touchStart',190);await touch('touchMove',270);await touch('touchEnd');
    await session.detach();
@@ -144,7 +143,7 @@ try{
   const position=await page.locator('.crop-stage canvas').first().evaluate(el=>el.style.transform);
   await done.click();
   await page.waitForSelector('#game[data-background=photo]');
-  if(width===1200){
+  if(width===120||width===1200){
    await page.reload({waitUntil:'networkidle'});await page.waitForSelector('#game[data-ready=true][data-background=photo]');
   }
   await openWallpaper();await page.locator('#wallpaper-adjust').click();

@@ -34,10 +34,10 @@ export function editWallpaper(image:HTMLCanvasElement,crop:Crop,icons:boolean,sa
   const box=layout(image,crop,w,h);
   crop.x=(box.x+w/2)/box.width;crop.y=(box.y+h/2)/box.height;
   image.style.transform='translate3d('+(-box.x)+'px,'+(-box.y)+'px,0) scale('+box.scale+')';
-  const blocked=box.quality<.25;
-  done.disabled=busy||blocked;
-  status.textContent=(blocked?low:box.quality<.5?soft:'')+'  '+Math.round(w/box.scale)+' × '+Math.round(h/box.scale)+' px';
-  status.dataset.quality=blocked?'low':box.quality<.5?'soft':'ok';
+  const veryLow=box.quality<.25;
+  done.disabled=busy;
+  status.textContent=(veryLow?low:box.quality<.5?soft:'')+'  '+Math.round(w/box.scale)+' × '+Math.round(h/box.scale)+' px';
+  status.dataset.quality=veryLow?'low':box.quality<.5?'soft':'ok';
   stage.dataset.zoom=String(crop.z);
  }
  function resize(){
