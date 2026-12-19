@@ -6,9 +6,9 @@ const read=p=>readFileSync(new URL(p,root));
 const html=read('index.html').toString(),css=read('src/style.css').toString(),base='src/assets/icons/';
 test('each dock artwork button has exactly one independent matching image',()=>{
  const nav=html.split('<nav id="tool-menu">')[1].split('<div id="settings-panel"')[0];
- const buttons=[...nav.matchAll(/<button\b[^>]*\bid="([^"]+)"[^>]*>([\s\S]*?)<\/button>/g)];
+ const buttons=[...nav.matchAll(/<(?:button|a)\b[^>]*\bid="([^"]+)"[^>]*>([\s\S]*?)<\/(?:button|a)>/g)];
  const ids=buttons.map(m=>m[1]);
- for(const id of ["hammer","smg","drill","saw","bomb","tesla","laser","flamethrower","freeze","acid","shotgun","bugs","repair","photo","settings"])assert(ids.includes(id),'missing '+id);
+ for(const id of ["hammer","smg","drill","saw","bomb","tesla","laser","flamethrower","freeze","acid","shotgun","bugs","repair","photo","settings","discord"])assert(ids.includes(id),'missing '+id);
  assert.equal(new Set(ids).size,ids.length);
  for(const [,id,body] of buttons){
   assert.match(id,/^[a-z][a-z0-9-]*$/);

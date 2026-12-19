@@ -19,6 +19,9 @@ import {gameClock,gameTime,portraitBlocked} from './game-clock.ts';
 import {LAYER,type Layer} from './material-layers.ts';
 import {backend,HapticEngine} from "./haptics/engine.ts";
 import {feedback,type Contact,type Tool} from './haptics/profiles.ts';
+// Native WebViews route user-activated, same-frame HTTPS links to the system.
+const discordLink=document.querySelector<HTMLAnchorElement>('#discord')!;
+if('jsbridge_ios' in window || 'jsbridge_android' in window)discordLink.target='_self';
 const haptics=new HapticEngine(backend(window));
 import {setupMonetization} from './monetization';
 import defaults from './default-weapon.json';
@@ -207,8 +210,8 @@ function playMenuCue(id:string,openingRestart=false){
 }
 // Bubble after individual handlers so the SOUND toggle honors its new state.
 document.querySelector('#tool-dock')!.addEventListener('click',e=>{
- const button=e.target instanceof Element?e.target.closest('button'):null;
- if(button&&!button.disabled&&button.id!=='repair')playMenuCue(button.id);
+ const control=e.target instanceof Element?e.target.closest('button, a.dock-link'):null;
+ if(control&&!control.matches(':disabled')&&control.id!=='repair')playMenuCue(control.id);
 });
 bindMenuButtonCue(completion,playMenuCue);
 const coinFeedback=createCoinFeedback(()=>{menu(true);playMenuCue('tools');},
