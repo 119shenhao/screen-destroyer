@@ -1,0 +1,108 @@
+name: iPad opening - 90 frames
+on:
+  push:
+    branches: ['main']
+    paths: ['.github/workflows/store-ipad-opening.yml']
+permissions:
+  contents: read
+jobs:
+  capture:
+    if: github.repository == '119shenhao/screen-destroyer' && github.actor == '119shenhao' && github.run_attempt == 1 && github.event.head_commit.message == 'Render three seconds of iPad shotgun gameplay'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        theme: [shotgun]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: 8a65cd7f491302302dc34e43f22493115dc83efb
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Verify and build unchanged production game
+        run: |
+          test "$(git rev-parse HEAD)" = 8a65cd7f491302302dc34e43f22493115dc83efb
+          npm ci --no-audit --no-fund
+          npm run check:precommit
+      - name: Install capture browser
+        run: |
+          npm install --prefix "$RUNNER_TEMP/capture" --no-save --no-package-lock --no-audit --no-fund playwright@1.58.2
+          "$RUNNER_TEMP/capture/node_modules/.bin/playwright" install --with-deps chromium
+          sudo apt-get update -q && sudo apt-get install -y ffmpeg fonts-noto-core
+          fc-match 'sans-serif:lang=zh-cn'
+      - name: Capture native English tablet gameplay
+        env:
+          THEME: ${{ matrix.theme }}
+        run: |
+          npm run build
+          npm run preview -- --host 127.0.0.1 --port 4173 --strictPort >/tmp/game-preview.log 2>&1 &
+          mkdir -p screenshot-output
+          cat > "$RUNNER_TEMP/capture/store.cjs" <<'JS'
+          const {chromium}=require('playwright');
+          const fs=require('node:fs/promises');
+          const assert=require('node:assert/strict');
+          const {createHash}=require('node:crypto');
+          const theme=process.env.THEME;
+          const names={smg:'SMG',shotgun:'Shotgun',bomb:'Bomb',hammer:'Hammer',flamethrower:'Flamethrower',saw:'Chainsaw',acid:'Acid'};
+          const file=names[theme]+'.png';
+          const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+          (async()=>{
+            let ready=false;for(let i=0;i<60;i++){try{if((await fetch('http://127.0.0.1:4173/')).ok){ready=true;break;}}catch{}await sleep(500);}assert(ready);
+            const browser=await chromium.launch({args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+            let best=null;const attempts=[];
+            try{
+              for(let take=0;take<1;take++){
+                const ctx=await browser.newContext({viewport:{width:1032,height:1376},deviceScaleFactor:2,isMobile:true,hasTouch:true,locale:'en-US'});
+                const errors=[];
+                try{
+                  const p=await ctx.newPage();
+                  p.on('pageerror',e=>errors.push(e.message));
+                  await p.addInitScript(seed=>{let n=seed;Math.random=()=>((n=(Math.imul(n,1664525)+1013904223)>>>0)/4294967296);},813+take*7919);
+                  await p.route('https://idcenter.nbn369.com/api/time',r=>r.fulfill({status:200,contentType:'text/plain',headers:{'access-control-allow-origin':'*'},body:'1800000000000'}));
+                  await p.clock.install();
+                  await p.goto('http://127.0.0.1:4173/',{waitUntil:'load'});
+                  await p.waitForSelector('#game[data-ready="true"]');
+                  assert.equal(await p.locator('#game').getAttribute('data-locale'),'en');
+                  const closeMenu=async()=>{if(await p.locator('#tool-menu').isVisible())await p.locator('#tools').click({force:true});};
+                  const choose=async id=>{if(!(await p.locator('#tool-menu').isVisible()))await p.locator('#tools').click({force:true});await p.locator('#'+id).click({force:true});if(id==='repair')await p.locator('#restart-accept').click();await closeMenu();if(id!=='repair')assert.equal(await p.locator('#game').getAttribute('data-mode'),id);};
+                  const tick=ms=>p.clock.runFor(ms);
+                  const point=(x,y)=>[Math.round(x*1032),Math.round(y*1376)];
+                  const tap=async(x,y,ms=0)=>{await p.touchscreen.tap(...point(x,y));if(ms)await tick(ms);};
+                  const hold=async(x,y,ms)=>{await p.mouse.move(...point(x,y));await p.mouse.down();await tick(ms);await p.mouse.up();await tick(55);};
+                  const line=async(x0,y0,x1,y1,n,ms)=>{for(let i=1;i<=n;i++){await p.mouse.move(...point(x0+(x1-x0)*i/n,y0+(y1-y0)*i/n));await tick(ms);}};
+                  const drag=async(x0,y0,x1,y1,n,ms,initial=0)=>{await p.mouse.move(...point(x0,y0));await p.mouse.down();if(initial)await tick(initial);await line(x0,y0,x1,y1,n,ms);await p.mouse.up();await tick(40);};
+                  const spawn=async(points)=>{await choose('bugs');for(const [x,y] of points)await tap(x,y);await tick(32);};
+                  await choose('repair');await choose(theme);
+                  await p.clock.pauseAt(new Date(await p.evaluate(()=>Date.now()+100)));
+                  const shot=async(x,y,ms)=>{await tap(x,y,ms)};
+                  for(let i=0;i<17;i++)await shot(.045+.055*i,.05+.03*Math.sin(i),100);
+                  for(let i=0;i<16;i++)await shot(.677+.024*Math.sin(i),.60+.021*Math.cos(i),105);
+                  await spawn(Array.from({length:48},(_,i)=>[.04+.91*((37*i)%49)/49,.03+.92*((17*i)%47)/47]));
+                  await spawn(Array.from({length:24},(_,i)=>[.60+.035*(i%5),.54+.029*Math.floor(i/5)]));
+                  await choose('shotgun');
+                  const shots=new Map([[0,.665,.60],[2,.65,.6],[5,.67,.59],[9,.71,.57],[13,.69,.60],[16,.72,.53],[20,.74,.48],[23,.76,.44],[27,.75,.435],[33,.72,.46],[36,.68,.57],[42,.64,.72],[47,.48,.835],[51,.52,.82],[54,.56,.78],[58,.62,.76],[60,.66,.73],[64,.69,.69],[68,.68,.64],[73,.66,.60],[77,.68,.58],[81,.70,.52],[86,.73,.47],[89,.72,.43]].map(([i,x,y])=>[i,[x,y]]));
+                  await fs.mkdir('frames');
+                  for(let i=0;i<90;i++){
+                    if(shots.has(i))await tap(...shots.get(i));
+                    await tick(Math.round((i+1)*1000/30)-Math.round(i*1000/30));
+                    assert.deepEqual(errors,[]);
+                    await p.screenshot({path:'frames/'+i+'.jpg',quality:98,scale:'device',timeout:60000});
+                    if(i%10===0)console.log('frame',i);
+                  }
+                }finally{await ctx.close()}
+              }
+            }finally{await browser.close()}
+          })().catch(e=>{console.error(e);process.exitCode=1});
+          JS
+          node "$RUNNER_TEMP/capture/store.cjs"
+          ffmpeg -loglevel error -framerate 30 -i frames/%d.jpg -vf scale=1200:1600:flags=lanczos,format=yuv420p -c:v libx264 -crf 14 screenshot-output/master.mp4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: ipad-opening
+          path: screenshot-output/
+          retention-days: 7
+          if-no-files-found: warn
