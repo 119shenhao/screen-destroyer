@@ -7,13 +7,13 @@ permissions:
   contents: read
 jobs:
   capture:
-    if: github.repository == '119shenhao/screen-destroyer' && github.actor == '119shenhao' && github.run_attempt == 1 && github.event.head_commit.message == 'Render full eight-scene iPad gameplay preview'
+    if: github.repository == '119shenhao/screen-destroyer' && github.actor == '119shenhao' && github.run_attempt == 1 && github.event.head_commit.message == 'Match irregular opening damage, cooled cuts and hammer impacts to the source footage'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        theme: [shotgun, saw, hammer, bomb, smg, flamethrower, laser, tesla]
+        theme: [shotgun, saw, hammer, laser]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -82,24 +82,26 @@ jobs:
                   const scatter=(num,x,y,rx,ry)=>Array.from({length:num},(_,i)=>[x+rx*Math.sin(5.12*i+.4)*Math.sqrt((i+1)/num),y+ry*Math.cos(5.12*i+.4)*Math.sqrt((i+1)/num)]);
                   let taps=[],path=[],lift=n,press=0;
                   if(theme==='shotgun'){
-                    await choose('hammer');
-                    for(let j=0;j<8;j++)await tap(.698,.612,166);
+                    await choose('bomb');
+                    for(let j=0;j<5;j++)await tap(.713+.005*Math.sin(j),.613+.006*Math.cos(j),140);
+                    await tick(2050);
                     await choose(theme);
-                    for(const [x,y] of [[.03,.105],[.081,.052],[.126,.088],[.22,.066],[.272,.086],[.38,.034],[.434,.057],[.655,.091],[.695,.122],[.76,.070],[.884,.146]])await tap(x,y,110);
-                    for(let j=0;j<10;j++)await tap(.95+.027*Math.sin(j*2.1),.082+.032*Math.cos(j),111);
-                    for(let j=0;j<9;j++)await tap(.717+.034*Math.sin(j),.612+.023*Math.cos(j),102);
-                    await rearm([...edges,...scatter(12,.918,.08,.08,.07),...scatter(14,.72,.592,.073,.06),[.26,.71],[.41,.25],[.52,.32],[.87,.5],[.54,.51]]);
+                    for(const [x,y] of [[.024,.079],[.114,.034],[.213,.056],[.32,.022],[.422,.037],[.672,.084],[.762,.045]])await tap(x,y,110);
+                    for(let j=0;j<7;j++)await tap(.954+.027*Math.sin(j*2.1),.082+.032*Math.cos(j),111);
+                    for(let j=0;j<2;j++)await tap(.717+.034*Math.sin(j),.612+.023*Math.cos(j),102);
+                    await rearm([...edges,...scatter(23,.918,.08,.08,.07),...scatter(12,.72,.592,.073,.06),[.26,.71],[.41,.25],[.52,.32],[.87,.5],[.54,.51]]);
                     taps=[[0,.678,.60],[2,.65,.60],[5,.67,.59],[9,.71,.57],[13,.69,.60],[16,.72,.53],[20,.74,.48],[23,.76,.44],[27,.78,.435],[33,.755,.46],[36,.68,.57],[42,.64,.72],[47,.48,.823],[51,.52,.82],[54,.56,.78],[58,.62,.76],[62,.66,.73],[66,.69,.69],[71,.68,.64],[76,.66,.60],[80,.68,.58],[84,.70,.52],[89,.72,.43],[93,.62,.44],[97,.466,.398],[101,.31,.335],[105,.216,.30],[109,.123,.273],[112,.066,.254]];
                   }else if(theme==='saw'){
                     await drag(.028,.72,.39,.56,26,89,2280);
                     await drag(.39,.56,.065,.707,24,71,480);
+                    await tick(4370);
                     await rearm([edges[0],edges[2],edges[4],edges[5],edges[6],edges[7],edges[14],[.50,.295],[.70,.73]]);
-                    await down(.865,.317);await tick(210);
+                    await down(.865,.317);await tick(630);
                     path=[[0,.865,.317],[14,.818,.355],[37,.795,.376],[51,.767,.402],[61,.696,.424],[72,.585,.463]];
                   }else if(theme==='hammer'){
-                    for(const [x,y] of [[.1,.07],[.085,.179],[.164,.225],[.10,.51],[.21,.612],[.32,.558],[.29,.49],[.37,.45],[.405,.364],[.51,.368],[.65,.347],[.743,.414],[.525,.441],[.197,.574],[.255,.189],[.25,.20]])await tap(x,y,151);
+                    for(const [x,y] of [[.085,.179],[.10,.51],[.21,.612],[.32,.558],[.37,.45],[.51,.368],[.65,.347],[.525,.441],[.243,.20],[.249,.207],[.253,.208],[.253,.211]])await tap(x,y,151);
                     await rearm([...edges.slice(2,10),...edges.slice(13),[.226,.13],[.52,.51],[.715,.531],[.406,.75]]);
-                    taps=[0,3,7,11,15,19,23,28,32,36,40,44,48].map((k,i)=>[k,.26+.044*Math.sin(i*.57)+i*.005,.182+i*.006+.016*Math.cos(i*1.8)]);
+                    taps=[0,3,7,11,15,19,23,28,32,36,40,44,48].map((k,i)=>[k,.253+.009*Math.sin(i*1.21)+i*.005,.201+i*.004+.01*Math.cos(i*1.8)]);
                     taps.push(...[53,57,61,65,70,74,78,82,86,91,96,99].map((k,i)=>[k,.73-.08*Math.sin(i*.32),.536-.11*Math.sin(i*.36)]));
                   }else if(theme==='bomb'){
                     for(const [x,y,count] of [[.84,.125,5],[.30,.55,5],[.105,.864,3]]){
@@ -117,11 +119,15 @@ jobs:
                     await rearm([...edges,...scatter(12,.721,.17,.19,.138),...scatter(15,.373,.32,.224,.245),[.58,.486],[.474,.481],[.895,.492]]);
                     path=[[0,.703,.209],[13,.826,.133],[21,.783,.115],[27,.488,.137],[35,.41,.148],[42,.43,.124],[48,.459,.168],[55,.535,.315],[62,.826,.476],[69,.964,.37],[84,.94,.309],[88,.948,.313]];
                   }else if(theme==='laser'){
-                    for(const [x0,y0,x1,y1,reps] of [[.06,.718,.924,.369,4],[.114,.675,.175,.35,4],[.05,.424,.968,.076,6],[.106,.52,.90,.199,4],[.136,.58,.858,.274,2]]){
-                      await down(x0,y0);
-                      for(let j=0;j<reps;j++)await line(...(j%2?[x1,y1,x0,y0]:[x0,y0,x1,y1]),18,53);
-                      await p.mouse.up();await tick(55);
+                    await choose('saw');
+                    for(const [x0,y0,x1,y1,n] of [[.055,.725,.92,.367,39],[.118,.678,.165,.36,22],[.065,.441,.966,.085,44]]){
+                      await drag(x0,y0,x1,y1,n,66,3080);
                     }
+                    await choose('laser');
+                    for(const [a,b,c,d] of [[.06,.425,.948,.075],[.135,.506,.924,.146],[.091,.638,.176,.39],[.14,.57,.65,.293],[.063,.723,.913,.371]]){
+                      await drag(a,b,c,d,37,44,80);
+                    }
+                    await tick(810);
                     await rearm([...edges.slice(1,9),[.66,.786],[.9,.502],[.14,.604],[.33,.061],[.24,.372]]);
                     path=[[0,.23,.576],[14,.06,.469],[26,.072,.535],[38,.085,.586],[49,.203,.588],[61,.411,.476],[76,.633,.355],[89,.755,.234],[99,.94,.17]];
                   }else if(theme==='tesla'){
